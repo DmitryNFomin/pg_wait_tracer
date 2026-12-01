@@ -1,0 +1,26 @@
+{
+  "id":"23-raw-field-roles",
+  "description":"Raw exceptional observations, exit-read flags, diagnostic payloads, store addresses, termination and stop boundaries. This fixture requests no call-state reconstruction.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":60,"pid":7,"seq":1,"ts":10,"end":4096,"pre0":18446744073709551602,"pre1":1,"slp0":1107968,"slp1":4096,"val":524801,"flags":24},
+    {"kind":20,"pid":7,"seq":2,"ts":10,"end":20,"flags":272},
+    {"kind":60,"pid":7,"seq":3,"ts":25,"end":4096,"pre0":18446744073709551602,"pre1":1,"slp0":1052928,"slp1":4096,"val":524802,"flags":16},
+    {"kind":22,"pid":7,"seq":4,"ts":25,"end":30,"val":167772161,"flags":148},
+    {"kind":66,"pid":7,"seq":5,"ts":35,"end":40,"val":2,"flags":560},
+    {"kind":30,"pid":7,"seq":6,"ts":40,"end":40,"flags":16},
+    {"kind":31,"pid":7,"seq":7,"ts":45,"end":45,"flags":16},
+    {"kind":62,"pid":7,"seq":8,"ts":46,"end":47,"flags":16},
+    {"kind":63,"pid":7,"seq":9,"ts":48,"end":49,"val":16909060,"flags":16},
+    {"kind":60,"pid":7,"seq":10,"ts":50,"end":4096,"pre0":18446744073709551602,"pre1":1,"slp0":4352,"slp1":4096,"val":525316,"flags":16},
+    {"kind":61,"pid":7,"seq":11,"ts":50,"end":60,"pre0":3,"pre1":1,"slp0":1,"val":1,"flags":16},
+    {"kind":1,"pid":7,"seq":12,"ts":60,"end":8192,"val":1,"flags":80},
+    {"kind":68,"pid":7,"seq":13,"ts":61,"end":65,"pre0":2,"pre1":2,"slp0":3,"slp1":3,"val":1,"flags":16},
+    {"kind":67,"pid":7,"seq":14,"ts":70,"end":70,"pre0":2,"pre1":2,"slp0":3,"slp1":3,"val":295,"flags":16},
+    {"kind":66,"pid":7,"seq":15,"ts":75,"end":80,"pre0":2,"pre1":2,"slp0":3,"slp1":3,"val":1,"flags":1072},
+    {"kind":50,"pid":7,"seq":16,"ts":80,"end":80,"pre0":2,"pre1":2,"slp0":3,"slp1":3,"flags":16},
+    {"kind":54,"pid":8,"seq":1,"ts":90,"end":100,"val":167772162,"flags":2104},
+    {"kind":68,"pid":9,"seq":1,"ts":95,"end":100,"val":3,"flags":24},
+    {"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}
+  ]
+}

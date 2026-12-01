@@ -1,0 +1,9 @@
+{
+  "id":"32-malformed-sequence-boolean",
+  "description":"The seq field is the JSON boolean true rather than an integer.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":30,"pid":7,"seq":true,"ts":10,"end":10,"flags":24},
+    {"kind":78,"ts":20,"end":20,"pre1":30,"flags":16}
+  ]
+}

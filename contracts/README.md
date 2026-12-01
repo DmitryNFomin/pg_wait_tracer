@@ -7,6 +7,7 @@ answers), `<metric>-v<N>/reference/` (the reference evaluator), `<metric>-v<N>/C
 (ambiguities raised before answering) and `<metric>-v<N>/TASK.md` (what the oracle author was told).
 
 Current: `wait_time-v1/` — wait time and completed waits, 48 cases.
+`pure-stream-v1/` — the frozen recorder's 64-byte record stream, lifetimes and run validity, 35 cases.
 
 The expected answers were written by an oracle author that had only the contract and the inputs,
 never the product code, and were checked by a deliberately naive reference evaluator

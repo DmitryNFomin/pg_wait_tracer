@@ -1,0 +1,19 @@
+{
+  "id":"20-nice-opt-in-and-diagnostics",
+  "description":"Explicit nice fallback, equal endpoint settings, unavailable skip-counter evidence and a positive missing-wake count. Equal settings do not exclude an intervening off/on switch.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":71,"val":4,"flags":17,"text":"nice=-10;optin=1"},
+    {"kind":71,"val":1,"flags":17,"text":"1"},
+    {"kind":71,"val":2,"flags":17,"text":"test kernel"},
+    {"kind":71,"val":3,"flags":17,"text":"none"},
+    {"kind":30,"pid":7,"seq":1,"ts":10,"end":10,"flags":24},
+    {"kind":79,"ts":20,"end":20,"flags":16},
+    {"kind":71,"val":1,"flags":18,"text":"1"},
+    {"kind":71,"val":2,"flags":18,"text":"test kernel"},
+    {"kind":71,"val":3,"flags":18,"text":"none"},
+    {"kind":70,"flags":16,"text":"skip counter unavailable"},
+    {"kind":73,"end":3,"flags":16},
+    {"kind":78,"ts":20,"end":20,"pre1":30,"flags":16}
+  ]
+}

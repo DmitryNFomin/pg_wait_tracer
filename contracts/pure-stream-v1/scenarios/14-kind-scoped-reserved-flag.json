@@ -1,0 +1,9 @@
+{
+  "id":"14-kind-scoped-reserved-flag",
+  "description":"The stop-phase bit is set on a process retry marker.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":30,"pid":7,"seq":1,"ts":10,"end":10,"flags":26},
+    {"kind":78,"ts":20,"end":20,"pre1":30,"flags":16}
+  ]
+}

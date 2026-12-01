@@ -1,0 +1,10 @@
+{
+  "id":"26-equal-exit-stamps",
+  "description":"Two physical kind-50 records for the same pid have equal exit stamps.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":50,"pid":7,"seq":1,"ts":20,"end":20,"flags":24},
+    {"kind":50,"pid":7,"seq":1,"ts":20,"end":20,"flags":24},
+    {"kind":78,"ts":30,"end":30,"pre1":40,"flags":16}
+  ]
+}

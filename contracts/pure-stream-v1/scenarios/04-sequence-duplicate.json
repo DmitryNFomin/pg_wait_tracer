@@ -1,0 +1,11 @@
+{
+  "id":"04-sequence-duplicate",
+  "description":"Two separate records carry sequence 2.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":30,"pid":7,"seq":1,"ts":10,"end":10,"flags":24},
+    {"kind":31,"pid":7,"seq":2,"ts":20,"end":20,"flags":16},
+    {"kind":31,"pid":7,"seq":2,"ts":20,"end":20,"flags":16},
+    {"kind":78,"ts":30,"end":30,"pre1":40,"flags":16}
+  ]
+}

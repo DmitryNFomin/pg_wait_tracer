@@ -1,0 +1,9 @@
+{
+  "id":"08-terminal-missing",
+  "description":"Finalization pending survives, but the terminal does not.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":30,"pid":7,"seq":1,"ts":10,"end":10,"flags":24},
+    {"kind":79,"ts":20,"end":20,"flags":16}
+  ]
+}

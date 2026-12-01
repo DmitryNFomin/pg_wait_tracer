@@ -1,0 +1,9 @@
+{
+  "id":"18-positive-skip-counter",
+  "description":"Program f has baseline 4 and final 6; the terminal says success.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":69,"end":2,"pre0":4,"pre1":6,"slp0":102,"flags":16},
+    {"kind":78,"ts":20,"end":20,"pre1":30,"flags":16}
+  ]
+}

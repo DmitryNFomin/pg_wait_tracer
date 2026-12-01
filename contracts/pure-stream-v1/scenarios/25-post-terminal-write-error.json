@@ -1,0 +1,8 @@
+{
+  "id":"25-post-terminal-write-error",
+  "description":"The terminal records zero write errors, but the final writer input records one.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":1},
+  "records":[
+    {"kind":78,"ts":20,"end":20,"pre1":30,"flags":16}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "id":"33-exact-chunk-invalid-text",
+  "description":"The 32-byte run-invalid text recording or finalization failed is followed by its all-zero terminating chunk and a failed terminal.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":72,"flags":18,"end":0,"pre0":7214878080558593126,"pre1":2334102023066186601,"slp0":7810759558478983791,"slp1":7234302100218864416},
+    {"kind":72,"flags":18,"end":32,"pre0":0,"pre1":0,"slp0":0,"slp1":0},
+    {"kind":78,"ts":20,"end":20,"pre1":30,"val":1,"flags":48}
+  ]
+}
