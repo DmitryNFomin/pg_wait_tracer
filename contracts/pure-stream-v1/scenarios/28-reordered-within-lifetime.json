@@ -1,0 +1,14 @@
+{
+  "id":"28-reordered-within-lifetime",
+  "description":"Scenario 01 with its second and third records exchanged in physical order.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":1,"pid":7,"seq":1,"ts":10,"end":4096,"val":1,"flags":24},
+    {"kind":20,"pid":7,"seq":3,"ts":12,"end":18,"pre1":2,"slp1":3,"val":2,"flags":16},
+    {"kind":1,"pid":7,"seq":2,"ts":11,"end":4100,"flags":16},
+    {"kind":50,"pid":7,"seq":4,"ts":20,"end":20,"pre0":2,"pre1":2,"slp0":3,"slp1":3,"flags":16},
+    {"kind":32,"pid":7,"seq":1,"ts":30,"end":30,"val":3,"flags":24},
+    {"kind":50,"pid":7,"seq":2,"ts":40,"end":40,"flags":16},
+    {"kind":78,"ts":50,"end":50,"pre1":60,"flags":16}
+  ]
+}

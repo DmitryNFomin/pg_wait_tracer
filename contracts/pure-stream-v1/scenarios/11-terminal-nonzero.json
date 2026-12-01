@@ -1,0 +1,9 @@
+{
+  "id":"11-terminal-nonzero",
+  "description":"A failed terminal remains decisive without an accompanying reason record.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":30,"pid":7,"seq":1,"ts":10,"end":10,"flags":24},
+    {"kind":78,"ts":20,"end":20,"pre1":30,"val":1,"flags":48}
+  ]
+}

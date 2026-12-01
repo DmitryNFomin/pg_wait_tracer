@@ -1,0 +1,18 @@
+{
+  "id":"22-test-only-kinds",
+  "description":"All test-only kinds retain their own payload and flag rules. Two identical witness records remain distinct.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":30,"pid":7,"seq":1,"ts":10,"end":10,"flags":24},
+    {"kind":2,"pid":7,"ts":11,"end":8192,"val":5},
+    {"kind":2,"pid":7,"ts":11,"end":8192,"val":5},
+    {"kind":40,"pid":7,"ts":12,"end":12,"flags":1},
+    {"kind":41,"pid":7,"ts":13,"end":13},
+    {"kind":40,"pid":7,"ts":14,"end":14},
+    {"kind":42,"pid":7,"ts":15,"end":15},
+    {"kind":41,"pid":7,"ts":16,"end":16},
+    {"kind":64,"pid":7,"ts":17,"end":4096,"pre0":4096,"pre1":123,"val":1,"flags":16},
+    {"kind":50,"pid":7,"seq":2,"ts":20,"end":20,"flags":16},
+    {"kind":78,"ts":30,"end":30,"pre1":40,"flags":16}
+  ]
+}

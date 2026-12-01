@@ -1,0 +1,10 @@
+{
+  "id":"34-unsafe-preemption",
+  "description":"The preemption model is full in both phases, with a success terminal.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":71,"val":3,"flags":17,"text":"full"},
+    {"kind":71,"val":3,"flags":18,"text":"full"},
+    {"kind":78,"ts":20,"end":20,"pre1":30,"flags":16}
+  ]
+}

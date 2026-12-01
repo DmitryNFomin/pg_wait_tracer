@@ -1,0 +1,11 @@
+{
+  "id":"24-sequence-regression",
+  "description":"All sequence values exist, but sequence 3 has an earlier observation stamp than sequence 2.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":30,"pid":7,"seq":1,"ts":10,"end":10,"flags":24},
+    {"kind":31,"pid":7,"seq":3,"ts":20,"end":20,"flags":16},
+    {"kind":32,"pid":7,"seq":2,"ts":30,"end":30,"val":1,"flags":16},
+    {"kind":78,"ts":40,"end":40,"pre1":50,"flags":16}
+  ]
+}

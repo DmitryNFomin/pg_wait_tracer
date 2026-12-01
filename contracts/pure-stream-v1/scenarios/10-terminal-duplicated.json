@@ -1,0 +1,9 @@
+{
+  "id":"10-terminal-duplicated",
+  "description":"Two identical physical terminal records are present.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":78,"ts":20,"end":20,"pre1":30,"flags":16},
+    {"kind":78,"ts":20,"end":20,"pre1":30,"flags":16}
+  ]
+}

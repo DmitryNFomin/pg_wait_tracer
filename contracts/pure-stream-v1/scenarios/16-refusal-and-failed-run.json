@@ -1,0 +1,10 @@
+{
+  "id":"16-refusal-and-failed-run",
+  "description":"Admission refusal, a run-level invalidation message and a failed terminal coexist.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":65,"pid":7,"seq":1,"ts":10,"val":1,"flags":24},
+    {"kind":72,"flags":18,"text":"state refused"},
+    {"kind":78,"ts":20,"end":20,"pre1":30,"val":1,"flags":48}
+  ]
+}

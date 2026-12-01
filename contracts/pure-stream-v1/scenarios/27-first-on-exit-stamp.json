@@ -1,0 +1,11 @@
+{
+  "id":"27-first-on-exit-stamp",
+  "description":"A non-exit sequenced record resets to sequence 1 exactly at the same pid's exit stamp.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":30,"pid":7,"seq":1,"ts":10,"end":10,"flags":24},
+    {"kind":50,"pid":7,"seq":2,"ts":20,"end":20,"flags":16},
+    {"kind":32,"pid":7,"seq":1,"ts":20,"end":20,"val":9,"flags":24},
+    {"kind":78,"ts":30,"end":30,"pre1":40,"flags":16}
+  ]
+}

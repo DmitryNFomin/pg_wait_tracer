@@ -1,0 +1,9 @@
+{
+  "id":"17-refusal-and-success-terminal",
+  "description":"A pointer-admission refusal is followed by a contradictory success terminal.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":65,"pid":7,"seq":1,"ts":10,"val":2,"flags":24},
+    {"kind":78,"ts":20,"end":20,"pre1":30,"flags":16}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "id":"07-only-stop-observation",
+  "description":"The lifetime's only observation is kind 53 with sequence 1 and the first flag.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":79,"ts":30,"end":30,"flags":16},
+    {"kind":53,"pid":7,"seq":1,"ts":10,"end":30,"pre1":2,"slp1":5,"val":1,"flags":2104},
+    {"kind":78,"ts":30,"end":30,"pre1":40,"flags":16}
+  ]
+}

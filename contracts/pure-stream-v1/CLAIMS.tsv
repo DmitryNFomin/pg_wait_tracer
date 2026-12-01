@@ -1,0 +1,36 @@
+# Contract draft r2: no passing status is asserted.
+# Scenario ids and mutant ids are space-separated.
+# Each listed mutant must reach the named assertion; compilation failure is not detection.
+claim_id	claim	scenarios	mutants
+C01	Decode and preserve the eleven fixed-width little-endian fields without truncating uint64 payloads.	01-two-lifetimes 23-raw-field-roles	M01_PID_OFFSET M02_U64_TRUNCATION
+C02	Separate reused process ids by exit stamps, independently of physical delivery order.	01-two-lifetimes 02-reuse-delayed-exit	M03_PID_ONLY M04_APPEND_LIFETIME
+C03	Require consecutive positive sequences beginning at one; never renumber away loss.	03-sequence-gap	M05_RENUMBER_GAPS
+C04	Reject duplicate sequenced records, including byte-identical duplicates.	04-sequence-duplicate	M06_DEDUP_SEQUENCE
+C05	Require the first flag if and only if sequence is one.	05-first-flag-missing 06-first-flag-misplaced	M07_IGNORE_FIRST M08_ALLOW_LATER_FIRST
+C06	Accept and retain a first-and-only stop observation without inventing a return or lifetime exit.	07-only-stop-observation	M09_REJECT_FIRST_STOP M10_SYNTHESIZE_STOP_EXIT
+C07	An unfinished stream yields only INVALID; kind 79 cannot certify completion.	08-terminal-missing	M11_PENDING_IS_TERMINAL
+C08	Require exactly one terminal as the last physical record.	09-terminal-not-last 10-terminal-duplicated	M12_IGNORE_TERMINAL_POSITION M13_DEDUP_TERMINALS
+C09	A nonzero terminal invalidates the whole run.	11-terminal-nonzero	M14_IGNORE_TERMINAL_RESULT
+C10	Require successful external writer close and zero final write errors.	12-writer-close-failure 25-post-terminal-write-error	M15_IGNORE_CLOSE M16_IGNORE_FINAL_WRITE_ERRORS
+C11	Reject unlisted kinds; proposed kind 81 is not accepted.	13-unknown-kind	M17_ACCEPT_KIND81
+C12	Flags are kind-scoped and bits 12–15 remain zero.	14-kind-scoped-reserved-flag 15-high-flag-bit	M18_GLOBAL_FLAG_MASK M19_ACCEPT_HIGH_FLAGS
+C13	Any run-invalid record invalidates the whole run and takes the defined reason priority.	16-refusal-and-failed-run 33-exact-chunk-invalid-text	M20_IGNORE_RUN_INVALID
+C14	Admission refusal cannot be salvaged by a success terminal.	17-refusal-and-success-terminal	M21_SALVAGE_REFUSAL
+C15	A positive program-skip counter invalidates the whole run.	18-positive-skip-counter	M22_IGNORE_PROGRAM_SKIP
+C16	A changed preemption setting invalidates the run even when both endpoint values are individually supported.	19-settings-changed	M23_CHECK_SETTINGS_IN_ISOLATION
+C17	Preserve the explicit nice opt-in category and derive its run fact.	20-nice-opt-in-and-diagnostics	M24_DROP_NICE_OPT_IN
+C18	Unavailable skip evidence and positive missing-wake counts remain distinct nonfatal raw facts.	20-nice-opt-in-and-diagnostics	M25_UNKNOWN_SKIP_IS_ZERO M26_WAKE_COUNT_FATAL
+C19	Thread records remain run-level producer-hit counters and do not consume process sequence values.	21-thread-counters	M27_THREAD_AS_PROCESS M28_DROP_RESERVED_THREAD_SLOTS
+C20	Accept, identify and preserve test-only kinds with their actual flags and distinct physical observations.	22-test-only-kinds	M29_REQUIRE_WAKE_FLAG_EVERYWHERE M30_DROP_TEST_KINDS M31_DEDUP_WITNESSES
+C21	Preserve kind-specific payload roles and unknown-word, exit-read, on-store, termination and stop flags without inventing observations.	01-two-lifetimes 07-only-stop-observation 23-raw-field-roles 35-known-before-unknown-word	M32_ADDRESS_AS_TIME M33_STRIP_QUALITY_FLAGS M34_ADD_EXIT_READ_TO_NONWAIT M35_REPLACE_UNKNOWN_WORD
+C22	Detect sequence regressions against strictly ordered observation stamps, while allowing physical delivery reordering.	02-reuse-delayed-exit 24-sequence-regression 28-reordered-within-lifetime	M36_SORT_AWAY_REGRESSION M37_PHYSICAL_SEQUENCE_ORDER
+C23	Return only the closed invalid result on failure; never expose a usable lifetime prefix.	03-sequence-gap 08-terminal-missing 17-refusal-and-success-terminal	M38_PARTIAL_SALVAGE
+C24	Retain equal endpoint settings without inventing proof of continuous tracing or missing observations.	20-nice-opt-in-and-diagnostics	M39_INVENT_CONTINUITY_FACT
+C25	Reject equal exit stamps and non-exit sequence-1 observations on a same-pid exit stamp as LIFETIME_AMBIGUOUS, without interpreting a successor.	26-equal-exit-stamps 27-first-on-exit-stamp	M40_IGNORE_EQUAL_EXIT_STAMPS M41_SPLIT_EQUAL_STAMP_SUCCESSOR
+C26	Reject a nonzero word with flag 256 as FIELD_COMBINATION.	29-unknown-word-nonzero	M42_ACCEPT_NONZERO_UNKNOWN_WORD
+C27	Require a termination-bound kind 66 to end exactly at its lifetime's exit stamp; a mismatch is LIFETIME_STRUCTURE.	30-termination-bound-mismatch	M43_IGNORE_TERMINATION_BOUND
+C28	An unavailable final write-error count is WRITER_STATUS_UNKNOWN, not zero.	31-writer-status-unknown	M44_UNKNOWN_WRITE_ERRORS_AS_ZERO
+C29	Reject a boolean integer field as MALFORMED_INPUT before byte serialisation.	32-malformed-sequence-boolean	M45_COERCE_BOOLEAN_SEQUENCE
+C30	Assemble a 32-byte text message using its additional all-zero terminating chunk before applying run-invalid reason priority.	33-exact-chunk-invalid-text	M46_REJECT_ZERO_TERMINATING_CHUNK
+C31	Reject the preemption model full as SETTING_UNSAFE even when both phases agree.	34-unsafe-preemption	M47_ALLOW_UNSAFE_EQUAL_MODEL
+C32	Emit a lifetime only when it has at least one assigned process observation.	01-two-lifetimes 02-reuse-delayed-exit 22-test-only-kinds 23-raw-field-roles	M48_EMIT_EMPTY_TRAILING_LIFETIME

@@ -1,0 +1,1426 @@
+{
+  "01-two-lifetimes": {
+    "lifetimes": [
+      {
+        "exit_stamp": 20,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 4096,
+            "flags": 24,
+            "kind": 1,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 1,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 10,
+            "val": 1
+          },
+          {
+            "end": 4100,
+            "flags": 16,
+            "kind": 1,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 2,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 11,
+            "val": 0
+          },
+          {
+            "end": 18,
+            "flags": 16,
+            "kind": 20,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 2,
+            "seq": 3,
+            "slp0": 0,
+            "slp1": 3,
+            "ts": 12,
+            "val": 2
+          },
+          {
+            "end": 20,
+            "flags": 16,
+            "kind": 50,
+            "pid": 7,
+            "pre0": 2,
+            "pre1": 2,
+            "seq": 4,
+            "slp0": 3,
+            "slp1": 3,
+            "ts": 20,
+            "val": 0
+          }
+        ],
+        "pid": 7
+      },
+      {
+        "exit_stamp": 40,
+        "lifetime_index": 1,
+        "observations": [
+          {
+            "end": 30,
+            "flags": 24,
+            "kind": 32,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 1,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 30,
+            "val": 3
+          },
+          {
+            "end": 40,
+            "flags": 16,
+            "kind": 50,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 2,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 40,
+            "val": 0
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "run": {
+      "nice_opt_in": false,
+      "records": [
+        {
+          "end": 50,
+          "flags": 16,
+          "kind": 78,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 60,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 50,
+          "val": 0
+        }
+      ],
+      "test_only_kinds_present": false,
+      "writer_close_status": "OK",
+      "writer_write_errors": 0
+    },
+    "status": "VALID"
+  },
+  "02-reuse-delayed-exit": {
+    "lifetimes": [
+      {
+        "exit_stamp": 20,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 10,
+            "flags": 24,
+            "kind": 30,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 1,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 10,
+            "val": 0
+          },
+          {
+            "end": 20,
+            "flags": 16,
+            "kind": 50,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 2,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 20,
+            "val": 0
+          }
+        ],
+        "pid": 7
+      },
+      {
+        "exit_stamp": 40,
+        "lifetime_index": 1,
+        "observations": [
+          {
+            "end": 30,
+            "flags": 24,
+            "kind": 32,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 1,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 30,
+            "val": 9
+          },
+          {
+            "end": 40,
+            "flags": 16,
+            "kind": 50,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 2,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 40,
+            "val": 0
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "run": {
+      "nice_opt_in": false,
+      "records": [
+        {
+          "end": 50,
+          "flags": 16,
+          "kind": 78,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 60,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 50,
+          "val": 0
+        }
+      ],
+      "test_only_kinds_present": false,
+      "writer_close_status": "OK",
+      "writer_write_errors": 0
+    },
+    "status": "VALID"
+  },
+  "03-sequence-gap": {
+    "reason": "SEQUENCE_GAP",
+    "status": "INVALID"
+  },
+  "04-sequence-duplicate": {
+    "reason": "SEQUENCE_DUPLICATE",
+    "status": "INVALID"
+  },
+  "05-first-flag-missing": {
+    "reason": "FIRST_FLAG",
+    "status": "INVALID"
+  },
+  "06-first-flag-misplaced": {
+    "reason": "FIRST_FLAG",
+    "status": "INVALID"
+  },
+  "07-only-stop-observation": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 30,
+            "flags": 2104,
+            "kind": 53,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 2,
+            "seq": 1,
+            "slp0": 0,
+            "slp1": 5,
+            "ts": 10,
+            "val": 1
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "run": {
+      "nice_opt_in": false,
+      "records": [
+        {
+          "end": 30,
+          "flags": 16,
+          "kind": 79,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 30,
+          "val": 0
+        },
+        {
+          "end": 30,
+          "flags": 16,
+          "kind": 78,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 40,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 30,
+          "val": 0
+        }
+      ],
+      "test_only_kinds_present": false,
+      "writer_close_status": "OK",
+      "writer_write_errors": 0
+    },
+    "status": "VALID"
+  },
+  "08-terminal-missing": {
+    "reason": "UNFINISHED",
+    "status": "INVALID"
+  },
+  "09-terminal-not-last": {
+    "reason": "TERMINAL_NOT_LAST",
+    "status": "INVALID"
+  },
+  "10-terminal-duplicated": {
+    "reason": "TERMINAL_DUPLICATE",
+    "status": "INVALID"
+  },
+  "11-terminal-nonzero": {
+    "reason": "TERMINAL_FAILED",
+    "status": "INVALID"
+  },
+  "12-writer-close-failure": {
+    "reason": "WRITER_CLOSE_FAILED",
+    "status": "INVALID"
+  },
+  "13-unknown-kind": {
+    "reason": "UNKNOWN_KIND",
+    "status": "INVALID"
+  },
+  "14-kind-scoped-reserved-flag": {
+    "reason": "RESERVED_FLAG",
+    "status": "INVALID"
+  },
+  "15-high-flag-bit": {
+    "reason": "RESERVED_FLAG",
+    "status": "INVALID"
+  },
+  "16-refusal-and-failed-run": {
+    "reason": "RUN_INVALID_RECORD",
+    "status": "INVALID"
+  },
+  "17-refusal-and-success-terminal": {
+    "reason": "ADMISSION_REFUSED",
+    "status": "INVALID"
+  },
+  "18-positive-skip-counter": {
+    "reason": "PROGRAM_SKIPPED",
+    "status": "INVALID"
+  },
+  "19-settings-changed": {
+    "reason": "SETTINGS_CHANGED",
+    "status": "INVALID"
+  },
+  "20-nice-opt-in-and-diagnostics": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 10,
+            "flags": 24,
+            "kind": 30,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 1,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 10,
+            "val": 0
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "run": {
+      "nice_opt_in": true,
+      "records": [
+        {
+          "end": 0,
+          "flags": 17,
+          "kind": 71,
+          "pid": 0,
+          "pre0": 3472606529396631918,
+          "pre1": 3548113480641965883,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 0,
+          "val": 4
+        },
+        {
+          "end": 0,
+          "flags": 17,
+          "kind": 71,
+          "pid": 0,
+          "pre0": 49,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 0,
+          "val": 1
+        },
+        {
+          "end": 0,
+          "flags": 17,
+          "kind": 71,
+          "pid": 0,
+          "pre0": 8243112480108406132,
+          "pre1": 7103854,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 0,
+          "val": 2
+        },
+        {
+          "end": 0,
+          "flags": 17,
+          "kind": 71,
+          "pid": 0,
+          "pre0": 1701736302,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 0,
+          "val": 3
+        },
+        {
+          "end": 20,
+          "flags": 16,
+          "kind": 79,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 0
+        },
+        {
+          "end": 0,
+          "flags": 18,
+          "kind": 71,
+          "pid": 0,
+          "pre0": 49,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 0,
+          "val": 1
+        },
+        {
+          "end": 0,
+          "flags": 18,
+          "kind": 71,
+          "pid": 0,
+          "pre0": 8243112480108406132,
+          "pre1": 7103854,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 0,
+          "val": 2
+        },
+        {
+          "end": 0,
+          "flags": 18,
+          "kind": 71,
+          "pid": 0,
+          "pre0": 1701736302,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 0,
+          "val": 3
+        },
+        {
+          "end": 0,
+          "flags": 16,
+          "kind": 70,
+          "pid": 0,
+          "pre0": 8462091215828511603,
+          "pre1": 7020677651335836782,
+          "seq": 0,
+          "slp0": 7308324465885667702,
+          "slp1": 0,
+          "ts": 0,
+          "val": 0
+        },
+        {
+          "end": 3,
+          "flags": 16,
+          "kind": 73,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 0,
+          "val": 0
+        },
+        {
+          "end": 20,
+          "flags": 16,
+          "kind": 78,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 30,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 0
+        }
+      ],
+      "test_only_kinds_present": false,
+      "writer_close_status": "OK",
+      "writer_write_errors": 0
+    },
+    "status": "VALID"
+  },
+  "21-thread-counters": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 10,
+            "flags": 24,
+            "kind": 30,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 1,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 10,
+            "val": 0
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "run": {
+      "nice_opt_in": false,
+      "records": [
+        {
+          "end": 5,
+          "flags": 16,
+          "kind": 77,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 0
+        },
+        {
+          "end": 4,
+          "flags": 16,
+          "kind": 77,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 1
+        },
+        {
+          "end": 0,
+          "flags": 16,
+          "kind": 77,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 2
+        },
+        {
+          "end": 0,
+          "flags": 16,
+          "kind": 77,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 3
+        },
+        {
+          "end": 0,
+          "flags": 16,
+          "kind": 77,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 4
+        },
+        {
+          "end": 0,
+          "flags": 16,
+          "kind": 77,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 5
+        },
+        {
+          "end": 0,
+          "flags": 16,
+          "kind": 77,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 6
+        },
+        {
+          "end": 0,
+          "flags": 16,
+          "kind": 77,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 7
+        },
+        {
+          "end": 0,
+          "flags": 16,
+          "kind": 77,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 8
+        },
+        {
+          "end": 0,
+          "flags": 16,
+          "kind": 77,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 9
+        },
+        {
+          "end": 0,
+          "flags": 16,
+          "kind": 77,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 10
+        },
+        {
+          "end": 0,
+          "flags": 16,
+          "kind": 77,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 11
+        },
+        {
+          "end": 2,
+          "flags": 16,
+          "kind": 77,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 12
+        },
+        {
+          "end": 0,
+          "flags": 16,
+          "kind": 77,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 13
+        },
+        {
+          "end": 0,
+          "flags": 16,
+          "kind": 77,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 14
+        },
+        {
+          "end": 0,
+          "flags": 16,
+          "kind": 77,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 15
+        },
+        {
+          "end": 20,
+          "flags": 16,
+          "kind": 78,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 30,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 20,
+          "val": 0
+        }
+      ],
+      "test_only_kinds_present": false,
+      "writer_close_status": "OK",
+      "writer_write_errors": 0
+    },
+    "status": "VALID"
+  },
+  "22-test-only-kinds": {
+    "lifetimes": [
+      {
+        "exit_stamp": 20,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 10,
+            "flags": 24,
+            "kind": 30,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 1,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 10,
+            "val": 0
+          },
+          {
+            "end": 8192,
+            "flags": 0,
+            "kind": 2,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 0,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 11,
+            "val": 5
+          },
+          {
+            "end": 8192,
+            "flags": 0,
+            "kind": 2,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 0,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 11,
+            "val": 5
+          },
+          {
+            "end": 12,
+            "flags": 1,
+            "kind": 40,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 0,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 12,
+            "val": 0
+          },
+          {
+            "end": 13,
+            "flags": 0,
+            "kind": 41,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 0,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 13,
+            "val": 0
+          },
+          {
+            "end": 14,
+            "flags": 0,
+            "kind": 40,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 0,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 14,
+            "val": 0
+          },
+          {
+            "end": 15,
+            "flags": 0,
+            "kind": 42,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 0,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 15,
+            "val": 0
+          },
+          {
+            "end": 16,
+            "flags": 0,
+            "kind": 41,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 0,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 16,
+            "val": 0
+          },
+          {
+            "end": 4096,
+            "flags": 16,
+            "kind": 64,
+            "pid": 7,
+            "pre0": 4096,
+            "pre1": 123,
+            "seq": 0,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 17,
+            "val": 1
+          },
+          {
+            "end": 20,
+            "flags": 16,
+            "kind": 50,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 2,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 20,
+            "val": 0
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "run": {
+      "nice_opt_in": false,
+      "records": [
+        {
+          "end": 30,
+          "flags": 16,
+          "kind": 78,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 40,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 30,
+          "val": 0
+        }
+      ],
+      "test_only_kinds_present": true,
+      "writer_close_status": "OK",
+      "writer_write_errors": 0
+    },
+    "status": "VALID"
+  },
+  "23-raw-field-roles": {
+    "lifetimes": [
+      {
+        "exit_stamp": 80,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 4096,
+            "flags": 24,
+            "kind": 60,
+            "pid": 7,
+            "pre0": 18446744073709551602,
+            "pre1": 1,
+            "seq": 1,
+            "slp0": 1107968,
+            "slp1": 4096,
+            "ts": 10,
+            "val": 524801
+          },
+          {
+            "end": 20,
+            "flags": 272,
+            "kind": 20,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 2,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 10,
+            "val": 0
+          },
+          {
+            "end": 4096,
+            "flags": 16,
+            "kind": 60,
+            "pid": 7,
+            "pre0": 18446744073709551602,
+            "pre1": 1,
+            "seq": 3,
+            "slp0": 1052928,
+            "slp1": 4096,
+            "ts": 25,
+            "val": 524802
+          },
+          {
+            "end": 30,
+            "flags": 148,
+            "kind": 22,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 4,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 25,
+            "val": 167772161
+          },
+          {
+            "end": 40,
+            "flags": 560,
+            "kind": 66,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 5,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 35,
+            "val": 2
+          },
+          {
+            "end": 40,
+            "flags": 16,
+            "kind": 30,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 6,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 40,
+            "val": 0
+          },
+          {
+            "end": 45,
+            "flags": 16,
+            "kind": 31,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 7,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 45,
+            "val": 0
+          },
+          {
+            "end": 47,
+            "flags": 16,
+            "kind": 62,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 8,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 46,
+            "val": 0
+          },
+          {
+            "end": 49,
+            "flags": 16,
+            "kind": 63,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 9,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 48,
+            "val": 16909060
+          },
+          {
+            "end": 4096,
+            "flags": 16,
+            "kind": 60,
+            "pid": 7,
+            "pre0": 18446744073709551602,
+            "pre1": 1,
+            "seq": 10,
+            "slp0": 4352,
+            "slp1": 4096,
+            "ts": 50,
+            "val": 525316
+          },
+          {
+            "end": 60,
+            "flags": 16,
+            "kind": 61,
+            "pid": 7,
+            "pre0": 3,
+            "pre1": 1,
+            "seq": 11,
+            "slp0": 1,
+            "slp1": 0,
+            "ts": 50,
+            "val": 1
+          },
+          {
+            "end": 8192,
+            "flags": 80,
+            "kind": 1,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 12,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 60,
+            "val": 1
+          },
+          {
+            "end": 65,
+            "flags": 16,
+            "kind": 68,
+            "pid": 7,
+            "pre0": 2,
+            "pre1": 2,
+            "seq": 13,
+            "slp0": 3,
+            "slp1": 3,
+            "ts": 61,
+            "val": 1
+          },
+          {
+            "end": 70,
+            "flags": 16,
+            "kind": 67,
+            "pid": 7,
+            "pre0": 2,
+            "pre1": 2,
+            "seq": 14,
+            "slp0": 3,
+            "slp1": 3,
+            "ts": 70,
+            "val": 295
+          },
+          {
+            "end": 80,
+            "flags": 1072,
+            "kind": 66,
+            "pid": 7,
+            "pre0": 2,
+            "pre1": 2,
+            "seq": 15,
+            "slp0": 3,
+            "slp1": 3,
+            "ts": 75,
+            "val": 1
+          },
+          {
+            "end": 80,
+            "flags": 16,
+            "kind": 50,
+            "pid": 7,
+            "pre0": 2,
+            "pre1": 2,
+            "seq": 16,
+            "slp0": 3,
+            "slp1": 3,
+            "ts": 80,
+            "val": 0
+          }
+        ],
+        "pid": 7
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 100,
+            "flags": 2104,
+            "kind": 54,
+            "pid": 8,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 1,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 90,
+            "val": 167772162
+          }
+        ],
+        "pid": 8
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 100,
+            "flags": 24,
+            "kind": 68,
+            "pid": 9,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 1,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 95,
+            "val": 3
+          }
+        ],
+        "pid": 9
+      }
+    ],
+    "run": {
+      "nice_opt_in": false,
+      "records": [
+        {
+          "end": 100,
+          "flags": 16,
+          "kind": 78,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 110,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 100,
+          "val": 0
+        }
+      ],
+      "test_only_kinds_present": false,
+      "writer_close_status": "OK",
+      "writer_write_errors": 0
+    },
+    "status": "VALID"
+  },
+  "24-sequence-regression": {
+    "reason": "SEQUENCE_REGRESSION",
+    "status": "INVALID"
+  },
+  "25-post-terminal-write-error": {
+    "reason": "WRITE_ERROR",
+    "status": "INVALID"
+  },
+  "26-equal-exit-stamps": {
+    "reason": "LIFETIME_AMBIGUOUS",
+    "status": "INVALID"
+  },
+  "27-first-on-exit-stamp": {
+    "reason": "LIFETIME_AMBIGUOUS",
+    "status": "INVALID"
+  },
+  "28-reordered-within-lifetime": {
+    "lifetimes": [
+      {
+        "exit_stamp": 20,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 4096,
+            "flags": 24,
+            "kind": 1,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 1,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 10,
+            "val": 1
+          },
+          {
+            "end": 4100,
+            "flags": 16,
+            "kind": 1,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 2,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 11,
+            "val": 0
+          },
+          {
+            "end": 18,
+            "flags": 16,
+            "kind": 20,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 2,
+            "seq": 3,
+            "slp0": 0,
+            "slp1": 3,
+            "ts": 12,
+            "val": 2
+          },
+          {
+            "end": 20,
+            "flags": 16,
+            "kind": 50,
+            "pid": 7,
+            "pre0": 2,
+            "pre1": 2,
+            "seq": 4,
+            "slp0": 3,
+            "slp1": 3,
+            "ts": 20,
+            "val": 0
+          }
+        ],
+        "pid": 7
+      },
+      {
+        "exit_stamp": 40,
+        "lifetime_index": 1,
+        "observations": [
+          {
+            "end": 30,
+            "flags": 24,
+            "kind": 32,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 1,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 30,
+            "val": 3
+          },
+          {
+            "end": 40,
+            "flags": 16,
+            "kind": 50,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 2,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 40,
+            "val": 0
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "run": {
+      "nice_opt_in": false,
+      "records": [
+        {
+          "end": 50,
+          "flags": 16,
+          "kind": 78,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 60,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 50,
+          "val": 0
+        }
+      ],
+      "test_only_kinds_present": false,
+      "writer_close_status": "OK",
+      "writer_write_errors": 0
+    },
+    "status": "VALID"
+  },
+  "29-unknown-word-nonzero": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "30-termination-bound-mismatch": {
+    "reason": "LIFETIME_STRUCTURE",
+    "status": "INVALID"
+  },
+  "31-writer-status-unknown": {
+    "reason": "WRITER_STATUS_UNKNOWN",
+    "status": "INVALID"
+  },
+  "32-malformed-sequence-boolean": {
+    "reason": "MALFORMED_INPUT",
+    "status": "INVALID"
+  },
+  "33-exact-chunk-invalid-text": {
+    "reason": "RUN_INVALID_RECORD",
+    "status": "INVALID"
+  },
+  "34-unsafe-preemption": {
+    "reason": "SETTING_UNSAFE",
+    "status": "INVALID"
+  },
+  "35-known-before-unknown-word": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 4096,
+            "flags": 24,
+            "kind": 1,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 1,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 5,
+            "val": 5
+          },
+          {
+            "end": 20,
+            "flags": 272,
+            "kind": 20,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 2,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 10,
+            "val": 0
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "run": {
+      "nice_opt_in": false,
+      "records": [
+        {
+          "end": 30,
+          "flags": 16,
+          "kind": 78,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 40,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 30,
+          "val": 0
+        }
+      ],
+      "test_only_kinds_present": false,
+      "writer_close_status": "OK",
+      "writer_write_errors": 0
+    },
+    "status": "VALID"
+  }
+}

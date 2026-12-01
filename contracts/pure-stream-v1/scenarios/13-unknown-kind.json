@@ -1,0 +1,9 @@
+{
+  "id":"13-unknown-kind",
+  "description":"Proposed identity kind 81 is not part of this profile.",
+  "inputs":{"writer_close_status":"OK","writer_write_errors":0},
+  "records":[
+    {"kind":81},
+    {"kind":78,"ts":20,"end":20,"pre1":30,"flags":16}
+  ]
+}

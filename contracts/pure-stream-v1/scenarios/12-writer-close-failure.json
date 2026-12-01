@@ -1,0 +1,8 @@
+{
+  "id":"12-writer-close-failure",
+  "description":"The supplied writer close status reports failure after a success terminal.",
+  "inputs":{"writer_close_status":"ERROR","writer_write_errors":0},
+  "records":[
+    {"kind":78,"ts":20,"end":20,"pre1":30,"flags":16}
+  ]
+}
