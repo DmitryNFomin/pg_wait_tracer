@@ -1,0 +1,1 @@
+{"id":"54-failure-test-ordinal","description":"Task-birth bit is clear and the test ordinal is zero.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":60,"pid":7,"seq":1,"ts":10,"end":4096,"flags":24,"pre0":18446744073709551602,"pre1":0,"slp0":59392,"slp1":4096,"val":513},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

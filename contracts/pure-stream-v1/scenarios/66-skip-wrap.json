@@ -1,0 +1,1 @@
+{"id":"66-skip-wrap","description":"Unsigned skip subtraction wraps from maximum uint64 to zero.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":69,"end":1,"pre0":18446744073709551615,"slp0":102,"flags":16},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

@@ -1,0 +1,1 @@
+{"id":"148-priority-malformed-kind","description":"A boolean sequence and an unknown kind coexist.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":30,"pid":7,"seq":true,"ts":10,"end":10,"flags":24},{"kind":81},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

@@ -1,6 +1,6 @@
 # pure-stream-v1 — the frozen recorder's 64-byte record stream (Refs #1007)
 
-Revision r2 describes the stream emitted by the frozen test build k22: its wire layout,
+Revision r3 describes the stream emitted by the frozen test build k22: its wire layout,
 record grammar, process lifetimes, sequencing, whole-run validity and raw projection. It also
 defines the authorised reader nice-value opt-in category, which k22 does not yet emit.
 `VALID` is a statement about the supplied bytes and the two writer inputs, not qualification
@@ -8,35 +8,47 @@ of a recorder or proof of coverage, accuracy or completeness. It does not author
 a number. This increment defines no durations, accounting buckets, windows, storage format
 or partial-run salvage. No product implementation of this contract exists yet.
 
-- `CONTRACT.md`: written by the design adviser. Revision r2 (`REVISION-r2.md`) applies the
-  twelve findings of an independent challenge. Both files are preserved verbatim.
-- `CLAIMS.tsv` and `MUTANTS.md`: the claim inventory and required deliberately broken versions;
-  these files do not establish passing implementation status.
-- `scenarios/*.json`: 35 inputs, no expected values.
-- `oracle-v1/`: two answer sets written independently from the contract files only, one by
-  gpt-6.1-sol via codex (`answers-sol.md`) and one by Claude Sonnet (`answers-sonnet.md`), in
-  directories holding no product code and no other answers. `TASK.md` is the instruction both
-  received. Neither reported ambiguity. Extracting and comparing their full parsed result
-  objects gives 35 of 35 identical.
-- `expected.json`: those agreed result objects, extracted mechanically by
-  `oracle-v1/extract_expected.py`, keyed by scenario id with keys sorted. `--check` compares
-  both answer sets and this file without writing a file; missing scenarios or differences fail.
-- `reference/`: the reference evaluator (`validate.py`, Python standard library), written by
-  gpt-6.1-sol from the same contract and scenario inputs, with no answers in its directory.
-  Its instructions and report are preserved as `TASK.md` and `REPORT.md`. Running it over
-  all 35 scenarios gives 35 of 35 result objects equal to `expected.json`. It is a reference
-  evaluator for differential testing, not product code. `run_all.py` performs this comparison
-  without keeping generated results.
-- `reference/migration-check.tsv`: the supplied migration check for 86 kept raw streams of
-  frozen test build k22. Its first comment records the external-input boundary and supplied
-  writer status. Those raw inputs are not included here; this is migration evidence, never
-  a source of expected answers or qualification evidence.
+- `CONTRACT.md` and the 143 new `scenarios/*.json` inputs were written by the design adviser.
+  The supplied contract, claim inventory (`CLAIMS.tsv`), required deliberately broken versions
+  (`MUTANTS.md`) and revision notes (`REVISION-r3.md`) are preserved verbatim. These files
+  do not establish passing implementation status. There are 178 scenario inputs, with no
+  expected values; the original 35 scenario files are unchanged.
+- `oracle-v1/` preserves the r2 answer round unchanged: independent answers by gpt-6.1-sol
+  via codex and Claude Sonnet, their task and their extractor.
+  Its `extract_expected.py` was written for the 35 scenarios of r2: run against this directory it reports
+  the 143 newer scenarios as missing from the r2 answers and fails. It is kept as history; use `oracle-v2/`.
+- `oracle-v2/` preserves the r3 task and independent answers. Set A (`answers-sol.md`) was
+  written by gpt-6.1-sol via codex over all 178 scenarios. Set B was written by three
+  separate Claude Sonnet sessions, each given only the contract, task and scenarios and
+  assigned one range: 1–65 (`answers-sonnet-a.md`), 66–121 (`answers-sonnet-b.md`) and
+  122–178 (`answers-sonnet-c.md`). Both sides used helper scripts of their own.
+  Their parsed objects were identical on 177 of 178 scenarios. In scenario 28, set B
+  ordered one process's observations differently. A further isolated Claude Sonnet session
+  derived scenario 28 alone (`answers-tiebreak-28.md`); its object equals set A's and the
+  r2 answer. No author reported an ambiguity. The independent review of r2 showed that
+  such reports are not evidence that the text is complete.
+- `expected.json` contains the answer-file objects, extracted mechanically by
+  `oracle-v2/extract_expected.py`, keyed by scenario id with keys sorted. The extractor
+  requires complete, disjoint set-B ranges, one JSON block per scenario, agreement except
+  for scenario 28, and a tie-break equal to A and different from B. `--check` compares this
+  result with the existing file without writing a file. All 35 r2 entries remain equal
+  as parsed JSON to their counterparts in r3.
+- `reference/` contains the Python standard-library reference evaluator (`validate.py`),
+  brought to r3 by gpt-6.1-sol from the contract and scenarios only, starting from its own
+  r2 evaluator. Its supplied instructions and report are preserved as `TASK.md` and
+  `REPORT.md`. Its result objects equal `expected.json` on all 178 scenarios. It is a
+  reference evaluator for differential testing, not product code. `run_all.py` performs
+  this comparison without keeping generated results.
+- `reference/migration-check.tsv` was re-run with the r3 evaluator over 86 kept raw streams
+  of frozen test build k22. Its first comment records the external-input boundary and
+  supplied writer status. Those raw inputs are not included here; this is migration
+  evidence, never a source of expected answers or qualification evidence.
 
 Re-run the independent-answer comparison and reference evaluation:
 
 ```sh
 cd contracts/pure-stream-v1
-python3 -I oracle-v1/extract_expected.py --check
+python3 -I oracle-v2/extract_expected.py --check
 python3 -I reference/run_all.py
 ```
 
@@ -67,18 +79,9 @@ The decision text `D` is also issue
 #1007, comment 7292048943. The frozen recorder sources are due to enter the repository with the unit that ports
 the recorder; until then the contract's normative text stands on its own and the citations are provenance only.
 
-## Points no scenario pins (to be decided in the next revision)
+## Revision history
 
-An independent review found three places where CONTRACT.md leaves a choice that `reference/validate.py` makes
-silently and that none of the 35 scenarios exercises, so the two answer sets never had to agree on them:
-
-- a kind-71 ftrace setting whose text is not an integer: the evaluator answers FIELD_COMBINATION, while the
-  sentence "a present ftrace setting other than "1" is unsafe" can be read as SETTING_UNSAFE;
-- a kind-22 record with neither flag 128 nor flag 256: the evaluator accepts it, while the record table says
-  "either 128 or 256";
-- a kind-2 or kind-41 record with flag 16: the evaluator answers RESERVED_FLAG, while the text treats "flags
-  exactly 0" as a field-combination rule.
-
-Many record kinds also have no scenario at all (the kind-60 hook rules, kinds 61, 64, 68, 69, 70 and others); the
-evaluator's rules for them are checked by no frozen answer. A later revision must add scenarios or deciding
-sentences before an implementation is qualified against this contract.
+- r2: 35 cases; the change that added this contract. `REVISION-r2.md` and `oracle-v1/`
+  retain that history.
+- r3: decides the three points the independent review of r2 found unpinned and adds 143
+  cases for record kinds and rules that had no case, for 178 cases total. See `REVISION-r3.md`.

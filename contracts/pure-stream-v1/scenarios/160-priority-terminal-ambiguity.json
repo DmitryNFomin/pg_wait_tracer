@@ -1,0 +1,1 @@
+{"id":"160-priority-terminal-ambiguity","description":"Failed terminal and equal same-pid exit stamps coexist.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":50,"pid":7,"seq":1,"ts":10,"end":10,"flags":24},{"kind":50,"pid":7,"seq":1,"ts":10,"end":10,"flags":24},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":48,"val":1}]}

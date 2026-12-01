@@ -1,0 +1,1 @@
+{"id":"158-priority-skip-settings","description":"A positive skip and changed settings coexist.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":69,"end":1,"pre1":1,"slp0":102,"flags":16},{"kind":71,"val":3,"flags":17,"text":"none"},{"kind":71,"val":3,"flags":18,"text":"voluntary"},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

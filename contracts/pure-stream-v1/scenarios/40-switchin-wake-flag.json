@@ -1,0 +1,1 @@
+{"id":"40-switchin-wake-flag","description":"A switch-in carries flag 16.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":41,"pid":7,"ts":10,"end":10,"flags":16},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

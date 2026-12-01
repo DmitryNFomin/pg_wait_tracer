@@ -1,0 +1,1 @@
+{"id":"63-pointer-state","description":"Pointer witness state is 3.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":64,"pid":7,"ts":10,"val":3,"flags":16},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

@@ -1,0 +1,1 @@
+{"id":"70-thread-reserved-count","description":"Reserved producer slot 13 has a positive count.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":77,"ts":100,"end":1,"val":13,"flags":16},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

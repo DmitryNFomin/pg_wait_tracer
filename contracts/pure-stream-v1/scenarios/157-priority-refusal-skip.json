@@ -1,0 +1,1 @@
+{"id":"157-priority-refusal-skip","description":"Admission refusal and positive program skip coexist.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":65,"pid":7,"seq":1,"ts":10,"end":0,"flags":24,"val":1},{"kind":69,"end":1,"pre1":1,"slp0":102,"flags":16},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

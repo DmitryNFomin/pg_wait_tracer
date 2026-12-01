@@ -1,0 +1,1 @@
+{"id":"62-address-extent-stop-payload","description":"Stop address extent carries nonzero accounting.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":68,"pid":7,"seq":1,"ts":10,"end":100,"flags":24,"val":3,"pre0":1,"pre1":1},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

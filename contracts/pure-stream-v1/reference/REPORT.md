@@ -1,20 +1,39 @@
-01-two-lifetimes: VALID; 02-reuse-delayed-exit: VALID
-03-sequence-gap: INVALID SEQUENCE_GAP; 04-sequence-duplicate: INVALID SEQUENCE_DUPLICATE
-05-first-flag-missing: INVALID FIRST_FLAG; 06-first-flag-misplaced: INVALID FIRST_FLAG
-07-only-stop-observation: VALID; 08-terminal-missing: INVALID UNFINISHED
-09-terminal-not-last: INVALID TERMINAL_NOT_LAST; 10-terminal-duplicated: INVALID TERMINAL_DUPLICATE
-11-terminal-nonzero: INVALID TERMINAL_FAILED; 12-writer-close-failure: INVALID WRITER_CLOSE_FAILED
-13-unknown-kind: INVALID UNKNOWN_KIND; 14-kind-scoped-reserved-flag: INVALID RESERVED_FLAG
-15-high-flag-bit: INVALID RESERVED_FLAG; 16-refusal-and-failed-run: INVALID RUN_INVALID_RECORD
-17-refusal-and-success-terminal: INVALID ADMISSION_REFUSED; 18-positive-skip-counter: INVALID PROGRAM_SKIPPED
-19-settings-changed: INVALID SETTINGS_CHANGED; 20-nice-opt-in-and-diagnostics: VALID
-21-thread-counters: VALID; 22-test-only-kinds: VALID
-23-raw-field-roles: VALID; 24-sequence-regression: INVALID SEQUENCE_REGRESSION
-25-post-terminal-write-error: INVALID WRITE_ERROR; 26-equal-exit-stamps: INVALID LIFETIME_AMBIGUOUS
-27-first-on-exit-stamp: INVALID LIFETIME_AMBIGUOUS; 28-reordered-within-lifetime: VALID
-29-unknown-word-nonzero: INVALID FIELD_COMBINATION; 30-termination-bound-mismatch: INVALID LIFETIME_STRUCTURE
-31-writer-status-unknown: INVALID WRITER_STATUS_UNKNOWN; 32-malformed-sequence-boolean: INVALID MALFORMED_INPUT
-33-exact-chunk-invalid-text: INVALID RUN_INVALID_RECORD; 34-unsafe-preemption: INVALID SETTING_UNSAFE
-35-known-before-unknown-word: VALID
-Contract ambiguities judged: none. Section 7 dependency rules govern absent terminals and exit stamps.
-Checked all 34 serializable fixtures through the byte decoder and raw-stream CLI; the malformed fixture is rejected before decoding. Boundary checks cover framing, widths, flags, text, priority and lifetimes.
+Contract r3: updated the revision label and audited every section; no scenario-specific rules or additional semantic restrictions.
+Changed duplicate detection to consider only positive sequences (section 8.1): "Duplicate positive sequence numbers are invalid." Zero on a sequenced kind remains FIELD_COMBINATION under section 5.1.
+Moved the existing ftrace syntax check into its own pass (section 6.2): "A non-integer value, including empty text, is FIELD_COMBINATION at priority 4, before setting-change or safety checks." Safety still compares exact bytes.
+Added explanatory mask comments, retaining section 5.3: "Kinds 2 and 41 have an allowed-bit mask of zero: any nonzero flag, including 16 or 8, is RESERVED_FLAG at priority 3, not merely FIELD_COMBINATION."
+Added a joint-absence comment, retaining section 5.1: "Kind 22 may have neither 128 nor 256"; "Their joint absence is not a fault and has no refusal reason or priority". Wrong known-word class and both bits remain FIELD_COMBINATION.
+Expanded refusal comments, retaining section 7: "Reason assignments identify individual faults; the table still selects the earliest applicable reason when multiple faults coexist, including admission refusal and a first-flag fault."
+Sections 1-3 audited: cited sources remain unopened; only supplied bytes and writer evidence decide validity; uint widths, booleans, framing, little-endian layout and raw unsigned helper encoding checked.
+Sections 4-5.3 audited: every enumerated kind, bit mask, required flag, word class, point/span rule, syscall, kind-60 payload restriction, reason domain and unused field checked; no recorder state machine inferred.
+Section 6 audited: run identities, all payload zeros, modular positive skips, program-name NUL, unavailable-counter text, thread slots, terminal result/flags/completion, and pending records checked.
+Sections 6.1-6.3 audited: text offsets, independent interleaving, repeated messages, terminating chunks/padding, exact settings comparisons, optional phases, and unique early fixed opt-in checked.
+Section 7 audited: all 22 reasons retain the closed priority order; terminal-dependent comparisons run only with exactly one terminal; exit-dependent comparisons require a resolved lifetime exit.
+Section 8 audited: whole-stream pid reuse, exact ambiguity conditions, ts-based assignment, closure-based ordering, final exits, span bounds, contiguous sequences, first flags and stable unsequenced ties checked.
+Sections 9-10 audited: exact invalid/valid schemas, raw eleven-field records, numeric lifetime order, physical run-record order and exact booleans retained; no durations, aggregates, inferred events or salvage.
+Section 11 audited: mandatory fixture structure and writer inputs, zero expansion, all logical widths/types, ASCII shorthand exclusion/length/NUL checks, and serialize-before-decode separation checked.
+Contract ambiguities judged: none. Explicit r3 clarifications and dependency/priority rules resolve the potentially competing readings; no AMBIGUOUS exit was needed.
+Scenario outcomes below group full scenario ids by status and reason; VALID has no reason. Results are saved individually as results/<id>.json.
+VALID (no reason): 01-two-lifetimes, 02-reuse-delayed-exit, 07-only-stop-observation, 118-text-interleaving, 132-tied-lifetime-order, 147-empty-recording, 172-text-phase-interleaving, 20-nice-opt-in-and-diagnostics, 21-thread-counters, 22-test-only-kinds, 23-raw-field-roles, 28-reordered-within-lifetime, 35-known-before-unknown-word, 38-file-entry-word, 43-failure-pairs, 57-extent-and-pointer-variants
+INVALID MALFORMED_INPUT: 148-priority-malformed-kind, 32-malformed-sequence-boolean
+INVALID UNKNOWN_KIND: 13-unknown-kind, 142-disabled-kind, 143-removed-kind, 149-priority-kind-flag
+INVALID RESERVED_FLAG: 14-kind-scoped-reserved-flag, 15-high-flag-bit, 150-priority-flag-field, 166-stop-caller-flag, 167-epoll-nonwait-exit-flag, 168-file-nonwait-owner-flag, 169-unresolved-exit-read, 39-witness-wake-flag, 40-switchin-wake-flag, 41-witness-other-flag, 42-switchin-other-flag
+INVALID FIELD_COMBINATION: 100-diagnostic-accounting, 101-scheduler-word, 102-scheduler-stamps, 103-stop-53-stamp, 104-stop-54-stamp, 105-stop-61-stamp, 106-stop-68-stamp, 109-thread-stop-stamp, 110-pending-stop-stamp, 111-unused-run-payload, 112-terminal-stamps, 113-terminal-completion, 114-terminal-result-domain, 115-terminal-result-flags, 119-text-orphan, 120-text-skip, 121-text-restart, 122-text-unterminated, 123-text-padding, 124-text-phase, 128-optin-after-process, 129-optin-after-pending, 130-optin-stop-phase, 131-optin-spelling, 138-failure-high-payload, 139-failure-file-syscall, 140-failure-zero-address, 141-diagnostic-mode-missing, 144-text-stamp, 145-invalid-text-category, 146-pending-payload, 151-priority-field-unfinished, 170-failure-exit-retry, 171-text-repeated-offset, 29-unknown-word-nonzero, 36-ftrace-noninteger, 37-ftrace-empty, 44-failure-pair, 45-failure-end-store-pair, 46-failure-end-store-injection, 47-failure-reserved-payload, 48-failure-positive-helper, 49-failure-owner-state, 50-failure-syscall, 51-failure-hook-syscall, 52-failure-ordinal, 53-failure-address, 54-failure-test-ordinal, 55-failure-injected-errno, 56-failure-injected-birth, 58-store-extent-reason, 59-store-extent-unused, 60-address-extent-reason, 61-address-extent-point, 62-address-extent-stop-payload, 63-pointer-state, 64-pointer-unused, 65-skip-zero, 67-skip-delta, 68-skip-name, 69-unavailable-text, 70-thread-reserved-count, 71-thread-id, 72-setting-category, 73-optin-duplicate, 74-process-pid, 75-positive-sequence, 76-diagnostic-sequence, 77-run-identity, 78-run-sequence, 79-ordinary-mode-bit, 80-point-pre, 81-point-sleep, 82-point-stamps, 83-marker-word, 84-exit-state, 85-span-zero-start, 86-span-reversed, 87-known-epoll-zero, 88-known-file-class, 89-both-word-flags, 90-stop-end-flag, 91-stop-boundary-flag, 92-unresolved-end-flag, 93-unresolved-caller-word, 94-nonwait-epoll-word, 95-nonwait-file-word, 96-entry-missing-syscall, 97-refusal-sequence, 98-refusal-reason, 99-refusal-unused
+INVALID UNFINISHED: 08-terminal-missing, 137-dependency-no-terminal, 175-priority-unfinished-writer
+INVALID TERMINAL_DUPLICATE: 10-terminal-duplicated, 152-priority-duplicate-writer, 176-dependency-two-terminals
+INVALID TERMINAL_NOT_LAST: 09-terminal-not-last, 153-priority-position-writer
+INVALID WRITER_STATUS_UNKNOWN: 117-close-unknown, 154-priority-unknown-close, 31-writer-status-unknown
+INVALID WRITER_CLOSE_FAILED: 12-writer-close-failure, 155-priority-close-write
+INVALID WRITE_ERROR: 116-terminal-write-count, 156-priority-write-invalid, 25-post-terminal-write-error
+INVALID RUN_INVALID_RECORD: 16-refusal-and-failed-run, 173-multiple-invalid-messages, 33-exact-chunk-invalid-text
+INVALID ADMISSION_REFUSED: 136-refusal-missing-first, 157-priority-refusal-skip, 17-refusal-and-success-terminal
+INVALID PROGRAM_SKIPPED: 158-priority-skip-settings, 18-positive-skip-counter, 66-skip-wrap
+INVALID SETTINGS_CHANGED: 126-ftrace-change, 127-same-phase-change, 19-settings-changed
+INVALID SETTING_UNSAFE: 125-ftrace-unsafe, 159-priority-unsafe-terminal, 174-ftrace-plus-one, 34-unsafe-preemption
+INVALID TERMINAL_FAILED: 11-terminal-nonzero, 160-priority-terminal-ambiguity, 177-terminal-result-two
+INVALID LIFETIME_AMBIGUOUS: 161-priority-ambiguity-structure, 26-equal-exit-stamps, 27-first-on-exit-stamp
+INVALID LIFETIME_STRUCTURE: 107-exit-61-stamp, 108-exit-68-stamp, 133-exit-not-final, 134-span-crosses-exit, 162-priority-structure-duplicate, 30-termination-bound-mismatch
+INVALID SEQUENCE_DUPLICATE: 04-sequence-duplicate, 163-priority-duplicate-regression
+INVALID SEQUENCE_REGRESSION: 135-span-order-regression, 164-priority-regression-gap, 24-sequence-regression
+INVALID SEQUENCE_GAP: 03-sequence-gap, 165-priority-gap-first
+INVALID FIRST_FLAG: 05-first-flag-missing, 06-first-flag-misplaced, 178-second-lifetime-first

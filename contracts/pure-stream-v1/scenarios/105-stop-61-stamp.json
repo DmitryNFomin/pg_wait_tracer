@@ -1,0 +1,1 @@
+{"id":"105-stop-61-stamp","description":"Kind 61 closes before the terminal stop.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":61,"pid":7,"seq":1,"ts":10,"end":99,"flags":24,"val":3},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

@@ -1,4 +1,4 @@
-You write the executable reference evaluator for the contract pure-stream-v1 revision r2.
+You write the executable reference evaluator for the contract pure-stream-v1 revision r3.
 
 Use ONLY the files in this directory: CONTRACT.md, scenarios/*.json and this TASK.md. Do not read anything outside
 this directory: no product code, no expected answers, no repository, no web.
@@ -20,3 +20,10 @@ silent: stop with exit status 3 and print "AMBIGUOUS:" with the quoted sentences
 REPORT.md (at most 20 lines): for each scenario the status and reason your evaluator gives, and every contract
 sentence you judged ambiguous in general, whether or not a scenario exercises it.
 When done print one line: DONE and the number of scenarios evaluated.
+
+Revision note for this session: validate.py in this directory is the evaluator written for revision r2 of the
+contract (35 scenarios). CONTRACT.md here is revision r3 and scenarios/ now holds 178 files. Bring validate.py
+to r3: re-read CONTRACT.md in full and check every rule of the evaluator against the r3 text, section by section
+(do not assume a rule is unchanged because the code exists; do not special-case any scenario by id, filename or
+description). REPORT.md may use up to 40 lines and must list every rule you changed or added and the contract
+sentence it rests on.

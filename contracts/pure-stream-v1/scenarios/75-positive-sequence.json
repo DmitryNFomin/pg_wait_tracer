@@ -1,0 +1,1 @@
+{"id":"75-positive-sequence","description":"An ordinary process marker has seq zero.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":30,"pid":7,"seq":0,"ts":10,"end":10,"flags":16},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

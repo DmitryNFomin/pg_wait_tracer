@@ -296,32 +296,688 @@
     "reason": "TERMINAL_DUPLICATE",
     "status": "INVALID"
   },
+  "100-diagnostic-accounting": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "101-scheduler-word": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "102-scheduler-stamps": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "103-stop-53-stamp": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "104-stop-54-stamp": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "105-stop-61-stamp": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "106-stop-68-stamp": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "107-exit-61-stamp": {
+    "reason": "LIFETIME_STRUCTURE",
+    "status": "INVALID"
+  },
+  "108-exit-68-stamp": {
+    "reason": "LIFETIME_STRUCTURE",
+    "status": "INVALID"
+  },
+  "109-thread-stop-stamp": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
   "11-terminal-nonzero": {
     "reason": "TERMINAL_FAILED",
+    "status": "INVALID"
+  },
+  "110-pending-stop-stamp": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "111-unused-run-payload": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "112-terminal-stamps": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "113-terminal-completion": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "114-terminal-result-domain": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "115-terminal-result-flags": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "116-terminal-write-count": {
+    "reason": "WRITE_ERROR",
+    "status": "INVALID"
+  },
+  "117-close-unknown": {
+    "reason": "WRITER_STATUS_UNKNOWN",
+    "status": "INVALID"
+  },
+  "118-text-interleaving": {
+    "lifetimes": [],
+    "run": {
+      "nice_opt_in": false,
+      "records": [
+        {
+          "end": 0,
+          "flags": 17,
+          "kind": 71,
+          "pid": 0,
+          "pre0": 4702111234474983745,
+          "pre1": 4702111234474983745,
+          "seq": 0,
+          "slp0": 4702111234474983745,
+          "slp1": 4702111234474983745,
+          "ts": 0,
+          "val": 2
+        },
+        {
+          "end": 0,
+          "flags": 17,
+          "kind": 71,
+          "pid": 0,
+          "pre0": 49,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 0,
+          "val": 1
+        },
+        {
+          "end": 0,
+          "flags": 18,
+          "kind": 71,
+          "pid": 0,
+          "pre0": 8241996810829983606,
+          "pre1": 121,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 0,
+          "val": 3
+        },
+        {
+          "end": 32,
+          "flags": 17,
+          "kind": 71,
+          "pid": 0,
+          "pre0": 66,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 0,
+          "val": 2
+        },
+        {
+          "end": 0,
+          "flags": 18,
+          "kind": 71,
+          "pid": 0,
+          "pre0": 7954890096655100260,
+          "pre1": 116,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 0,
+          "val": 2
+        },
+        {
+          "end": 0,
+          "flags": 17,
+          "kind": 71,
+          "pid": 0,
+          "pre0": 49,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 0,
+          "val": 1
+        },
+        {
+          "end": 100,
+          "flags": 16,
+          "kind": 78,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 110,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 100,
+          "val": 0
+        }
+      ],
+      "test_only_kinds_present": false,
+      "writer_close_status": "OK",
+      "writer_write_errors": 0
+    },
+    "status": "VALID"
+  },
+  "119-text-orphan": {
+    "reason": "FIELD_COMBINATION",
     "status": "INVALID"
   },
   "12-writer-close-failure": {
     "reason": "WRITER_CLOSE_FAILED",
     "status": "INVALID"
   },
+  "120-text-skip": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "121-text-restart": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "122-text-unterminated": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "123-text-padding": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "124-text-phase": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "125-ftrace-unsafe": {
+    "reason": "SETTING_UNSAFE",
+    "status": "INVALID"
+  },
+  "126-ftrace-change": {
+    "reason": "SETTINGS_CHANGED",
+    "status": "INVALID"
+  },
+  "127-same-phase-change": {
+    "reason": "SETTINGS_CHANGED",
+    "status": "INVALID"
+  },
+  "128-optin-after-process": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "129-optin-after-pending": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
   "13-unknown-kind": {
     "reason": "UNKNOWN_KIND",
+    "status": "INVALID"
+  },
+  "130-optin-stop-phase": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "131-optin-spelling": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "132-tied-lifetime-order": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 0,
+            "flags": 16,
+            "kind": 64,
+            "pid": 3,
+            "pre0": 0,
+            "pre1": 123,
+            "seq": 0,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 2,
+            "val": 0
+          }
+        ],
+        "pid": 3
+      },
+      {
+        "exit_stamp": 20,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 5,
+            "flags": 24,
+            "kind": 30,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 1,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 5,
+            "val": 0
+          },
+          {
+            "end": 20,
+            "flags": 16,
+            "kind": 20,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 2,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 6,
+            "val": 1
+          },
+          {
+            "end": 20,
+            "flags": 16,
+            "kind": 32,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 3,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 20,
+            "val": 0
+          },
+          {
+            "end": 20,
+            "flags": 16,
+            "kind": 50,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 4,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 20,
+            "val": 0
+          },
+          {
+            "end": 8192,
+            "flags": 0,
+            "kind": 2,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 0,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 20,
+            "val": 2
+          },
+          {
+            "end": 4096,
+            "flags": 0,
+            "kind": 2,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 0,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 20,
+            "val": 1
+          }
+        ],
+        "pid": 7
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 20,
+            "flags": 24,
+            "kind": 32,
+            "pid": 8,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 1,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 20,
+            "val": 0
+          }
+        ],
+        "pid": 8
+      }
+    ],
+    "run": {
+      "nice_opt_in": false,
+      "records": [
+        {
+          "end": 100,
+          "flags": 16,
+          "kind": 78,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 110,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 100,
+          "val": 0
+        }
+      ],
+      "test_only_kinds_present": true,
+      "writer_close_status": "OK",
+      "writer_write_errors": 0
+    },
+    "status": "VALID"
+  },
+  "133-exit-not-final": {
+    "reason": "LIFETIME_STRUCTURE",
+    "status": "INVALID"
+  },
+  "134-span-crosses-exit": {
+    "reason": "LIFETIME_STRUCTURE",
+    "status": "INVALID"
+  },
+  "135-span-order-regression": {
+    "reason": "SEQUENCE_REGRESSION",
+    "status": "INVALID"
+  },
+  "136-refusal-missing-first": {
+    "reason": "ADMISSION_REFUSED",
+    "status": "INVALID"
+  },
+  "137-dependency-no-terminal": {
+    "reason": "UNFINISHED",
+    "status": "INVALID"
+  },
+  "138-failure-high-payload": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "139-failure-file-syscall": {
+    "reason": "FIELD_COMBINATION",
     "status": "INVALID"
   },
   "14-kind-scoped-reserved-flag": {
     "reason": "RESERVED_FLAG",
     "status": "INVALID"
   },
+  "140-failure-zero-address": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "141-diagnostic-mode-missing": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "142-disabled-kind": {
+    "reason": "UNKNOWN_KIND",
+    "status": "INVALID"
+  },
+  "143-removed-kind": {
+    "reason": "UNKNOWN_KIND",
+    "status": "INVALID"
+  },
+  "144-text-stamp": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "145-invalid-text-category": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "146-pending-payload": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "147-empty-recording": {
+    "lifetimes": [],
+    "run": {
+      "nice_opt_in": false,
+      "records": [
+        {
+          "end": 0,
+          "flags": 16,
+          "kind": 78,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 0,
+          "val": 0
+        }
+      ],
+      "test_only_kinds_present": false,
+      "writer_close_status": "OK",
+      "writer_write_errors": 0
+    },
+    "status": "VALID"
+  },
+  "148-priority-malformed-kind": {
+    "reason": "MALFORMED_INPUT",
+    "status": "INVALID"
+  },
+  "149-priority-kind-flag": {
+    "reason": "UNKNOWN_KIND",
+    "status": "INVALID"
+  },
   "15-high-flag-bit": {
     "reason": "RESERVED_FLAG",
+    "status": "INVALID"
+  },
+  "150-priority-flag-field": {
+    "reason": "RESERVED_FLAG",
+    "status": "INVALID"
+  },
+  "151-priority-field-unfinished": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "152-priority-duplicate-writer": {
+    "reason": "TERMINAL_DUPLICATE",
+    "status": "INVALID"
+  },
+  "153-priority-position-writer": {
+    "reason": "TERMINAL_NOT_LAST",
+    "status": "INVALID"
+  },
+  "154-priority-unknown-close": {
+    "reason": "WRITER_STATUS_UNKNOWN",
+    "status": "INVALID"
+  },
+  "155-priority-close-write": {
+    "reason": "WRITER_CLOSE_FAILED",
+    "status": "INVALID"
+  },
+  "156-priority-write-invalid": {
+    "reason": "WRITE_ERROR",
+    "status": "INVALID"
+  },
+  "157-priority-refusal-skip": {
+    "reason": "ADMISSION_REFUSED",
+    "status": "INVALID"
+  },
+  "158-priority-skip-settings": {
+    "reason": "PROGRAM_SKIPPED",
+    "status": "INVALID"
+  },
+  "159-priority-unsafe-terminal": {
+    "reason": "SETTING_UNSAFE",
     "status": "INVALID"
   },
   "16-refusal-and-failed-run": {
     "reason": "RUN_INVALID_RECORD",
     "status": "INVALID"
   },
+  "160-priority-terminal-ambiguity": {
+    "reason": "TERMINAL_FAILED",
+    "status": "INVALID"
+  },
+  "161-priority-ambiguity-structure": {
+    "reason": "LIFETIME_AMBIGUOUS",
+    "status": "INVALID"
+  },
+  "162-priority-structure-duplicate": {
+    "reason": "LIFETIME_STRUCTURE",
+    "status": "INVALID"
+  },
+  "163-priority-duplicate-regression": {
+    "reason": "SEQUENCE_DUPLICATE",
+    "status": "INVALID"
+  },
+  "164-priority-regression-gap": {
+    "reason": "SEQUENCE_REGRESSION",
+    "status": "INVALID"
+  },
+  "165-priority-gap-first": {
+    "reason": "SEQUENCE_GAP",
+    "status": "INVALID"
+  },
+  "166-stop-caller-flag": {
+    "reason": "RESERVED_FLAG",
+    "status": "INVALID"
+  },
+  "167-epoll-nonwait-exit-flag": {
+    "reason": "RESERVED_FLAG",
+    "status": "INVALID"
+  },
+  "168-file-nonwait-owner-flag": {
+    "reason": "RESERVED_FLAG",
+    "status": "INVALID"
+  },
+  "169-unresolved-exit-read": {
+    "reason": "RESERVED_FLAG",
+    "status": "INVALID"
+  },
   "17-refusal-and-success-terminal": {
     "reason": "ADMISSION_REFUSED",
+    "status": "INVALID"
+  },
+  "170-failure-exit-retry": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "171-text-repeated-offset": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "172-text-phase-interleaving": {
+    "lifetimes": [],
+    "run": {
+      "nice_opt_in": false,
+      "records": [
+        {
+          "end": 0,
+          "flags": 17,
+          "kind": 71,
+          "pid": 0,
+          "pre0": 4702111234474983745,
+          "pre1": 4702111234474983745,
+          "seq": 0,
+          "slp0": 4702111234474983745,
+          "slp1": 4702111234474983745,
+          "ts": 0,
+          "val": 2
+        },
+        {
+          "end": 0,
+          "flags": 18,
+          "kind": 71,
+          "pid": 0,
+          "pre0": 4702111234474983745,
+          "pre1": 4702111234474983745,
+          "seq": 0,
+          "slp0": 4702111234474983745,
+          "slp1": 4702111234474983745,
+          "ts": 0,
+          "val": 2
+        },
+        {
+          "end": 32,
+          "flags": 17,
+          "kind": 71,
+          "pid": 0,
+          "pre0": 66,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 0,
+          "val": 2
+        },
+        {
+          "end": 32,
+          "flags": 18,
+          "kind": 71,
+          "pid": 0,
+          "pre0": 67,
+          "pre1": 0,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 0,
+          "val": 2
+        },
+        {
+          "end": 100,
+          "flags": 16,
+          "kind": 78,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 110,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 100,
+          "val": 0
+        }
+      ],
+      "test_only_kinds_present": false,
+      "writer_close_status": "OK",
+      "writer_write_errors": 0
+    },
+    "status": "VALID"
+  },
+  "173-multiple-invalid-messages": {
+    "reason": "RUN_INVALID_RECORD",
+    "status": "INVALID"
+  },
+  "174-ftrace-plus-one": {
+    "reason": "SETTING_UNSAFE",
+    "status": "INVALID"
+  },
+  "175-priority-unfinished-writer": {
+    "reason": "UNFINISHED",
+    "status": "INVALID"
+  },
+  "176-dependency-two-terminals": {
+    "reason": "TERMINAL_DUPLICATE",
+    "status": "INVALID"
+  },
+  "177-terminal-result-two": {
+    "reason": "TERMINAL_FAILED",
+    "status": "INVALID"
+  },
+  "178-second-lifetime-first": {
+    "reason": "FIRST_FLAG",
     "status": "INVALID"
   },
   "18-positive-skip-counter": {
@@ -1422,5 +2078,586 @@
       "writer_write_errors": 0
     },
     "status": "VALID"
+  },
+  "36-ftrace-noninteger": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "37-ftrace-empty": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "38-file-entry-word": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 20,
+            "flags": 24,
+            "kind": 22,
+            "pid": 7,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 1,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 10,
+            "val": 167772161
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "run": {
+      "nice_opt_in": false,
+      "records": [
+        {
+          "end": 100,
+          "flags": 16,
+          "kind": 78,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 110,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 100,
+          "val": 0
+        }
+      ],
+      "test_only_kinds_present": false,
+      "writer_close_status": "OK",
+      "writer_write_errors": 0
+    },
+    "status": "VALID"
+  },
+  "39-witness-wake-flag": {
+    "reason": "RESERVED_FLAG",
+    "status": "INVALID"
+  },
+  "40-switchin-wake-flag": {
+    "reason": "RESERVED_FLAG",
+    "status": "INVALID"
+  },
+  "41-witness-other-flag": {
+    "reason": "RESERVED_FLAG",
+    "status": "INVALID"
+  },
+  "42-switchin-other-flag": {
+    "reason": "RESERVED_FLAG",
+    "status": "INVALID"
+  },
+  "43-failure-pairs": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 4096,
+            "flags": 24,
+            "kind": 60,
+            "pid": 1,
+            "pre0": 18446744073709551602,
+            "pre1": 1,
+            "seq": 1,
+            "slp0": 1107970,
+            "slp1": 4096,
+            "ts": 10,
+            "val": 524801
+          }
+        ],
+        "pid": 1
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 4096,
+            "flags": 24,
+            "kind": 60,
+            "pid": 2,
+            "pre0": 18446744073709551602,
+            "pre1": 1,
+            "seq": 1,
+            "slp0": 1052929,
+            "slp1": 4096,
+            "ts": 10,
+            "val": 524802
+          }
+        ],
+        "pid": 2
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 4096,
+            "flags": 24,
+            "kind": 60,
+            "pid": 3,
+            "pre0": 18446744073709551602,
+            "pre1": 1,
+            "seq": 1,
+            "slp0": 4608,
+            "slp1": 4096,
+            "ts": 10,
+            "val": 524803
+          }
+        ],
+        "pid": 3
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 4096,
+            "flags": 24,
+            "kind": 60,
+            "pid": 4,
+            "pre0": 18446744073709551602,
+            "pre1": 1,
+            "seq": 1,
+            "slp0": 75521,
+            "slp1": 4096,
+            "ts": 10,
+            "val": 394244
+          }
+        ],
+        "pid": 4
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 4096,
+            "flags": 24,
+            "kind": 60,
+            "pid": 5,
+            "pre0": 18446744073709551611,
+            "pre1": 9,
+            "seq": 1,
+            "slp0": 109058,
+            "slp1": 4096,
+            "ts": 10,
+            "val": 1029
+          }
+        ],
+        "pid": 5
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 8192,
+            "flags": 24,
+            "kind": 60,
+            "pid": 6,
+            "pre0": 18446744073709551602,
+            "pre1": 1,
+            "seq": 1,
+            "slp0": 75776,
+            "slp1": 4096,
+            "ts": 10,
+            "val": 525830
+          }
+        ],
+        "pid": 6
+      }
+    ],
+    "run": {
+      "nice_opt_in": false,
+      "records": [
+        {
+          "end": 100,
+          "flags": 16,
+          "kind": 78,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 110,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 100,
+          "val": 0
+        }
+      ],
+      "test_only_kinds_present": false,
+      "writer_close_status": "OK",
+      "writer_write_errors": 0
+    },
+    "status": "VALID"
+  },
+  "44-failure-pair": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "45-failure-end-store-pair": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "46-failure-end-store-injection": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "47-failure-reserved-payload": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "48-failure-positive-helper": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "49-failure-owner-state": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "50-failure-syscall": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "51-failure-hook-syscall": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "52-failure-ordinal": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "53-failure-address": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "54-failure-test-ordinal": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "55-failure-injected-errno": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "56-failure-injected-birth": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "57-extent-and-pointer-variants": {
+    "lifetimes": [
+      {
+        "exit_stamp": 20,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 20,
+            "flags": 24,
+            "kind": 61,
+            "pid": 1,
+            "pre0": 9,
+            "pre1": 4,
+            "seq": 1,
+            "slp0": 3,
+            "slp1": 0,
+            "ts": 10,
+            "val": 2
+          },
+          {
+            "end": 20,
+            "flags": 16,
+            "kind": 50,
+            "pid": 1,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 2,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 20,
+            "val": 2
+          }
+        ],
+        "pid": 1
+      },
+      {
+        "exit_stamp": 20,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 20,
+            "flags": 24,
+            "kind": 68,
+            "pid": 2,
+            "pre0": 2,
+            "pre1": 2,
+            "seq": 1,
+            "slp0": 3,
+            "slp1": 3,
+            "ts": 10,
+            "val": 2
+          },
+          {
+            "end": 20,
+            "flags": 16,
+            "kind": 50,
+            "pid": 2,
+            "pre0": 0,
+            "pre1": 0,
+            "seq": 2,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 20,
+            "val": 1
+          }
+        ],
+        "pid": 2
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 100,
+            "flags": 24,
+            "kind": 61,
+            "pid": 3,
+            "pre0": 9,
+            "pre1": 4,
+            "seq": 1,
+            "slp0": 3,
+            "slp1": 0,
+            "ts": 10,
+            "val": 3
+          }
+        ],
+        "pid": 3
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "end": 0,
+            "flags": 16,
+            "kind": 64,
+            "pid": 4,
+            "pre0": 4096,
+            "pre1": 123,
+            "seq": 0,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 10,
+            "val": 0
+          },
+          {
+            "end": 8192,
+            "flags": 16,
+            "kind": 64,
+            "pid": 4,
+            "pre0": 4096,
+            "pre1": 123,
+            "seq": 0,
+            "slp0": 0,
+            "slp1": 0,
+            "ts": 11,
+            "val": 2
+          }
+        ],
+        "pid": 4
+      }
+    ],
+    "run": {
+      "nice_opt_in": false,
+      "records": [
+        {
+          "end": 100,
+          "flags": 16,
+          "kind": 78,
+          "pid": 0,
+          "pre0": 0,
+          "pre1": 110,
+          "seq": 0,
+          "slp0": 0,
+          "slp1": 0,
+          "ts": 100,
+          "val": 0
+        }
+      ],
+      "test_only_kinds_present": true,
+      "writer_close_status": "OK",
+      "writer_write_errors": 0
+    },
+    "status": "VALID"
+  },
+  "58-store-extent-reason": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "59-store-extent-unused": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "60-address-extent-reason": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "61-address-extent-point": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "62-address-extent-stop-payload": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "63-pointer-state": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "64-pointer-unused": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "65-skip-zero": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "66-skip-wrap": {
+    "reason": "PROGRAM_SKIPPED",
+    "status": "INVALID"
+  },
+  "67-skip-delta": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "68-skip-name": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "69-unavailable-text": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "70-thread-reserved-count": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "71-thread-id": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "72-setting-category": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "73-optin-duplicate": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "74-process-pid": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "75-positive-sequence": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "76-diagnostic-sequence": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "77-run-identity": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "78-run-sequence": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "79-ordinary-mode-bit": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "80-point-pre": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "81-point-sleep": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "82-point-stamps": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "83-marker-word": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "84-exit-state": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "85-span-zero-start": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "86-span-reversed": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "87-known-epoll-zero": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "88-known-file-class": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "89-both-word-flags": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "90-stop-end-flag": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "91-stop-boundary-flag": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "92-unresolved-end-flag": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "93-unresolved-caller-word": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "94-nonwait-epoll-word": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "95-nonwait-file-word": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "96-entry-missing-syscall": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "97-refusal-sequence": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "98-refusal-reason": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
+  },
+  "99-refusal-unused": {
+    "reason": "FIELD_COMBINATION",
+    "status": "INVALID"
   }
 }

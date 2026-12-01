@@ -1,6 +1,6 @@
 # pure-stream-v1
 
-Status: contract draft r2 for U1's first increment. Refs #1007.
+Status: contract draft r3 for U1's first increment. Refs #1007.
 
 Consumer: the normaliser stage of U6's reconstruction library.
 
@@ -122,7 +122,7 @@ These kinds require `seq>=1`.
 |---:|---|---|---|
 | 1 | `ts` store observation; `end` probe address; `val` observed/table-supplied word; `A` point snapshot | `BASE`, optionally 64; any uint32 word, including zero | `B:498–511` |
 | 20 | `ts` observed epoll start; `end` observed exit; `val` word; `A` span snapshots | `BASE`; optional 128 or 256, never both; optional 512. Without 256, word is nonzero | `B:368–397` |
-| 22 | `ts` observed file-call start; `end` observed exit; `val` word; `A` span snapshots | `BASE`; optional 4, 512, and either 128 or 256. Without 256, `val>>24=10` | `B:401–457` |
+| 22 | `ts` observed file-call start; `end` observed exit; `val` word; `A` span snapshots | `BASE`; optional 4 and 512; optional 128 or 256, never both. Without 256, `val>>24=10` | `B:401–457` |
 | 30 | Retry marker; `ts=end`; `val=0`; `A` point snapshot | `BASE` | `B:459–474`, `B:219–221` |
 | 31 | Timeout-path marker; `ts=end`; `val=0`; `A` point snapshot | `BASE` | `B:468–474`, `B:219–221` |
 | 32 | Latch-point observation; `ts=end`; `val` word, including zero; `A` point snapshot | `BASE` | `B:477–482`, `B:219–221` |
@@ -137,6 +137,8 @@ These kinds require `seq>=1`.
 | 66 | End not observed: `ts` retained start; `end` later same-leader observation or termination bound; `val` retained word; `A` retained/start and closing snapshots | `BASE` plus 32; optional 4, 256, 512, 1024. Known word is nonzero; if 4 is present with a known word, its high byte is 10. Flag 128 is not generated on this unresolved path | `B:225–234`, `B:259–261`, `L15:4–7` |
 | 67 | Entry not observed: `ts=end` exit observation; `val` exiting syscall number; `A` point snapshot | `BASE` | `B:242–250`, `B:219–221`, `L10:17–19` |
 | 68 | Address-loss extent: `ts` loss/first unavailable hook; `end` closure; `val=1` recovery, 2 process exit, 3 stop | `BASE`. Reasons 1/2 carry a closing point snapshot in `A`; reason 3 has all four accounting fields zero | `B:268–273`, `B:593`, `U:716–719`, `L6:7` |
+
+Kind 22 may have neither 128 nor 256: a successful entry read leaves `k_pending` clear, and those bits are added only by the pending-read exit path (`B:409–415`, `B:426`, `B:437–444`). Their joint absence is not a fault and has no refusal reason or priority; a wrong known-word class or both bits together is `FIELD_COMBINATION` at priority 4.
 
 For span kinds 20, 22, 53, 54, 61, 62, 63, 66 and 68, require `0<ts<=end`. These are field-order checks, not duration calculations.
 
@@ -203,6 +205,8 @@ These records require `seq=0`, never consume a lifetime sequence number and neve
 | 42 | Scheduler wake: `ts=end`; `val=0`; all `A` zero | Exactly 0 | `B:563–573` |
 | 64 | Pointer-reset witness: `ts` observation, `end` actual cached address or zero, `pre0` expected local address, `pre1` task-birth token, `val` pointer state 0/1/2; `slp0=slp1=0` | Exactly 16 | `B:327–341` |
 
+Kinds 2 and 41 have an allowed-bit mask of zero: any nonzero flag, including 16 or 8, is `RESERVED_FLAG` at priority 3, not merely `FIELD_COMBINATION`. Their emitters construct flags as zero (`B:523`, `B:559`); the general priority table still applies when another fault coexists.
+
 Kind 64's birth token is the boot-relative task-birth value divided by `cfg.tick_ns`; it is not the nanosecond `start_time` carried by kind 60 (`B:83–88`, `B:339`). Preserve it without conversion.
 
 These kinds are accepted as frozen test evidence, visibly retained in output. Their presence does not qualify a production run.
@@ -256,7 +260,7 @@ Kind 71 categories:
 - `val=2`: `uname -v` bytes, informational (`U:101–106`, `U:145`).
 - `val=3`: live preemption model bytes (`U:109–145`).
 
-A present ftrace setting other than `"1"` is unsafe. A present preemption model other than `"none"` or `"voluntary"` is unsafe. Test bypasses do not establish production support (`U:550–553`, `H:43–46`).
+For category 1, the complete assembled text must match the ASCII grammar `[+-]?[0-9]+`, without whitespace: an optional sign followed by one or more decimal digits. A non-integer value, including empty text, is `FIELD_COMBINATION` at priority 4, before setting-change or safety checks. The frozen loader converts its integer state to text with `%d`, using -1 for an unreadable value, so it cannot emit alphabetic or empty ftrace text (`U:101–108`, `U:143–145`). A syntactically valid ftrace setting other than the exact bytes `"1"` is `SETTING_UNSAFE` at priority 15; do not trim or numerically normalise it. A present preemption model other than `"none"` or `"voluntary"` is unsafe. Test bypasses do not establish production support (`U:550–553`, `H:43–46`).
 
 Compare present start/stop values of categories 1 and 3. A difference invalidates the whole run even if a kind-72 record or failed terminal was omitted. A second conflicting message for the same category and phase also counts as a changed setting.
 

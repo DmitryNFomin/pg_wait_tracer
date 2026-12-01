@@ -1,0 +1,1 @@
+{"id":"56-failure-injected-birth","description":"An injected hook-4 failure also sets the task-birth bit.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":60,"pid":7,"seq":1,"ts":10,"end":4096,"flags":24,"pre0":18446744073709551602,"pre1":1,"slp0":0,"slp1":4096,"val":656388},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}
