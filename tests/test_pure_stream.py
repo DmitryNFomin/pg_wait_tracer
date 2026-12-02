@@ -48,7 +48,7 @@ class BuildError(HarnessError):
 def build(directory):
     binary = directory / 'driver'
     command = (shlex.split((os.environ.get('CC') or 'cc')) +
-               ['-std=c11', '-O1', '-g', '-Wall', '-Wextra', '-Werror'] +
+               ['-std=c11', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-DPGWT_STREAM_TEST_ALLOCATOR'] +
                shlex.split(os.environ.get('CFLAGS', '')) +
                ['-I' + str(directory), str(directory / 'driver.c'),
                 str(directory / 'pure_stream.c'), '-o', str(binary)])
@@ -149,53 +149,83 @@ def scenarios(binary, fixtures, expected, oracle):
 
 def perturbed(fixtures):
     rng = random.Random(SEED)
-    inputs = []
+    streams = []
     widths = (8, 8, 8, 8, 8, 8, 4, 4, 4, 2, 2)
     offsets = (0, 8, 16, 24, 32, 40, 48, 52, 56, 60, 62)
-    for fixture in fixtures.values():
-        try:
-            original, close, errors = CASES.encode(fixture)
-        except CASES.Malformed:
-            continue
-        for iteration in range(16):
-            records = [original[i:i+64] for i in range(0, len(original), 64)]
-            operation = iteration % 4
-            if not records:
-                continue
-            i = rng.randrange(len(records))
+
+    def edit(records, operation):
+        if not records:
+            records.append(bytes(64))
+        i = rng.randrange(len(records))
+        if operation in (0, 1):
+            record = bytearray(records[i])
             if operation == 0:
                 field = rng.randrange(len(widths))
                 width, offset = widths[field], offsets[field]
-                record = bytearray(records[i])
-                value = rng.choice((0, 1, (1 << (width*8)) - 1, rng.getrandbits(width*8)))
-                old = int.from_bytes(record[offset:offset+width], 'little')
-                if value == old:
-                    value ^= 1
-                record[offset:offset+width] = value.to_bytes(width, 'little')
-                records[i] = bytes(record)
-            elif operation == 1:
+                value = rng.choice((0, 1, (1 << (width*8))-1, rng.getrandbits(width*8)))
+            else:
+                # Relational boundaries use another record's ts OR end. A
+                # delta of zero is deliberate: random uint64s never reach ties.
                 j = rng.randrange(len(records))
                 if len(records) > 1 and j == i:
                     j = (j+1) % len(records)
-                records[i], records[j] = records[j], records[i]
-            elif operation == 2:
-                del records[i]
-            else:
-                records.insert(i, records[i])
-            changed = b''.join(records)
-            if changed != original:
-                inputs.append((changed, close, errors))
-    # Byte framing and writer evidence are also tested directly, independently
-    # of the fixture adapter (and under the selected sanitizers).
-    inputs.extend([(b'\0', 'OK', 0), (b'\0'*63, 'OK', 0), (b'', 'UNKNOWN', None)])
-    return inputs
+                source_offset = rng.choice((0, 8))
+                value = int.from_bytes(records[j][source_offset:source_offset+8], 'little')
+                value = max(0, min(2**64-1, value + rng.choice((-1, 0, 1))))
+                width, offset = 8, rng.choice((0, 8))
+            record[offset:offset+width] = value.to_bytes(width, 'little')
+            records[i] = bytes(record)
+        elif operation == 2:
+            # Insertion after removal reaches arbitrary positions, not swaps.
+            record = records.pop(i)
+            records.insert(rng.randrange(len(records)+1), record)
+        elif operation == 3:
+            del records[i]
+        else:
+            records.insert(rng.randrange(len(records)+1), records[i])
+
+    for fixture in fixtures.values():
+        try:
+            original, _, _ = CASES.encode(fixture)
+        except CASES.Malformed:
+            continue
+        streams.append(original)
+        original_records = [original[i:i+64] for i in range(0, len(original), 64)]
+        for iteration in range(18):
+            records = original_records.copy()
+            # Six each of one, two and three edits; edits compose on the
+            # current stream and can combine field, stamp and structural faults.
+            for step in range(1 + iteration % 3):
+                edit(records, (iteration//3 + step) % 5)
+            streams.append(b''.join(records))
+        # Explicit ts/end equality and both neighbours for every stream.
+        if len(original_records) > 1:
+            for source_offset in (0, 8):
+                for delta in (-1, 0, 1):
+                    records = original_records.copy()
+                    record = bytearray(records[0])
+                    value = int.from_bytes(records[1][source_offset:source_offset+8], 'little')
+                    record[:8] = max(0, min(2**64-1, value+delta)).to_bytes(8, 'little')
+                    records[0] = bytes(record)
+                    streams.append(b''.join(records))
+        # Cover every nonzero framing residue; rotate through fixtures and use
+        # both truncation and padding at lengths beyond the old fixed cases.
+        residue = rng.randrange(1, 64)
+        streams.extend((original[:-residue], original + bytes(rng.getrandbits(8) for _ in range(residue))))
+    streams.extend(bytes(rng.getrandbits(8) for _ in range(64+residue)) for residue in range(1, 64))
+    # All twelve representative writer combinations cross EVERY generated
+    # stream, including originals, compound edits, ties, moves and bad framing.
+    return [(data, close, errors) for data in streams
+            for close in ('OK', 'ERROR', 'UNKNOWN') for errors in (0, 1, 2**64-1, None)]
 
 
 def differential(binary, fixtures, oracle):
     inputs = perturbed(fixtures)
-    if len(inputs) < 2000:
+    if len(inputs) < 20000:
         raise HarnessError('differential corpus too small')
-    actual = run_bytes(binary, inputs)
+    # Bound protocol and JSON memory independently of total corpus size.
+    actual = (answer for begin in range(0, len(inputs), 512)
+              for answer in run_bytes(binary, inputs[begin:begin+512]))
     differences = 0
     for i, (given, answer) in enumerate(zip(inputs, actual)):
         reference = oracle.validate_bytes(*given)
@@ -206,16 +236,18 @@ def differential(binary, fixtures, oracle):
     return differences == 0
 
 
-def claims(passed, killed):
+def claims(passed, killed, failed=()):
     rows = []
     with (CONTRACT / 'CLAIMS.tsv').open() as source:
         for row in csv.DictReader((line for line in source if not line.startswith('#')), delimiter='\t'):
             mutants = row['mutants'].split()
             ids = [re.match(r'M(\d+)', name) for name in mutants]
-            eligible = all(match and 1 <= int(match[1]) <= 48 for match in ids)
+            eligible = all(match and 1 <= int(match[1]) <= 191 for match in ids)
             proven = (eligible and bool(mutants) and set(row['scenarios'].split()) <= passed
                       and all('M' + match[1].zfill(2) in killed for match in ids))
-            rows.append(dict(row, status='PASS' if proven else 'NOT_RUN'))
+            broken = (not set(row['scenarios'].split()) <= passed or
+                      any('M' + match[1].zfill(2) in failed for match in ids if match))
+            rows.append(dict(row, status='PASS' if proven else 'FAIL' if broken else 'NOT_RUN'))
     counts = {status: sum(row['status'] == status for row in rows) for status in ('PASS', 'NOT_RUN', 'FAIL')}
     print('pure-stream-v1 claims ' + ' '.join(f'{key}={value}' for key, value in counts.items()))
     return rows
@@ -241,16 +273,22 @@ def status(directory, work, rows, passed, killed, mode):
 
 
 def mutant_run(work, baseline, fixtures, expected, definitions):
-    killed = set()
+    killed, failed = set(), set()
     outcome = 0
     for name, filename, before, after, witness in definitions:
+        if filename is None:
+            print(f'{name} NOT_EXPRESSED witness={witness} {before}')
+            continue
         directory = work / name
         sources(directory)
         target = directory / filename
         original = target.read_text()
-        if original.count(before) != 1:
-            raise HarnessError(f'{name} PATCH_ERROR anchor occurs {original.count(before)} times')
-        target.write_text(original.replace(before, after, 1))
+        patches = zip(before, after) if isinstance(before, list) else [(before, after)]
+        for anchor, replacement in patches:
+            if original.count(anchor) != 1:
+                raise HarnessError(f'{name} PATCH_ERROR anchor occurs {original.count(anchor)} times')
+            original = original.replace(anchor, replacement, 1)
+        target.write_text(original)
         if witness not in baseline or canonical(baseline[witness]) != canonical(expected[witness]):
             raise HarnessError(f'{name} baseline did not reach/pass witness {witness}')
         try:
@@ -260,14 +298,23 @@ def mutant_run(work, baseline, fixtures, expected, definitions):
             outcome = 2
             continue
         adapter = module(directory / 'cases.py', name + '_adapter')
-        actual = fixture_results(binary, {witness: fixtures[witness]}, adapter)[witness]
+        try:
+            actual = fixture_results(binary, {witness: fixtures[witness]}, adapter)[witness]
+        except HarnessError as error:
+            print(f'{name} HARNESS_ERROR witness={witness} (not a kill): {error}')
+            outcome = 2
+            continue
         if canonical(actual) == canonical(expected[witness]):
-            print(f'{name} SURVIVED witness={witness}')
+            print(f'{name} SURVIVED witness={witness} input={canonical(fixtures[witness])} '
+                  f'expected={canonical(expected[witness])} actual={canonical(actual)}')
             outcome = max(outcome, 1)
+            failed.add(name.split('.')[0])
         else:
-            print(f'{name} KILLED witness={witness} {canonical(expected[witness])} -> {canonical(actual)}')
+            print(f'{name} KILLED witness={witness} complete result differs')
             killed.add(name)
-    return killed, outcome
+    complete = {name.split('.')[0] for name, *_ in definitions
+                if all(row[0] in killed for row in definitions if row[0].split('.')[0] == name.split('.')[0])}
+    return complete, outcome, failed
 
 
 def self_test(work):
@@ -292,17 +339,62 @@ def self_test(work):
         if not okay:
             print(result.stdout + result.stderr)
         passed &= okay
+    # Product-level control: remove the invalid early return so the full
+    # projection is built. Driver exit 3 must be an error, never a mutant kill.
+    fixtures, expected, _ = load(CONTRACT / 'expected.json')
+    definitions = module(ROOT / 'tests/pure_stream/mutants.py', 'selftest_mutants').MUTANTS
+    row = next(row for row in definitions if row[0] == 'M38')
+    directory = work / 'invalid-projection'
+    sources(directory)
+    target = directory / row[1]
+    original = target.read_text()
+    if original.count(row[2]) != 1:
+        raise HarnessError('projection control PATCH_ERROR')
+    target.write_text(original.replace(row[2], row[3]))
+    binary = build(directory)
+    witness = CASES.encode(fixtures[row[4]])
+    request = struct.pack('<BBQQ', 0, 1, 0, len(witness[0])) + witness[0]
+    result = subprocess.run([str(binary)], input=request, capture_output=True, timeout=60)
+    okay = result.returncode == 3 and b'INVALID carries projection' in result.stderr and not result.stdout
+    print(f'self-test product INVALID full projection: exit={result.returncode} expected=3 '
+          f'harness error, not a kill {"PASS" if okay else "FAIL"}')
+    passed &= okay
+    for label, patches in (
+            ('allocation sentinel', []),
+            ('missing initial sentinel', [('out->reason=PGWT_STREAM_INTERNAL_ERROR;',
+                                          'out->reason=PGWT_STREAM_VALID;')]),
+            ('missing cleanup sentinel', [('pgwt_stream_result_free(out);out->reason=PGWT_STREAM_INTERNAL_ERROR;',
+                                          'pgwt_stream_result_free(out);')])):
+        directory = work / label.replace(' ', '-')
+        sources(directory)
+        target = directory / 'pure_stream.c'
+        text = target.read_text()
+        for before, after in patches:
+            # First occurrence is the pre-work sentinel; the second control
+            # anchors the cleanup separately, so both failure paths are tested.
+            text = text.replace(before, after, 1)
+        target.write_text(text)
+        result = subprocess.run([str(build(directory)), '--allocation-test'],
+                                capture_output=True, text=True, timeout=60)
+        wanted = 4 if patches else 0
+        okay = result.returncode == wanted
+        print(f'self-test {label}: exit={result.returncode} expected={wanted} '
+              f'{result.stdout.strip()} {"PASS" if okay else "FAIL"}')
+        passed &= okay
     return 0 if passed else 1
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument('--mutants', action='store_true')
+    parser.add_argument('--only', help='comma-separated mutant ids, requires --mutants')
     parser.add_argument('--status-dir', type=Path)
     parser.add_argument('--self-test', action='store_true')
     parser.add_argument('--expected', type=Path, default=CONTRACT / 'expected.json', help=argparse.SUPPRESS)
     parser.add_argument('--control', choices=('noop', 'build-error'), help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.only and not args.mutants:
+        parser.error('--only requires --mutants')
     try:
         with tempfile.TemporaryDirectory(prefix='pgwt-pure-stream-') as temporary:
             work = Path(temporary)
@@ -317,7 +409,7 @@ def main(argv=None):
             oracle = module(CONTRACT / 'reference/validate.py', 'pure_stream_reference')
             passed = scenarios(binary, fixtures, expected, oracle)
             okay = len(passed) == len(fixtures)
-            killed = set()
+            killed, failed = set(), set()
             outcome = 0 if okay else 1
             if okay and (args.mutants or args.control):
                 baseline = fixture_results(binary, fixtures)
@@ -327,12 +419,20 @@ def main(argv=None):
                     definitions = [('M00', 'pure_stream.c', original, replacement, '01-two-lifetimes')]
                 else:
                     definitions = module(ROOT / 'tests/pure_stream/mutants.py', 'pure_stream_mutants').MUTANTS
-                    if [row[0] for row in definitions] != [f'M{i:02}' for i in range(1, 49)]:
-                        raise HarnessError('mutant-key sets differ from M01 to M48')
-                killed, outcome = mutant_run(work, baseline, fixtures, expected, definitions)
+                    if {row[0].split('.')[0] for row in definitions} != {f'M{i:02}' for i in range(1, 192)}:
+                        raise HarnessError('mutant-key sets differ from M01 to M191')
+                    if len({row[0] for row in definitions}) != len(definitions):
+                        raise HarnessError('duplicate mutant variant')
+                    if args.only:
+                        chosen = set(args.only.split(','))
+                        known = {row[0].split('.')[0] for row in definitions}
+                        if not chosen <= known:
+                            raise HarnessError('unknown --only ids: ' + ','.join(sorted(chosen-known)))
+                        definitions = [row for row in definitions if row[0].split('.')[0] in chosen]
+                killed, outcome, failed = mutant_run(work, baseline, fixtures, expected, definitions)
             elif okay:
                 outcome = 0 if differential(binary, fixtures, oracle) else 1
-            rows = claims(passed, killed)
+            rows = claims(passed, killed, failed)
             if args.status_dir:
                 status(args.status_dir, work, rows, passed, killed, 'mutants' if args.mutants else 'scenarios')
             return outcome

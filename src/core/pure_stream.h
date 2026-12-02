@@ -29,7 +29,9 @@ typedef enum {
     PGWT_STREAM_SETTING_UNSAFE, PGWT_STREAM_TERMINAL_FAILED,
     PGWT_STREAM_LIFETIME_AMBIGUOUS, PGWT_STREAM_LIFETIME_STRUCTURE,
     PGWT_STREAM_SEQUENCE_DUPLICATE, PGWT_STREAM_SEQUENCE_REGRESSION,
-    PGWT_STREAM_SEQUENCE_GAP, PGWT_STREAM_FIRST_FLAG
+    PGWT_STREAM_SEQUENCE_GAP, PGWT_STREAM_FIRST_FLAG,
+    /* Internal API failure, outside the contract refusal reasons. */
+    PGWT_STREAM_INTERNAL_ERROR
 } pgwt_stream_reason;
 
 typedef struct {
@@ -60,6 +62,7 @@ typedef struct {
  * is populated: no provisional projection escapes. All output arrays are owned
  * by out, independently of bytes. Free them with pgwt_stream_result_free.
  * NULL bytes is accepted only with size=0. Invalid writer enums are malformed.
+ * On -1 with non-NULL out, reason is PGWT_STREAM_INTERNAL_ERROR.
  * Initialize out by this call, then free before reusing it. */
 int pgwt_stream_validate(const unsigned char *bytes, size_t size,
                          pgwt_stream_writer writer, pgwt_stream_result *out);
