@@ -1,0 +1,1 @@
+{"id":"02-epoll","description":"One kind-20 record from 10 to 20.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":20,"pid":7,"seq":1,"ts":10,"end":20,"val":83886081,"flags":24},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

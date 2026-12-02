@@ -1,0 +1,1 @@
+{"id":"61-double-loss-indistinguishable","description":"One kind-20 record spans 10 to 20 and carries word 83886081.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":20,"pid":7,"seq":1,"ts":10,"end":20,"val":83886081,"flags":24},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

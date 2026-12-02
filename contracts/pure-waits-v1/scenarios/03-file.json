@@ -1,0 +1,1 @@
+{"id":"03-file","description":"One kind-22 record with word 167772161.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":22,"pid":7,"seq":1,"ts":10,"end":20,"val":167772161,"flags":24},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

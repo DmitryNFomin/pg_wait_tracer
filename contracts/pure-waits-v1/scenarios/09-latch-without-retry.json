@@ -1,0 +1,1 @@
+{"id":"09-latch-without-retry","description":"Kind 32 immediately follows kind 20 in positive sequence.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":20,"pid":7,"seq":1,"ts":10,"end":20,"val":83886081,"flags":24},{"kind":32,"pid":7,"seq":2,"ts":30,"end":30,"val":83886081,"flags":16},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

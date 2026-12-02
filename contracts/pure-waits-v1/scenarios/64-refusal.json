@@ -1,0 +1,1 @@
+{"id":"64-refusal","description":"The record list contains kind 65 with val 1 and kind 78 with val zero.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":65,"pid":7,"seq":1,"ts":10,"val":1,"flags":24},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

@@ -1,0 +1,1 @@
+{"id":"05-unequal-order","description":"Two kind-20 records carry words 83886082 and 83886081 in that order.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":20,"pid":7,"seq":1,"ts":10,"end":20,"val":83886082,"flags":24},{"kind":20,"pid":7,"seq":2,"ts":20,"end":30,"val":83886081,"flags":16},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}
