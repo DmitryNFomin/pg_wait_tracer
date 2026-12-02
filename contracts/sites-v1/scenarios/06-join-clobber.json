@@ -1,0 +1,21 @@
+{
+  "id": "06-join-clobber",
+  "description": "One predecessor replaces a previously constant source register.",
+  "functions": [{"name": "f", "ranges": [["1000", "101a"]]}],
+  "entries": ["1000"],
+  "entry_facts": {"esi": "unconstrained ordinary argument; no wait-event provenance"},
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "b90100000a", "movl", "$0x0a000001,%ecx"],
+    ["100c", "85ff", "testl", "%edi,%edi"],
+    ["100e", "7406", "je", "1016"],
+    ["1010", "89f1", "movl", "%esi,%ecx"],
+    ["1012", "eb02", "jmp", "1016"],
+    ["1014", "90", "nop", ""],
+    ["1015", "90", "nop", ""],
+    ["1016", "8908", "movl", "%ecx,(%rax)"],
+    ["1018", "90", "nop", ""],
+    ["1019", "c3", "ret", ""]
+  ],
+  "transfers": [["100e", "1016"], ["1012", "1016"]]
+}

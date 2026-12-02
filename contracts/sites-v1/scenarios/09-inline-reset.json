@@ -1,0 +1,23 @@
+{
+  "id": "09-inline-reset",
+  "description": "An assignment in an exit path followed by another wait-word write.",
+  "functions": [{"name": "exit_path", "ranges": [["1000", "101d"]]}],
+  "entries": ["1000"],
+  "instructions": [
+    ["1000", "488d35f92f0000", "leaq", "0x2ff9(%rip),%rsi"],
+    ["1007", "488935f21f0000", "movq", "%rsi,0x1ff2(%rip)"],
+    ["100e", "488b05eb1f0000", "movq", "0x1feb(%rip),%rax"],
+    ["1015", "c70000000000", "movl", "$0,(%rax)"],
+    ["101b", "90", "nop", ""],
+    ["101c", "c3", "ret", ""]
+  ],
+  "transfers": [],
+  "debug": {
+    "status": "matching",
+    "inline_instances": [
+      {"origin": "pgstat_reset_wait_event_storage", "ranges": [["1000", "100e"]]},
+      {"origin": "pgstat_report_wait_end", "ranges": [["100e", "101b"]]}
+    ]
+  },
+  "requested_header": ["pointer_variable", "local_word"]
+}

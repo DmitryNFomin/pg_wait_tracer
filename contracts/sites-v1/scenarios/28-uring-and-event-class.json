@@ -1,0 +1,22 @@
+{
+  "id": "28-uring-and-event-class",
+  "description": "A syscall wrapper with variations in hook availability and event class.",
+  "functions": [{"name": "submit", "ranges": [["1000", "101a"]]}],
+  "entries": ["1000"],
+  "instructions": [
+    ["1000", "488b1df91f0000", "movq", "0x1ff9(%rip),%rbx"],
+    ["1007", "c7030200000a", "movl", "$0x0a000002,(%rbx)"],
+    ["100d", "e8ee110000", "call", "2200"],
+    ["1012", "c70300000000", "movl", "$0,(%rbx)"],
+    ["1018", "90", "nop", ""],
+    ["1019", "c3", "ret", ""]
+  ],
+  "transfers": [["100d", "2200"]],
+  "call_summaries": [{"target": "2200", "returns": true, "abi": "sysv-amd64", "kernel_calls": ["__x64_sys_io_uring_enter"], "path": "exactly one syscall on every normal path", "wait_word_writes": false}],
+  "requested_header": ["hooks"],
+  "variants": [
+    {"name": "uring-enabled", "changes": {"requested_hooks": ["epoll", "pread", "pwrite", "uring"]}},
+    {"name": "uring-disabled", "changes": {"requested_hooks": ["epoll", "pread", "pwrite"]}},
+    {"name": "other-event-class", "changes": {"requested_hooks": ["epoll", "pread", "pwrite", "uring"], "instructions.1007": ["1007", "c70301000005", "movl", "$0x05000001,(%rbx)"]}}
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "20-function-boundary",
+  "description": "The store ends one function range; the adjacent instruction begins another.",
+  "functions": [
+    {"name": "f", "ranges": [["1000", "100d"]]},
+    {"name": "g", "ranges": [["100d", "100f"]]}
+  ],
+  "entries": ["1000", "100d"],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["100d", "90", "nop", ""],
+    ["100e", "c3", "ret", ""]
+  ],
+  "transfers": []
+}

@@ -1,0 +1,18 @@
+{
+  "id": "11-alternate-entry",
+  "description": "A direct jump enters between a store and a later NOP.",
+  "functions": [
+    {"name": "f", "ranges": [["1000", "1011"]]},
+    {"name": "alternate", "ranges": [["1100", "1105"]]}
+  ],
+  "entries": ["1000", "1100"],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["100d", "01c9", "addl", "%ecx,%ecx"],
+    ["100f", "90", "nop", ""],
+    ["1010", "c3", "ret", ""],
+    ["1100", "e908ffffff", "jmp", "100d"]
+  ],
+  "transfers": [["1100", "100d"]]
+}

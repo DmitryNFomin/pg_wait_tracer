@@ -1,0 +1,23 @@
+{
+  "id": "17-call-boundaries",
+  "description": "Direct and indirect calls immediately follow stores.",
+  "functions": [
+    {"name": "direct", "ranges": [["1000", "1014"]]},
+    {"name": "indirect", "ranges": [["1100", "1111"]]}
+  ],
+  "entries": ["1000", "1100"],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["100d", "e8ee0f0000", "call", "2000"],
+    ["1012", "90", "nop", ""],
+    ["1013", "c3", "ret", ""],
+    ["1100", "488b05f91e0000", "movq", "0x1ef9(%rip),%rax"],
+    ["1107", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["110d", "ffd5", "call", "*%rbp"],
+    ["110f", "90", "nop", ""],
+    ["1110", "c3", "ret", ""]
+  ],
+  "transfers": [["100d", "2000"]],
+  "call_summaries": [{"target": "2000", "returns": true, "abi": "sysv-amd64", "wait_effects": "unknown"}]
+}

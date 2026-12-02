@@ -1,0 +1,31 @@
+{
+  "id": "40-typeless-disagreeing-bytes",
+  "description": "Raw initializer bytes name a different address from the inherited local-word symbol, without image-type evidence.",
+  "functions": [{"name": "f", "ranges": [["1000", "100f"]]}],
+  "entries": ["1000"],
+  "data": [
+    {"address": "3000", "bytes": "0050000000000000", "writable": true}
+  ],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["100d", "90", "nop", ""],
+    ["100e", "c3", "ret", ""]
+  ],
+  "transfers": [],
+  "requested_header": ["pointer_variable", "local_word"],
+  "requested_checks": ["local-word"],
+  "variants": [
+    {"name": "symbol-only", "changes": {}},
+    {
+      "name": "symbol-and-reset",
+      "changes": {
+        "instructions": [
+          ["1000", "488d05f92f0000", "leaq", "0x2ff9(%rip),%rax"],
+          ["1007", "488905f21f0000", "movq", "%rax,0x1ff2(%rip)"],
+          ["100e", "c3", "ret", ""]
+        ]
+      }
+    }
+  ]
+}

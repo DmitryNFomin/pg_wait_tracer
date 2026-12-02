@@ -1,0 +1,201 @@
+{
+  "contract": "sites-v1",
+  "revision": "r4",
+  "source": "tests/results/pure-mvp/u2/binaries-MANIFEST.json",
+  "purpose": "Identity and acquisition inputs for later real-binary tiers; no expected site inventories.",
+  "cache_policy": {
+    "location": "outside the repository",
+    "key": "package SHA-256, with extracted executable/debug SHA-256 and executable/debug build-id verification",
+    "missing_cache_result": "FAIL",
+    "missing_required_package_hash_result": "FAIL",
+    "missing_required_supplementary_debug_result": "FAIL",
+    "mismatch_result": "FAIL",
+    "skip_is_success": false,
+    "install_or_execute_packages": false,
+    "retain_verified_packages": true,
+    "supplementary_debug_requirement": "Extract each listed supplementary_debug_member from its debug package and verify its SHA-256 before real-binary qualification."
+  },
+  "binaries": [
+    {
+      "tag": "el8-17",
+      "platform": "EL8 x86_64",
+      "postgresql_version": "17.11",
+      "build_id": "0ca08f409ae0811749ed06717a12629d6b3abedc",
+      "debug_build_id": "0ca08f409ae0811749ed06717a12629d6b3abedc",
+      "executable_sha256": "32fd787b2a004caf452121638548e3e61d79835096e8630082f6d891839a618f",
+      "executable_member": "usr/pgsql-17/bin/postgres",
+      "debug_member": "usr/lib/debug/usr/pgsql-17/bin/postgres-17.11-1PGDG.rhel8.10.x86_64.debug",
+      "debug_file_sha256": "949be4daf428379fdb71cf756102278d21b818f2b0f93e9aa3f7c3f5541d6dd2",
+      "packages": [
+        {
+          "role": "debug",
+          "url": "https://dnf-debuginfo.postgresql.org/debug/17/redhat/rhel-8-x86_64/postgresql17-server-debuginfo-17.11-1PGDG.rhel8.10.x86_64.rpm",
+          "sha256": "3469a7f9710f1445624cfa4d19aa07e8f8051f8cbf33891f67d1f804f9169e3e"
+        },
+        {
+          "role": "server",
+          "package": "postgresql17-server",
+          "version": "17.11-1PGDG.rhel8.10.x86_64",
+          "url": "https://download.postgresql.org/pub/repos/yum/17/redhat/rhel-8-x86_64/postgresql17-server-17.11-1PGDG.rhel8.10.x86_64.rpm",
+          "sha256": "4b378d17d1e79907fb3b9930b07ba52d3f2cf527c8966b15b0cc7e913562a48a"
+        }
+      ]
+    },
+    {
+      "tag": "ubu17",
+      "platform": "Ubuntu 24.04 x86_64",
+      "postgresql_version": "17.11",
+      "build_id": "b37412a2a5e298f2517d4732a7bf0761b8fe373d",
+      "debug_build_id": "b37412a2a5e298f2517d4732a7bf0761b8fe373d",
+      "executable_sha256": "a8de97eb871cee1fdb84cad48ec4e2c481ac826c3801d9e8bb35adec971f7e43",
+      "executable_member": "usr/lib/postgresql/17/bin/postgres",
+      "debug_member": "usr/lib/debug/.build-id/b3/7412a2a5e298f2517d4732a7bf0761b8fe373d.debug",
+      "debug_file_sha256": "234049b1850991a90faf122b60690750daf064b435d6bdecb7d4d30d9d807c14",
+      "supplementary_debug_member": {
+        "member": "usr/lib/debug/.dwz/x86_64-linux-gnu/postgresql-17.debug",
+        "bytes": 212136,
+        "sha256": "bd39f88d072e9f64a15604513b933d3e4fd7c83d4a1a70357a87fb63ffa915f7"
+      },
+      "packages": [
+        {
+          "role": "debug",
+          "url": "https://apt.postgresql.org/pub/repos/apt/pool/main/p/postgresql-17/postgresql-17-dbgsym_17.11-1.pgdg24.04%2B2_amd64.deb",
+          "sha256": "b33f1cde23b7859adc9e490b6d3e3f4c645a9c747a87d8867bc98effa7effc03"
+        },
+        {
+          "role": "server",
+          "package": "postgresql-17",
+          "version": "17.11-1.pgdg24.04+2",
+          "url": "https://apt.postgresql.org/pub/repos/apt/pool/main/p/postgresql-17/postgresql-17_17.11-1.pgdg24.04%2B2_amd64.deb",
+          "sha256": "d5b58058a82a3f344f832aea2cc54badc4f6265c25c960752cb1f5df5d2180ee"
+        }
+      ]
+    },
+    {
+      "tag": "ubu18",
+      "platform": "Ubuntu 24.04 x86_64",
+      "postgresql_version": "18.6",
+      "build_id": "b2ad346d6ccd2c3c7ac4fb609fcf73b1e8c9ec13",
+      "debug_build_id": "b2ad346d6ccd2c3c7ac4fb609fcf73b1e8c9ec13",
+      "executable_sha256": "492c356851c073d65e77b8cc5d22d10e05a07d54699c6427dcb01d36567af7d5",
+      "executable_member": "usr/lib/postgresql/18/bin/postgres",
+      "debug_member": "usr/lib/debug/.build-id/b2/ad346d6ccd2c3c7ac4fb609fcf73b1e8c9ec13.debug",
+      "debug_file_sha256": "07e538f50c73f01d5d0b87addaf9645f8c79e47c0822e1d5ffbdb9eec70ebb87",
+      "supplementary_debug_member": {
+        "member": "usr/lib/debug/.dwz/x86_64-linux-gnu/postgresql-18.debug",
+        "bytes": 219616,
+        "sha256": "4d6c9a3ec214013acb49c146584edd55aa8690640f7227f6cdfe65c77333a98d"
+      },
+      "packages": [
+        {
+          "role": "debug",
+          "url": "https://apt.postgresql.org/pub/repos/apt/pool/main/p/postgresql-18/postgresql-18-dbgsym_18.6-1.pgdg24.04%2B2_amd64.deb",
+          "sha256": "55fa09f7431be225583989854cf6b3b521e3193d6d1188b53c70e1a457ea1f63"
+        },
+        {
+          "role": "server",
+          "package": "postgresql-18",
+          "version": "18.6-1.pgdg24.04+2",
+          "url": "https://apt.postgresql.org/pub/repos/apt/pool/main/p/postgresql-18/postgresql-18_18.6-1.pgdg24.04%2B2_amd64.deb",
+          "sha256": "c0773357df8769abb70e92722196d9b53422d71c0f29a4f39c834b94276cfa3d"
+        }
+      ]
+    },
+    {
+      "tag": "ol9-17",
+      "platform": "Oracle Linux 9.9 x86_64",
+      "postgresql_version": "17.12",
+      "build_id": "8a56511b2ffe631b125762a87c753e8c84fd123e",
+      "debug_build_id": "8a56511b2ffe631b125762a87c753e8c84fd123e",
+      "executable_sha256": "3529bfc8ea6b211ad3531fe588cfbf76d1bb6997ba2a02f752d3d98beb4c91da",
+      "executable_member": "usr/pgsql-17/bin/postgres",
+      "debug_member": "usr/lib/debug/usr/pgsql-17/bin/postgres-17.12-1PGDG.rhel9.9.x86_64.debug",
+      "debug_file_sha256": "f50b847c4f29bb48d7f9de953602983e68a75ce1f3ad3a6a462b4ee0635910d4",
+      "packages": [
+        {
+          "role": "server",
+          "url": "https://download.postgresql.org/pub/repos/yum/17/redhat/rhel-9.9-x86_64/postgresql17-server-17.12-1PGDG.rhel9.9.x86_64.rpm",
+          "sha256": "3bb3d7d30a5e1d628e2762b3f9539f08b3b4a031dd9faf8c7c0aa52a1469a0e5"
+        },
+        {
+          "role": "debug",
+          "url": "https://dnf-debuginfo.postgresql.org/debug/17/redhat/rhel-9-x86_64/postgresql17-server-debuginfo-17.12-1PGDG.rhel9.9.x86_64.rpm",
+          "sha256": "ed49f056f0a34e578ee9b32a957d99553f2d82a7a06fb9ee3b9aa52403094fe2"
+        }
+      ]
+    },
+    {
+      "tag": "ol9-18",
+      "platform": "Oracle Linux 9.9 x86_64",
+      "postgresql_version": "18.7",
+      "build_id": "b6914469ad8c7fae98249be4f25d38f194d918df",
+      "debug_build_id": "b6914469ad8c7fae98249be4f25d38f194d918df",
+      "executable_sha256": "278757f86201b9216dc05cb86707e2a74a0654c982bd06c4f148505c8b03bf1b",
+      "executable_member": "usr/pgsql-18/bin/postgres",
+      "debug_member": "usr/lib/debug/usr/pgsql-18/bin/postgres-18.7-1PGDG.rhel9.9.x86_64.debug",
+      "debug_file_sha256": "9e8fda67dcba13e932e64dfef47c4f6ac7f7392f2efb77dffb9f89ed731eb4c5",
+      "packages": [
+        {
+          "role": "server",
+          "url": "https://download.postgresql.org/pub/repos/yum/18/redhat/rhel-9.9-x86_64/postgresql18-server-18.7-1PGDG.rhel9.9.x86_64.rpm",
+          "sha256": "67c997e865dee265d5194acafdd64db6a229cbb4bb56f5e6f0a67bc1572e0748"
+        },
+        {
+          "role": "debug",
+          "url": "https://dnf-debuginfo.postgresql.org/debug/18/redhat/rhel-9.9-x86_64/postgresql18-server-debuginfo-18.7-1PGDG.rhel9.9.x86_64.rpm",
+          "sha256": "b50814ad51361cfa85dcfb119772412c1f79c62953243c1bc92746c5512d2747"
+        }
+      ]
+    },
+    {
+      "tag": "deb17",
+      "platform": "Debian 13 amd64",
+      "postgresql_version": "17.12",
+      "build_id": "84c92338fa2f4960baf63ea7a4385012c352740c",
+      "debug_build_id": "84c92338fa2f4960baf63ea7a4385012c352740c",
+      "executable_sha256": "7dbdb3ba3212ed4839b1728a8b47d7263c3887cba29cf8197b3857f7e1ba6fa8",
+      "executable_member": "usr/lib/postgresql/17/bin/postgres",
+      "debug_member": "usr/lib/debug/.build-id/84/c92338fa2f4960baf63ea7a4385012c352740c.debug",
+      "debug_file_sha256": "43a5c566bf474c26801e361bc11c8727a4f4bb6f84344afdbccfd9c09eef876e",
+      "packages": [
+        {
+          "role": "server",
+          "url": "https://apt.postgresql.org/pub/repos/apt/pool/main/p/postgresql-17/postgresql-17_17.12-1.pgdg13%2B1_amd64.deb",
+          "sha256": "659c0e1215850be6b2f02862acadbd0f0acb738ef26d16915d07a6de536bb020"
+        },
+        {
+          "role": "debug",
+          "url": "https://apt.postgresql.org/pub/repos/apt/pool/main/p/postgresql-17/postgresql-17-dbgsym_17.12-1.pgdg13%2B1_amd64.deb",
+          "sha256": "82ae115f7246423140cc2deb5311f319da0bc0c050a8e1c17b80a7a53ab4ac47"
+        }
+      ]
+    },
+    {
+      "tag": "deb18",
+      "platform": "Debian 13 amd64",
+      "postgresql_version": "18.7",
+      "build_id": "8f186ebc0d6d9b48b4e792a27425250222625841",
+      "debug_build_id": "8f186ebc0d6d9b48b4e792a27425250222625841",
+      "executable_sha256": "ebccb6092378c3821154756a524e31fe35cac92282cd43f1f62b9512a03c41f3",
+      "executable_member": "usr/lib/postgresql/18/bin/postgres",
+      "debug_member": "usr/lib/debug/.build-id/8f/186ebc0d6d9b48b4e792a27425250222625841.debug",
+      "debug_file_sha256": "b6b0a71429145f60fd4acefa741dd788627d300708d9e9fd0c9fda3fd8f76832",
+      "packages": [
+        {
+          "role": "server",
+          "url": "https://apt.postgresql.org/pub/repos/apt/pool/main/p/postgresql-18/postgresql-18_18.7-1.pgdg13%2B5_amd64.deb",
+          "sha256": "c3c67b3eff04872768ba8f001dfd1c71486ec0f0c77d67afc0fe7943930ce3c7"
+        },
+        {
+          "role": "debug",
+          "url": "https://apt.postgresql.org/pub/repos/apt/pool/main/p/postgresql-18/postgresql-18-dbgsym_18.7-1.pgdg13%2B5_amd64.deb",
+          "sha256": "70cf90931546ca3a564effc8649a6c44d29de966148dd3122b51e343157c8e57"
+        }
+      ]
+    }
+  ],
+  "held_out_tier": {
+    "selection_time": "after implementation freeze",
+    "requirement": "A new package build-id, verified executable and matching debug data, with no manual recipe decisions."
+  }
+}

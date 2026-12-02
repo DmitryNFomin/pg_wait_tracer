@@ -1,0 +1,22 @@
+{
+  "id": "26-read-coverage",
+  "description": "An I/O-class store surrounds a summarized read wrapper.",
+  "functions": [{"name": "read_path", "ranges": [["1000", "101a"]]}],
+  "entries": ["1000"],
+  "instructions": [
+    ["1000", "488b1df91f0000", "movq", "0x1ff9(%rip),%rbx"],
+    ["1007", "c7031500000a", "movl", "$0x0a000015,(%rbx)"],
+    ["100d", "e8ee0f0000", "call", "2000"],
+    ["1012", "c70300000000", "movl", "$0,(%rbx)"],
+    ["1018", "90", "nop", ""],
+    ["1019", "c3", "ret", ""]
+  ],
+  "transfers": [["100d", "2000"]],
+  "call_summaries": [{"target": "2000", "returns": true, "abi": "sysv-amd64", "kernel_calls": ["__x64_sys_pread64", "__x64_sys_preadv"], "path": "exactly one listed syscall on every normal return path", "wait_word_writes": false}],
+  "requested_hooks": ["epoll", "pread"],
+  "requested_header": ["hooks"],
+  "variants": [
+    {"name": "complete-wrapper", "changes": {}},
+    {"name": "normal-no-syscall-path", "changes": {"call_summaries.0.path": "may return normally without any syscall"}}
+  ]
+}

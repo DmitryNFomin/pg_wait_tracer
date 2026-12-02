@@ -1,0 +1,39 @@
+{
+  "id": "41-referenced-code-ranges",
+  "description": "A wait-store function and an unselected unreachable listed instruction have independently varied code mappings and binding tails.",
+  "functions": [
+    {"name": "f", "ranges": [["1000", "100f"]]},
+    {"name": "unselected", "ranges": [["2000", "2001"]]}
+  ],
+  "entries": ["1000"],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["100d", "90", "nop", ""],
+    ["100e", "c3", "ret", ""],
+    ["2000", "c3", "ret", ""]
+  ],
+  "transfers": [],
+  "elf": {
+    "type": "ET_EXEC",
+    "segments": [
+      {"vaddr": "1000", "offset": "200", "filesz": "100", "memsz": "100", "flags": "RX"},
+      {"vaddr": "2000", "offset": "1200", "filesz": "1", "memsz": "8", "flags": "RX"},
+      {"vaddr": "3000", "offset": "800", "filesz": "8", "memsz": "1004", "flags": "RW"}
+    ]
+  },
+  "requested_header": ["load", "probe_file_offset", "pointer_file_offset"],
+  "requested_checks": ["mapping", "binding"],
+  "variants": [
+    {"name": "common-delta", "changes": {}},
+    {"name": "unselected-other-delta", "changes": {"elf.segments.1.offset": "1600"}},
+    {"name": "unselected-unbacked", "changes": {"elf.segments.1.filesz": "0"}},
+    {"name": "emitted-binding-unbacked", "changes": {"elf.segments.0.filesz": "f"}},
+    {
+      "name": "supplied-binding-unbacked",
+      "changes": {
+        "binding_input": {"probe": "2000", "bytes": "c300000000000000"}
+      }
+    }
+  ]
+}

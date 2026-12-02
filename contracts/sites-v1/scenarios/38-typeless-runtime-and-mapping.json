@@ -1,0 +1,33 @@
+{
+  "id": "38-typeless-runtime-and-mapping",
+  "description": "A graph supplies runtime bias and table load without image type, with and without segment mappings.",
+  "functions": [{"name": "f", "ranges": [["1000", "100f"]]}],
+  "entries": ["1000"],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["100d", "90", "nop", ""],
+    ["100e", "c3", "ret", ""]
+  ],
+  "transfers": [],
+  "elf": {
+    "runtime_bias": "70000000",
+    "table_load": "0",
+    "segments": [
+      {"vaddr": "1000", "offset": "1000", "filesz": "100", "memsz": "100", "flags": "RX"},
+      {"vaddr": "3000", "offset": "3000", "filesz": "8", "memsz": "1004", "flags": "RW"}
+    ]
+  },
+  "binding_input": {"probe": "100d", "bytes": "90c3000000000000"},
+  "requested_header": ["pointer_variable", "local_word", "load", "runtime_pointer", "runtime_local_word", "probe_file_offset", "pointer_file_offset", "local_word_storage"],
+  "requested_checks": ["local-word", "mapping", "binding"],
+  "variants": [
+    {"name": "with-segments", "changes": {}},
+    {
+      "name": "without-segments",
+      "changes": {
+        "elf": {"runtime_bias": "70000000", "table_load": "0"}
+      }
+    }
+  ]
+}

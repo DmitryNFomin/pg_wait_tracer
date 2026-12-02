@@ -1,0 +1,13 @@
+{
+  "id": "01-immediate-start",
+  "description": "A literal event store followed by a one-byte NOP.",
+  "functions": [{"name": "f", "ranges": [["1000", "100f"]]}],
+  "entries": ["1000"],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["100d", "90", "nop", ""],
+    ["100e", "c3", "ret", ""]
+  ],
+  "transfers": []
+}

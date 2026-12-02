@@ -1,0 +1,44 @@
+{
+  "id": "32-aliases-and-clobbers",
+  "description": "A spill/reload, an overlapping byte write, and a caller-saved pointer across a call.",
+  "functions": [
+    {"name": "spill_reload", "ranges": [["1000", "1017"]]},
+    {"name": "overlap", "ranges": [["1100", "111b"]]},
+    {"name": "call_clobber", "ranges": [["1200", "1214"]]}
+  ],
+  "entries": ["1000", "1100", "1200"],
+  "entry_facts": {
+    "1000:rbp": "stable private frame base",
+    "1100:rbp": "stable private frame base"
+  },
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "488945f8", "movq", "%rax,-8(%rbp)"],
+    ["100b", "488b4df8", "movq", "-8(%rbp),%rcx"],
+    ["100f", "c7010100000a", "movl", "$0x0a000001,(%rcx)"],
+    ["1015", "90", "nop", ""],
+    ["1016", "c3", "ret", ""],
+    ["1100", "488b05f91e0000", "movq", "0x1ef9(%rip),%rax"],
+    ["1107", "488945f8", "movq", "%rax,-8(%rbp)"],
+    ["110b", "c645fc00", "movb", "$0,-4(%rbp)"],
+    ["110f", "488b4df8", "movq", "-8(%rbp),%rcx"],
+    ["1113", "c7010100000a", "movl", "$0x0a000001,(%rcx)"],
+    ["1119", "90", "nop", ""],
+    ["111a", "c3", "ret", ""],
+    ["1200", "488b05f91d0000", "movq", "0x1df9(%rip),%rax"],
+    ["1207", "e8f40f0000", "call", "2200"],
+    ["120c", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["1212", "90", "nop", ""],
+    ["1213", "c3", "ret", ""]
+  ],
+  "transfers": [["1207", "2200"]],
+  "call_summaries": [{"target": "2200", "returns": true, "abi": "sysv-amd64", "return_registers": "unconstrained"}],
+  "debug": {
+    "status": "matching",
+    "inline_instances": [
+      {"origin": "pgstat_report_wait_start", "ranges": [["1000", "1015"]]},
+      {"origin": "pgstat_report_wait_start", "ranges": [["1100", "1119"]]},
+      {"origin": "pgstat_report_wait_start", "ranges": [["1200", "1212"]]}
+    ]
+  }
+}

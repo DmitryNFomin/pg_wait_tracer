@@ -1,0 +1,34 @@
+{
+  "id": "34-emulation-classes",
+  "description": "A multi-byte NOP, register PUSH, POP and RET follow a store; variants replace the PUSH and POP with flag instructions.",
+  "functions": [{"name": "f", "ranges": [["1000", "1013"]]}],
+  "entries": ["1000"],
+  "entry_facts": {
+    "1000:rsp": "private stack; the stack memory accessed by the listed PUSH, POP and RET does not overlap the pointer variable or any wait word"
+  },
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["100d", "0f1f00", "nopl", "(%rax)"],
+    ["1010", "53", "pushq", "%rbx"],
+    ["1011", "5b", "popq", "%rbx"],
+    ["1012", "c3", "ret", ""]
+  ],
+  "transfers": [],
+  "variants": [
+    {"name": "nop-push-pop-ret", "changes": {}},
+    {
+      "name": "nop-pop-ret",
+      "changes": {
+        "instructions.1010": ["1010", "f8", "clc", ""]
+      }
+    },
+    {
+      "name": "nop-ret",
+      "changes": {
+        "instructions.1010": ["1010", "f8", "clc", ""],
+        "instructions.1011": ["1011", "f9", "stc", ""]
+      }
+    }
+  ]
+}

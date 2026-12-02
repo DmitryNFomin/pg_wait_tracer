@@ -1,0 +1,43 @@
+{
+  "id": "22-shared-and-duplicated",
+  "description": "Source instances and physical stores have different multiplicities.",
+  "functions": [
+    {"name": "merged", "ranges": [["1000", "1018"]]},
+    {"name": "duplicated", "ranges": [["1100", "1113"], ["1115", "111d"]]}
+  ],
+  "entries": ["1000", "1100"],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "85ff", "testl", "%edi,%edi"],
+    ["1009", "7505", "jne", "1010"],
+    ["100b", "eb03", "jmp", "1010"],
+    ["100d", "90", "nop", ""],
+    ["100e", "90", "nop", ""],
+    ["100f", "90", "nop", ""],
+    ["1010", "c70000000000", "movl", "$0,(%rax)"],
+    ["1016", "90", "nop", ""],
+    ["1017", "c3", "ret", ""],
+    ["1100", "488b05f91e0000", "movq", "0x1ef9(%rip),%rax"],
+    ["1107", "85ff", "testl", "%edi,%edi"],
+    ["1109", "750a", "jne", "1115"],
+    ["110b", "c70000000000", "movl", "$0,(%rax)"],
+    ["1111", "90", "nop", ""],
+    ["1112", "c3", "ret", ""],
+    ["1115", "c70000000000", "movl", "$0,(%rax)"],
+    ["111b", "90", "nop", ""],
+    ["111c", "c3", "ret", ""]
+  ],
+  "transfers": [["1009", "1010"], ["100b", "1010"], ["1109", "1115"]],
+  "debug": {
+    "status": "matching",
+    "inline_instances": [
+      {"id": "A", "origin": "pgstat_report_wait_end", "source": "merged.c:10", "ranges": [["1010", "1016"]]},
+      {"id": "B", "origin": "pgstat_report_wait_end", "source": "merged.c:12", "ranges": [["1010", "1010"]]},
+      {"id": "C", "origin": "pgstat_report_wait_end", "source": "duplicated.c:20", "ranges": [["110b", "1111"], ["1115", "111b"]]}
+    ]
+  },
+  "source_facts": [
+    "merged: the nonzero edi arm executes the end operation at line 10; the zero edi arm executes the end operation at line 12; both then return",
+    "duplicated: the one end operation at line 20 occurs after the conditional and before returning"
+  ]
+}
