@@ -133,11 +133,19 @@ def self_test():
     output = (b"Top Queries for Timeout:PgSleep\n\n"
               b"1 1 2000.0 2000000.0 2000000.0 50.0% 25.0%\n"
               b"2 1 2000.0 2000000.0 2000000.0 50.0% 25.0%\n\n\n")
-    with patch(__name__ + ".read_wait_transition_drops", return_value=3) as scrape:
-        captured, drops = read_mode_b_output(io.BytesIO(output), "/tmp/mode-b")
-        assert captured == output and drops == 3
-        scrape.assert_called_once_with("/tmp/mode-b")
-    print("PASS: completed Mode B window scraped once, stdout preserved")
+    for counter in (3, 0, None):
+        with patch(__name__ + ".read_wait_transition_drops", return_value=counter) as scrape:
+            captured, drops = read_mode_b_output(io.BytesIO(output), "/tmp/mode-b")
+            assert captured == output, "Mode B stdout preserved"
+            assert drops == counter, f"Mode B output preserves counter {counter!r}"
+            scrape.assert_called_once_with("/tmp/mode-b")
+        print(f"PASS: completed Mode B window scraped once, counter {counter!r} and stdout preserved")
+    with patch(__name__ + ".read_wait_transition_drops") as scrape:
+        captured, drops = read_mode_b_output(io.BytesIO(b"no completed window\n"), "/tmp/mode-b")
+        assert captured == b"no completed window\n"
+        assert drops is None, "Mode B output without completed window keeps counter unreadable"
+        scrape.assert_not_called()
+    print("PASS: Mode B output without completed window keeps counter unreadable")
     for label, reply, expected in (
             ("positive counter", b'{"ok":true,"ringbuf_wait_transition_drops_total":2}\n', 2),
             ("zero counter", b'{"ok":true,"ringbuf_wait_transition_drops_total":0}\n', 0),
@@ -165,26 +173,34 @@ def self_test():
         assert failed_checks == ["unrelated failure", "mode_b_row_count"], "check explicit failure identifier"
     print("PASS: check default and explicit failure identifiers")
 
-    # Exercise Mode B itself so replacing its returned tracer status with 0
-    # cannot survive by hiding behind the patched main() cases below.
-    with patch.multiple(__name__, tests_run=0, tests_passed=0, tests_failed=0, failed_checks=[]), \
-         patch.object(test_capture_smoke, "check"), \
-         patch.object(test_capture_smoke, "Workload"), \
-         patch.object(time, "sleep"), patch.object(subprocess, "Popen") as launch, \
-         patch(__name__ + ".read_mode_b_output", return_value=(output, 3)), \
-         contextlib.redirect_stdout(io.StringIO()):
-        launch.return_value.returncode = 1
-        _, _, status = test_mode_b(7)
-        assert status == 1, "Mode B preserves tracer status"
-    print("PASS: Mode B preserves tracer status 1")
+    # Pin Mode B's returned rows, counter and status before patching it in main.
+    expected_rows = [dict(query_id=qid, count=1, total_ms=2000.0,
+                          pct_event=50.0, pct_db=25.0) for qid in (1, 2)]
+    for counter in (3, 0, None):
+        with patch.multiple(__name__, tests_run=0, tests_passed=0, tests_failed=0, failed_checks=[]), \
+             patch.object(test_capture_smoke, "check"), \
+             patch.object(test_capture_smoke, "Workload"), \
+             patch.object(time, "sleep"), patch.object(subprocess, "Popen") as launch, \
+             patch(__name__ + ".read_mode_b_output", return_value=(output, counter)), \
+             contextlib.redirect_stdout(io.StringIO()):
+            launch.return_value.returncode = 1
+            events, drops, status = test_mode_b(7)
+            assert events == expected_rows, "Mode B preserves parsed rows"
+            assert drops == counter, f"Mode B preserves counter {counter!r}"
+            assert status == 1, "Mode B preserves tracer status"
+        print(f"PASS: Mode B preserves parsed rows, counter {counter!r} and tracer status 1")
 
-    for label, tracer_status, extra_failure, expected in (
-            ("main symptom", 0, False, 81),
-            ("main tracer failed", 1, False, 1),
-            ("main second failed check", 0, True, 1)):
+    for label, events, counter, tracer_status, extra_failure, expected in (
+            ("main symptom", rows, 1, 0, False, 81),
+            ("main tracer failed", rows, 1, 1, False, 1),
+            ("main second failed check", rows, 1, 0, True, 1),
+            ("main counter zero", rows, 0, 0, False, 1),
+            ("main counter unreadable", rows, None, 0, False, 1),
+            ("main two rows short", rows[:1], 1, 0, False, 1),
+            ("main three rows pass", rows + [rows[0]], 0, 0, False, 0)):
         def mode_b(pid):
-            check(False, "row count", failure="mode_b_row_count")
-            return rows, 1, tracer_status
+            check(len(events) >= 3, "row count", failure="mode_b_row_count")
+            return events, counter, tracer_status
 
         with patch.object(sys, "argv", [__file__, "--pid", "7"]), \
              patch.object(os, "geteuid", return_value=0), \

@@ -660,6 +660,12 @@ def run_arm(pm_pid, base, reader, label, tracer=TRACER):
                 print(result.stderr, end="", file=sys.stderr, flush=True)
                 result.check_returncode()
                 decoded = result.stdout
+            except subprocess.TimeoutExpired as error:
+                stderr = error.stderr or b""
+                if isinstance(stderr, bytes):
+                    stderr = stderr.decode("utf-8", errors="replace")
+                print(stderr, end="", file=sys.stderr, flush=True)
+                raise
             except subprocess.CalledProcessError as error:
                 # This exact call only: build failures, timeouts, JSON errors
                 # and assertions must still fail with ordinary status 1.
@@ -729,12 +735,12 @@ def main():
             try:
                 run_arm(pm_pid, base, reader, label, args.tracer.resolve())
             except TraceReaderFailure as error:
-                startup_recorded = bool(failures)
+                earlier_failure_exists = bool(failures)
                 failures.append(error.failure)
                 print(f"FAIL: {error}", file=sys.stderr)
-                if not startup_recorded and failure_exit(failures, version) != STARTUP_READER_EXIT:
+                if not earlier_failure_exists and failure_exit(failures, version) != STARTUP_READER_EXIT:
                     return 1
-                if not startup_recorded:
+                if not earlier_failure_exists:
                     print("INFO: startup reader symptom recorded; continuing red controls A/B/C/D")
             except Exception as error:
                 if not failures:

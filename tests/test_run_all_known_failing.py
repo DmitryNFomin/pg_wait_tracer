@@ -19,6 +19,7 @@ CHURN_TEST = "test_init_hint_recovery"
 LEGACY_ENTRIES = [
     "test_query_event|871|el8@4.18|exit=81",
     "test_preseed_startup_live|1014|el8@4.18|exit=82",
+    "test_preseed_startup_live|1014|ubuntu@6.8|exit=82",
     "test_cross_validate|1015|el8@4.18|exit=83",
 ]
 TIERED = Path(__file__).with_name("test_cross_validate_tiered.sh").read_text()
@@ -224,24 +225,29 @@ with tempfile.TemporaryDirectory(prefix="pgwt-known-failing-") as temp:
 
     # Exercise each real entry through the real classifier and summary. The
     # test owns symptom/PG matching; the runner accepts only its exact status
-    # on EL8 4.18. Other statuses (including another signature) remain red.
+    # on its scoped host. Other statuses (including another signature) remain red.
     for entry in LEGACY_ENTRIES:
-        test, issue, _, expected_exit = entry.split("|")
+        test, issue, scope, expected_exit = entry.split("|")
         issue, expected_exit = int(issue), int(expected_exit.split("=", 1)[1])
+        os_name, kernel = scope.split("@")
+        # The startup symptom now has two authorized scopes. Keep the EL8
+        # entry's unrelated-host controls outside both scopes.
+        other_kernel = "6.9.0" if os_name == "ubuntu" else "5.14.0"
+        other_host_kernel = "6.9.0" if test == "test_preseed_startup_live" else "6.8.0"
         for label, os_name, release, rc, counts in (
-                ("matched symptom", "el8", "4.18.0-553.el8.x86_64", expected_exit, dict(known=1)),
-                ("unrelated failure", "el8", "4.18.0", 1, dict(failed=1)),
-                ("another symptom status", "el8", "4.18.0", 82 if expected_exit == 81 else 81, dict(failed=1)),
-                ("unexpected pass", "el8", "4.18.0", 0, dict(known=1, xpass=1)),
-                ("Ubuntu", "ubuntu", "6.8.0", expected_exit, dict(failed=1)),
-                ("EL9", "el9", "4.18.0", expected_exit, dict(failed=1)),
-                ("other EL8 kernel", "el8", "5.14.0", expected_exit, dict(failed=1)),
-                ("out-of-scope pass", "ubuntu", "6.8.0", 0, dict(passed=1)),
-                ("cannot execute", "el8", "4.18.0", 126, dict(failed=1)),
-                ("not found", "el8", "4.18.0", 127, dict(failed=1))):
+                ("matched symptom", os_name, kernel + ".0", expected_exit, dict(known=1)),
+                ("unrelated failure", os_name, kernel + ".0", 1, dict(failed=1)),
+                ("another symptom status", os_name, kernel + ".0", 82 if expected_exit == 81 else 81, dict(failed=1)),
+                ("unexpected pass", os_name, kernel + ".0", 0, dict(known=1, xpass=1)),
+                ("Ubuntu outside scope", "ubuntu", other_host_kernel, expected_exit, dict(failed=1)),
+                ("EL9", "el9", kernel + ".0", expected_exit, dict(failed=1)),
+                ("other kernel", os_name, other_kernel, expected_exit, dict(failed=1)),
+                ("out-of-scope pass", "ubuntu", other_host_kernel, 0, dict(passed=1)),
+                ("cannot execute", os_name, kernel + ".0", 126, dict(failed=1)),
+                ("not found", os_name, kernel + ".0", 127, dict(failed=1))):
             check_result(run(root, os_name, release, rc, test=test), test=test,
                          issue=issue, expected_exit=expected_exit, **counts)
-            print(f"  PASS {test}: {label} exit={rc}")
+            print(f"  PASS {test} {scope}: {label} exit={rc}")
 
     churn_cases = [
         ("Ubuntu 6.8 exit 93", "ubuntu", "6.8.0-139-generic", 93,

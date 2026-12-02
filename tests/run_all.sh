@@ -214,6 +214,18 @@ KNOWN_FAILING=(
     # this entry does not close or excuse the defect and grants no release exclusion
     # Remove this entry and status 82 with the issue-1014 startup trace fix.
     'test_preseed_startup_live|1014|el8@4.18|exit=82'
+    # Ubuntu / 6.8, issue 1014: the PG17 cold-cache startup trace reader alone
+    # exits status 2 with no reader message; every later arm must pass (82).
+    # Evidence: Ubuntu 24.04, kernel 6.8, PostgreSQL 17.11 on 2026-12-02,
+    # issue 1014 comment 7356786434.
+    # PG pin: 17, enforced by test_preseed_startup_live.py's main version
+    # guard and failure_exit; other arms, errors and reader statuses stay red.
+    # Owner decision: #1014 comment 7357526011, 2026-12-02:
+    # "Approved: add the #1014 known-failing entry for Ubuntu 6.8 + PG 17
+    # as well (same test, same narrow symptom/exit status, pinned to PG 17)."
+    # this entry does not close or excuse the defect and grants no release exclusion
+    # Remove this entry and status 82 with the issue-1014 startup trace fix.
+    'test_preseed_startup_live|1014|ubuntu@6.8|exit=82'
     # EL8 / 4.18, issue 1015: only catalog-name checks fail, all for the one
     # event IPC:BufferIO on PostgreSQL 17 (test exit 83).
     # Evidence: two EL8 runs on 2026-12-02 (PG17, missing IPC:BufferIO/pass),

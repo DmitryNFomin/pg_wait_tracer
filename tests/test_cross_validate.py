@@ -64,13 +64,14 @@ def self_test():
     for label, record, version, expected in (
             ("main unrelated check", None, 17, 1),
             ("main BufferIO PG17", symptom[0], 17, 83),
-            ("main BufferIO PG18", symptom[0], 18, 1)):
+            ("main BufferIO PG18", symptom[0], 18, 1),
+            ("main BufferIO unreadable version", symptom[0], None, 1)):
         with patch.object(sys, "argv", [__file__, "--pid", "7"]), \
              patch.object(os, "geteuid", return_value=0), \
              patch.object(os.path, "exists", return_value=True), \
              patch.object(subprocess, "Popen"), patch.object(time, "sleep"), \
              patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
-                 ["psql"], 0, stdout=str(version * 10000))), \
+                 ["psql"], 0, stdout=str(version * 10000) if version is not None else "unreadable")), \
              patch(__name__ + ".test_backend_coverage"), \
              patch(__name__ + ".test_backend_types"), \
              patch(__name__ + ".test_event_decode"), \
