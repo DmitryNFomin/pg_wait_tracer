@@ -1,0 +1,1 @@
+{"id":"137-dependency-no-terminal","description":"A retained stop span is present without any terminal.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":53,"pid":7,"seq":1,"ts":10,"end":100,"flags":2104,"val":1}]}

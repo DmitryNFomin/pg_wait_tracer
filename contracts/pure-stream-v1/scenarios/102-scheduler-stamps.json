@@ -1,0 +1,1 @@
+{"id":"102-scheduler-stamps","description":"A switch-out has unequal time fields.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":40,"pid":7,"ts":10,"end":11},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

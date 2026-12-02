@@ -1,0 +1,1 @@
+{"id":"169-unresolved-exit-read","description":"Kind 66 carries exit-read flag 128.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":66,"pid":7,"seq":1,"ts":10,"end":20,"flags":184,"val":1},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

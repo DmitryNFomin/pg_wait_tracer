@@ -1,0 +1,1 @@
+{"id":"123-text-padding","description":"Payload contains A, NUL, B.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":71,"val":2,"flags":17,"pre0":4325441},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

@@ -1,0 +1,1 @@
+{"id":"122-text-unterminated","description":"A full chunk has no terminating continuation.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":71,"val":2,"flags":17,"pre0":4702111234474983745,"pre1":4702111234474983745,"slp0":4702111234474983745,"slp1":4702111234474983745},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

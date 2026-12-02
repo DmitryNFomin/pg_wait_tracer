@@ -1,0 +1,1 @@
+{"id":"165-priority-gap-first","description":"The only sequence is 2 and carries the first flag.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":30,"pid":7,"seq":2,"ts":10,"end":10,"flags":24},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

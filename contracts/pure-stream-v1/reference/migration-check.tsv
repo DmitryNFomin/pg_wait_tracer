@@ -1,4 +1,4 @@
-# Inputs: 86 kept raw streams of the frozen test build k22 are not in the repository; every one is VALID under validate.py with close status OK and no write errors.
+# Inputs: 86 kept raw streams of the frozen test build k22 are not in the repository; every one is VALID under revision r3 of validate.py with close status OK and no write errors.
 j15/evidence/el8/res-c1/c1-after-el8-baseline.b	VALID records=331 lifetimes=23 kinds={1:84,20:153,22:23,32:21,50:21,53:2,71:8,73:1,77:16,78:1,79:1}
 j15/evidence/el8/res-c1/c1-after-el8-foreign.b	VALID records=331 lifetimes=23 kinds={1:84,20:129,22:23,32:21,50:21,53:2,66:24,71:8,73:1,77:16,78:1,79:1}
 j15/evidence/el8/res-c1/c1-after-el8-mutant.b	VALID records=307 lifetimes=23 kinds={1:84,20:129,22:23,32:21,50:21,53:2,71:8,73:1,77:16,78:1,79:1}

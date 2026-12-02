@@ -1,0 +1,1 @@
+{"id":"86-span-reversed","description":"An epoll span closes before its start.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":20,"pid":7,"seq":1,"ts":10,"end":9,"flags":24,"val":1},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

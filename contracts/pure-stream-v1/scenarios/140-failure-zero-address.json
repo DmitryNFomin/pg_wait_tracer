@@ -1,0 +1,1 @@
+{"id":"140-failure-zero-address","description":"Word failure has equal zero failed and cached addresses.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":60,"pid":7,"seq":1,"ts":10,"end":0,"flags":24,"pre0":18446744073709551602,"pre1":1,"slp0":59392,"slp1":0,"val":524801},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

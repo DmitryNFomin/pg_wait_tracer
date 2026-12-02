@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plain reference evaluator for pure-stream-v1, contract draft r2."""
+"""Plain reference evaluator for pure-stream-v1, contract draft r3."""
 
 import argparse
 import bisect
@@ -26,6 +26,8 @@ SPANS = {20, 22, 53, 54, 61, 62, 63, 66, 68}
 SYSCALLS = {17, 18, 232, 295, 296, 426}
 
 # Sections 4-6: masks authorize bits, not arbitrary combinations of them.
+# Section 5.3 (r3 clarification): kinds 2/41 permit no bits; nonzero flags
+# therefore produce RESERVED_FLAG, ahead of any field-combination fault.
 MASKS = {
     1: 24 | 64, 20: 24 | 128 | 256 | 512,
     22: 24 | 4 | 128 | 256 | 512,
@@ -203,6 +205,8 @@ def validate_bytes(data, close_status, write_errors):
         if kind == 50:
             require(val in (0, 1, 2))
         if kind in (20, 22):
+            # Section 5.1 (r3 clarification): joint absence is permitted;
+            # kind 22's successful entry read needs no exit-read/unknown bit.
             require(not (flags & 128 and flags & 256))
         if kind in (20, 53, 66) and not flags & 256:
             require(val != 0)
@@ -219,8 +223,9 @@ def validate_bytes(data, close_status, write_errors):
             require(record['seq'] == 1)
             require(val in (1, 2))
             zero(record, 'end', *ACCOUNTING)
-            # Section 5.1: missing flag 8 is exclusively FIRST_FLAG; the
-            # ordinary required flag 16 and mask checks still apply.
+            # Sections 5.1 and 7 (r3 clarification): missing flag 8 alone is
+            # FIRST_FLAG. Independent ADMISSION_REFUSED still takes priority;
+            # seq other than 1 is separately FIELD_COMBINATION above.
         if kind == 66:
             require(bool(flags & 32))
             if flags & 4 and not flags & 256:
@@ -326,6 +331,12 @@ def validate_bytes(data, close_status, write_errors):
             active[key] = (expected + 32, prefix + raw)
     require(not active)
 
+    # Section 6.2 (r3 clarification): ftrace syntax is a local restriction,
+    # independently collected before setting-change and safety conditions.
+    for phase in (1, 2):
+        for value in messages.get((71, 1, phase), []):
+            require(re.fullmatch(rb'[+-]?[0-9]+', value) is not None)
+
     # Section 6.2: compare bytes, with no trimming or inferred missing phases.
     for category in (1, 3):
         start = messages.get((71, category, 1), [])
@@ -334,9 +345,6 @@ def validate_bytes(data, close_status, write_errors):
         require(len(set(values)) <= 1, 'SETTINGS_CHANGED')
         permitted = {b'1'} if category == 1 else {b'none', b'voluntary'}
         for value in values:
-            if category == 1:
-                # Section 6.2: signed decimal integer text is local grammar.
-                require(re.fullmatch(rb'[+-]?[0-9]+', value) is not None)
             require(value in permitted, 'SETTING_UNSAFE')
 
     # Section 6.3: the sole new category is exactly one early, fixed record.
@@ -404,9 +412,12 @@ def validate_bytes(data, close_status, write_errors):
         sequence_values = [r['seq'] for r in sequenced]
         # Section 8 items 1-4: gaps, duplicates, regression and first flags are
         # independent; equal observation stamps do not imply regression.
-        require(len(set(sequence_values)) == len(sequence_values),
+        # Section 8 item 1: only positive sequences participate in duplicate
+        # checks; seq=0 on sequenced kinds is already a local field fault.
+        positive_values = [s for s in sequence_values if s > 0]
+        require(len(set(positive_values)) == len(positive_values),
                 'SEQUENCE_DUPLICATE')
-        positive = sorted(set(s for s in sequence_values if s > 0))
+        positive = sorted(set(positive_values))
         require(not positive or (positive[0] == 1 and positive[-1] == len(positive)),
                 'SEQUENCE_GAP')
         by_sequence = collections.defaultdict(list)

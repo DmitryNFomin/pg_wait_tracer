@@ -1,0 +1,1 @@
+{"id":"125-ftrace-unsafe","description":"Ftrace is the signed decimal integer -1.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":71,"val":1,"flags":17,"text":"-1"},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

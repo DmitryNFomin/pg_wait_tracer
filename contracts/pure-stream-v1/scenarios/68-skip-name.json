@@ -1,0 +1,1 @@
+{"id":"68-skip-name","description":"The program name occupies all 16 bytes without NUL.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":69,"end":1,"pre1":1,"slp0":72340172838076673,"slp1":72340172838076673,"flags":16},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

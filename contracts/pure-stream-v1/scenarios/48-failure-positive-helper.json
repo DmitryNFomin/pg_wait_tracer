@@ -1,0 +1,1 @@
+{"id":"48-failure-positive-helper","description":"Kind 60 contains a positive helper result.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":60,"pid":7,"seq":1,"ts":10,"end":4096,"flags":24,"pre0":14,"pre1":1,"slp0":59392,"slp1":4096,"val":524801},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

@@ -1,0 +1,1 @@
+{"id":"113-terminal-completion","description":"Completion precedes terminal coverage stop.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":78,"ts":100,"end":100,"pre1":99,"flags":16}]}

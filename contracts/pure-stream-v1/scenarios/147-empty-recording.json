@@ -1,0 +1,1 @@
+{"id":"147-empty-recording","description":"Only a zero-stop success terminal is supplied.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":78,"flags":16}]}

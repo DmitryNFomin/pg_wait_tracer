@@ -1,0 +1,1 @@
+{"id":"152-priority-duplicate-writer","description":"Two terminals coexist with unknown writer status.","inputs":{"writer_close_status":"UNKNOWN","writer_write_errors":0},"records":[{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

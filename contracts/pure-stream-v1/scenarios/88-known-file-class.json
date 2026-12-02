@@ -1,0 +1,1 @@
+{"id":"88-known-file-class","description":"A file span carries a known non-I/O word.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":22,"pid":7,"seq":1,"ts":10,"end":20,"flags":152,"val":1},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

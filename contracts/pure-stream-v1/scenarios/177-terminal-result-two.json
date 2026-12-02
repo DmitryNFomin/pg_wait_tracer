@@ -1,0 +1,1 @@
+{"id":"177-terminal-result-two","description":"The only terminal has native result code 2.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":78,"ts":100,"end":100,"pre1":110,"flags":48,"val":2}]}

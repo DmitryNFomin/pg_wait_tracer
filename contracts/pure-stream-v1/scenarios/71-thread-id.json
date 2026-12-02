@@ -1,0 +1,1 @@
+{"id":"71-thread-id","description":"Thread counter uses producer id 16.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":77,"ts":100,"val":16,"flags":16},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

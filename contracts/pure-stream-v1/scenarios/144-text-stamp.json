@@ -1,0 +1,1 @@
+{"id":"144-text-stamp","description":"A settings chunk carries a nonzero timestamp.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":71,"ts":1,"val":2,"flags":17,"text":"x"},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

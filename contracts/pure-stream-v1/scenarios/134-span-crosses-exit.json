@@ -1,0 +1,1 @@
+{"id":"134-span-crosses-exit","description":"A span starts before exit and closes after exit.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":20,"pid":7,"seq":1,"ts":10,"end":21,"flags":24,"val":1},{"kind":50,"pid":7,"seq":2,"ts":20,"end":20,"flags":16},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

@@ -1,0 +1,1 @@
+{"id":"46-failure-end-store-injection","description":"Hook 4 stage 4 carries bit 18 without bit 17.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":60,"pid":7,"seq":1,"ts":10,"end":4096,"flags":24,"pre0":18446744073709551602,"pre1":1,"slp0":0,"slp1":4096,"val":787460},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

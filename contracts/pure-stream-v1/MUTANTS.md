@@ -93,3 +93,153 @@ The same-number double-loss limit cannot be tested by asking a byte-only validat
 The off/on-between-reads limit likewise forbids an inference of continuous delivery. M39 tests that the normaliser does not publish an invented fact; it does not demonstrate detection of the operator action.
 
 The cases are a first increment, not exhaustive producer qualification. No platform, performance, physical timing, full recorder state-machine or persistence claim is attached to these mutants.
+
+## Revision r3 witnesses
+
+Each row below is an additional required mutant. The witness is the complete scenario with that numeric prefix. Where a row names alternative faults, each alternative is a separate required variant of that mutant; the same witness must catch each variant. These are specifications for future mutation runs, not passing claims.
+
+| Id | Deliberate fault | Intended witness |
+|---|---|---|
+| M49 | Classify non-integer ftrace text only as SETTING_UNSAFE. | 36 |
+| M50 | Accept an empty ftrace value as a syntactically valid setting. | 37 |
+| M51 | Require 128 or 256 on every kind 22. | 38 |
+| M52 | Treat kind-2 flag 16 only as FIELD_COMBINATION. | 39 |
+| M53 | Treat kind-41 flag 16 only as FIELD_COMBINATION. | 40 |
+| M54 | Special-case only flag 16 as reserved on kind 2. | 41 |
+| M55 | Classify flag 8 on kind 41 as FIRST_FLAG. | 42 |
+| M56 | Reject hooks 3/5/6, legal injection, natural eligible failure, retained syscall, or hook-6 unequal addresses. | 43 |
+| M57 | Accept hook 1 stage 4. | 44 |
+| M58 | Allow bit 18 on injected hook 5 stage 4. | 45 |
+| M59 | Allow the end-store bit without injection. | 46 |
+| M60 | Ignore the reserved val-bit mask. | 47 |
+| M61 | Allow a nonnegative helper result. | 48 |
+| M62 | Accept ownership state 3. | 49 |
+| M63 | Accept an unlisted retained syscall. | 50 |
+| M64 | Skip the hook-specific syscall constraint. | 51 |
+| M65 | Allow an ordinal on hook 3. | 52 |
+| M66 | Omit the word-read address relation. | 53 |
+| M67 | Allow ordinal zero with bit 19 clear. | 54 |
+| M68 | Allow another negative errno for injection. | 55 |
+| M69 | Allow injection and task-birth interpretation together. | 56 |
+| M70 | Reject exit/stop extents or pointer state 0/2, or convert the pointer birth token. | 57 |
+| M71 | Allow kind-61 reason 4. | 58 |
+| M72 | Ignore kind-61 slp1. | 59 |
+| M73 | Allow kind-68 reason 4. | 60 |
+| M74 | Allow unequal recovery snapshot endpoints. | 61 |
+| M75 | Allow accounting on a stop address extent. | 62 |
+| M76 | Accept pointer state 3. | 63 |
+| M77 | Ignore pointer-witness sleep fields. | 64 |
+| M78 | Accept zero deltas as locally well formed. | 65 |
+| M79 | Reject unsigned wrap as a field error. | 66 |
+| M80 | Ignore the skip-delta equality. | 67 |
+| M81 | Accept an unterminated program name. | 68 |
+| M82 | Accept arbitrary kind-70 text. | 69 |
+| M83 | Accept positive counts in reserved thread slots. | 70 |
+| M84 | Accept an unlisted thread producer. | 71 |
+| M85 | Retain arbitrary settings categories. | 72 |
+| M86 | Deduplicate identical opt-in records. | 73 |
+| M87 | Allow pid zero on process records. | 74 |
+| M88 | Treat seq zero as an unsequenced ordinary record. | 75 |
+| M89 | Accept sequence numbers on diagnostics. | 76 |
+| M90 | Accept process ids on run records. | 77 |
+| M91 | Accept sequence values on run records. | 78 |
+| M92 | Ignore the required ordinary mode bit. | 79 |
+| M93 | Ignore point pre equality. | 80 |
+| M94 | Ignore point sleep equality. | 81 |
+| M95 | Allow distinct marker stamps. | 82 |
+| M96 | Retain arbitrary retry/timeout words. | 83 |
+| M97 | Accept exit state 3. | 84 |
+| M98 | Allow a zero span start. | 85 |
+| M99 | Allow reversed span endpoints. | 86 |
+| M100 | Accept zero as a known epoll word. | 87 |
+| M101 | Accept a non-I/O file word. | 88 |
+| M102 | Allow both word-quality flags. | 89 |
+| M103 | Allow a stop span without the end-unobserved flag. | 90 |
+| M104 | Allow a stop span without the coverage-boundary flag. | 91 |
+| M105 | Allow kind 66 without flag 32. | 92 |
+| M106 | Ignore the unresolved caller-match word class. | 93 |
+| M107 | Allow nonzero kind-62 words. | 94 |
+| M108 | Accept an I/O word on kind 63. | 95 |
+| M109 | Accept arbitrary missing-entry syscall numbers. | 96 |
+| M110 | Classify seq-2 refusal only as admission refusal. | 97 |
+| M111 | Accept an unlisted refusal reason. | 98 |
+| M112 | Ignore unused refusal fields. | 99 |
+| M113 | Accept witness accounting. | 100 |
+| M114 | Accept scheduler diagnostic words. | 101 |
+| M115 | Allow unequal scheduler stamps. | 102 |
+| M116 | Omit kind-53 stop-stamp equality. | 103 |
+| M117 | Omit kind-54 stop-stamp equality. | 104 |
+| M118 | Omit kind-61 stop-stamp equality. | 105 |
+| M119 | Omit kind-68 stop-stamp equality. | 106 |
+| M120 | Omit kind-61 exit-stamp equality. | 107 |
+| M121 | Omit kind-68 exit-stamp equality. | 108 |
+| M122 | Ignore thread-counter stop equality. | 109 |
+| M123 | Ignore pending stop equality. | 110 |
+| M124 | Accept unused run payload values. | 111 |
+| M125 | Ignore terminal time equality. | 112 |
+| M126 | Ignore terminal completion ordering. | 113 |
+| M127 | Accept arbitrary nonzero native result codes. | 114 |
+| M128 | Ignore the result/failed-flag relationship. | 115 |
+| M129 | Ignore terminal write-error evidence. | 116 |
+| M130 | Treat UNKNOWN close as OK. | 117 |
+| M131 | Use a global chunk cursor, forbid repeated completed messages, compare uname settings, or require both phases. | 118 |
+| M132 | Accept an orphan continuation. | 119 |
+| M133 | Allow a skipped text offset. | 120 |
+| M134 | Discard an unfinished prefix on offset zero. | 121 |
+| M135 | Implicitly terminate the final full chunk. | 122 |
+| M136 | Ignore nonzero trailing text padding. | 123 |
+| M137 | Accept both phase bits together. | 124 |
+| M138 | Treat unreadable ftrace -1 as informational. | 125 |
+| M139 | Apply only safety checks to ftrace, or choose unsafe before changed. | 126 |
+| M140 | Compare only start against stop. | 127 |
+| M141 | Check opt-in placement only against sequenced records. | 128 |
+| M142 | Ignore opt-in placement relative to kind 79. | 129 |
+| M143 | Accept a stop-phase opt-in. | 130 |
+| M144 | Accept other requested nice values. | 131 |
+| M145 | Use <= for lifetime boundaries, global exit stamps, physical tie ordering for sequences, address ordering for witnesses, or invent diagnostic sequence 1. | 132 |
+| M146 | Allow a nonfinal exit sequence. | 133 |
+| M147 | Assign spans by end to move a crossing span into a successor, or omit the span/exit bound. | 134 |
+| M148 | Use span starts for regression checks. | 135 |
+| M149 | Classify the missing first flag as FIELD_COMBINATION. | 136 |
+| M150 | Compare against a fabricated zero terminal stamp. | 137 |
+| M151 | Ignore high reserved payload bits. | 138 |
+| M152 | Allow epoll syscall on a file hook. | 139 |
+| M153 | Check address equality but permit zero. | 140 |
+| M154 | Treat flag 16 as optional on pointer witnesses. | 141 |
+| M155 | Recognise disabled-rule kinds 51/52. | 142 |
+| M156 | Recognise the removed switch-record family. | 143 |
+| M157 | Accept process-style timestamps on settings. | 144 |
+| M158 | Accept arbitrary invalidation categories. | 145 |
+| M159 | Preserve arbitrary pending payload. | 146 |
+| M160 | Require observations, settings or positive coverage before accepting terminal success. | 147 |
+| M161 | Select unknown kind before malformed input. | 148 |
+| M162 | Select reserved flag before unknown kind. | 149 |
+| M163 | Select local field errors before reserved flags. | 150 |
+| M164 | Select unfinished before local grammar errors. | 151 |
+| M165 | Select writer status before duplicate terminals. | 152 |
+| M166 | Select writer status before terminal position. | 153 |
+| M167 | Select close failure before unavailable count. | 154 |
+| M168 | Select write errors before close failure. | 155 |
+| M169 | Select run-invalid message before write errors. | 156 |
+| M170 | Select skip before refusal. | 157 |
+| M171 | Select changed settings before skip. | 158 |
+| M172 | Select failed terminal before unsafe setting. | 159 |
+| M173 | Select lifetime ambiguity before terminal failure. | 160 |
+| M174 | Select another pid's structure error before ambiguity. | 161 |
+| M175 | Select sequence duplication before lifetime structure. | 162 |
+| M176 | Select regression before duplication. | 163 |
+| M177 | Select a gap before regression. | 164 |
+| M178 | Select first-flag failure before a sequence gap. | 165 |
+| M179 | Allow caller-match on stop file records. | 166 |
+| M180 | Accept exit-read on kind 62. | 167 |
+| M181 | Accept retained quality flags on kind 63. | 168 |
+| M182 | Accept exit-read on unresolved records. | 169 |
+| M183 | Admit retry hook/stage 7/2. | 170 |
+| M184 | Accept a repeated continuation offset. | 171 |
+| M185 | Merge start/stop chunk assembly state. | 172 |
+| M186 | Reject the second complete invalidation message as a field error. | 173 |
+| M187 | Numerically normalise ftrace before safety comparison. | 174 |
+| M188 | Select unknown writer status before missing terminal. | 175 |
+| M189 | Bind stop equality to the first of multiple terminals. | 176 |
+| M190 | Treat only native result 1 as failure. | 177 |
+| M191 | Check the first flag only for the pid's initial lifetime. | 178 |

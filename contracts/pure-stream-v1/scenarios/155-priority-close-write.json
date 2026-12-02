@@ -1,0 +1,1 @@
+{"id":"155-priority-close-write","description":"Close failed and final error count is positive.","inputs":{"writer_close_status":"ERROR","writer_write_errors":1},"records":[{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}
