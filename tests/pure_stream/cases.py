@@ -10,7 +10,9 @@ MALFORMED = {'status': 'INVALID', 'reason': 'MALFORMED_INPUT'}
 
 
 class Malformed(ValueError):
-    pass
+    def __init__(self, message, answer=None):
+        super().__init__(message)
+        self.answer = dict(MALFORMED if answer is None else answer)
 
 
 def uint(value, bits):

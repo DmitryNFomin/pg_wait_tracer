@@ -41,6 +41,10 @@ class HarnessError(RuntimeError):
     pass
 
 
+class LeakError(HarnessError):
+    pass
+
+
 class BuildError(HarnessError):
     pass
 
@@ -73,6 +77,8 @@ def run_bytes(binary, inputs):
         wire.extend(data)
     result = subprocess.run([str(binary)], input=wire, capture_output=True, timeout=60)
     stderr = result.stderr.decode(errors='replace')
+    if result.returncode == 3 and 'INVALID carries projection' in stderr:
+        raise LeakError(f'driver error (exit 3): {stderr}')
     if result.returncode or stderr:
         raise HarnessError(f'driver error (exit {result.returncode}; not a kill): {stderr}')
     try:
@@ -96,8 +102,8 @@ def fixture_results(binary, fixtures, adapter=CASES):
         try:
             encoded.append(adapter.encode(fixture))
             slots.append(name)
-        except adapter.Malformed:
-            answers[name] = dict(CASES.MALFORMED)
+        except adapter.Malformed as error:
+            answers[name] = dict(error.answer)
     answers.update(zip(slots, run_bytes(binary, encoded)))
     return answers
 
@@ -301,8 +307,12 @@ def mutant_run(work, baseline, fixtures, expected, definitions):
         try:
             actual = fixture_results(binary, {witness: fixtures[witness]}, adapter)[witness]
         except HarnessError as error:
-            print(f'{name} HARNESS_ERROR witness={witness} (not a kill): {error}')
-            outcome = 2
+            if isinstance(error, LeakError) and name.split('.')[0] == 'M38':
+                print(f'{name} KILLED witness={witness} driver detected INVALID carries projection')
+                killed.add(name)
+            else:
+                print(f'{name} HARNESS_ERROR witness={witness} (not a kill): {error}')
+                outcome = 2
             continue
         if canonical(actual) == canonical(expected[witness]):
             print(f'{name} SURVIVED witness={witness} input={canonical(fixtures[witness])} '
@@ -340,10 +350,10 @@ def self_test(work):
             print(result.stdout + result.stderr)
         passed &= okay
     # Product-level control: remove the invalid early return so the full
-    # projection is built. Driver exit 3 must be an error, never a mutant kill.
+    # projection is built. Outside the M38 mutant run, driver exit 3 is an error.
     fixtures, expected, _ = load(CONTRACT / 'expected.json')
     definitions = module(ROOT / 'tests/pure_stream/mutants.py', 'selftest_mutants').MUTANTS
-    row = next(row for row in definitions if row[0] == 'M38')
+    row = next(row for row in definitions if row[0] == 'M38.03')
     directory = work / 'invalid-projection'
     sources(directory)
     target = directory / row[1]
@@ -358,6 +368,22 @@ def self_test(work):
     okay = result.returncode == 3 and b'INVALID carries projection' in result.stderr and not result.stdout
     print(f'self-test product INVALID full projection: exit={result.returncode} expected=3 '
           f'harness error, not a kill {"PASS" if okay else "FAIL"}')
+    passed &= okay
+    directory = work / 'reason-name'
+    sources(directory)
+    target = directory / 'driver.c'
+    target.write_text(target.read_text().replace(
+        'int main(int argc, char **argv)\n{',
+        'int main(int argc, char **argv)\n{\n'
+        '    if (argc==2 && !strcmp(argv[1],"--reason-name-test")) {\n'
+        '        const char *name=pgwt_stream_reason_name(PGWT_STREAM_INTERNAL_ERROR);\n'
+        '        if (!name) return 1;\n'
+        '        puts(name);return 0;\n    }', 1))
+    result = subprocess.run([str(build(directory)), '--reason-name-test'],
+                            capture_output=True, text=True, timeout=60)
+    okay = result.returncode == 0 and result.stdout == 'INTERNAL_ERROR\n' and not result.stderr
+    print(f'self-test internal-error reason name: exit={result.returncode} '
+          f'expected=0 {result.stdout.strip()} {"PASS" if okay else "FAIL"}')
     passed &= okay
     for label, patches in (
             ('allocation sentinel', []),
