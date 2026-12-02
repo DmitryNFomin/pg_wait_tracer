@@ -692,6 +692,7 @@ EOF
 # Fifth field (optional): whitespace-separated extra arguments, split into
 # a bash array without eval; shell quoting/expansion inside it is unsupported.
 LIVE_TESTS=(
+    "test_pure_recorder_live|python3|test_pure_recorder_live.py|17"
     "test_evidence_capture_live|python3|test_evidence_capture_live.py"
     # #947 U1: trace v6 COVERAGE records from a real daemon -- SIGKILL leaves
     # an unsealed boot with its last W <= 2 s before the kill, a restart opens
@@ -806,6 +807,18 @@ if [[ $(id -u) -eq 0 ]] && pgrep -x postgres > /dev/null 2>&1; then
         if [[ -n "$min_pg" && -n "$PG_VERSION" && "$PG_VERSION" -lt "$min_pg" ]]; then
             exclude_test "$name" "needs PostgreSQL >= $min_pg, running PG$PG_VERSION"
             continue
+        fi
+        if [[ "$name" == "test_pure_recorder_live" ]]; then
+            support_rc=0
+            support=$(python3 "$SCRIPT_DIR/$file" --check-supported $PID_ARG 2>&1) || support_rc=$?
+            if [[ "$support_rc" -eq 77 ]]; then
+                exclude_test "$name" "$support"
+                continue
+            elif [[ "$support_rc" -ne 0 ]]; then
+                echo "$support"
+                record_failure "$name" "$support_rc" "pure recorder preflight failed"
+                continue
+            fi
         fi
         # Status batching is qualified on PG13/17/18. Keep the unsupported
         # PG14-16 cells outside this test's matrix, like the minimum-version
