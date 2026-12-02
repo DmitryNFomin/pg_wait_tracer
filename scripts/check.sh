@@ -236,6 +236,19 @@ run env CFLAGS="$core_cflags" bash tests/core_merge_adapter_mutants.sh
 }
 slow_step "C11 synthetic merge adapter: wire goldens, contract replay and rule mutants (Refs #871)" 'src/core/* contracts/merge-v1/* tests/core_merge_adapter_mutants.sh tests/merge_adapter_goldens.h tests/test_core_merge_adapter.c tests/test_core_merge_contract.c' check_slow_5
 
+check_slow_23() {
+local d
+if d=$(mktemp -d "${TMPDIR:-/tmp}/pgwt-check-pure-stream.XXXXXX"); then
+    run env CFLAGS="$core_cflags" python3 -B tests/test_pure_stream.py --status-dir "$d"
+    run env CFLAGS="$core_cflags" python3 -B tests/test_pure_stream.py --mutants --status-dir "$d"
+    rm -rf "$d"
+else
+    echo "FAIL: pure-stream status temporary directory"
+    fail=1
+fi
+}
+slow_step "pure-stream-v1 C11 validator, differential and mutants M01-M48 (check_slow_23)" 'src/core/pure_stream* tests/pure_stream/* tests/test_pure_stream.py contracts/pure-stream-v1/*' check_slow_23
+
 step "U1b transport wire golden bytes and registered A1/B seams (host C)"
 if transport_check_dir=$(mktemp -d "${TMPDIR:-/tmp}/pgwt-transport-check.XXXXXX"); then
     for suite in transport_wire transport_producers percpu_transport; do

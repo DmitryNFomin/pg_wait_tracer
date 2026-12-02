@@ -1135,3 +1135,4 @@ test_coverage_drain.py
 
 # Compile/link-only capability guard: no BPF on the host.
 test_libbpf_positions.py
+test_pure_stream.py
