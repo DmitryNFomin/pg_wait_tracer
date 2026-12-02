@@ -182,6 +182,48 @@ KNOWN_FAILING=(
     # Any other exit stays red.
     # Owner decision: #933 comment 6984201938; remove in the PR that fixes #959.
     'test_init_hint_recovery|959|ubuntu@6.8|exit=93'
+    # EL8 / 4.18, issues 871 and 998: only Mode B's row count fails, exactly
+    # one of three rows is missing, every row has positive waits, and that
+    # tracer's metrics reports ringbuf_wait_transition_drops_total >= 1 (81).
+    # Evidence: tests/results/pure-mvp/ci-el8/box-check-a1-el8-20261202.log
+    # (two rows) and box-check-b1-el8-20261202.log (pass), both PG17;
+    # session-20261122-killtest/flagtest-20261123/killtest16/j26/RESULT.md:
+    # 9 of 50 repetitions alone on an idle box (PG17/18) lost one whole row.
+    # PG scope: every major, explicitly authorised by KF1; failure_exit in
+    # test_query_event.py deliberately imposes no PG-version restriction.
+    # Owner, 2026-12-02: "Use scoped known-failing entries on EL8 4.18 + PG 17
+    # pinned to the exact test, platform/PG version, and issue number [...]
+    # matched to the known failure symptom where practical so unrelated
+    # regressions still fail red."
+    # this entry does not close or excuse the defect and grants no release exclusion
+    # Remove this entry and status 81 with the legacy ring-drop fix (871/998).
+    'test_query_event|871|el8@4.18|exit=81'
+    # EL8 / 4.18, issue 1014: the cold-cache startup trace reader alone exits
+    # 2, reached before any arm assertion has failed (test exit 82).
+    # Evidence: tests/results/pure-mvp/ci-el8/box-check-a1-el8-20261202.log
+    # and box-check-b1-el8-20261202.log: identical PG17 startup reader failure.
+    # PG pin: 17, enforced by test_preseed_startup_live.py's main version
+    # guard and failure_exit; other arms, errors and reader statuses stay red.
+    # Owner, 2026-12-02: "Use scoped known-failing entries on EL8 4.18 + PG 17
+    # pinned to the exact test, platform/PG version, and issue number [...]
+    # matched to the known failure symptom where practical so unrelated
+    # regressions still fail red."
+    # this entry does not close or excuse the defect and grants no release exclusion
+    # Remove this entry and status 82 with the issue-1014 startup trace fix.
+    'test_preseed_startup_live|1014|el8@4.18|exit=82'
+    # EL8 / 4.18, issue 1015: only catalog-name checks fail, all for the one
+    # event IPC:BufferIO on PostgreSQL 17 (test exit 83).
+    # Evidence: tests/results/pure-mvp/ci-el8/box-check-a1-el8-20261202.log
+    # (missing IPC:BufferIO) and box-check-b1-el8-20261202.log (pass), PG17.
+    # PG pin: 17, enforced by test_cross_validate.py's failure_exit using
+    # SHOW server_version_num from the same server as its catalog query.
+    # Owner, 2026-12-02: "Use scoped known-failing entries on EL8 4.18 + PG 17
+    # pinned to the exact test, platform/PG version, and issue number [...]
+    # matched to the known failure symptom where practical so unrelated
+    # regressions still fail red."
+    # this entry does not close or excuse the defect and grants no release exclusion
+    # Remove this entry and status 83 with the issue-1015 event-name fix.
+    'test_cross_validate|1015|el8@4.18|exit=83'
 )
 
 # Read the runner's host, never a caller's OS/identity environment variables.

@@ -16,6 +16,11 @@ RUNNER = Path(__file__).with_name("run_all.sh").read_text()
 ENTRY = "test_cross_validate_tiered|675|el8@4.18|exit=79"
 CHURN_ENTRY = "test_init_hint_recovery|959|ubuntu@6.8|exit=93"
 CHURN_TEST = "test_init_hint_recovery"
+LEGACY_ENTRIES = [
+    "test_query_event|871|el8@4.18|exit=81",
+    "test_preseed_startup_live|1014|el8@4.18|exit=82",
+    "test_cross_validate|1015|el8@4.18|exit=83",
+]
 TIERED = Path(__file__).with_name("test_cross_validate_tiered.sh").read_text()
 TEST = "test_cross_validate_tiered"
 BASH = os.environ.get("PGWT_SELFTEST_BASH", "bash")  # harness only
@@ -213,9 +218,30 @@ with tempfile.TemporaryDirectory(prefix="pgwt-known-failing-") as temp:
     table = RUNNER.split("KNOWN_FAILING=(", 1)[1].split("\n)", 1)[0]
     entries = [line.strip().strip("'\"") for line in table.splitlines()
                if line.strip() and not line.lstrip().startswith("#")]
-    assert entries == [ENTRY, CHURN_ENTRY], entries
+    assert entries == [ENTRY, CHURN_ENTRY, *LEGACY_ENTRIES], entries
     assert "\nknown_failing_detect_platform\n" in RUNNER
     print(f"  PASS production table: {entries}; detector called without arguments")
+
+    # Exercise each real entry through the real classifier and summary. The
+    # test owns symptom/PG matching; the runner accepts only its exact status
+    # on EL8 4.18. Other statuses (including another signature) remain red.
+    for entry in LEGACY_ENTRIES:
+        test, issue, _, expected_exit = entry.split("|")
+        issue, expected_exit = int(issue), int(expected_exit.split("=", 1)[1])
+        for label, os_name, release, rc, counts in (
+                ("matched symptom", "el8", "4.18.0-553.el8.x86_64", expected_exit, dict(known=1)),
+                ("unrelated failure", "el8", "4.18.0", 1, dict(failed=1)),
+                ("another symptom status", "el8", "4.18.0", 82 if expected_exit == 81 else 81, dict(failed=1)),
+                ("unexpected pass", "el8", "4.18.0", 0, dict(known=1, xpass=1)),
+                ("Ubuntu", "ubuntu", "6.8.0", expected_exit, dict(failed=1)),
+                ("EL9", "el9", "4.18.0", expected_exit, dict(failed=1)),
+                ("other EL8 kernel", "el8", "5.14.0", expected_exit, dict(failed=1)),
+                ("out-of-scope pass", "ubuntu", "6.8.0", 0, dict(passed=1)),
+                ("cannot execute", "el8", "4.18.0", 126, dict(failed=1)),
+                ("not found", "el8", "4.18.0", 127, dict(failed=1))):
+            check_result(run(root, os_name, release, rc, test=test), test=test,
+                         issue=issue, expected_exit=expected_exit, **counts)
+            print(f"  PASS {test}: {label} exit={rc}")
 
     churn_cases = [
         ("Ubuntu 6.8 exit 93", "ubuntu", "6.8.0-139-generic", 93,
@@ -364,7 +390,9 @@ with tempfile.TemporaryDirectory(prefix="pgwt-known-failing-") as temp:
     # arguments, under opposite identities.
     # Empty table also exercises Bash 3.2's set -u array edge case, and makes
     # this detector check independent of the actual OS running the self-test.
-    empty_table = mutate("    '" + ENTRY + "'\n", "").replace("    '" + CHURN_ENTRY + "'\n", "")
+    empty_table = RUNNER
+    for entry in (ENTRY, CHURN_ENTRY, *LEGACY_ENTRIES):
+        empty_table = empty_table.replace("    '" + entry + "'\n", "")
     native = check_result(run(root, "missing", "ignored", 0,
                               source=empty_table, production=True), passed=1)
 

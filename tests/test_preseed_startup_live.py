@@ -51,6 +51,29 @@ SLEEP_SQL = "SELECT pg_sleep(0.3) /* pgwt616_first_statement */"
 CMD_START = 0xFFFFFFF6
 CMD_END = 0xFFFFFFF7
 
+# Only run_all's EL8 4.18 entry accepts this issue-1014 status. The live
+# version guard below and this pure classifier both pin it to PostgreSQL 17.
+STARTUP_READER_EXIT = 82
+
+
+def failure_exit(failures, pg_major):
+    """Pure verdict; only the startup trace reader's exact status qualifies.
+
+    Assertions are fail-fast: reaching the reader means all earlier checks
+    in that arm passed. Other exceptions never acquire a trace_reader record.
+    """
+    if not failures:
+        return 0
+    if pg_major == 17 and failures == [("trace_reader", "startup", 2)]:
+        return STARTUP_READER_EXIT
+    return 1
+
+
+class TraceReaderFailure(Exception):
+    def __init__(self, label, error):
+        super().__init__(str(error))
+        self.failure = ("trace_reader", label, error.returncode)
+
 READER = r'''
 #include "event_reader.h"
 #include <inttypes.h>
@@ -216,6 +239,21 @@ def host_checks():
     import contextlib
     import io
     from unittest.mock import patch
+    symptom = [("trace_reader", "startup", 2)]
+    for label, failures, version, expected in (
+            ("no failures", [], 17, 0),
+            ("startup reader status 2", symptom, 17, 82),
+            ("symptom plus unrelated check", symptom + [("assertion", "startup", None)], 17, 1),
+            ("reader status 1", [("trace_reader", "startup", 1)], 17, 1),
+            ("reader status 3", [("trace_reader", "startup", 3)], 17, 1),
+            ("assertion failure", [("assertion", "startup", None)], 17, 1),
+            ("other exception status 2", [("other_exception", "startup", 2)], 17, 1),
+            ("PG18", symptom, 18, 1),
+            ("unknown PG major", symptom, None, 1),
+            *((f"reader status 2 in {arm}", [("trace_reader", arm, 2)], 17, 1)
+              for arm in ARMS if arm != "startup")):
+        assert failure_exit(failures, version) == expected, label
+        print(f"PASS: {label} -> exit {expected}")
     clocks = (1_000_000_000, 1_050_000_000, 2_250_000_000, 2_260_000_000)
     lock = dict(event=0x03000001, end=2_255_000_000, duration=1_230_000_000,
                 query=0, flags=0)
@@ -528,7 +566,12 @@ def run_arm(pm_pid, base, reader, label, tracer=TRACER):
             assert daemon.returncode == 0, (daemon.returncode, log.read_text())
             paths = sorted(directory.glob("current.trace")) + sorted(directory.glob("????-??-??_??*.trace.lz4"))
             assert paths, "startup capture has no trace files"
-            decoded = subprocess.check_output([str(reader), str(pid), *map(str, paths)], text=True, timeout=15)
+            try:
+                decoded = subprocess.check_output([str(reader), str(pid), *map(str, paths)], text=True, timeout=15)
+            except subprocess.CalledProcessError as error:
+                # This exact call only: build failures, timeouts, JSON errors
+                # and assertions must still fail with ordinary status 1.
+                raise TraceReaderFailure(label, error) from error
             events = [json.loads(line) for line in decoded.splitlines()]
             clocks = send, armed, release_before, release_after
             print(json.dumps(dict(arm=label, pid=pid, clocks=clocks, events=events), sort_keys=True))
@@ -587,9 +630,16 @@ def main():
         base = Path(temporary)
         reader = build_reader(base)
         for label in ARMS:
-            run_arm(pm_pid, base, reader, label, args.tracer.resolve())
+            try:
+                run_arm(pm_pid, base, reader, label, args.tracer.resolve())
+            except TraceReaderFailure as error:
+                status = failure_exit([error.failure], version)
+                print(f"FAIL: {error}", file=sys.stderr)
+                if status == STARTUP_READER_EXIT:
+                    print(f"KNOWN-SYMPTOM issue 1014: PG17 startup trace reader status 2; exit {status}")
+                return status
     print("test_preseed_startup_live: PASS (cold-cache startup hold, red controls A/B/C/D)")
-    return 0
+    return failure_exit([], version)
 
 
 if __name__ == "__main__":

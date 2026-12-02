@@ -19,6 +19,11 @@ import os
 import re
 import time
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
+import socket
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from testutil import find_postmaster
@@ -31,9 +36,130 @@ STRIP_ANSI = re.compile(r'\x1b\[[0-9;]*[a-zA-Z]')
 tests_run = 0
 tests_passed = 0
 tests_failed = 0
+failed_checks = []
+
+# Only run_all's EL8 4.18 entry accepts this status (issues 871 and 998).
+# Every PG major is eligible; remove with the legacy ring-drop defect/entry.
+RING_DROP_EXIT = 81
 
 
-def check(cond, msg):
+def failure_exit(failures, mode_b_events, drops, tracer_status):
+    """Pure verdict over ALL checks, Mode B rows and its own tracer's counter."""
+    if not failures:
+        return 0
+    if (failures == ["mode_b_row_count"] and len(mode_b_events) == 2
+            and all(row["count"] > 0 for row in mode_b_events)
+            and type(drops) is int and drops > 0 and tracer_status == 0):
+        return RING_DROP_EXIT
+    return 1
+
+
+def read_wait_transition_drops(directory):
+    """One scrape, never a retry. Unknown/null is not evidence of drops.
+
+    control.c:build_metrics emits the site named in ringbuf_metrics.h;
+    cjson_add_counter emits JSON null when the counter is unreadable.
+    The newline protocol is also used by test_preseed_startup_live.request.
+    """
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(2)
+            client.connect(str(Path(directory) / "pgwt.sock"))
+            client.sendall(b'{"cmd":"metrics"}\n')
+            data = b""
+            while b"\n" not in data:
+                part = client.recv(65536)
+                if not part:
+                    return None
+                data += part
+        reply = json.loads(data.splitlines()[0])
+        if isinstance(reply, dict) and reply.get("ok") is True:
+            value = reply.get("ringbuf_wait_transition_drops_total")
+            if type(value) is int and value >= 0:
+                return value
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def read_mode_b_output(pipe, directory):
+    """Drain stdout and scrape once after the printed window, before exit.
+
+    daemon.c flushes stdout after the view. Its blank line after the rows
+    lets us observe the completed 8s window during the unchanged 12s run.
+    No polling, added sleep or change to the workload's order is needed.
+    """
+    lines = []
+    in_view = rows_seen = scraped = False
+    drops = None
+    for line in iter(pipe.readline, b""):
+        lines.append(line)
+        clean = STRIP_ANSI.sub('', line.decode('utf-8', errors='replace'))
+        if "Top Queries for Timeout:PgSleep" in clean:
+            in_view = True
+        if in_view and parse_mode_b_events(clean):
+            rows_seen = True
+        elif rows_seen and not clean.strip() and not scraped:
+            scraped = True
+            drops = read_wait_transition_drops(directory)
+    return b"".join(lines), drops
+
+
+def self_test():
+    import io
+    from unittest.mock import patch
+    rows = [{"count": 1}, {"count": 1}]
+    cases = [
+        ("no failures", [], rows, None, 0, 0),
+        ("one row missing with witnessed drops", ["mode_b_row_count"], rows, 1, 0, 81),
+        ("symptom plus unrelated failure", ["mode_b_row_count", "Mode C"], rows, 1, 0, 1),
+        ("two rows short", ["mode_b_row_count"], rows[:1], 1, 0, 1),
+        ("no rows", ["mode_b_row_count"], [], 1, 0, 1),
+        ("not one row short", ["mode_b_row_count"], rows * 2, 1, 0, 1),
+        ("zero wait count", ["mode_b_row_count"], [rows[0], {"count": 0}], 1, 0, 1),
+        ("negative wait count", ["mode_b_row_count"], [rows[0], {"count": -1}], 1, 0, 1),
+        ("counter zero", ["mode_b_row_count"], rows, 0, 0, 1),
+        ("counter unreadable", ["mode_b_row_count"], rows, None, 0, 1),
+        ("counter boolean", ["mode_b_row_count"], rows, True, 0, 1),
+        ("counter string", ["mode_b_row_count"], rows, "1", 0, 1),
+        ("counter negative", ["mode_b_row_count"], rows, -1, 0, 1),
+        ("another failed check alone", ["Mode C"], rows, 1, 0, 1),
+        ("Mode B tracer failed", ["mode_b_row_count"], rows, 1, 1, 1),
+    ]
+    for label, failures, events, drops, tracer_status, expected in cases:
+        assert failure_exit(failures, events, drops, tracer_status) == expected, label
+        print(f"PASS: {label} -> exit {expected}")
+    output = (b"Top Queries for Timeout:PgSleep\n\n"
+              b"1 1 2000.0 2000000.0 2000000.0 50.0% 25.0%\n"
+              b"2 1 2000.0 2000000.0 2000000.0 50.0% 25.0%\n\n\n")
+    with patch(__name__ + ".read_wait_transition_drops", return_value=3) as scrape:
+        captured, drops = read_mode_b_output(io.BytesIO(output), "/tmp/mode-b")
+        assert captured == output and drops == 3
+        scrape.assert_called_once_with("/tmp/mode-b")
+    print("PASS: completed Mode B window scraped once, stdout preserved")
+    for label, reply, expected in (
+            ("positive counter", b'{"ok":true,"ringbuf_wait_transition_drops_total":2}\n', 2),
+            ("zero counter", b'{"ok":true,"ringbuf_wait_transition_drops_total":0}\n', 0),
+            ("null counter", b'{"ok":true,"ringbuf_wait_transition_drops_total":null}\n', None),
+            ("missing counter", b'{"ok":true}\n', None),
+            ("unsuccessful reply", b'{"ok":false,"ringbuf_wait_transition_drops_total":2}\n', None),
+            ("boolean counter", b'{"ok":true,"ringbuf_wait_transition_drops_total":true}\n', None),
+            ("non-JSON reply", b'not JSON\n', None),
+            ("EOF before newline", b'', None)):
+        with patch(__name__ + ".socket.socket") as connect:
+            client = connect.return_value.__enter__.return_value
+            client.recv.return_value = reply
+            assert read_wait_transition_drops("/tmp/mode-b") == expected, label
+            client.connect.assert_called_once_with("/tmp/mode-b/pgwt.sock")
+            client.sendall.assert_called_once_with(b'{"cmd":"metrics"}\n')
+        print(f"PASS: metrics protocol {label}")
+    with patch(__name__ + ".socket.socket", side_effect=OSError("unavailable")):
+        assert read_wait_transition_drops("/tmp/mode-b") is None
+    print("PASS: unavailable metrics socket remains unreadable")
+    print("test_query_event self-test: all cases PASS")
+
+
+def check(cond, msg, failure=None):
     global tests_run, tests_passed, tests_failed
     tests_run += 1
     if cond:
@@ -41,6 +167,7 @@ def check(cond, msg):
         print(f"  PASS: {msg}")
     else:
         tests_failed += 1
+        failed_checks.append(failure or msg)
         print(f"  FAIL: {msg}")
 
 
@@ -319,12 +446,15 @@ def test_mode_b(pm_pid):
     wl = test_capture_smoke.Workload()
     tracer = None
     extra_sleepers = []
+    temporary = tempfile.TemporaryDirectory(prefix="pgwt-mode-b-")
+    drops = None
     try:
         wl.open_sessions()
 
         tracer = subprocess.Popen(
             [TRACER, "--mode", "full", "--pid", str(pm_pid),
              "--interval", "8", "--duration", "12",
+             "--trace-dir", temporary.name,
              "--view", "query_event", "--event", "Timeout:PgSleep"],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE
         )
@@ -338,11 +468,20 @@ def test_mode_b(pm_pid):
             wl.open_extra_session("sleeper3", "SELECT 1, pg_sleep(2)"))
         wl.release()
 
-        try:
-            stdout, stderr = tracer.communicate(timeout=25)
-        except subprocess.TimeoutExpired:
-            tracer.kill()
-            stdout, _ = tracer.communicate()
+        # Drain both pipes concurrently, as communicate did, while observing
+        # the completed window to scrape THIS tracer before its normal exit.
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            output_reader = pool.submit(read_mode_b_output, tracer.stdout, temporary.name)
+            error_reader = pool.submit(tracer.stderr.read)
+            try:
+                tracer.wait(timeout=25)
+            except subprocess.TimeoutExpired:
+                tracer.kill()
+                tracer.wait()
+            stdout, drops = output_reader.result()
+            stderr = error_reader.result()
+            tracer.stdout.close()
+            tracer.stderr.close()
     finally:
         if tracer is not None and tracer.poll() is None:
             tracer.terminate()
@@ -357,6 +496,7 @@ def test_mode_b(pm_pid):
             except subprocess.TimeoutExpired:
                 p.kill()
         wl.stop()
+        temporary.cleanup()
 
     output = STRIP_ANSI.sub('', stdout.decode('utf-8', errors='replace'))
 
@@ -372,7 +512,8 @@ def test_mode_b(pm_pid):
     # exactly what this fixed single window guarantees, not just >= 1.
     events = parse_mode_b_events(output)
     check(len(events) >= 3,
-          f"Mode B parsed {len(events)} entries")
+          f"Mode B parsed {len(events)} entries", failure="mode_b_row_count")
+    print(f"  Mode B ringbuf_wait_transition_drops_total={drops!r}")
 
     if events:
         # % Event should sum to ~100%
@@ -384,6 +525,8 @@ def test_mode_b(pm_pid):
         all_positive = all(e['count'] > 0 for e in events)
         check(all_positive,
               "Mode B all entries have count > 0")
+
+    return events, drops, tracer.returncode
 
 
 def test_mode_c(pm_pid):
@@ -467,7 +610,11 @@ def test_mode_c(pm_pid):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--pid', type=int, help='Postmaster PID')
+    parser.add_argument('--self-test', action='store_true')
     args = parser.parse_args()
+    if args.self_test:
+        self_test()
+        return
 
     if os.geteuid() != 0:
         print("ERROR: must run as root (sudo)")
@@ -494,11 +641,15 @@ def main():
 
     test_query_event_basic(pm_pid)
     test_specific_query_id(pm_pid)
-    test_mode_b(pm_pid)
+    mode_b_events, drops, tracer_status = test_mode_b(pm_pid)
     test_mode_c(pm_pid)
 
     print(f"\n{tests_passed}/{tests_run} tests passed")
-    sys.exit(0 if tests_failed == 0 else 1)
+    status = failure_exit(failed_checks, mode_b_events, drops, tracer_status)
+    if status == RING_DROP_EXIT:
+        print(f"KNOWN-SYMPTOM issues 871/998: only Mode B row count failed; "
+              f"2/3 rows, all counts positive; ringbuf_wait_transition_drops_total={drops}; exit {status}")
+    sys.exit(status)
 
 
 if __name__ == '__main__':

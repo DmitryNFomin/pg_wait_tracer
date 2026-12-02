@@ -26,15 +26,49 @@ VALID_CLASSES = {
 tests_run = 0
 tests_passed = 0
 tests_failed = 0
+failed_checks = []
+
+# Only run_all's EL8 4.18 entry accepts this issue-1015 status; PostgreSQL
+# 17 is enforced here using the server's own version, never a runner hint.
+BUFFERIO_NAME_EXIT = 83
 
 
-def check(cond, msg):
+def failure_exit(failures, pg_major):
+    """Pure verdict over all failed checks, including catalog event names."""
+    if not failures:
+        return 0
+    if pg_major == 17 and all(record == ("missing_catalog_event", "IPC:BufferIO")
+                              for record in failures):
+        return BUFFERIO_NAME_EXIT
+    return 1
+
+
+def self_test():
+    symptom = [("missing_catalog_event", "IPC:BufferIO")]
+    for label, failures, version, expected in (
+            ("no failures", [], 17, 0),
+            ("BufferIO catalog name only", symptom, 17, 83),
+            ("repeated BufferIO name", symptom * 2, 17, 83),
+            ("symptom plus unrelated check", symptom + [("check", "backend coverage")], 17, 1),
+            ("another missing name", [("missing_catalog_event", "IPC:Other")], 17, 1),
+            ("BufferIO and another missing name", symptom + [("missing_catalog_event", "IO:Other")], 17, 1),
+            ("BufferIO fails another check", [("check", "IPC:BufferIO")], 17, 1),
+            ("PG18", symptom, 18, 1),
+            ("PG13", symptom, 13, 1),
+            ("unknown PG major", symptom, None, 1)):
+        assert failure_exit(failures, version) == expected, label
+        print(f"PASS: {label} -> exit {expected}")
+    print("test_cross_validate self-test: all cases PASS")
+
+
+def check(cond, msg, failure=None):
     global tests_run, tests_passed, tests_failed
     tests_run += 1
     if cond:
         tests_passed += 1
     else:
         tests_failed += 1
+        failed_checks.append(failure or ("check", msg))
         print(f"  FAIL: {msg}")
 
 
@@ -237,13 +271,18 @@ def test_wait_event_cross_check(pm_pid):
             continue
         # Normalize: tracer uses "Lock:tuple" but PG catalog uses "Lock:tuple"
         check(ev in pg_events,
-              f"tracer event '{ev}' not found in pg_wait_events catalog")
+              f"tracer event '{ev}' not found in pg_wait_events catalog",
+              failure=("missing_catalog_event", ev))
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--pid', type=int, help='Postmaster PID')
+    parser.add_argument('--self-test', action='store_true')
     args = parser.parse_args()
+    if args.self_test:
+        self_test()
+        return
 
     if os.geteuid() != 0:
         print("ERROR: must run as root (sudo)")
@@ -279,7 +318,22 @@ def main():
         pgbench.wait()
 
     print(f"\n{tests_passed}/{tests_run} tests passed")
-    sys.exit(0 if tests_failed == 0 else 1)
+    version = None
+    if failed_checks:
+        # Observe the actual server after the unchanged workload/checks.
+        # Failure to obtain a version cannot qualify for the PG17 exception.
+        try:
+            result = subprocess.run(
+                ["psql", "-U", "postgres", "-tAc", "SHOW server_version_num"],
+                capture_output=True, text=True, timeout=5)
+            if result.returncode == 0:
+                version = int(result.stdout.strip()) // 10000
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            pass
+    status = failure_exit(failed_checks, version)
+    if status == BUFFERIO_NAME_EXIT:
+        print(f"KNOWN-SYMPTOM issue 1015: PG17 catalog missing only IPC:BufferIO; exit {status}")
+    sys.exit(status)
 
 
 if __name__ == '__main__':
