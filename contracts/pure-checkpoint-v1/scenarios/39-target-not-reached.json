@@ -1,0 +1,1 @@
+{"id":"39","description":"A ring target is beyond the recorded reached position.","blocks":[{"type":"FAILED","W":100,"class":"NOT_COMPLETED","reasons":["DRAIN_INCOMPLETE"],"set":{"/rings/0/target":72}}]}

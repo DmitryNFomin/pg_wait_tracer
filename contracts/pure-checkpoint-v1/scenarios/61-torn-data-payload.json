@@ -1,0 +1,1 @@
+{"id":"61","description":"After a checkpoint, the next DATA block contains one complete record and part of another.","blocks":[{"type":"CLEAN","W":100},{"type":"DATA","records":[{"kind":1,"pid":7,"seq":1,"flags":24,"ts":150},{"kind":1,"pid":7,"seq":2,"flags":16,"ts":160}]}],"truncate":{"block":1,"at":"PAYLOAD","delta":65}}

@@ -1,0 +1,1 @@
+{"id":"128","description":"A FAILED checkpoint repeats the same reason code.","blocks":[{"type":"FAILED","W":100,"reasons":["RECORD_LOSS","RECORD_LOSS"],"set":{"/loss/0":1}}]}

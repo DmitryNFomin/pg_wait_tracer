@@ -1,0 +1,1 @@
+{"id":"108","description":"The map update returns zero and the audit-after sample is unavailable.","blocks":[{"type":"FAILED","W":100,"reasons":["BARRIER_FAILED","BARRIER_AUDIT_FAILED"],"set":{"/barrier":"ERROR","/audit":"ERROR","/audit_after":null}}]}

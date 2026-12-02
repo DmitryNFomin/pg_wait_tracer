@@ -1,0 +1,1 @@
+{"id":"120","description":"The current loss sum is one greater than the largest u64 value.","blocks":[{"type":"FAILED","W":100,"reasons":["RECORD_LOSS"],"set":{"/loss/0":18446744073709551616}}]}

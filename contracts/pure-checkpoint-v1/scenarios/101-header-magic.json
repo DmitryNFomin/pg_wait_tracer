@@ -1,0 +1,1 @@
+{"id":"101","description":"The first magic byte is zero.","blocks":[{"type":"CLEAN","W":100}],"corrupt":{"target":{"header":true,"at":"START","delta":0},"bytes":"00","repair":"NONE"}}

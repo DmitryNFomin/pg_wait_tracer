@@ -1,0 +1,1 @@
+{"id":"48","description":"The second checkpoint ends one byte before its complete checksum.","blocks":[{"type":"CLEAN","W":100},{"type":"CLEAN","W":200}],"truncate":{"block":1,"at":"END","delta":-1}}

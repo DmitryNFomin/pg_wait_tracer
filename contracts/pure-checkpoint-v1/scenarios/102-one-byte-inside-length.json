@@ -1,0 +1,1 @@
+{"id":"102","description":"After a checkpoint, two bytes of the next block's length field are present.","blocks":[{"type":"CLEAN","W":100},{"type":"CLEAN","W":200}],"truncate":{"block":1,"at":"START","delta":2}}

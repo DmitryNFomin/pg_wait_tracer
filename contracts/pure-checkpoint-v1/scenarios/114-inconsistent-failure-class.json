@@ -1,0 +1,1 @@
+{"id":"114","description":"A positive loss sum is labelled as a not-completed failure.","blocks":[{"type":"FAILED","W":100,"class":"NOT_COMPLETED","reasons":["RECORD_LOSS"],"set":{"/loss/0":1}}]}

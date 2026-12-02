@@ -1,0 +1,1 @@
+{"id":"11","description":"Sequence two is delivered physically before sequence one, both before the checkpoint.","blocks":[{"type":"DATA","records":[{"kind":1,"pid":7,"seq":2,"flags":16,"ts":20},{"kind":1,"pid":7,"seq":1,"flags":24,"ts":10}]},{"type":"CLEAN","W":100}]}

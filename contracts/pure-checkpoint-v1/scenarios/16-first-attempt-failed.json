@@ -1,0 +1,1 @@
+{"id":"16","description":"The first checkpoint attempt records a loss increment.","blocks":[{"type":"FAILED","W":100,"reasons":["RECORD_LOSS"],"set":{"/loss/0":1}}]}

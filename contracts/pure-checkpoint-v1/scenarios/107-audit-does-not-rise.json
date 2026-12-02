@@ -1,0 +1,1 @@
+{"id":"107","description":"An audited map update records equal before and after counts, followed by another CLEAN label.","blocks":[{"type":"CLEAN","W":100},{"type":"FAILED","W":200,"reasons":["BARRIER_FAILED","BARRIER_AUDIT_FAILED"],"set":{"/barrier":"ERROR","/audit":"ERROR","/audit_after":1}},{"type":"CLEAN","W":300}]}

@@ -1,0 +1,1 @@
+{"id":"62","description":"The next DATA payload is complete but only two checksum bytes remain.","blocks":[{"type":"CLEAN","W":100},{"type":"DATA","records":[{"kind":1,"pid":7,"seq":1,"flags":24,"ts":150}]}],"truncate":{"block":1,"at":"CRC","delta":2}}

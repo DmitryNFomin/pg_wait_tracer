@@ -1,0 +1,37 @@
+claim	rules	witnesses	required_evidence	status
+C01	R01,R16	01,02,03,54,66,110	Independent exact result objects and schema comparison	NOT_RUN
+C02	R02,R03,R04	02,49,59,75,120	Independent encoding, exact widths, sizes and CRC calculations	NOT_RUN
+C03	R04,R05	70,71,72,73,74,93,94,115,116	Framing precedence and no-forward-search mutants	NOT_RUN
+C04	R05,R17,R18	48,58,60,61,62,63,64,65,66,67,68,69,102	Every-byte truncation properties and whole-frame rejection	NOT_RUN
+C05	R06	87,88,103,117,124,125,128	Checkpoint body schema and physical-attempt identity comparisons	NOT_RUN
+C06	R07	39,40,41,105,111	Actual W/barrier/positions/drain/dependency-write operation traces	NOT_RUN
+C07	R07,R17	47,79	Release-before-sync and sync-before-live-publication traces	NOT_RUN
+C08	R08	11,12,13,14,132	Reader-only prefix checks and delayed-delivery permutations	NOT_RUN
+C09	R09	15,16,18,23,24,43,120	Exact loss/refusal sum and baseline predicates	NOT_RUN
+C10	R03,R09,R18	19	Ordinary-assignment exclusion and writer mutation evidence	NOT_RUN
+C11	R09,R12	20,21,22,57,82,83,84,97	P12 and positive-evidence CLEAN mutants without kind 68	NOT_RUN
+C12	R03,R09	25,26,27,28,29,118	Individual skip baseline, reset, cancellation and availability tests	NOT_RUN
+C13	R09	34,35,46,106,119	Settings availability, applicability, safety and full reason sets	NOT_RUN
+C14	R03,R09	36,37,38,89,90,104	Inventory status derivation and possible-CPU ring binding evidence	NOT_RUN
+C15	R07,R09	44,45,46,47,122	Error count definitions, unavailable evidence and persistence classification	NOT_RUN
+C16	R10	30,31,32,33,55,121	Split cursor baseline equality and permanent-stop properties	NOT_RUN
+C17	R09,R11	15,16,17,18,96,110,111,112,136	Recoverable versus persistent failure and streak properties	NOT_RUN
+C18	R12	07,08,57,91,92,97,133	Deterministic invalidation, witness selection and fallback	NOT_RUN
+C19	R13	04,05,06,09,10	Strict stamp rule across all process kinds	NOT_RUN
+C20	R13,R18	04,78	P04 rebatching over arbitrary eligible containers	NOT_RUN
+C21	R14	49,51,52,53,54	Actual post-close receipt lifecycle and close-error injection	NOT_RUN
+C22	R14,R15	49,50,51,52,53,55,56,80,99,130,131	Unchanged S r3 validation and FINAL relationship checks	NOT_RUN
+C23	R16,R17	01,02,54,66,79	No liveness or durability inference from snapshot bytes	NOT_RUN
+C24	R19	76,77,94,95,98,117,128	Adapter types, enum aliases, reason order and duplicate-byte semantics	NOT_RUN
+C25	R18	ALL	All stated properties over generated containers	NOT_RUN
+C26	R20	42,127,137	Exact-tuple Ubuntu 6.8 and OL9/UEK 6.12 qualification	NOT_RUN
+C27	R07,R20	105,107,108,109,126	Widened-race controls and audited barrier failure injection	NOT_RUN
+C28	R07,R14,R17	47,48,60,61,62,63,64,65,67,68,69	Crash and power-loss tests including directory persistence	NOT_RUN
+C29	R08,R13,R15	11,12,14,49,78	Retained-recording replay with unchanged extracted bytes	NOT_RUN
+C30	R05,R11,R12,R15	81,82,83,84,85,86,87,88,113,114,124	Semantic faults retain subsequent data and final stream evidence	NOT_RUN
+C31	R07,R09	41,98,105,107,108,109,126,136	Update return and before/after audit consistency; persistent audit failure	NOT_RUN
+C32	R11,R16	27,35,110,111,112,122	Consecutive incomplete count, first stamp, latest reason and reset	NOT_RUN
+C33	R03,R15,R20	42,127,137	Raw identity sentinels, no certification and finished-stream validation	NOT_RUN
+C34	R05	99,100,101,129,130,131	Previously absent header/final stop-code witnesses	NOT_RUN
+C35	R03,R07	134	Idle checkpoint cadence and measured compact-block storage cost	NOT_RUN
+C36	R20	135	Declared settings-observation limit; external controlled off/on experiment	NOT_RUN
