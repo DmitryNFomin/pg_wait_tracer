@@ -45,6 +45,16 @@ def run_reader(*arguments):
 
 
 def main():
+    copied_validator = READER.with_name("stream_validate.py")
+    upstream_validator = ROOT.parent / "pure-stream-v1" / "reference" / "validate.py"
+    try:
+        identical = copied_validator.read_bytes() == upstream_validator.read_bytes()
+    except OSError as error:
+        raise ValueError(f"cannot compare {copied_validator} and {upstream_validator}: "
+                         f"{error}") from error
+    if not identical:
+        raise ValueError(f"validator copy differs: {copied_validator} and "
+                         f"{upstream_validator}")
     expected = parse_json((ROOT / "expected.json").read_text(encoding="utf-8"))
     if not isinstance(expected, dict):
         raise ValueError("expected.json: expected one object keyed by scenario")
