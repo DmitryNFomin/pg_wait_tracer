@@ -28,7 +28,7 @@ tests_passed = 0
 tests_failed = 0
 failed_checks = []
 
-# Only run_all's EL8 4.18 entry accepts this issue-1015 status; PostgreSQL
+# run_all's EL8 4.18 and Ubuntu 6.8 entries accept this issue-1015 status; PostgreSQL
 # 17 is enforced here using the server's own version, never a runner hint.
 BUFFERIO_NAME_EXIT = 83
 

@@ -51,20 +51,21 @@ SLEEP_SQL = "SELECT pg_sleep(0.3) /* pgwt616_first_statement */"
 CMD_START = 0xFFFFFFF6
 CMD_END = 0xFFFFFFF7
 
-# Only run_all's EL8 4.18 entry accepts this issue-1014 status. The live
+# run_all's EL8 4.18 and Ubuntu 6.8 entries accept this issue-1014 status. The live
 # version guard below and this pure classifier both pin it to PostgreSQL 17.
 STARTUP_READER_EXIT = 82
 
 
 def failure_exit(failures, pg_major):
-    """Pure verdict; only the startup trace reader's exact status qualifies.
+    """Pure verdict; both trace-reading arms must fail with the exact symptom.
 
     Assertions are fail-fast: reaching the reader means all earlier checks
     in that arm passed. Other exceptions never acquire a trace_reader record.
     """
     if not failures:
         return 0
-    if pg_major == 17 and failures == [("trace_reader", "startup", 2, "")]:
+    if pg_major == 17 and failures == [("trace_reader", "startup", 2, ""),
+                                     ("trace_reader", "skip-wait-seed", 2, "")]:
         return STARTUP_READER_EXIT
     return 1
 
@@ -238,11 +239,12 @@ def startup_waiter(query, relation, excluded):
 def host_checks():
     import contextlib
     import io
-    from unittest.mock import patch
-    symptom = [("trace_reader", "startup", 2, "")]
+    from unittest.mock import MagicMock, patch
+    symptom = [("trace_reader", "startup", 2, ""),
+               ("trace_reader", "skip-wait-seed", 2, "")]
     for label, failures, version, expected in (
             ("no failures", [], 17, 0),
-            ("startup reader status 2", symptom, 17, 82),
+            ("both startup trace readers silently exit 2", symptom, 17, 82),
             ("symptom plus unrelated check", symptom + [("assertion", "startup", None)], 17, 1),
             ("reader status 1", [("trace_reader", "startup", 1, "")], 17, 1),
             ("reader status 3", [("trace_reader", "startup", 3, "")], 17, 1),
@@ -253,7 +255,7 @@ def host_checks():
             ("PG18", symptom, 18, 1),
             ("unknown PG major", symptom, None, 1),
             *((f"reader status 2 in {arm}", [("trace_reader", arm, 2, "")], 17, 1)
-              for arm in ARMS if arm != "startup")):
+              for arm in ARMS)):
         assert failure_exit(failures, version) == expected, label
         print(f"PASS: {label} -> exit {expected}")
     clocks = (1_000_000_000, 1_050_000_000, 2_250_000_000, 2_260_000_000)
@@ -410,20 +412,118 @@ def host_checks():
         assert main() == 0
     assert [call.args[3] for call in arm.call_args_list] == [
         "startup", "failed-read", "skip-wait-seed", "disabled-refresh", "torn-hold"]
-    for label, reader_arm, later_failure, expected in (
-            ("main startup reader symptom", "startup", None, 82),
-            ("main skip-wait-seed reader failure", "skip-wait-seed", None, 1),
-            ("main startup plus later assertion", "startup", "failed-read", 1),
-            ("main startup plus later reader failure", "startup", "skip-wait-seed", 1)):
+    # Invoke the real run_arm up to its reader call, replacing only live
+    # dependencies. Main wiring cases use the same path for each reader failure.
+    live_run_arm = run_arm
+
+    def reader_arm(base, label, outcome):
+        def launch(*args, **kwargs):
+            (base / label / "current.trace").touch()
+            kwargs["stderr"].write("TEST ONLY skip unpublished wait seed PID 123\n")
+            kwargs["stderr"].flush()
+            return daemon
+
+        metrics_calls = 0
+
+        def reply(directory, cmd, **kwargs):
+            nonlocal metrics_calls
+            if cmd == "metrics":
+                metrics_calls += 1
+                return dict(ok=True, tier="sampled",
+                            exact_preseed_unpublished_total=metrics_calls - 1,
+                            exact_preseed_wait_addr_refreshed_total=metrics_calls - 1,
+                            exact_preseed_failures_total=0, exact_preseed_torn_exhausted_total=0)
+            return dict(ok=True, pgbackend_layout_validation="validated",
+                        exact_preseed_unpublished_total=1, exact_preseed_wait_addr_refreshed_total=1,
+                        pids=[dict(pid=123, event_id=0x03000001)])
+
+        daemon = MagicMock(returncode=0)
+        daemon.poll.return_value = 0
+        clients = MagicMock()
+        clients.handles = ["observer", "holder"]
+        clients.query.return_value = [["0"]]
+        with patch(__name__ + ".IdleConnections", return_value=clients), \
+             patch(__name__ + ".ThreadPoolExecutor"), patch.object(time, "sleep"), \
+             patch(__name__ + ".until", side_effect=[True, 123, True, True, 456]), \
+             patch(__name__ + ".request", side_effect=reply), \
+             patch.object(subprocess, "Popen", side_effect=launch), \
+             patch.object(subprocess, "run", side_effect=[outcome]) as read:
+            try:
+                live_run_arm(7, base, Path("/tmp/reader"), label)
+            finally:
+                assert read.call_count == 1, "run_arm reaches reader exactly once"
+                assert read.call_args.kwargs["stderr"] == subprocess.PIPE, "run_arm captures reader stderr"
+
+    def reader_result(status=2, stderr=""):
+        return subprocess.CompletedProcess(["reader"], status, stdout="", stderr=stderr)
+
+    # Pin reader wrapping and the time-out echo/re-raise independently of the
+    # main verdict, so returning from the time-out branch cannot pass silently.
+    for label, outcome in (
+            ("startup", reader_result()),
+            ("startup", reader_result(stderr="WARN: bad magic\n")),
+            ("startup", reader_result(stderr="ERROR: unsupported trace version\n")),
+            ("startup", reader_result(status=1)),
+            ("skip-wait-seed", reader_result()),
+            ("startup", subprocess.TimeoutExpired(["reader"], 15, stderr=b"reader timed out\n")),
+            ("skip-wait-seed", subprocess.TimeoutExpired(["reader"], 15, stderr="reader timed out\n"))):
+        with tempfile.TemporaryDirectory(prefix="pgwt616-reader-wiring-") as temporary:
+            errors = io.StringIO()
+            with contextlib.redirect_stderr(errors):
+                try:
+                    reader_arm(Path(temporary), label, outcome)
+                except subprocess.TimeoutExpired as error:
+                    assert error is outcome, "run_arm must re-raise reader time-out"
+                    detail = outcome.stderr.decode() if isinstance(outcome.stderr, bytes) else outcome.stderr
+                    assert errors.getvalue().startswith(detail), "run_arm echoes reader time-out stderr"
+                except TraceReaderFailure as error:
+                    assert not isinstance(outcome, Exception), "run_arm must re-raise reader time-out"
+                    assert error.failure == ("trace_reader", label, outcome.returncode, outcome.stderr), "run_arm reader failure record"
+                    assert failure_exit([error.failure], 17) == 1, "run_arm single reader failure verdict"
+                    assert errors.getvalue().startswith(outcome.stderr), "run_arm echoes reader stderr"
+                except subprocess.CalledProcessError as error:
+                    raise AssertionError("run_arm must wrap reader failure") from error
+                else:
+                    if isinstance(outcome, subprocess.TimeoutExpired):
+                        raise AssertionError("run_arm must re-raise reader time-out")
+                    raise AssertionError("run_arm must wrap reader failure")
+        if isinstance(outcome, subprocess.TimeoutExpired):
+            print(f"PASS: run_arm {label} reader time-out echoes captured stderr and re-raises")
+        else:
+            print(f"PASS: run_arm wraps {label} reader status {outcome.returncode} stderr={outcome.stderr!r} -> exit 1")
+
+    both_readers = {"startup": reader_result(), "skip-wait-seed": reader_result()}
+    for label, outcomes, expected in (
+            ("main both silent reader failures", both_readers, 82),
+            ("main startup alone", {"startup": reader_result()}, 1),
+            ("main skip-wait-seed alone", {"skip-wait-seed": reader_result()}, 1),
+            *((f"main both readers with {arm} message",
+               dict(both_readers, **{arm: reader_result(stderr="WARN: bad magic\n")}), 1)
+              for arm in ("startup", "skip-wait-seed")),
+            *((f"main both readers with {arm} status {status}",
+               dict(both_readers, **{arm: reader_result(status=status)}), 1)
+              for arm in ("startup", "skip-wait-seed") for status in (1, 3)),
+            *((f"main both plus failed control {control}",
+               dict(both_readers, **{arm: AssertionError("red control failed")}), 1)
+              for arm, control in DENIED_ARMS.items()),
+            ("main both plus time-out in later arm",
+             dict(both_readers, **{"torn-hold": subprocess.TimeoutExpired(["control"], 15)}), 1),
+            *((f"main {arm} reader time-out",
+               dict(both_readers, **{arm: subprocess.TimeoutExpired(
+                   ["reader"], 15, stderr=b"reader time-out diagnostic\n")}), 1)
+              for arm in ("startup", "skip-wait-seed")),
+            ("main both plus other exception",
+             dict(both_readers, **{"disabled-refresh": ValueError("bad control reply")}), 1)):
+        passed_controls = []
+
         def fake_arm(pm_pid, base, reader, arm_label, tracer):
-            if arm_label == later_failure:
-                if arm_label == "skip-wait-seed":
-                    raise TraceReaderFailure(arm_label, subprocess.CalledProcessError(
-                        2, ["reader"], stderr=""))
-                raise AssertionError("later red control failed")
-            if arm_label == reader_arm:
-                raise TraceReaderFailure(arm_label, subprocess.CalledProcessError(
-                    2, ["reader"], stderr=""))
+            outcome = outcomes.get(arm_label)
+            if arm_label in ("startup", "skip-wait-seed") and outcome is not None:
+                return reader_arm(base, arm_label, outcome)
+            if isinstance(outcome, Exception):
+                raise outcome
+            if arm_label in DENIED_ARMS:
+                passed_controls.append(arm_label)
 
         output, errors = io.StringIO(), io.StringIO()
         with patch.object(sys, "argv", [__file__, "--pid", "7"]), \
@@ -432,69 +532,25 @@ def host_checks():
              patch(__name__ + ".build_reader", return_value=Path("/tmp/reader")), \
              patch(__name__ + ".run_arm", side_effect=fake_arm) as arm, \
              contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
-            assert main() == expected, label
-        expected_arms = list(ARMS) if reader_arm == "startup" else list(ARMS[:3])
+            try:
+                status = main()
+            except subprocess.TimeoutExpired:
+                assert label == "main startup reader time-out", label + " unexpected time-out"
+                status = 1  # Uncaught live exception exits 1 at the script entry point.
+            assert status == expected, label
+        startup = outcomes.get("startup")
+        completes = (isinstance(startup, subprocess.CompletedProcess)
+                     and startup.returncode == 2 and startup.stderr == "")
+        expected_arms = list(ARMS) if completes else list(ARMS[:1] if startup else ARMS[:3])
         assert [call.args[3] for call in arm.call_args_list] == expected_arms, label + " arm order"
         assert ("KNOWN-SYMPTOM" in output.getvalue()) == (expected == 82), label + " diagnostic"
-        assert "FAIL:" in errors.getvalue(), label + " failure shown"
+        if expected == 82:
+            assert passed_controls == list(DENIED_ARMS), label + " all controls passed"
+            assert "startup and skip-wait-seed trace readers status 2" in output.getvalue(), label + " both arms named"
+            assert "red controls A/C/D passed" in output.getvalue(), label + " controls named"
+        assert "FAIL:" in errors.getvalue() or "reader time-out diagnostic" in errors.getvalue(), label + " failure shown"
         print(f"PASS: {label} -> exit {expected}; arms={','.join(expected_arms)}")
 
-    # Reach the real reader call with the live dependencies replaced. This
-    # pins run_arm's capture/echo/wrapper, not just TraceReaderFailure itself.
-    for label, reader_status, reader_stderr, expected in (
-            ("startup", 2, "", 82),
-            ("startup", 2, "WARN: bad magic\n", 1),
-            ("startup", 2, "ERROR: unsupported trace version\n", 1),
-            ("startup", 1, "", 1),
-            ("skip-wait-seed", 2, "", 1)):
-        with tempfile.TemporaryDirectory(prefix="pgwt616-reader-wiring-") as temporary:
-            def launch(*args, **kwargs):
-                (Path(temporary) / label / "current.trace").touch()
-                kwargs["stderr"].write("TEST ONLY skip unpublished wait seed PID 123\n")
-                kwargs["stderr"].flush()
-                return daemon
-
-            metrics_calls = 0
-
-            def reply(directory, cmd, **kwargs):
-                nonlocal metrics_calls
-                if cmd == "metrics":
-                    metrics_calls += 1
-                    return dict(ok=True, tier="sampled",
-                                exact_preseed_unpublished_total=metrics_calls - 1,
-                                exact_preseed_wait_addr_refreshed_total=metrics_calls - 1,
-                                exact_preseed_failures_total=0, exact_preseed_torn_exhausted_total=0)
-                return dict(ok=True, pgbackend_layout_validation="validated",
-                            exact_preseed_unpublished_total=1, exact_preseed_wait_addr_refreshed_total=1,
-                            pids=[dict(pid=123, event_id=0x03000001)])
-
-            from unittest.mock import MagicMock
-            daemon = MagicMock(returncode=0)
-            daemon.poll.return_value = 0
-            clients = MagicMock()
-            clients.handles = ["observer", "holder"]
-            clients.query.return_value = [["0"]]
-            errors = io.StringIO()
-            with patch(__name__ + ".IdleConnections", return_value=clients), \
-                 patch(__name__ + ".ThreadPoolExecutor"), patch.object(time, "sleep"), \
-                 patch(__name__ + ".until", side_effect=[True, 123, True, True, 456]), \
-                 patch(__name__ + ".request", side_effect=reply), \
-                 patch.object(subprocess, "Popen", side_effect=launch), \
-                 patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
-                     ["reader"], reader_status, stdout="", stderr=reader_stderr)) as read, \
-                 contextlib.redirect_stderr(errors):
-                try:
-                    run_arm(7, Path(temporary), Path("/tmp/reader"), label)
-                except TraceReaderFailure as error:
-                    assert error.failure == ("trace_reader", label, reader_status, reader_stderr), "run_arm reader failure record"
-                    assert failure_exit([error.failure], 17) == expected, "run_arm reader verdict"
-                except subprocess.CalledProcessError as error:
-                    raise AssertionError("run_arm must wrap reader failure") from error
-                else:
-                    raise AssertionError("run_arm must wrap reader failure")
-            assert read.call_args.kwargs["stderr"] == subprocess.PIPE, "run_arm captures reader stderr"
-            assert errors.getvalue().startswith(reader_stderr), "run_arm echoes reader stderr"
-        print(f"PASS: run_arm wraps {label} reader status {reader_status} stderr={reader_stderr!r} -> exit {expected}")
     print(f"startup live oracle host: 6 positive, {red} red controls; decoder build PASS")
     print(f"startup waiter selection: {waiter_cases} cases (published waiter excluded, "
           "two unpublished ambiguous, published-only keeps waiting) PASS")
@@ -738,10 +794,10 @@ def main():
                 earlier_failure_exists = bool(failures)
                 failures.append(error.failure)
                 print(f"FAIL: {error}", file=sys.stderr)
-                if not earlier_failure_exists and failure_exit(failures, version) != STARTUP_READER_EXIT:
+                if not earlier_failure_exists and error.failure != ("trace_reader", "startup", 2, ""):
                     return 1
                 if not earlier_failure_exists:
-                    print("INFO: startup reader symptom recorded; continuing red controls A/B/C/D")
+                    print("INFO: startup reader symptom recorded; continuing skip-wait-seed and red controls A/C/D")
             except Exception as error:
                 if not failures:
                     raise
@@ -749,8 +805,8 @@ def main():
                 print(f"FAIL: {label}: {error}", file=sys.stderr)
     status = failure_exit(failures, version)
     if status == STARTUP_READER_EXIT:
-        print(f"KNOWN-SYMPTOM issue 1014: PG17 startup trace reader status 2 with no reader message; "
-              f"red controls A/B/C/D passed; exit {status}")
+        print(f"KNOWN-SYMPTOM issue 1014: PG17 startup and skip-wait-seed trace readers status 2 "
+              f"with no reader message in either arm; red controls A/C/D passed; exit {status}")
         return status
     if status:
         return status

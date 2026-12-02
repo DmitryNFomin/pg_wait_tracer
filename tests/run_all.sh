@@ -199,11 +199,10 @@ KNOWN_FAILING=(
     # this entry does not close or excuse the defect and grants no release exclusion
     # Remove this entry and status 81 with the legacy ring-drop fix (871/998).
     'test_query_event|871|el8@4.18|exit=81'
-    # EL8 / 4.18, issue 1014: the cold-cache startup trace reader alone exits
-    # status 2 with no reader message, before any arm assertion fails; all
-    # remaining arms must pass (test exit 82).
-    # Evidence: two EL8 runs on 2026-12-02, identical PG17 startup reader failure,
-    # also kept in the lead's results directory.
+    # EL8 / 4.18, issue 1014: the startup and skip-wait-seed trace readers both
+    # exit status 2 with no reader message in either arm; red controls A/C/D
+    # must all run and pass, with no other failures (test exit 82).
+    # Evidence: 2026-12-02 runs, both gate boxes, PostgreSQL 17, final tree.
     # PG pin: 17, enforced by test_preseed_startup_live.py's main version
     # guard and failure_exit; other arms, errors and reader statuses stay red.
     # Owner decision: #1014 comment 7356429557.
@@ -214,10 +213,10 @@ KNOWN_FAILING=(
     # this entry does not close or excuse the defect and grants no release exclusion
     # Remove this entry and status 82 with the issue-1014 startup trace fix.
     'test_preseed_startup_live|1014|el8@4.18|exit=82'
-    # Ubuntu / 6.8, issue 1014: the PG17 cold-cache startup trace reader alone
-    # exits status 2 with no reader message; every later arm must pass (82).
-    # Evidence: Ubuntu 24.04, kernel 6.8, PostgreSQL 17.11 on 2026-12-02,
-    # issue 1014 comment 7356786434.
+    # Ubuntu / 6.8, issue 1014: the startup and skip-wait-seed trace readers both
+    # exit status 2 with no reader message in either arm; red controls A/C/D
+    # must all run and pass, with no other failures (test exit 82).
+    # Evidence: 2026-12-02 runs, both gate boxes, PostgreSQL 17, final tree.
     # PG pin: 17, enforced by test_preseed_startup_live.py's main version
     # guard and failure_exit; other arms, errors and reader statuses stay red.
     # Owner decision: #1014 comment 7357526011, 2026-12-02:
