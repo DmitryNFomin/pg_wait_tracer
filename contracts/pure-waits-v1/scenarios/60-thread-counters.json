@@ -1,0 +1,1 @@
+{"id":"60-thread-counters","description":"Kinds 77 and 78 form the record list.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":77,"ts":100,"end":20,"val":0,"flags":16},{"kind":77,"ts":100,"end":19,"val":1,"flags":16},{"kind":77,"ts":100,"end":11,"val":12,"flags":16},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

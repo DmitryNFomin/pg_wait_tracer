@@ -1,0 +1,1 @@
+{"id":"48-trailing-store-stop","description":"Zero and nonzero stores precede the terminal at 100.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":1,"pid":7,"seq":1,"ts":1,"end":4096,"flags":24},{"kind":1,"pid":7,"seq":2,"ts":10,"end":4096,"val":50331649,"flags":16},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

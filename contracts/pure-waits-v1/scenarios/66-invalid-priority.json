@@ -1,0 +1,1 @@
+{"id":"66-invalid-priority","description":"Kinds 65,72,78 occur together.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":65,"pid":7,"seq":1,"ts":10,"val":1,"flags":24},{"kind":72,"flags":18,"text":"capture invalid"},{"kind":78,"ts":100,"end":100,"pre1":110,"flags":16}]}

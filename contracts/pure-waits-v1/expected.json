@@ -1,0 +1,4428 @@
+{
+  "01-empty": {
+    "lifetimes": [],
+    "status": "VALID"
+  },
+  "02-epoll": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "03-file": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "file",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "kernel_call",
+            "word": 167772161,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "04-zero-call": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 0,
+            "end": 10,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "05-unequal-order": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886082,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "epoll",
+            "call_seq": 2,
+            "duration_ns": 10,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 20,
+            "ownership": "kernel",
+            "source_seqs": [
+              2
+            ],
+            "start": 20,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "06-equal-without-retry": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "epoll",
+            "call_seq": 2,
+            "duration_ns": 10,
+            "end": 40,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 30,
+            "ownership": "kernel",
+            "source_seqs": [
+              2
+            ],
+            "start": 30,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "07-retry-timeout": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "retry"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "epoll",
+            "call_seq": 3,
+            "duration_ns": 10,
+            "end": 40,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 3,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "timeout_completion"
+            ],
+            "observed_at": 30,
+            "ownership": "kernel",
+            "source_seqs": [
+              3,
+              4
+            ],
+            "start": 30,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "08-retry-latch": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "latch_completion",
+              "retry"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2,
+              3
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "09-latch-without-retry": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "point",
+            "no_kernel_wait": true,
+            "notes": [],
+            "observed_at": 30,
+            "ownership": "none",
+            "source_seqs": [
+              2
+            ],
+            "start": 30,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "point",
+            "word": 83886081,
+            "word_status": "latch"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "10-point": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 10,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "point",
+            "no_kernel_wait": true,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "none",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "point",
+            "word": 83886081,
+            "word_status": "latch"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "11-zero-point": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "12-orphan-markers": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "point",
+            "no_kernel_wait": true,
+            "notes": [],
+            "observed_at": 30,
+            "ownership": "none",
+            "source_seqs": [
+              3
+            ],
+            "start": 30,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "point",
+            "word": 83886081,
+            "word_status": "latch"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "13-bounded-next-call": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved_bounded",
+            "end_upper": 30,
+            "episode": 1,
+            "id": 1,
+            "kind": "end_not_observed",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "epoll",
+            "call_seq": 2,
+            "duration_ns": 10,
+            "end": 40,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 30,
+            "ownership": "kernel",
+            "source_seqs": [
+              2
+            ],
+            "start": 30,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "14-zero-bound-store": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved_bounded",
+            "end_upper": 10,
+            "episode": 1,
+            "id": 1,
+            "kind": "end_not_observed",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "15-terminated-call": {
+    "lifetimes": [
+      {
+        "exit_stamp": 40,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "file",
+            "call_seq": 1,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved_bounded",
+            "end_upper": 40,
+            "episode": 1,
+            "id": 1,
+            "kind": "end_not_observed",
+            "no_kernel_wait": false,
+            "notes": [
+              "terminated"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "kernel_call",
+            "word": 167772161,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "16-first-stop-epoll": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unknown_at_stop",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "open_at_stop",
+            "no_kernel_wait": false,
+            "notes": [
+              "may_still_be_open"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "17-first-stop-file": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "file",
+            "call_seq": 1,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unknown_at_stop",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "open_at_stop",
+            "no_kernel_wait": false,
+            "notes": [
+              "may_still_be_open"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "kernel_call",
+            "word": 167772161,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "18-bounded-continuation": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved_bounded",
+            "end_upper": 20,
+            "episode": 1,
+            "id": 1,
+            "kind": "end_not_observed",
+            "no_kernel_wait": false,
+            "notes": [
+              "latch_completion",
+              "retry"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2,
+              3
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "19-continuation-wrong-word": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved_bounded",
+            "end_upper": 20,
+            "episode": 1,
+            "id": 1,
+            "kind": "end_not_observed",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "point",
+            "no_kernel_wait": false,
+            "notes": [
+              "retry_without_observed_call"
+            ],
+            "observed_at": 30,
+            "ownership": "none",
+            "source_seqs": [
+              2,
+              3
+            ],
+            "start": 30,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "point",
+            "word": 83886082,
+            "word_status": "latch"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "20-continuation-wrong-bound": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved_bounded",
+            "end_upper": 20,
+            "episode": 1,
+            "id": 1,
+            "kind": "end_not_observed",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "point",
+            "no_kernel_wait": false,
+            "notes": [
+              "retry_without_observed_call"
+            ],
+            "observed_at": 30,
+            "ownership": "none",
+            "source_seqs": [
+              2,
+              3
+            ],
+            "start": 30,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "point",
+            "word": 83886081,
+            "word_status": "latch"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "21-continuation-ownership": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved_bounded",
+            "end_upper": 20,
+            "episode": 1,
+            "id": 1,
+            "kind": "end_not_observed",
+            "no_kernel_wait": false,
+            "notes": [
+              "ownership_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "unknown",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "point",
+            "no_kernel_wait": false,
+            "notes": [
+              "retry_without_observed_call"
+            ],
+            "observed_at": 30,
+            "ownership": "none",
+            "source_seqs": [
+              2,
+              3
+            ],
+            "start": 30,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "point",
+            "word": 83886081,
+            "word_status": "latch"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "22-unknown-epoll": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 2,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "unclassified_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "23-unknown-pread": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "file",
+            "call_seq": 2,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "unclassified_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 17,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "24-unknown-preadv": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "file",
+            "call_seq": 2,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "unclassified_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 295,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "25-unknown-pwrite": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "file",
+            "call_seq": 2,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "unclassified_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 18,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "26-unknown-pwritev": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "file",
+            "call_seq": 2,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "unclassified_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 296,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "27-unknown-uring": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "file",
+            "call_seq": 2,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "unclassified_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 426,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "28-exit-word-epoll": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 2,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "word_read_at_exit"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "exit"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "29-exit-word-file": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "file",
+            "call_seq": 2,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "word_read_at_exit"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 17,
+            "timing_source": "kernel_call",
+            "word": 167772161,
+            "word_status": "exit"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "30-exit-nonwait-epoll": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "31-exit-nonio-file": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "32-missing-entry-failure": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "unclassified_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "missing_entry_failure",
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "33-ambiguous-entry-failure": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "file",
+            "call_seq": 3,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "unclassified_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "ambiguous_entry_failure",
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              3
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "34-intervening-ra-failure": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "file",
+            "call_seq": 3,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "unclassified_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              3
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 17,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "35-wrong-failure-stamp": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 2,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "unclassified_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "missing_entry_failure",
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "36-noncall-failures": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "37-unknown-stop": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "file",
+            "call_seq": 2,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unknown_at_stop",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "open_at_stop",
+            "no_kernel_wait": false,
+            "notes": [
+              "may_still_be_open",
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 426,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "38-unknown-bound": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 2,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved_bounded",
+            "end_upper": 30,
+            "episode": 2,
+            "id": 2,
+            "kind": "end_not_observed",
+            "no_kernel_wait": false,
+            "notes": [
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "39-ownership-unknown": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "file",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "ownership_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "unknown",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "kernel_call",
+            "word": 167772161,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "40-word-and-ownership-unknown": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "file",
+            "call_seq": 2,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "unclassified_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "ownership_unknown",
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "unknown",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 17,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "41-store-interval": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": 20,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "store",
+            "source_seqs": [
+              2,
+              3
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "42-store-word-change": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "store",
+            "source_seqs": [
+              2,
+              3
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331650,
+            "word_status": "store"
+          },
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": 10,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 20,
+            "ownership": "store",
+            "source_seqs": [
+              3,
+              4
+            ],
+            "start": 20,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "43-redundant-store": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": 20,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "store",
+            "source_seqs": [
+              2,
+              3,
+              4
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "44-first-nonzero-store": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [
+              "first_store_start_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "unknown",
+            "source_seqs": [
+              1,
+              2,
+              3
+            ],
+            "start": null,
+            "start_status": "unobserved",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "45-first-zero-store": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "store",
+            "source_seqs": [
+              2,
+              3
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "46-on-store": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "store",
+            "source_seqs": [
+              2,
+              3
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "47-trailing-store-exit": {
+    "lifetimes": [
+      {
+        "exit_stamp": 30,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved_bounded",
+            "end_upper": 30,
+            "episode": 2,
+            "id": 2,
+            "kind": "diagnostic",
+            "no_kernel_wait": false,
+            "notes": [
+              "terminated",
+              "trailing_store_at_exit"
+            ],
+            "observed_at": 10,
+            "ownership": "none",
+            "source_seqs": [
+              2,
+              3
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 83886081,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      },
+      {
+        "exit_stamp": 30,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved_bounded",
+            "end_upper": 30,
+            "episode": 2,
+            "id": 2,
+            "kind": "diagnostic",
+            "no_kernel_wait": false,
+            "notes": [
+              "terminated",
+              "trailing_store_at_exit"
+            ],
+            "observed_at": 10,
+            "ownership": "none",
+            "source_seqs": [
+              2,
+              3
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 8
+      },
+      {
+        "exit_stamp": 30,
+        "lifetime_index": 0,
+        "observations": [],
+        "pid": 9
+      }
+    ],
+    "status": "VALID"
+  },
+  "48-trailing-store-stop": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unknown_at_stop",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "open_at_stop",
+            "no_kernel_wait": false,
+            "notes": [
+              "may_still_be_open"
+            ],
+            "observed_at": 10,
+            "ownership": "unknown",
+            "source_seqs": [
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "49-store-contains-call": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 40,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [
+              "store_call_overlap"
+            ],
+            "observed_at": 10,
+            "ownership": "unknown",
+            "source_seqs": [
+              2,
+              3,
+              4
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          },
+          {
+            "call_family": "file",
+            "call_seq": 3,
+            "duration_ns": 10,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "store_call_overlap"
+            ],
+            "observed_at": 20,
+            "ownership": "unknown",
+            "source_seqs": [
+              2,
+              3,
+              4
+            ],
+            "start": 20,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "kernel_call",
+            "word": 167772161,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "50-missing-zero-before-call": {
+    "lifetimes": [
+      {
+        "exit_stamp": 60,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved_bounded",
+            "end_upper": 60,
+            "episode": 2,
+            "id": 2,
+            "kind": "diagnostic",
+            "no_kernel_wait": false,
+            "notes": [
+              "store_call_overlap",
+              "terminated",
+              "trailing_store_at_exit"
+            ],
+            "observed_at": 10,
+            "ownership": "unknown",
+            "source_seqs": [
+              2,
+              3,
+              4
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          },
+          {
+            "call_family": "epoll",
+            "call_seq": 3,
+            "duration_ns": 10,
+            "end": 40,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "store_call_overlap"
+            ],
+            "observed_at": 30,
+            "ownership": "unknown",
+            "source_seqs": [
+              2,
+              3,
+              4
+            ],
+            "start": 30,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "51-store-loss-recovery": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "diagnostic",
+            "no_kernel_wait": false,
+            "notes": [
+              "store_coverage_lost"
+            ],
+            "observed_at": 10,
+            "ownership": "unknown",
+            "source_seqs": [
+              2,
+              3,
+              4
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          },
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 40,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 5,
+            "id": 5,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [
+              "first_store_start_unknown"
+            ],
+            "observed_at": 30,
+            "ownership": "unknown",
+            "source_seqs": [
+              5,
+              6
+            ],
+            "start": null,
+            "start_status": "unobserved",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331650,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "52-address-loss": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "diagnostic",
+            "no_kernel_wait": false,
+            "notes": [
+              "address_coverage_lost"
+            ],
+            "observed_at": 10,
+            "ownership": "unknown",
+            "source_seqs": [
+              2,
+              4
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          },
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 40,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 5,
+            "id": 5,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [
+              "first_store_start_unknown"
+            ],
+            "observed_at": 30,
+            "ownership": "unknown",
+            "source_seqs": [
+              5,
+              6
+            ],
+            "start": null,
+            "start_status": "unobserved",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331650,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "53-loss-extents-only": {
+    "lifetimes": [
+      {
+        "exit_stamp": 40,
+        "lifetime_index": 0,
+        "observations": [],
+        "pid": 7
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [],
+        "pid": 8
+      }
+    ],
+    "status": "VALID"
+  },
+  "54-test-diagnostics": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "55-unmatched-exits": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "56-run-facts": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "57-optional-facts-absent": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "58-pid-reuse": {
+    "lifetimes": [
+      {
+        "exit_stamp": 30,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 1,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 50,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 40,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 40,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "59-equal-stamp-order": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "point",
+            "no_kernel_wait": true,
+            "notes": [],
+            "observed_at": 20,
+            "ownership": "none",
+            "source_seqs": [
+              2
+            ],
+            "start": 20,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "point",
+            "word": 83886082,
+            "word_status": "latch"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "60-thread-counters": {
+    "lifetimes": [],
+    "status": "VALID"
+  },
+  "61-double-loss-indistinguishable": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "62-unfinished": {
+    "reason": "UNFINISHED",
+    "status": "INVALID"
+  },
+  "63-close-failed": {
+    "reason": "WRITER_CLOSE_FAILED",
+    "status": "INVALID"
+  },
+  "64-refusal": {
+    "reason": "ADMISSION_REFUSED",
+    "status": "INVALID"
+  },
+  "65-program-skip": {
+    "reason": "PROGRAM_SKIPPED",
+    "status": "INVALID"
+  },
+  "66-invalid-priority": {
+    "reason": "RUN_INVALID_RECORD",
+    "status": "INVALID"
+  },
+  "67-overlapping-calls": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 20,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "call_overlap"
+            ],
+            "observed_at": 10,
+            "ownership": "unknown",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "file",
+            "call_seq": 2,
+            "duration_ns": 20,
+            "end": 40,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "call_overlap"
+            ],
+            "observed_at": 20,
+            "ownership": "unknown",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 20,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "kernel_call",
+            "word": 167772161,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "68-call-in-loss": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "file",
+            "call_seq": 3,
+            "duration_ns": 10,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "unclassified_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "ownership_unknown",
+              "store_coverage_lost",
+              "word_unknown"
+            ],
+            "observed_at": 20,
+            "ownership": "unknown",
+            "source_seqs": [
+              2,
+              3,
+              4
+            ],
+            "start": 20,
+            "start_status": "observed",
+            "syscall": 17,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "69-orphan-entry-failure": {
+    "lifetimes": [
+      {
+        "exit_stamp": 30,
+        "lifetime_index": 0,
+        "observations": [],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "70-retry-open-stop": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "retry"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "epoll",
+            "call_seq": 3,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unknown_at_stop",
+            "end_upper": null,
+            "episode": 1,
+            "id": 3,
+            "kind": "open_at_stop",
+            "no_kernel_wait": false,
+            "notes": [
+              "may_still_be_open"
+            ],
+            "observed_at": 30,
+            "ownership": "kernel",
+            "source_seqs": [
+              3
+            ],
+            "start": 30,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "71-zero-loss-same-word": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "diagnostic",
+            "no_kernel_wait": false,
+            "notes": [
+              "store_coverage_lost"
+            ],
+            "observed_at": 10,
+            "ownership": "unknown",
+            "source_seqs": [
+              2,
+              3
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          },
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 4,
+            "id": 4,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [
+              "first_store_start_unknown"
+            ],
+            "observed_at": 20,
+            "ownership": "unknown",
+            "source_seqs": [
+              4,
+              5
+            ],
+            "start": null,
+            "start_status": "unobserved",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "72-retry-word-change": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "retry"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "epoll",
+            "call_seq": 3,
+            "duration_ns": 10,
+            "end": 40,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 30,
+            "ownership": "kernel",
+            "source_seqs": [
+              3
+            ],
+            "start": 30,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886082,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "73-exit-word-ownership": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "file",
+            "call_seq": 2,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "ownership_unknown",
+              "word_read_at_exit"
+            ],
+            "observed_at": 10,
+            "ownership": "unknown",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 17,
+            "timing_source": "kernel_call",
+            "word": 167772161,
+            "word_status": "exit"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "74-missing-writer-input": {
+    "reason": "MALFORMED_INPUT",
+    "status": "INVALID"
+  },
+  "75-stop-before-store": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "diagnostic",
+            "no_kernel_wait": false,
+            "notes": [
+              "first_store_start_unknown",
+              "stop_precedes_observation"
+            ],
+            "observed_at": 10,
+            "ownership": "none",
+            "source_seqs": [
+              1
+            ],
+            "start": null,
+            "start_status": "unobserved",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "76-retry-latch-at-lifetime-start": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 12,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "point",
+            "no_kernel_wait": false,
+            "notes": [
+              "retry_without_observed_call"
+            ],
+            "observed_at": 12,
+            "ownership": "none",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 12,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "point",
+            "word": 83886084,
+            "word_status": "latch"
+          },
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": 10,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 20,
+            "ownership": "store",
+            "source_seqs": [
+              2,
+              3,
+              4
+            ],
+            "start": 20,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 134217738,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "77-unknown-word-call-retry-latch": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 2,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "unclassified_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "latch_completion",
+              "retry",
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "78-nonjoining-call-then-latch": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "retry"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "epoll",
+            "call_seq": 3,
+            "duration_ns": 10,
+            "end": 40,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 30,
+            "ownership": "kernel",
+            "source_seqs": [
+              3
+            ],
+            "start": 30,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886082,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 45,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 4,
+            "id": 4,
+            "kind": "point",
+            "no_kernel_wait": true,
+            "notes": [],
+            "observed_at": 45,
+            "ownership": "none",
+            "source_seqs": [
+              4
+            ],
+            "start": 45,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "point",
+            "word": 83886082,
+            "word_status": "latch"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "79-triple-inside-armed-episode": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "retry"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "epoll",
+            "call_seq": 3,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved_bounded",
+            "end_upper": 40,
+            "episode": 3,
+            "id": 3,
+            "kind": "end_not_observed",
+            "no_kernel_wait": false,
+            "notes": [
+              "latch_completion",
+              "retry"
+            ],
+            "observed_at": 30,
+            "ownership": "kernel",
+            "source_seqs": [
+              3,
+              4,
+              5
+            ],
+            "start": 30,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "epoll",
+            "call_seq": 6,
+            "duration_ns": 10,
+            "end": 60,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 6,
+            "id": 6,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 50,
+            "ownership": "kernel",
+            "source_seqs": [
+              6
+            ],
+            "start": 50,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "80-on-store-inside-address-loss": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 40,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [
+              "first_store_start_unknown"
+            ],
+            "observed_at": 30,
+            "ownership": "unknown",
+            "source_seqs": [
+              2,
+              3
+            ],
+            "start": null,
+            "start_status": "unobserved",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "81-call-bound-touches-store-start": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 2,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved_bounded",
+            "end_upper": 20,
+            "episode": 2,
+            "id": 2,
+            "kind": "end_not_observed",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": 10,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 20,
+            "ownership": "store",
+            "source_seqs": [
+              3,
+              4
+            ],
+            "start": 20,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "82-pid-reuse-store-state": {
+    "lifetimes": [
+      {
+        "exit_stamp": 10,
+        "lifetime_index": 0,
+        "observations": [],
+        "pid": 7
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 1,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [
+              "first_store_start_unknown"
+            ],
+            "observed_at": 20,
+            "ownership": "unknown",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": null,
+            "start_status": "unobserved",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "83-retry-latch-read-failure-next-call": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "retry"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "epoll",
+            "call_seq": 4,
+            "duration_ns": 10,
+            "end": 40,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 4,
+            "id": 4,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 30,
+            "ownership": "kernel",
+            "source_seqs": [
+              4
+            ],
+            "start": 30,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "84-retry-entry-failure-exit-word-next-call": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "retry"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "epoll",
+            "call_seq": 4,
+            "duration_ns": 10,
+            "end": 40,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 4,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "word_read_at_exit"
+            ],
+            "observed_at": 30,
+            "ownership": "kernel",
+            "source_seqs": [
+              3,
+              4
+            ],
+            "start": 30,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "exit"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "85-retry-zero-store-next-call": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "retry"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "epoll",
+            "call_seq": 4,
+            "duration_ns": 10,
+            "end": 40,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 4,
+            "id": 4,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 30,
+            "ownership": "kernel",
+            "source_seqs": [
+              4
+            ],
+            "start": 30,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "86-retry-latch-unequal": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "latch_completion",
+              "retry"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2,
+              3
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "87-retry-latch-zero": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "latch_completion",
+              "retry"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2,
+              3
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "88-loss-start-store": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "diagnostic",
+            "no_kernel_wait": false,
+            "notes": [
+              "store_coverage_lost"
+            ],
+            "observed_at": 10,
+            "ownership": "unknown",
+            "source_seqs": [
+              2,
+              4
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          },
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 40,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 5,
+            "id": 5,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [
+              "first_store_start_unknown"
+            ],
+            "observed_at": 30,
+            "ownership": "unknown",
+            "source_seqs": [
+              5,
+              6
+            ],
+            "start": null,
+            "start_status": "unobserved",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331650,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "89-first-store-read-anchors": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 5,
+            "end": 10,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 5,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 5,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          },
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": 10,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 20,
+            "ownership": "store",
+            "source_seqs": [
+              1,
+              2,
+              3
+            ],
+            "start": 20,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 2,
+            "duration_ns": 5,
+            "end": 10,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "word_read_at_exit"
+            ],
+            "observed_at": 5,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 5,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "exit"
+          },
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": 10,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 20,
+            "ownership": "store",
+            "source_seqs": [
+              2,
+              3,
+              4
+            ],
+            "start": 20,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 8
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": 10,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 20,
+            "ownership": "store",
+            "source_seqs": [
+              2,
+              3,
+              4
+            ],
+            "start": 20,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 9
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": 10,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 20,
+            "ownership": "store",
+            "source_seqs": [
+              1,
+              2,
+              3
+            ],
+            "start": 20,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 10
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": 10,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 20,
+            "ownership": "store",
+            "source_seqs": [
+              1,
+              2
+            ],
+            "start": 20,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 11
+      }
+    ],
+    "status": "VALID"
+  },
+  "90-first-store-barriers": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 2,
+            "duration_ns": 3,
+            "end": 15,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "unclassified_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "missing_entry_failure",
+              "word_unknown"
+            ],
+            "observed_at": 12,
+            "ownership": "kernel",
+            "source_seqs": [
+              2
+            ],
+            "start": 12,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          },
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [
+              "first_store_start_unknown"
+            ],
+            "observed_at": 20,
+            "ownership": "unknown",
+            "source_seqs": [
+              3,
+              4
+            ],
+            "start": null,
+            "start_status": "unobserved",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [
+              "first_store_start_unknown"
+            ],
+            "observed_at": 20,
+            "ownership": "unknown",
+            "source_seqs": [
+              3,
+              4
+            ],
+            "start": null,
+            "start_status": "unobserved",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 8
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [
+              "first_store_start_unknown"
+            ],
+            "observed_at": 20,
+            "ownership": "unknown",
+            "source_seqs": [
+              3,
+              4
+            ],
+            "start": null,
+            "start_status": "unobserved",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 9
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [
+              "first_store_start_unknown"
+            ],
+            "observed_at": 20,
+            "ownership": "unknown",
+            "source_seqs": [
+              3,
+              4
+            ],
+            "start": null,
+            "start_status": "unobserved",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 10
+      }
+    ],
+    "status": "VALID"
+  },
+  "91-first-store-later-same-word": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 15,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "point",
+            "no_kernel_wait": true,
+            "notes": [],
+            "observed_at": 15,
+            "ownership": "none",
+            "source_seqs": [
+              2
+            ],
+            "start": 15,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "point",
+            "word": 50331649,
+            "word_status": "latch"
+          },
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": null,
+            "end": 30,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [
+              "first_store_start_unknown"
+            ],
+            "observed_at": 20,
+            "ownership": "unknown",
+            "source_seqs": [
+              3,
+              4
+            ],
+            "start": null,
+            "start_status": "unobserved",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "92-call-family-evidence": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "unknown",
+            "call_seq": 1,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved_bounded",
+            "end_upper": 20,
+            "episode": 1,
+            "id": 1,
+            "kind": "end_not_observed",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "kernel_call",
+            "word": 167772161,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved_bounded",
+            "end_upper": 20,
+            "episode": 1,
+            "id": 1,
+            "kind": "end_not_observed",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 8
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "unknown",
+            "call_seq": 1,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unobserved_bounded",
+            "end_upper": 20,
+            "episode": 1,
+            "id": 1,
+            "kind": "end_not_observed",
+            "no_kernel_wait": false,
+            "notes": [
+              "missing_entry_failure",
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 9
+      },
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unknown_at_stop",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "open_at_stop",
+            "no_kernel_wait": false,
+            "notes": [
+              "may_still_be_open",
+              "missing_entry_failure",
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 10
+      }
+    ],
+    "status": "VALID"
+  },
+  "93-on-store-zero-in-address-loss": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "none",
+            "call_seq": null,
+            "duration_ns": 10,
+            "end": 40,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "store_wait",
+            "no_kernel_wait": false,
+            "notes": [],
+            "observed_at": 30,
+            "ownership": "store",
+            "source_seqs": [
+              3,
+              4
+            ],
+            "start": 30,
+            "start_status": "observed",
+            "syscall": null,
+            "timing_source": "store_probe",
+            "word": 50331649,
+            "word_status": "store"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "94-repeated-retry": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 1,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 1,
+            "id": 1,
+            "kind": "completed_kernel_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "latch_completion",
+              "retry"
+            ],
+            "observed_at": 10,
+            "ownership": "kernel",
+            "source_seqs": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": 83886081,
+            "word_status": "entry"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  },
+  "95-failure-two-outcomes": {
+    "lifetimes": [
+      {
+        "exit_stamp": null,
+        "lifetime_index": 0,
+        "observations": [
+          {
+            "call_family": "epoll",
+            "call_seq": 2,
+            "duration_ns": 10,
+            "end": 20,
+            "end_status": "observed",
+            "end_upper": null,
+            "episode": 2,
+            "id": 2,
+            "kind": "unclassified_call",
+            "no_kernel_wait": false,
+            "notes": [
+              "ambiguous_entry_failure",
+              "call_overlap",
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "unknown",
+            "source_seqs": [
+              2,
+              3
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          },
+          {
+            "call_family": "epoll",
+            "call_seq": 3,
+            "duration_ns": null,
+            "end": null,
+            "end_status": "unknown_at_stop",
+            "end_upper": null,
+            "episode": 3,
+            "id": 3,
+            "kind": "open_at_stop",
+            "no_kernel_wait": false,
+            "notes": [
+              "ambiguous_entry_failure",
+              "call_overlap",
+              "may_still_be_open",
+              "word_unknown"
+            ],
+            "observed_at": 10,
+            "ownership": "unknown",
+            "source_seqs": [
+              2,
+              3
+            ],
+            "start": 10,
+            "start_status": "observed",
+            "syscall": 232,
+            "timing_source": "kernel_call",
+            "word": "unknown",
+            "word_status": "unknown"
+          }
+        ],
+        "pid": 7
+      }
+    ],
+    "status": "VALID"
+  }
+}
