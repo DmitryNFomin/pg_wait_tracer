@@ -1,0 +1,14 @@
+{
+  "id": "04-register-constant",
+  "description": "A literal event value copied into a register before its store.",
+  "functions": [{"name": "f", "ranges": [["1000", "1010"]]}],
+  "entries": ["1000"],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "b90100000a", "movl", "$0x0a000001,%ecx"],
+    ["100c", "8908", "movl", "%ecx,(%rax)"],
+    ["100e", "90", "nop", ""],
+    ["100f", "c3", "ret", ""]
+  ],
+  "transfers": []
+}

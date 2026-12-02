@@ -1,0 +1,40 @@
+{
+  "id": "24-latch-r15",
+  "description": "A reduced latch loop and an unrelated sign branch.",
+  "functions": [
+    {"name": "latch_loop", "ranges": [["1000", "1030"], ["1050", "1058"]]},
+    {"name": "unrelated", "ranges": [["1100", "1107"]]}
+  ],
+  "entries": ["1000", "1100"],
+  "entry_facts": {
+    "1000:edi": "nonzero wait-event argument",
+    "1000:r15": "signed 64-bit timeout; negative means no timeout",
+    "1000:r14": "address of latch is_set byte"
+  },
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "8938", "movl", "%edi,(%rax)"],
+    ["1009", "41803e00", "cmpb", "$0,(%r14)"],
+    ["100d", "7541", "jne", "1050"],
+    ["100f", "e8ec0f0000", "call", "2000"],
+    ["1014", "4d85ff", "testq", "%r15,%r15"],
+    ["1017", "78f0", "js", "1009"],
+    ["1019", "4983ef01", "subq", "$1,%r15"],
+    ["101d", "4d85ff", "testq", "%r15,%r15"],
+    ["1020", "7fe7", "jg", "1009"],
+    ["1022", "488b05d71f0000", "movq", "0x1fd7(%rip),%rax"],
+    ["1029", "c70000000000", "movl", "$0,(%rax)"],
+    ["102f", "c3", "ret", ""],
+    ["1050", "41b801000000", "movl", "$1,%r8d"],
+    ["1056", "ebca", "jmp", "1022"],
+    ["1100", "4885c0", "testq", "%rax,%rax"],
+    ["1103", "7801", "js", "1106"],
+    ["1105", "c3", "ret", ""],
+    ["1106", "c3", "ret", ""]
+  ],
+  "transfers": [["100d", "1050"], ["100f", "2000"], ["1017", "1009"], ["1020", "1009"], ["1056", "1022"], ["1103", "1106"]],
+  "call_summaries": [{"target": "2000", "returns": true, "abi": "sysv-amd64", "kernel_calls": ["__x64_sys_epoll_wait"], "path": "one unsuccessful wait attempt; no returned events"}],
+  "source_facts": ["The subtraction models one unit of elapsed time for a nonnegative timeout.", "The 1050 path is entered when the latch is already set and returns one event."],
+  "requested_hooks": ["epoll", "pread"],
+  "requested_header": ["latch", "hooks"]
+}

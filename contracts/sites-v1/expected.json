@@ -1,0 +1,4032 @@
+{
+  "01-immediate-start/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "02-immediate-end/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d singlestep B 4883c408c3000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "03-register-zero/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1009 100b emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1009"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1009"
+      }
+    ]
+  },
+  "04-register-constant/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 100c 100e emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "100c"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "100c"
+      }
+    ]
+  },
+  "05-immediate-widths/base": {
+    "ambiguous": false,
+    "blockers": [
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1007 wait UNSUPPORTED_WAIT_WIDTH",
+      "R 1107 wait UNSUPPORTED_WAIT_WIDTH",
+      "R 1207 wait UNSUPPORTED_WAIT_WIDTH"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "wait",
+        "reason": "UNSUPPORTED_WAIT_WIDTH",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1107"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1107"
+      },
+      {
+        "class": "wait",
+        "reason": "UNSUPPORTED_WAIT_WIDTH",
+        "site": "1107"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1207"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1207"
+      },
+      {
+        "class": "wait",
+        "reason": "UNSUPPORTED_WAIT_WIDTH",
+        "site": "1207"
+      }
+    ]
+  },
+  "06-join-clobber/base": {
+    "ambiguous": false,
+    "blockers": [
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1016 wait VALUE_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_UNKNOWN",
+        "site": "1016"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1016"
+      },
+      {
+        "class": "wait",
+        "reason": "VALUE_UNPROVEN",
+        "site": "1016"
+      }
+    ]
+  },
+  "07-pointer-and-pointee/base": {
+    "ambiguous": false,
+    "blockers": [
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 3 488938 di 0",
+      "H 100d 1013 emulated B 90c3000000000000",
+      "R 1107 pointer POINTER_VALUE_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_SET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "100d"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "100d"
+      },
+      {
+        "class": "pointer",
+        "reason": "POINTER_VALUE_UNPROVEN",
+        "site": "1107"
+      },
+      {
+        "class": "pointer",
+        "reason": "UNSUPPORTED_POINTER_INSTRUCTION",
+        "site": "1107"
+      },
+      {
+        "class": "pointer",
+        "reason": "UNSUPPORTED_POINTER_WIDTH",
+        "site": "1107"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1107"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1107"
+      }
+    ]
+  },
+  "08-helper-names-and-calls/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "pointer_variable": "3000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1",
+      "P 1100 7 48893df91e0000 di 0"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "POINTER_SET",
+        "site": "1100"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1100"
+      },
+      {
+        "class": "call",
+        "reason": "POINTER_HELPER_CALL",
+        "site": "1200"
+      },
+      {
+        "class": "call",
+        "reason": "POINTER_HELPER_CALL",
+        "site": "1205"
+      }
+    ]
+  },
+  "09-inline-reset/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "pointer_variable": "3000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488935f21f0000 si 1",
+      "H 1015 101b emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1015"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1015"
+      }
+    ]
+  },
+  "10-pointer-register-and-entry/base": {
+    "ambiguous": false,
+    "blockers": [
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1000 pointer UNSUPPORTED_POINTER_REGISTER",
+      "R 1100 pointer UNSAFE_POINTER_CONTINUATION"
+    ],
+    "sidecar": [
+      {
+        "class": "pointer",
+        "reason": "UNSUPPORTED_POINTER_REGISTER",
+        "site": "1000"
+      },
+      {
+        "class": "role",
+        "reason": "POINTER_SET",
+        "site": "1000"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1000"
+      },
+      {
+        "class": "pointer",
+        "reason": "UNSAFE_POINTER_CONTINUATION",
+        "site": "1100"
+      },
+      {
+        "class": "role",
+        "reason": "POINTER_SET",
+        "site": "1100"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1100"
+      }
+    ]
+  },
+  "11-alternate-entry/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1007 atstore a000001 B c7000100000a01c9"
+    ],
+    "sidecar": [
+      {
+        "class": "execution",
+        "reason": "STORE_AUTHENTICITY_REQUIRED",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "12-bounded-jump-table/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1007 atstore a000001 B c7000100000a01c9"
+    ],
+    "sidecar": [
+      {
+        "class": "execution",
+        "reason": "STORE_AUTHENTICITY_REQUIRED",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "13-unbounded-jump-table/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1007 atstore a000001 B c7000100000a90c3"
+    ],
+    "sidecar": [
+      {
+        "class": "execution",
+        "reason": "STORE_AUTHENTICITY_REQUIRED",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "control",
+        "reason": "UNRESOLVED_INDIRECT_JUMP",
+        "site": "1100"
+      }
+    ]
+  },
+  "14-second-store/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1007 atstore a000001 B c7000100000ac700",
+      "H 100d 1013 emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "execution",
+        "reason": "STORE_AUTHENTICITY_REQUIRED",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "100d"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "100d"
+      }
+    ]
+  },
+  "15-interior-byte-target/base": {
+    "ambiguous": false,
+    "blockers": [
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "header": null,
+    "input_conflicts": [
+      "INTERIOR_INSTRUCTION_TARGET"
+    ],
+    "rows": [
+      "R 1007 wait DECODE_CONFLICT"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "wait",
+        "reason": "DECODE_CONFLICT",
+        "site": "1007"
+      }
+    ]
+  },
+  "16-unresolved-cold-jump/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1007 atstore a000001 B c7000100000a90e9"
+    ],
+    "sidecar": [
+      {
+        "class": "execution",
+        "reason": "STORE_AUTHENTICITY_REQUIRED",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "control",
+        "reason": "UNRESOLVED_INDIRECT_JUMP",
+        "site": "1100"
+      }
+    ]
+  },
+  "17-call-boundaries/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B e8ee0f000090c300",
+      "H 1107 110d singlestep B ffd590c300000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "call",
+        "reason": "WAIT_EFFECTS_UNPROVEN",
+        "site": "100d"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1107"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1107"
+      },
+      {
+        "class": "call",
+        "reason": "WAIT_EFFECTS_UNPROVEN",
+        "site": "110d"
+      }
+    ]
+  },
+  "18-terminating-branch/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100f emulated B 750fc30000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "19-trap-boundary/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d singlestep B 4883c4080f0b90c3"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "20-function-boundary/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1007 atstore a000001 B c7000100000a90c3"
+    ],
+    "sidecar": [
+      {
+        "class": "execution",
+        "reason": "STORE_AUTHENTICITY_REQUIRED",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "21-unreachable-padding/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 100b 1011 emulated B 9085c975f5c30000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "100b"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "100b"
+      }
+    ]
+  },
+  "22-shared-and-duplicated/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1010 1016 emulated B 90c3000000000000",
+      "H 110b 1111 emulated B 90c30000c7000000",
+      "H 1115 111b emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1010"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1010"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "110b"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "110b"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1115"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1115"
+      }
+    ]
+  },
+  "23-register-on-store/dynamic": {
+    "ambiguous": false,
+    "blockers": [
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1007 wait UNSUPPORTED_ONSTORE_REGISTER"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      },
+      {
+        "class": "wait",
+        "reason": "UNSUPPORTED_ONSTORE_REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "23-register-on-store/known-event": {
+    "ambiguous": false,
+    "blockers": [
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1007 wait UNSUPPORTED_ONSTORE_REGISTER"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      },
+      {
+        "class": "wait",
+        "reason": "UNSUPPORTED_ONSTORE_REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "23-register-on-store/known-zero": {
+    "ambiguous": false,
+    "blockers": [
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1007 wait UNSUPPORTED_ONSTORE_REGISTER"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      },
+      {
+        "class": "wait",
+        "reason": "UNSUPPORTED_ONSTORE_REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "24-latch-r15/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "hooks": [
+        "epoll",
+        "pread"
+      ],
+      "latch": "r15"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "C 1007 epoll+latch LATCH_PATHS",
+      "H 1017 1017 wes1 B 78f04983ef014d85",
+      "H 1020 1020 wes2 B 7fe7488b05d71f00",
+      "C 1029 epoll+latch LATCH_PATHS",
+      "H 1056 1056 wes3 B ebca000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WES1",
+        "site": "1017"
+      },
+      {
+        "class": "source",
+        "reason": "NOT_APPLICABLE",
+        "site": "1017"
+      },
+      {
+        "class": "role",
+        "reason": "WES2",
+        "site": "1020"
+      },
+      {
+        "class": "source",
+        "reason": "NOT_APPLICABLE",
+        "site": "1020"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1029"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1029"
+      },
+      {
+        "class": "role",
+        "reason": "WES3",
+        "site": "1056"
+      },
+      {
+        "class": "source",
+        "reason": "NOT_APPLICABLE",
+        "site": "1056"
+      },
+      {
+        "class": "unrelated",
+        "reason": "NOT_LATCH_CONTROL",
+        "site": "1103"
+      }
+    ]
+  },
+  "25-latch-rbx/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "hooks": [
+        "epoll",
+        "pread"
+      ],
+      "latch": "rbx"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "C 1007 epoll+latch LATCH_PATHS",
+      "H 1017 1017 wes1 B 78f04883eb014885",
+      "H 1020 1020 wes2 B 7fe7488b05d71f00",
+      "C 1029 epoll+latch LATCH_PATHS",
+      "H 1056 1056 wes3 B ebca000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WES1",
+        "site": "1017"
+      },
+      {
+        "class": "source",
+        "reason": "NOT_APPLICABLE",
+        "site": "1017"
+      },
+      {
+        "class": "role",
+        "reason": "WES2",
+        "site": "1020"
+      },
+      {
+        "class": "source",
+        "reason": "NOT_APPLICABLE",
+        "site": "1020"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1029"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1029"
+      },
+      {
+        "class": "role",
+        "reason": "WES3",
+        "site": "1056"
+      },
+      {
+        "class": "source",
+        "reason": "NOT_APPLICABLE",
+        "site": "1056"
+      },
+      {
+        "class": "unrelated",
+        "reason": "NOT_LATCH_CONTROL",
+        "site": "1103"
+      }
+    ]
+  },
+  "26-read-coverage/complete-wrapper": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "hooks": [
+        "epoll",
+        "pread"
+      ]
+    },
+    "input_conflicts": [],
+    "rows": [
+      "C 1007 pread IO_PATHS",
+      "C 1012 pread IO_PATHS"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1012"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1012"
+      }
+    ]
+  },
+  "26-read-coverage/normal-no-syscall-path": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "hooks": [
+        "epoll",
+        "pread"
+      ]
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B e8ee0f0000c70300",
+      "H 1012 1018 emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "route",
+        "reason": "KERNEL_NORMAL_PATH_UNCOVERED",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1012"
+      },
+      {
+        "class": "route",
+        "reason": "KERNEL_NORMAL_PATH_UNCOVERED",
+        "site": "1012"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1012"
+      }
+    ]
+  },
+  "27-shared-read-write-end/read-and-write-hooks": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "hooks": [
+        "epoll",
+        "pread",
+        "pwrite"
+      ]
+    },
+    "input_conflicts": [],
+    "rows": [
+      "C 100b pread IO_PATHS",
+      "C 1020 pwrite IO_PATHS",
+      "C 1030 pread+pwrite IO_PATHS"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "100b"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "100b"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1020"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1020"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1030"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1030"
+      }
+    ]
+  },
+  "27-shared-read-write-end/read-hooks": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "hooks": [
+        "epoll",
+        "pread"
+      ]
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 100b 1011 emulated B e8ea0f0000eb1800",
+      "H 1020 1026 emulated B e8d5100000eb0300",
+      "H 1030 1036 emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "100b"
+      },
+      {
+        "class": "route",
+        "reason": "KERNEL_HOOKS_MISSING",
+        "site": "100b"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "100b"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1020"
+      },
+      {
+        "class": "route",
+        "reason": "KERNEL_HOOKS_MISSING",
+        "site": "1020"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1020"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1030"
+      },
+      {
+        "class": "route",
+        "reason": "KERNEL_HOOKS_MISSING",
+        "site": "1030"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1030"
+      }
+    ]
+  },
+  "28-uring-and-event-class/other-event-class": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "hooks": [
+        "epoll",
+        "pread",
+        "pwrite",
+        "uring"
+      ]
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B e8ee110000c70300",
+      "H 1012 1018 emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "route",
+        "reason": "KERNEL_EVENT_CLASS_UNSUPPORTED",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1012"
+      },
+      {
+        "class": "route",
+        "reason": "KERNEL_EVENT_CLASS_UNSUPPORTED",
+        "site": "1012"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1012"
+      }
+    ]
+  },
+  "28-uring-and-event-class/uring-disabled": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "hooks": [
+        "epoll",
+        "pread",
+        "pwrite"
+      ]
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B e8ee110000c70300",
+      "H 1012 1018 emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "route",
+        "reason": "KERNEL_HOOKS_MISSING",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1012"
+      },
+      {
+        "class": "route",
+        "reason": "KERNEL_HOOKS_MISSING",
+        "site": "1012"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1012"
+      }
+    ]
+  },
+  "28-uring-and-event-class/uring-enabled": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "hooks": [
+        "epoll",
+        "pread",
+        "pwrite",
+        "uring"
+      ]
+    },
+    "input_conflicts": [],
+    "rows": [
+      "C 1007 uring IO_PATHS",
+      "C 1012 uring IO_PATHS"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1012"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1012"
+      }
+    ]
+  },
+  "29-local-word-without-symbol/conflicting-relocation": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_CONFLICT"
+    ],
+    "header": {
+      "load": {
+        "status": "image-only",
+        "value": "0"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "INITIALIZER",
+          "RELOCATION",
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "conflicting"
+      },
+      "pointer_variable": "3000",
+      "runtime_local_word": "70004000",
+      "runtime_pointer": "70003000"
+    },
+    "input_conflicts": [
+      "LOCAL_WORD_EVIDENCE_CONFLICT"
+    ],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "29-local-word-without-symbol/matching-relocation": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "load": {
+        "status": "image-only",
+        "value": "0"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "INITIALIZER",
+          "RELOCATION",
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "pointer_variable": "3000",
+      "runtime_local_word": "70004000",
+      "runtime_pointer": "70003000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "29-local-word-without-symbol/missing-relocation": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "image-only",
+        "value": "0"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "unproven"
+      },
+      "pointer_variable": "3000",
+      "runtime_local_word": "70004000",
+      "runtime_pointer": "70003000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "30-identity-debug-and-binding/matching": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "build_id": "1111111111111111111111111111111111111111",
+      "load": {
+        "status": "established",
+        "value": "e00"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000",
+      "probe_file_offset": "20d"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "30-identity-debug-and-binding/missing-origin": {
+    "ambiguous": false,
+    "blockers": [
+      "SOURCE_ORIGIN_UNRECONCILED"
+    ],
+    "header": {
+      "build_id": "1111111111111111111111111111111111111111",
+      "load": {
+        "status": "established",
+        "value": "e00"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000",
+      "probe_file_offset": "20d"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "30-identity-debug-and-binding/no-debug": {
+    "ambiguous": false,
+    "blockers": [
+      "DEBUG_MISSING"
+    ],
+    "header": {
+      "build_id": "1111111111111111111111111111111111111111",
+      "load": {
+        "status": "established",
+        "value": "e00"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000",
+      "probe_file_offset": "20d"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "30-identity-debug-and-binding/wrong-binding": {
+    "ambiguous": false,
+    "blockers": [
+      "BINDING_MISMATCH"
+    ],
+    "header": {
+      "build_id": "1111111111111111111111111111111111111111",
+      "load": {
+        "status": "established",
+        "value": "e00"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000",
+      "probe_file_offset": "20d"
+    },
+    "input_conflicts": [
+      "BINDING_BYTES_CONFLICT"
+    ],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "30-identity-debug-and-binding/wrong-debug-id": {
+    "ambiguous": false,
+    "blockers": [
+      "DEBUG_ID_MISMATCH"
+    ],
+    "header": {
+      "build_id": "1111111111111111111111111111111111111111",
+      "load": {
+        "status": "established",
+        "value": "e00"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000",
+      "probe_file_offset": "20d"
+    },
+    "input_conflicts": [
+      "DEBUG_EXECUTABLE_ID_MISMATCH"
+    ],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "30-identity-debug-and-binding/wrong-load": {
+    "ambiguous": false,
+    "blockers": [
+      "LOAD_IMAGE_MISMATCH",
+      "LOAD_OFFSET_MISMATCH"
+    ],
+    "header": {
+      "build_id": "1111111111111111111111111111111111111111",
+      "load": {
+        "status": "established",
+        "value": "e00"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000",
+      "probe_file_offset": "20d"
+    },
+    "input_conflicts": [
+      "LOAD_IMAGE_CONFLICT",
+      "LOAD_OFFSET_CONFLICT"
+    ],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "30-identity-debug-and-binding/wrong-table-id": {
+    "ambiguous": false,
+    "blockers": [
+      "TABLE_ID_MISMATCH"
+    ],
+    "header": {
+      "build_id": "1111111111111111111111111111111111111111",
+      "load": {
+        "status": "established",
+        "value": "e00"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000",
+      "probe_file_offset": "20d"
+    },
+    "input_conflicts": [
+      "TABLE_EXECUTABLE_ID_MISMATCH"
+    ],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "31-direct-word-writers/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "pointer_variable": "3000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1006 7 48893df31f0000 di 0",
+      "H 1100 1106 emulated B 90c3000000000000",
+      "P 1208 7 48893df11d0000 di 0"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "OTHER_WORD_ONLY",
+        "site": "1000"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1000"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1000"
+      },
+      {
+        "class": "role",
+        "reason": "POINTER_SET",
+        "site": "1006"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1006"
+      },
+      {
+        "class": "direct-word",
+        "reason": "ACTIVE_WORD",
+        "site": "1100"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1100"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1100"
+      },
+      {
+        "class": "direct-word",
+        "reason": "OTHER_WORD_ONLY",
+        "site": "1200"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1200"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1200"
+      },
+      {
+        "class": "role",
+        "reason": "POINTER_SET",
+        "site": "1208"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1208"
+      }
+    ]
+  },
+  "32-aliases-and-clobbers/base": {
+    "ambiguous": false,
+    "blockers": [
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 100f 1015 emulated B 90c3000000000000",
+      "R 1113 wait DESTINATION_UNPROVEN",
+      "R 120c wait DESTINATION_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "unrelated",
+        "reason": "PROVEN_UNRELATED_WRITE",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "100f"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "100f"
+      },
+      {
+        "class": "unrelated",
+        "reason": "PROVEN_UNRELATED_WRITE",
+        "site": "1107"
+      },
+      {
+        "class": "unrelated",
+        "reason": "PROVEN_UNRELATED_WRITE",
+        "site": "110b"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1113"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1113"
+      },
+      {
+        "class": "wait",
+        "reason": "DESTINATION_UNPROVEN",
+        "site": "1113"
+      },
+      {
+        "class": "call",
+        "reason": "WAIT_EFFECTS_UNPROVEN",
+        "site": "1207"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "120c"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "120c"
+      },
+      {
+        "class": "wait",
+        "reason": "DESTINATION_UNPROVEN",
+        "site": "120c"
+      }
+    ]
+  },
+  "33-later-target/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d singlestep B 01c990c300000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "34-emulation-classes/nop-pop-ret": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d singlestep B 0f1f00f85bc30000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "34-emulation-classes/nop-push-pop-ret": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1010 emulated B 535bc30000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "unrelated",
+        "reason": "PROVEN_UNRELATED_WRITE",
+        "site": "1010"
+      }
+    ]
+  },
+  "34-emulation-classes/nop-ret": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d singlestep B 0f1f00f8f9c30000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "35-unrelated-write/proven-unrelated": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d singlestep B 89542410c3000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "unrelated",
+        "reason": "PROVEN_UNRELATED_WRITE",
+        "site": "100d"
+      }
+    ]
+  },
+  "35-unrelated-write/proven-unrelated-with-nop": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1011 emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "unrelated",
+        "reason": "PROVEN_UNRELATED_WRITE",
+        "site": "100d"
+      }
+    ]
+  },
+  "35-unrelated-write/unproven-destination-with-nop": {
+    "ambiguous": false,
+    "blockers": [
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1007 atstore a000001 B c7000100000a8954",
+      "R 100d wait DESTINATION_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "execution",
+        "reason": "STORE_AUTHENTICITY_REQUIRED",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "100d"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "100d"
+      },
+      {
+        "class": "wait",
+        "reason": "DESTINATION_UNPROVEN",
+        "site": "100d"
+      },
+      {
+        "class": "wait",
+        "reason": "VALUE_UNPROVEN",
+        "site": "100d"
+      }
+    ]
+  },
+  "36-trap-successor/base": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1007 atstore a000001 B c7000100000a0f0b"
+    ],
+    "sidecar": [
+      {
+        "class": "execution",
+        "reason": "STORE_AUTHENTICITY_REQUIRED",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "37-typeless-reset/absent-elf": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "unproven"
+      },
+      "local_word_storage": "unknown",
+      "pointer_file_offset": null,
+      "pointer_variable": "3000",
+      "runtime_local_word": null,
+      "runtime_pointer": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "37-typeless-reset/absent-type": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "unproven"
+      },
+      "local_word_storage": "unknown",
+      "pointer_file_offset": null,
+      "pointer_variable": "3000",
+      "runtime_local_word": null,
+      "runtime_pointer": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "37-typeless-reset/no-reset": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "local_word": {
+        "candidate": null,
+        "evidence": [],
+        "status": "unproven"
+      },
+      "local_word_storage": "unknown",
+      "pointer_file_offset": null,
+      "pointer_variable": "3000",
+      "runtime_local_word": null,
+      "runtime_pointer": null
+    },
+    "input_conflicts": [],
+    "rows": [],
+    "sidecar": []
+  },
+  "37-typeless-reset/null-elf": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "unproven"
+      },
+      "local_word_storage": "unknown",
+      "pointer_file_offset": null,
+      "pointer_variable": "3000",
+      "runtime_local_word": null,
+      "runtime_pointer": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "37-typeless-reset/null-type": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "unproven"
+      },
+      "local_word_storage": "unknown",
+      "pointer_file_offset": null,
+      "pointer_variable": "3000",
+      "runtime_local_word": null,
+      "runtime_pointer": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "38-typeless-runtime-and-mapping/with-segments": {
+    "ambiguous": false,
+    "blockers": [
+      "CODE_MAPPING_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": "3000",
+      "pointer_variable": "3000",
+      "probe_file_offset": "100d",
+      "runtime_local_word": null,
+      "runtime_pointer": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "38-typeless-runtime-and-mapping/without-segments": {
+    "ambiguous": false,
+    "blockers": [
+      "CODE_MAPPING_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "unknown",
+      "pointer_file_offset": null,
+      "pointer_variable": "3000",
+      "probe_file_offset": null,
+      "runtime_local_word": null,
+      "runtime_pointer": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "39-typeless-relocation/different-addend": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "unproven"
+      },
+      "pointer_variable": "3000",
+      "runtime_local_word": null,
+      "runtime_pointer": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "39-typeless-relocation/other-type": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "unproven"
+      },
+      "pointer_variable": "3000",
+      "runtime_local_word": null,
+      "runtime_pointer": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "39-typeless-relocation/relative-record": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "unproven"
+      },
+      "pointer_variable": "3000",
+      "runtime_local_word": null,
+      "runtime_pointer": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "39-typeless-relocation/symbol-and-different-addend": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "pointer_variable": "3000",
+      "runtime_local_word": null,
+      "runtime_pointer": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "40-typeless-disagreeing-bytes/symbol-and-reset": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "pointer_variable": "3000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "40-typeless-disagreeing-bytes/symbol-only": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "pointer_variable": "3000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "41-referenced-code-ranges/common-delta": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "load": {
+        "status": "established",
+        "value": "e00"
+      },
+      "pointer_file_offset": "800",
+      "probe_file_offset": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "41-referenced-code-ranges/emitted-binding-unbacked": {
+    "ambiguous": false,
+    "blockers": [
+      "FILE_RANGE_UNBACKED"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "pointer_file_offset": "800",
+      "probe_file_offset": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "41-referenced-code-ranges/supplied-binding-unbacked": {
+    "ambiguous": false,
+    "blockers": [
+      "FILE_RANGE_UNBACKED"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "pointer_file_offset": "800",
+      "probe_file_offset": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "41-referenced-code-ranges/unselected-other-delta": {
+    "ambiguous": false,
+    "blockers": [
+      "CODE_MAPPING_UNREPRESENTABLE"
+    ],
+    "header": {
+      "load": {
+        "status": "unrepresentable",
+        "value": null
+      },
+      "pointer_file_offset": "800",
+      "probe_file_offset": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "41-referenced-code-ranges/unselected-unbacked": {
+    "ambiguous": false,
+    "blockers": [
+      "FILE_RANGE_UNBACKED"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "pointer_file_offset": "800",
+      "probe_file_offset": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "42-initializer-relocation-types/different-addends": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_CONFLICT"
+    ],
+    "header": {
+      "load": {
+        "status": "image-only",
+        "value": "0"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "INITIALIZER",
+          "RELOCATION",
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "conflicting"
+      },
+      "pointer_variable": "3000",
+      "runtime_local_word": "70004000",
+      "runtime_pointer": "70003000"
+    },
+    "input_conflicts": [
+      "LOCAL_WORD_EVIDENCE_CONFLICT"
+    ],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "42-initializer-relocation-types/fixed-with-relocation": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "unproven"
+      },
+      "pointer_variable": "3000",
+      "runtime_local_word": "4000",
+      "runtime_pointer": "3000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "42-initializer-relocation-types/fixed-without-relocation": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "INITIALIZER",
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "pointer_variable": "3000",
+      "runtime_local_word": "4000",
+      "runtime_pointer": "3000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "42-initializer-relocation-types/mixed-types": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "image-only",
+        "value": "0"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "unproven"
+      },
+      "pointer_variable": "3000",
+      "runtime_local_word": "70004000",
+      "runtime_pointer": "70003000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "42-initializer-relocation-types/other-offset": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "image-only",
+        "value": "0"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "unproven"
+      },
+      "pointer_variable": "3000",
+      "runtime_local_word": "70004000",
+      "runtime_pointer": "70003000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "42-initializer-relocation-types/relative": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "load": {
+        "status": "image-only",
+        "value": "0"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "INITIALIZER",
+          "RELOCATION",
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "pointer_variable": "3000",
+      "runtime_local_word": "70004000",
+      "runtime_pointer": "70003000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "42-initializer-relocation-types/repeated-addend": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "load": {
+        "status": "image-only",
+        "value": "0"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "INITIALIZER",
+          "RELOCATION",
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "pointer_variable": "3000",
+      "runtime_local_word": "70004000",
+      "runtime_pointer": "70003000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "42-initializer-relocation-types/unsupported-type": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "image-only",
+        "value": "0"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "unproven"
+      },
+      "pointer_variable": "3000",
+      "runtime_local_word": "70004000",
+      "runtime_pointer": "70003000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "43-relative-addend-and-file-bytes/addend-different": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_CONFLICT"
+    ],
+    "header": {
+      "load": {
+        "status": "established",
+        "value": "0"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "INITIALIZER",
+          "RELOCATION",
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "conflicting"
+      },
+      "local_word_storage": "file",
+      "pointer_file_offset": "3000",
+      "pointer_variable": "3000",
+      "runtime_local_word": "70004000",
+      "runtime_pointer": "70003000"
+    },
+    "input_conflicts": [
+      "LOCAL_WORD_EVIDENCE_CONFLICT"
+    ],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "43-relative-addend-and-file-bytes/raw-different": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "load": {
+        "status": "established",
+        "value": "0"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "INITIALIZER",
+          "RELOCATION",
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "file",
+      "pointer_file_offset": "3000",
+      "pointer_variable": "3000",
+      "runtime_local_word": "70004000",
+      "runtime_pointer": "70003000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "43-relative-addend-and-file-bytes/raw-equal": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "load": {
+        "status": "established",
+        "value": "0"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "INITIALIZER",
+          "RELOCATION",
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "file",
+      "pointer_file_offset": "3000",
+      "pointer_variable": "3000",
+      "runtime_local_word": "70004000",
+      "runtime_pointer": "70003000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "43-relative-addend-and-file-bytes/raw-zero": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "load": {
+        "status": "established",
+        "value": "0"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "INITIALIZER",
+          "RELOCATION",
+          "RESET",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "file",
+      "pointer_file_offset": "3000",
+      "pointer_variable": "3000",
+      "runtime_local_word": "70004000",
+      "runtime_pointer": "70003000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488905f21f0000 ax 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "44-local-word-storage/file-object": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "load": {
+        "status": "established",
+        "value": "e00"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "file",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "44-local-word-storage/outside-memory": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_CONFLICT"
+    ],
+    "header": {
+      "load": {
+        "status": "established",
+        "value": "e00"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER"
+        ],
+        "status": "conflicting"
+      },
+      "local_word_storage": "unmapped",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000"
+    },
+    "input_conflicts": [
+      "LOCAL_WORD_EVIDENCE_CONFLICT"
+    ],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "44-local-word-storage/partial-object": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_CONFLICT"
+    ],
+    "header": {
+      "load": {
+        "status": "established",
+        "value": "e00"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER"
+        ],
+        "status": "conflicting"
+      },
+      "local_word_storage": "unmapped",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000"
+    },
+    "input_conflicts": [
+      "LOCAL_WORD_EVIDENCE_CONFLICT"
+    ],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "44-local-word-storage/without-segments": {
+    "ambiguous": false,
+    "blockers": [
+      "CODE_MAPPING_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "unknown",
+      "pointer_file_offset": null,
+      "pointer_variable": "3000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "44-local-word-storage/zero-fill-object": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "load": {
+        "status": "established",
+        "value": "e00"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "45-unbacked-code-load/fixed-complete": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "load": {
+        "status": "established",
+        "value": "e00"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000",
+      "probe_file_offset": "20d"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "45-unbacked-code-load/fixed-none": {
+    "ambiguous": false,
+    "blockers": [
+      "FILE_RANGE_UNBACKED"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000",
+      "probe_file_offset": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "45-unbacked-code-load/fixed-partial": {
+    "ambiguous": false,
+    "blockers": [
+      "FILE_RANGE_UNBACKED"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000",
+      "probe_file_offset": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "45-unbacked-code-load/fixed-without-segments": {
+    "ambiguous": false,
+    "blockers": [
+      "CODE_MAPPING_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "unproven",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "unknown",
+      "pointer_file_offset": null,
+      "pointer_variable": "3000",
+      "probe_file_offset": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "45-unbacked-code-load/fixed-zero-delta": {
+    "ambiguous": false,
+    "blockers": [
+      "CODE_MAPPING_UNREPRESENTABLE",
+      "FILE_RANGE_UNBACKED"
+    ],
+    "header": {
+      "load": {
+        "status": "unrepresentable",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000",
+      "probe_file_offset": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "45-unbacked-code-load/initializer-unbacked": {
+    "ambiguous": false,
+    "blockers": [
+      "FILE_RANGE_UNBACKED"
+    ],
+    "header": {
+      "load": {
+        "status": "established",
+        "value": "e00"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": null,
+      "pointer_variable": "3000",
+      "probe_file_offset": "20d"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "45-unbacked-code-load/pie-complete": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "load": {
+        "status": "established",
+        "value": "0"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000",
+      "probe_file_offset": "100d"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "45-unbacked-code-load/pie-none": {
+    "ambiguous": false,
+    "blockers": [
+      "FILE_RANGE_UNBACKED"
+    ],
+    "header": {
+      "load": {
+        "status": "image-only",
+        "value": "0"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000",
+      "probe_file_offset": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "45-unbacked-code-load/pie-nonzero-delta": {
+    "ambiguous": false,
+    "blockers": [
+      "CODE_MAPPING_UNREPRESENTABLE",
+      "FILE_RANGE_UNBACKED"
+    ],
+    "header": {
+      "load": {
+        "status": "unrepresentable",
+        "value": null
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000",
+      "probe_file_offset": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "45-unbacked-code-load/pie-partial": {
+    "ambiguous": false,
+    "blockers": [
+      "FILE_RANGE_UNBACKED"
+    ],
+    "header": {
+      "load": {
+        "status": "image-only",
+        "value": "0"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "zero-fill",
+      "pointer_file_offset": "800",
+      "pointer_variable": "3000",
+      "probe_file_offset": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "45-unbacked-code-load/pie-without-segments": {
+    "ambiguous": false,
+    "blockers": [
+      "CODE_MAPPING_UNPROVEN"
+    ],
+    "header": {
+      "load": {
+        "status": "image-only",
+        "value": "0"
+      },
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "unknown",
+      "pointer_file_offset": null,
+      "pointer_variable": "3000",
+      "probe_file_offset": null
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "46-local-word-symbol-shapes/address-object": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "unknown",
+      "pointer_variable": "3000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "46-local-word-symbol-shapes/different-address-object": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_CONFLICT"
+    ],
+    "header": {
+      "local_word": {
+        "candidate": "5000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "conflicting"
+      },
+      "local_word_storage": "unknown",
+      "pointer_variable": "3000"
+    },
+    "input_conflicts": [
+      "LOCAL_WORD_EVIDENCE_CONFLICT"
+    ],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "46-local-word-symbol-shapes/explicit-null": {
+    "ambiguous": false,
+    "blockers": [
+      "LOCAL_WORD_UNPROVEN"
+    ],
+    "header": {
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "unproven"
+      },
+      "local_word_storage": "unknown",
+      "pointer_variable": "3000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "46-local-word-symbol-shapes/inherited": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "unknown",
+      "pointer_variable": "3000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  },
+  "46-local-word-symbol-shapes/string": {
+    "ambiguous": false,
+    "blockers": [],
+    "header": {
+      "local_word": {
+        "candidate": "4000",
+        "evidence": [
+          "SYMBOL",
+          "INITIALIZER",
+          "STORAGE"
+        ],
+        "status": "established"
+      },
+      "local_word_storage": "unknown",
+      "pointer_variable": "3000"
+    },
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      }
+    ]
+  }
+}

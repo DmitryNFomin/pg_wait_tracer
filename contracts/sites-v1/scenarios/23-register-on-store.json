@@ -1,0 +1,23 @@
+{
+  "id": "23-register-on-store",
+  "description": "A register-source store has an independently entered continuation.",
+  "functions": [
+    {"name": "f", "ranges": [["1000", "100b"]]},
+    {"name": "alternate", "ranges": [["1100", "1105"]]}
+  ],
+  "entries": ["1000", "1100"],
+  "entry_facts": {"1000:ebx": "wait-start argument; any nonzero 32-bit event"},
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "8918", "movl", "%ebx,(%rax)"],
+    ["1009", "90", "nop", ""],
+    ["100a", "c3", "ret", ""],
+    ["1100", "e904ffffff", "jmp", "1009"]
+  ],
+  "transfers": [["1100", "1009"]],
+  "variants": [
+    {"name": "dynamic", "changes": {}},
+    {"name": "known-zero", "changes": {"entry_facts.1000:ebx": "exactly zero"}},
+    {"name": "known-event", "changes": {"entry_facts.1000:ebx": "exactly 0x0a000001"}}
+  ]
+}

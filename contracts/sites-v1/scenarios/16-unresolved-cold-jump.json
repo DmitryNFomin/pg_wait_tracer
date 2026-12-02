@@ -1,0 +1,15 @@
+{
+  "id": "16-unresolved-cold-jump",
+  "description": "A local fallthrough is followed by a cold fragment with an indirect jump.",
+  "functions": [{"name": "f", "ranges": [["1000", "1013"], ["1100", "1103"]], "cold_ranges": [["1100", "1103"]]}],
+  "entries": ["1000"],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["100d", "90", "nop", ""],
+    ["100e", "e9ed000000", "jmp", "1100"],
+    ["1100", "41ffe3", "jmp", "*%r11"]
+  ],
+  "transfers": [["100e", "1100"]],
+  "indirect_targets": [{"instruction": "1100", "targets": null}]
+}

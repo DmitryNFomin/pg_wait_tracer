@@ -1,0 +1,46 @@
+{
+  "id": "35-unrelated-write",
+  "description": "A stack write follows a wait store, with variations in destination evidence and a later one-byte NOP.",
+  "functions": [{"name": "f", "ranges": [["1000", "1012"]]}],
+  "entries": ["1000"],
+  "entry_facts": {
+    "1000:rsp": "stable private stack base; bytes at rsp+0x10 through rsp+0x13 overlap neither the pointer variable nor any wait word"
+  },
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["100d", "89542410", "movl", "%edx,0x10(%rsp)"],
+    ["1011", "c3", "ret", ""]
+  ],
+  "transfers": [],
+  "variants": [
+    {"name": "proven-unrelated", "changes": {}},
+    {
+      "name": "proven-unrelated-with-nop",
+      "changes": {
+        "functions.0.ranges": [["1000", "1013"]],
+        "instructions": [
+          ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+          ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+          ["100d", "89542410", "movl", "%edx,0x10(%rsp)"],
+          ["1011", "90", "nop", ""],
+          ["1012", "c3", "ret", ""]
+        ]
+      }
+    },
+    {
+      "name": "unproven-destination-with-nop",
+      "changes": {
+        "entry_facts": {},
+        "functions.0.ranges": [["1000", "1013"]],
+        "instructions": [
+          ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+          ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+          ["100d", "89542410", "movl", "%edx,0x10(%rsp)"],
+          ["1011", "90", "nop", ""],
+          ["1012", "c3", "ret", ""]
+        ]
+      }
+    }
+  ]
+}

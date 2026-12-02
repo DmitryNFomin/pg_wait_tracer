@@ -1,0 +1,32 @@
+{
+  "id": "31-direct-word-writers",
+  "description": "Direct clears before pointer installation and while the word is active, including an eight-byte write overlapping the word from four bytes below it.",
+  "functions": [
+    {"name": "initialization", "ranges": [["1000", "100e"]]},
+    {"name": "activity_update", "ranges": [["1100", "1108"]]},
+    {"name": "overlapping_initialization", "ranges": [["1200", "1210"]]}
+  ],
+  "entries": ["1000", "1100", "1200"],
+  "instructions": [
+    ["1000", "c70700000000", "movl", "$0,(%rdi)"],
+    ["1006", "48893df31f0000", "movq", "%rdi,0x1ff3(%rip)"],
+    ["100d", "c3", "ret", ""],
+    ["1100", "c70700000000", "movl", "$0,(%rdi)"],
+    ["1106", "90", "nop", ""],
+    ["1107", "c3", "ret", ""],
+    ["1200", "48c747fc00000000", "movq", "$0,-4(%rdi)"],
+    ["1208", "48893df11d0000", "movq", "%rdi,0x1df1(%rip)"],
+    ["120f", "c3", "ret", ""]
+  ],
+  "transfers": [],
+  "entry_facts": {
+    "1000:rdi": "address 5000 of this backend's shared PGPROC.wait_event_info",
+    "1000:pointer_state": "pointer and recorder both designate local word 4000; no recorder holds 5000",
+    "1100:rdi": "address 5000 of this backend's shared PGPROC.wait_event_info",
+    "1100:pointer_state": "pointer and recorder both designate 5000; its current four-byte value is nonzero",
+    "1200:rdi": "address 5000 of this backend's shared PGPROC.wait_event_info",
+    "1200:pointer_state": "pointer and recorder both designate local word 4000; no recorder holds 5000"
+  },
+  "requested_assessment": "Enumerate all overlapping direct writes, derive their pointer/lifecycle relationships, and apply the primary-row versus sidecar-only rule as well as the pointer-assignment rule.",
+  "requested_header": ["pointer_variable", "local_word"]
+}

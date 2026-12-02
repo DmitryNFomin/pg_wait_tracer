@@ -1,0 +1,15 @@
+{
+  "id": "18-terminating-branch",
+  "description": "A conditional branch terminates the block containing a store.",
+  "functions": [{"name": "f", "ranges": [["1000", "1012"], ["1020", "1021"]]}],
+  "entries": ["1000"],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["100d", "85ff", "testl", "%edi,%edi"],
+    ["100f", "750f", "jne", "1020"],
+    ["1011", "c3", "ret", ""],
+    ["1020", "c3", "ret", ""]
+  ],
+  "transfers": [["100f", "1020"]]
+}

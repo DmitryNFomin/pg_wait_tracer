@@ -1,0 +1,17 @@
+{
+  "id": "15-interior-byte-target",
+  "description": "A direct target lies inside the supplied store encoding.",
+  "functions": [
+    {"name": "f", "ranges": [["1000", "100f"]]},
+    {"name": "alternate", "ranges": [["1100", "1105"]]}
+  ],
+  "entries": ["1000", "1100"],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["100d", "90", "nop", ""],
+    ["100e", "c3", "ret", ""],
+    ["1100", "e904ffffff", "jmp", "1009"]
+  ],
+  "transfers": [["1100", "1009"]]
+}

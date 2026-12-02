@@ -1,0 +1,24 @@
+{
+  "id": "10-pointer-register-and-entry",
+  "description": "Pointer assignments with two different continuation constraints.",
+  "functions": [
+    {"name": "r8_assignment", "ranges": [["1000", "1009"]]},
+    {"name": "di_assignment", "ranges": [["1100", "1109"]]},
+    {"name": "alternate", "ranges": [["1200", "1205"]]}
+  ],
+  "entries": ["1000", "1100", "1200"],
+  "entry_facts": {
+    "1000:r8": "address of this backend's shared PGPROC.wait_event_info",
+    "1100:rdi": "address of this backend's shared PGPROC.wait_event_info"
+  },
+  "instructions": [
+    ["1000", "4c8905f91f0000", "movq", "%r8,0x1ff9(%rip)"],
+    ["1007", "90", "nop", ""],
+    ["1008", "c3", "ret", ""],
+    ["1100", "48893df91e0000", "movq", "%rdi,0x1ef9(%rip)"],
+    ["1107", "90", "nop", ""],
+    ["1108", "c3", "ret", ""],
+    ["1200", "e902ffffff", "jmp", "1107"]
+  ],
+  "transfers": [["1200", "1107"]]
+}

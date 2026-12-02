@@ -1,0 +1,31 @@
+{
+  "id": "46-local-word-symbol-shapes",
+  "description": "Inherited and explicit local-word symbol forms are supplied with a fixed-image initializer and no reset instruction.",
+  "functions": [{"name": "f", "ranges": [["1000", "100f"]]}],
+  "entries": ["1000"],
+  "elf": {"type": "ET_EXEC"},
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["100d", "90", "nop", ""],
+    ["100e", "c3", "ret", ""]
+  ],
+  "transfers": [],
+  "requested_header": ["pointer_variable", "local_word", "local_word_storage"],
+  "requested_checks": ["local-word"],
+  "variants": [
+    {"name": "inherited", "changes": {}},
+    {"name": "string", "changes": {"local_word_symbol": "4000"}},
+    {"name": "address-object", "changes": {"local_word_symbol": {"address": "4000"}}},
+    {
+      "name": "different-address-object",
+      "changes": {
+        "local_word_symbol": {"address": "5000"},
+        "data": [
+          {"address": "5000", "bytes": "00000000", "writable": true, "storage": "process-local ELF data object of size 4"}
+        ]
+      }
+    },
+    {"name": "explicit-null", "changes": {"local_word_symbol": null}}
+  ]
+}

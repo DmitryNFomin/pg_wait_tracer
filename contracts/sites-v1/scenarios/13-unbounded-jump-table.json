@@ -1,0 +1,16 @@
+{
+  "id": "13-unbounded-jump-table",
+  "description": "Two readable table entries without a proven index bound.",
+  "functions": [{"name": "f", "ranges": [["1000", "100f"], ["1100", "1107"]]}],
+  "entries": ["1000", "1100"],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["100d", "90", "nop", ""],
+    ["100e", "c3", "ret", ""],
+    ["1100", "ff24cd00500000", "jmp", "*0x5000(,%rcx,8)"]
+  ],
+  "transfers": [],
+  "data": [{"address": "5000", "bytes": "00100000000000000e10000000000000", "writable": false}],
+  "jump_tables": [{"dispatch": "1100", "address": "5000", "entry_bytes": 8, "readable_prefix": ["5000", "5010"], "extent": null, "guard": null}]
+}

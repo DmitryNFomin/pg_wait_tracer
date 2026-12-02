@@ -1,0 +1,35 @@
+{
+  "id": "44-local-word-storage",
+  "description": "The inherited local-word symbol and fixed-image initializer are assessed against complete, partial, missing and absent object mappings.",
+  "functions": [{"name": "f", "ranges": [["1000", "100f"]]}],
+  "entries": ["1000"],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["100d", "90", "nop", ""],
+    ["100e", "c3", "ret", ""]
+  ],
+  "transfers": [],
+  "elf": {
+    "type": "ET_EXEC",
+    "segments": [
+      {"vaddr": "1000", "offset": "200", "filesz": "100", "memsz": "100", "flags": "RX"},
+      {"vaddr": "3000", "offset": "800", "filesz": "8", "memsz": "8", "flags": "RW"}
+    ]
+  },
+  "requested_header": ["pointer_variable", "local_word", "local_word_storage", "pointer_file_offset", "load"],
+  "requested_checks": ["local-word", "mapping"],
+  "variants": [
+    {"name": "outside-memory", "changes": {}},
+    {"name": "partial-object", "changes": {"elf.segments.1.memsz": "1003"}},
+    {"name": "zero-fill-object", "changes": {"elf.segments.1.memsz": "1004"}},
+    {
+      "name": "file-object",
+      "changes": {
+        "elf.segments.1.filesz": "1004",
+        "elf.segments.1.memsz": "1004"
+      }
+    },
+    {"name": "without-segments", "changes": {"elf": {"type": "ET_EXEC"}}}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "12-bounded-jump-table",
+  "description": "A bounded dispatch table enters the instructions following a store.",
+  "functions": [{"name": "f", "ranges": [["1000", "1011"], ["1100", "110c"], ["1110", "1111"]]}],
+  "entries": ["1000", "1100"],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["100d", "01c9", "addl", "%ecx,%ecx"],
+    ["100f", "90", "nop", ""],
+    ["1010", "c3", "ret", ""],
+    ["1100", "83f901", "cmpl", "$1,%ecx"],
+    ["1103", "770b", "ja", "1110"],
+    ["1105", "ff24cd00500000", "jmp", "*0x5000(,%rcx,8)"],
+    ["1110", "c3", "ret", ""]
+  ],
+  "transfers": [["1103", "1110"]],
+  "entry_facts": {"1100:rcx": "zero-extended unsigned 32-bit index"},
+  "data": [{"address": "5000", "bytes": "0d100000000000001010000000000000", "writable": false}],
+  "jump_tables": [{"dispatch": "1105", "address": "5000", "entry_bytes": 8, "extent": ["5000", "5010"], "guard": ["1100", "1103"]}]
+}

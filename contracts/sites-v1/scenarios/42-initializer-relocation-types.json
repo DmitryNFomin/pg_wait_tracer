@@ -1,0 +1,74 @@
+{
+  "id": "42-initializer-relocation-types",
+  "description": "A symbol-free reset graph varies initializer relocation types, offsets, multiplicity and image type.",
+  "functions": [{"name": "reset_body", "ranges": [["1000", "100f"]]}],
+  "entries": ["1000"],
+  "local_word_symbol": null,
+  "elf": {"type": "ET_DYN", "runtime_bias": "70000000"},
+  "data": [
+    {"address": "3000", "bytes": "0000000000000000", "writable": true},
+    {"address": "4000", "bytes": "00000000", "writable": true, "storage": "process-local ELF data object of size 4"}
+  ],
+  "relocations": [{"offset": "3000", "type": "R_X86_64_RELATIVE", "addend": "4000"}],
+  "instructions": [
+    ["1000", "488d05f92f0000", "leaq", "0x2ff9(%rip),%rax"],
+    ["1007", "488905f21f0000", "movq", "%rax,0x1ff2(%rip)"],
+    ["100e", "c3", "ret", ""]
+  ],
+  "transfers": [],
+  "requested_header": ["pointer_variable", "local_word", "load", "runtime_pointer", "runtime_local_word"],
+  "requested_checks": ["local-word"],
+  "variants": [
+    {"name": "relative", "changes": {}},
+    {
+      "name": "unsupported-type",
+      "changes": {
+        "relocations.0.type": "R_X86_64_64",
+        "relocations.0.addend": "5000"
+      }
+    },
+    {"name": "other-offset", "changes": {"relocations.0.offset": "3008"}},
+    {
+      "name": "mixed-types",
+      "changes": {
+        "relocations": [
+          {"offset": "3000", "type": "R_X86_64_RELATIVE", "addend": "4000"},
+          {"offset": "3000", "type": "R_X86_64_64", "addend": "5000"}
+        ]
+      }
+    },
+    {
+      "name": "repeated-addend",
+      "changes": {
+        "relocations": [
+          {"offset": "3000", "type": "R_X86_64_RELATIVE", "addend": "4000"},
+          {"offset": "3000", "type": "R_X86_64_RELATIVE", "addend": "4000"}
+        ]
+      }
+    },
+    {
+      "name": "different-addends",
+      "changes": {
+        "relocations": [
+          {"offset": "3000", "type": "R_X86_64_RELATIVE", "addend": "4000"},
+          {"offset": "3000", "type": "R_X86_64_RELATIVE", "addend": "5000"}
+        ]
+      }
+    },
+    {
+      "name": "fixed-without-relocation",
+      "changes": {
+        "elf.type": "ET_EXEC",
+        "data.0.bytes": "0040000000000000",
+        "relocations": []
+      }
+    },
+    {
+      "name": "fixed-with-relocation",
+      "changes": {
+        "elf.type": "ET_EXEC",
+        "data.0.bytes": "0040000000000000"
+      }
+    }
+  ]
+}

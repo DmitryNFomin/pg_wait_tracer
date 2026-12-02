@@ -1,0 +1,30 @@
+{
+  "id": "27-shared-read-write-end",
+  "description": "Read and write paths converge on a common zero store.",
+  "functions": [{"name": "io_paths", "ranges": [["1000", "1018"], ["1020", "102d"], ["1030", "1038"]]}],
+  "entries": ["1000"],
+  "instructions": [
+    ["1000", "488b1df91f0000", "movq", "0x1ff9(%rip),%rbx"],
+    ["1007", "85f6", "testl", "%esi,%esi"],
+    ["1009", "7415", "je", "1020"],
+    ["100b", "c7031500000a", "movl", "$0x0a000015,(%rbx)"],
+    ["1011", "e8ea0f0000", "call", "2000"],
+    ["1016", "eb18", "jmp", "1030"],
+    ["1020", "c7031800000a", "movl", "$0x0a000018,(%rbx)"],
+    ["1026", "e8d5100000", "call", "2100"],
+    ["102b", "eb03", "jmp", "1030"],
+    ["1030", "c70300000000", "movl", "$0,(%rbx)"],
+    ["1036", "90", "nop", ""],
+    ["1037", "c3", "ret", ""]
+  ],
+  "transfers": [["1009", "1020"], ["1011", "2000"], ["1016", "1030"], ["1026", "2100"], ["102b", "1030"]],
+  "call_summaries": [
+    {"target": "2000", "returns": true, "abi": "sysv-amd64", "kernel_calls": ["__x64_sys_pread64", "__x64_sys_preadv"], "path": "exactly one listed syscall on every normal path", "wait_word_writes": false},
+    {"target": "2100", "returns": true, "abi": "sysv-amd64", "kernel_calls": ["__x64_sys_pwrite64", "__x64_sys_pwritev"], "path": "exactly one listed syscall on every normal path", "wait_word_writes": false}
+  ],
+  "requested_header": ["hooks"],
+  "variants": [
+    {"name": "read-hooks", "changes": {"requested_hooks": ["epoll", "pread"]}},
+    {"name": "read-and-write-hooks", "changes": {"requested_hooks": ["epoll", "pread", "pwrite"]}}
+  ]
+}

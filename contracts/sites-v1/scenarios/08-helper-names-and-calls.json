@@ -1,0 +1,26 @@
+{
+  "id": "08-helper-names-and-calls",
+  "description": "Two helper bodies with misleading names and a caller of both.",
+  "functions": [
+    {"name": "pgstat_set_wait_event_storage", "ranges": [["1000", "100f"]]},
+    {"name": "pgstat_reset_wait_event_storage", "ranges": [["1100", "1108"]]},
+    {"name": "caller", "ranges": [["1200", "120b"]]}
+  ],
+  "entries": ["1000", "1100", "1200"],
+  "entry_facts": {
+    "1100:rdi": "address of this backend's shared PGPROC.wait_event_info",
+    "1200:rdi": "address of this backend's shared PGPROC.wait_event_info"
+  },
+  "instructions": [
+    ["1000", "488d05f92f0000", "leaq", "0x2ff9(%rip),%rax"],
+    ["1007", "488905f21f0000", "movq", "%rax,0x1ff2(%rip)"],
+    ["100e", "c3", "ret", ""],
+    ["1100", "48893df91e0000", "movq", "%rdi,0x1ef9(%rip)"],
+    ["1107", "c3", "ret", ""],
+    ["1200", "e8fbfeffff", "call", "1100"],
+    ["1205", "e8f6fdffff", "call", "1000"],
+    ["120a", "c3", "ret", ""]
+  ],
+  "transfers": [["1200", "1100"], ["1205", "1000"]],
+  "requested_header": ["pointer_variable", "local_word"]
+}

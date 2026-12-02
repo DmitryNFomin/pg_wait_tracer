@@ -1,0 +1,18 @@
+{
+  "id": "21-unreachable-padding",
+  "description": "A jump skips NOP padding before a loop head.",
+  "functions": [{"name": "f", "ranges": [["1000", "1017"]]}],
+  "entries": ["1000"],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "eb02", "jmp", "100b"],
+    ["1009", "90", "nop", ""],
+    ["100a", "90", "nop", ""],
+    ["100b", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["1011", "90", "nop", ""],
+    ["1012", "85c9", "testl", "%ecx,%ecx"],
+    ["1014", "75f5", "jne", "100b"],
+    ["1016", "c3", "ret", ""]
+  ],
+  "transfers": [["1007", "100b"], ["1014", "100b"]]
+}

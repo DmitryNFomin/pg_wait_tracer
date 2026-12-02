@@ -1,0 +1,23 @@
+{
+  "id": "07-pointer-and-pointee",
+  "description": "An address of the pointer variable, an assignment through that address, and a subsequent dereference.",
+  "functions": [
+    {"name": "f", "ranges": [["1000", "1015"]]},
+    {"name": "partial_pointer_writer", "ranges": [["1100", "110f"]]}
+  ],
+  "entries": ["1000", "1100"],
+  "entry_facts": {"1000:rdi": "address of this backend's shared PGPROC.wait_event_info"},
+  "instructions": [
+    ["1000", "488d05f91f0000", "leaq", "0x1ff9(%rip),%rax"],
+    ["1007", "488938", "movq", "%rdi,(%rax)"],
+    ["100a", "488b10", "movq", "(%rax),%rdx"],
+    ["100d", "c7020100000a", "movl", "$0x0a000001,(%rdx)"],
+    ["1013", "90", "nop", ""],
+    ["1014", "c3", "ret", ""],
+    ["1100", "488d05f91e0000", "leaq", "0x1ef9(%rip),%rax"],
+    ["1107", "c70000000000", "movl", "$0,(%rax)"],
+    ["110d", "90", "nop", ""],
+    ["110e", "c3", "ret", ""]
+  ],
+  "transfers": []
+}

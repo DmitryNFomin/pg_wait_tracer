@@ -1,0 +1,62 @@
+{
+  "id": "45-unbacked-code-load",
+  "description": "Known image types have partly or wholly unbacked code, with complete-mapping controls and independent initializer backing.",
+  "functions": [{"name": "f", "ranges": [["1000", "100f"]]}],
+  "entries": ["1000"],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c7000100000a", "movl", "$0x0a000001,(%rax)"],
+    ["100d", "90", "nop", ""],
+    ["100e", "c3", "ret", ""]
+  ],
+  "transfers": [],
+  "elf": {
+    "type": "ET_EXEC",
+    "segments": [
+      {"vaddr": "1000", "offset": "200", "filesz": "8", "memsz": "100", "flags": "RX"},
+      {"vaddr": "3000", "offset": "800", "filesz": "8", "memsz": "1004", "flags": "RW"}
+    ]
+  },
+  "binding_input": {"probe": "100d", "bytes": "90c3000000000000"},
+  "requested_header": ["pointer_variable", "local_word", "load", "probe_file_offset", "pointer_file_offset", "local_word_storage"],
+  "requested_checks": ["mapping", "binding"],
+  "variants": [
+    {"name": "fixed-partial", "changes": {}},
+    {
+      "name": "pie-partial",
+      "changes": {
+        "elf.type": "ET_DYN",
+        "elf.segments.0.offset": "1000"
+      }
+    },
+    {"name": "fixed-none", "changes": {"elf.segments.0.filesz": "0"}},
+    {
+      "name": "pie-none",
+      "changes": {
+        "elf.type": "ET_DYN",
+        "elf.segments.0.offset": "1000",
+        "elf.segments.0.filesz": "0"
+      }
+    },
+    {"name": "fixed-complete", "changes": {"elf.segments.0.filesz": "100"}},
+    {
+      "name": "pie-complete",
+      "changes": {
+        "elf.type": "ET_DYN",
+        "elf.segments.0.offset": "1000",
+        "elf.segments.0.filesz": "100"
+      }
+    },
+    {"name": "pie-nonzero-delta", "changes": {"elf.type": "ET_DYN"}},
+    {"name": "fixed-zero-delta", "changes": {"elf.segments.0.offset": "1000"}},
+    {"name": "fixed-without-segments", "changes": {"elf": {"type": "ET_EXEC"}}},
+    {"name": "pie-without-segments", "changes": {"elf": {"type": "ET_DYN"}}},
+    {
+      "name": "initializer-unbacked",
+      "changes": {
+        "elf.segments.0.filesz": "100",
+        "elf.segments.1.filesz": "7"
+      }
+    }
+  ]
+}

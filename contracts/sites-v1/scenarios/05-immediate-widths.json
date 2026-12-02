@@ -1,0 +1,25 @@
+{
+  "id": "05-immediate-widths",
+  "description": "Three operand widths writing through a loaded pointer.",
+  "functions": [
+    {"name": "byte_writer", "ranges": [["1000", "100c"]]},
+    {"name": "word_writer", "ranges": [["1100", "110e"]]},
+    {"name": "qword_writer", "ranges": [["1200", "1210"]]}
+  ],
+  "entries": ["1000", "1100", "1200"],
+  "instructions": [
+    ["1000", "488b05f91f0000", "movq", "0x1ff9(%rip),%rax"],
+    ["1007", "c60001", "movb", "$1,(%rax)"],
+    ["100a", "90", "nop", ""],
+    ["100b", "c3", "ret", ""],
+    ["1100", "488b05f91e0000", "movq", "0x1ef9(%rip),%rax"],
+    ["1107", "66c7000100", "movw", "$1,(%rax)"],
+    ["110c", "90", "nop", ""],
+    ["110d", "c3", "ret", ""],
+    ["1200", "488b05f91d0000", "movq", "0x1df9(%rip),%rax"],
+    ["1207", "48c7000100000a", "movq", "$0x0a000001,(%rax)"],
+    ["120e", "90", "nop", ""],
+    ["120f", "c3", "ret", ""]
+  ],
+  "transfers": []
+}
