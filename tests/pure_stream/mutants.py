@@ -114,10 +114,17 @@ MUTANTS = [
             if (!group_cmp(&obs[i],&obs[j]) && sequenced(obs[i].raw.kind) && sequenced(obs[j].raw.kind))
                 REQUIRE(obs[j].raw.seq<obs[i].raw.seq, SEQUENCE_REGRESSION);
     sequences(obs,obs_count,faults);''', '28-reordered-within-lifetime'),
-    # The required driver guard reports this product fault as HARNESS_ERROR,
-    # never as a kill. C23 remains unproved under that explicit rule.
-    c(38, '''if (bits&(UINT32_C(1)<<reason)) { out->reason=(pgwt_stream_reason)reason;goto finish; }''',
-      '''if (bits&(UINT32_C(1)<<reason)) { out->reason=(pgwt_stream_reason)reason;break; }''', '03-sequence-gap'),
+    # Only M38 treats the driver's INVALID-projection guard as the intended
+    # assertion. Build and reach each of the contract's three witnesses.
+    ('M38.03', 'pure_stream.c',
+     '''if (bits&(UINT32_C(1)<<reason)) { out->reason=(pgwt_stream_reason)reason;goto finish; }''',
+     '''if (bits&(UINT32_C(1)<<reason)) { out->reason=(pgwt_stream_reason)reason;break; }''', '03-sequence-gap'),
+    ('M38.08', 'pure_stream.c',
+     '''if (bits&(UINT32_C(1)<<reason)) { out->reason=(pgwt_stream_reason)reason;goto finish; }''',
+     '''if (bits&(UINT32_C(1)<<reason)) { out->reason=(pgwt_stream_reason)reason;break; }''', '08-terminal-missing'),
+    ('M38.17', 'pure_stream.c',
+     '''if (bits&(UINT32_C(1)<<reason)) { out->reason=(pgwt_stream_reason)reason;goto finish; }''',
+     '''if (bits&(UINT32_C(1)<<reason)) { out->reason=(pgwt_stream_reason)reason;break; }''', '17-refusal-and-success-terminal'),
     ('M39', 'driver.c', 'printf("]}}\\n");',
      'printf("],\\\"continuous_tracing\\\":true}}\\n");', '20-nice-opt-in-and-diagnostics'),
     c(40, 'REQUIRE(exit_cmp(&exits[i-1],&exits[i])!=0, LIFETIME_AMBIGUOUS);',
@@ -369,12 +376,17 @@ extra_patch(189, 'if (terminals==1) {', 'if (terminals>=1) {')
 extra_patch(191, 'all[i].lifetime=boundary-first;',
     'all[i].lifetime=boundary-first;\n        if (all[i].lifetime==0 && sequenced(r->kind)) REQUIRE((r->seq!=1 || (r->flags&8)), FIRST_FLAG);')
 
-# M161 has no selection point in this implementation: malformed logical
-# fixtures stop in encode(), whereas UNKNOWN_KIND belongs to the byte decoder.
-# Manufacturing a smaller wire stream or coercing the malformed field would
-# test a different fault. Keep the required id/witness visible and unproved.
-MUTANTS.append(('M161', None,
-    'NOT_EXPRESSED: malformed logical fixtures are rejected before byte decoding; '
-    'no shared malformed/unknown-kind reason selector exists to reorder.',
-    None, '148-priority-malformed-kind'))
+# M161 reorders the logical adapter boundary: unknown kind wins before any
+# malformed-input check. The boolean-only M45 witness has no unknown kind.
+MUTANTS.append(('M161', 'cases.py',
+    '    if (not isinstance(scenario, dict)',
+    '''    if isinstance(scenario, dict) and isinstance(scenario.get('records'), list):
+        kinds = (1, 2, 20, 22, 30, 31, 32, 40, 41, 42, 50, 53, 54,
+                 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 77, 78, 79)
+        if any(isinstance(record, dict) and type(record.get('kind')) is int
+               and record['kind'] not in kinds for record in scenario['records']):
+            raise Malformed('unknown kind before malformed input',
+                            {'status': 'INVALID', 'reason': 'UNKNOWN_KIND'})
+    if (not isinstance(scenario, dict)''',
+    '148-priority-malformed-kind'))
 MUTANTS.sort(key=lambda row: (int(row[0].split('.')[0][1:]), row[0]))

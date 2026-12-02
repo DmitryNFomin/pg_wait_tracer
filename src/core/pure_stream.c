@@ -439,6 +439,6 @@ const char *pgwt_stream_reason_name(pgwt_stream_reason reason)
         "WRITER_STATUS_UNKNOWN","WRITER_CLOSE_FAILED","WRITE_ERROR","RUN_INVALID_RECORD",
         "ADMISSION_REFUSED","PROGRAM_SKIPPED","SETTINGS_CHANGED","SETTING_UNSAFE",
         "TERMINAL_FAILED","LIFETIME_AMBIGUOUS","LIFETIME_STRUCTURE","SEQUENCE_DUPLICATE",
-        "SEQUENCE_REGRESSION","SEQUENCE_GAP","FIRST_FLAG"};
+        "SEQUENCE_REGRESSION","SEQUENCE_GAP","FIRST_FLAG","INTERNAL_ERROR"};
     return (unsigned)reason<sizeof(names)/sizeof(*names) ? names[reason] : NULL;
 }

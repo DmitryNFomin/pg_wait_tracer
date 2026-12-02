@@ -241,6 +241,7 @@ check_slow_23() {
 # intentionally not emitted because this step has no provenance-file consumer.
 run env CFLAGS="$core_cflags" python3 -B tests/test_pure_stream.py
 run env CFLAGS="$core_cflags" python3 -B tests/test_pure_stream.py --mutants
+run env CFLAGS="$core_cflags" python3 -B tests/test_pure_stream.py --self-test
 }
 slow_step "pure-stream-v1 C11 validator, differential and mutants M01-M191 (check_slow_23)" 'src/core/pure_stream* tests/pure_stream/* tests/test_pure_stream.py contracts/pure-stream-v1/*' check_slow_23
 
