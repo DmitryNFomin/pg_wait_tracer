@@ -106,6 +106,7 @@ def read_mode_b_output(pipe, directory):
 
 
 def self_test():
+    import contextlib
     import io
     from unittest.mock import patch
     rows = [{"count": 1}, {"count": 1}]
@@ -156,6 +157,53 @@ def self_test():
     with patch(__name__ + ".socket.socket", side_effect=OSError("unavailable")):
         assert read_wait_transition_drops("/tmp/mode-b") is None
     print("PASS: unavailable metrics socket remains unreadable")
+    with patch.multiple(__name__, tests_run=0, tests_passed=0, tests_failed=0, failed_checks=[]), \
+         contextlib.redirect_stdout(io.StringIO()):
+        check(False, "unrelated failure")
+        assert failed_checks == ["unrelated failure"], "check default failure identifier"
+        check(False, "row count", failure="mode_b_row_count")
+        assert failed_checks == ["unrelated failure", "mode_b_row_count"], "check explicit failure identifier"
+    print("PASS: check default and explicit failure identifiers")
+
+    # Exercise Mode B itself so replacing its returned tracer status with 0
+    # cannot survive by hiding behind the patched main() cases below.
+    with patch.multiple(__name__, tests_run=0, tests_passed=0, tests_failed=0, failed_checks=[]), \
+         patch.object(test_capture_smoke, "check"), \
+         patch.object(test_capture_smoke, "Workload"), \
+         patch.object(time, "sleep"), patch.object(subprocess, "Popen") as launch, \
+         patch(__name__ + ".read_mode_b_output", return_value=(output, 3)), \
+         contextlib.redirect_stdout(io.StringIO()):
+        launch.return_value.returncode = 1
+        _, _, status = test_mode_b(7)
+        assert status == 1, "Mode B preserves tracer status"
+    print("PASS: Mode B preserves tracer status 1")
+
+    for label, tracer_status, extra_failure, expected in (
+            ("main symptom", 0, False, 81),
+            ("main tracer failed", 1, False, 1),
+            ("main second failed check", 0, True, 1)):
+        def mode_b(pid):
+            check(False, "row count", failure="mode_b_row_count")
+            return rows, 1, tracer_status
+
+        with patch.object(sys, "argv", [__file__, "--pid", "7"]), \
+             patch.object(os, "geteuid", return_value=0), \
+             patch.object(os.path, "exists", return_value=True), \
+             patch(__name__ + ".psql", return_value="on"), \
+             patch(__name__ + ".test_query_event_basic"), \
+             patch(__name__ + ".test_specific_query_id"), \
+             patch(__name__ + ".test_mode_b", side_effect=mode_b), \
+             patch(__name__ + ".test_mode_c", side_effect=lambda pid:
+                   check(not extra_failure, "Mode C unrelated failure")), \
+             patch.multiple(__name__, tests_run=0, tests_passed=0, tests_failed=0, failed_checks=[]), \
+             contextlib.redirect_stdout(io.StringIO()):
+            try:
+                main()
+            except SystemExit as error:
+                assert error.code == expected, label
+            else:
+                raise AssertionError(f"{label}: main must exit")
+        print(f"PASS: {label} -> exit {expected}")
     print("test_query_event self-test: all cases PASS")
 
 

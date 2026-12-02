@@ -64,7 +64,7 @@ def failure_exit(failures, pg_major):
     """
     if not failures:
         return 0
-    if pg_major == 17 and failures == [("trace_reader", "startup", 2)]:
+    if pg_major == 17 and failures == [("trace_reader", "startup", 2, "")]:
         return STARTUP_READER_EXIT
     return 1
 
@@ -72,7 +72,7 @@ def failure_exit(failures, pg_major):
 class TraceReaderFailure(Exception):
     def __init__(self, label, error):
         super().__init__(str(error))
-        self.failure = ("trace_reader", label, error.returncode)
+        self.failure = ("trace_reader", label, error.returncode, error.stderr)
 
 READER = r'''
 #include "event_reader.h"
@@ -239,18 +239,20 @@ def host_checks():
     import contextlib
     import io
     from unittest.mock import patch
-    symptom = [("trace_reader", "startup", 2)]
+    symptom = [("trace_reader", "startup", 2, "")]
     for label, failures, version, expected in (
             ("no failures", [], 17, 0),
             ("startup reader status 2", symptom, 17, 82),
             ("symptom plus unrelated check", symptom + [("assertion", "startup", None)], 17, 1),
-            ("reader status 1", [("trace_reader", "startup", 1)], 17, 1),
-            ("reader status 3", [("trace_reader", "startup", 3)], 17, 1),
+            ("reader status 1", [("trace_reader", "startup", 1, "")], 17, 1),
+            ("reader status 3", [("trace_reader", "startup", 3, "")], 17, 1),
+            ("reader status 2 with WARN", [("trace_reader", "startup", 2, "WARN: bad magic\n")], 17, 1),
+            ("reader status 2 with ERROR", [("trace_reader", "startup", 2, "ERROR: unsupported trace version\n")], 17, 1),
             ("assertion failure", [("assertion", "startup", None)], 17, 1),
             ("other exception status 2", [("other_exception", "startup", 2)], 17, 1),
             ("PG18", symptom, 18, 1),
             ("unknown PG major", symptom, None, 1),
-            *((f"reader status 2 in {arm}", [("trace_reader", arm, 2)], 17, 1)
+            *((f"reader status 2 in {arm}", [("trace_reader", arm, 2, "")], 17, 1)
               for arm in ARMS if arm != "startup")):
         assert failure_exit(failures, version) == expected, label
         print(f"PASS: {label} -> exit {expected}")
@@ -408,6 +410,91 @@ def host_checks():
         assert main() == 0
     assert [call.args[3] for call in arm.call_args_list] == [
         "startup", "failed-read", "skip-wait-seed", "disabled-refresh", "torn-hold"]
+    for label, reader_arm, later_failure, expected in (
+            ("main startup reader symptom", "startup", None, 82),
+            ("main skip-wait-seed reader failure", "skip-wait-seed", None, 1),
+            ("main startup plus later assertion", "startup", "failed-read", 1),
+            ("main startup plus later reader failure", "startup", "skip-wait-seed", 1)):
+        def fake_arm(pm_pid, base, reader, arm_label, tracer):
+            if arm_label == later_failure:
+                if arm_label == "skip-wait-seed":
+                    raise TraceReaderFailure(arm_label, subprocess.CalledProcessError(
+                        2, ["reader"], stderr=""))
+                raise AssertionError("later red control failed")
+            if arm_label == reader_arm:
+                raise TraceReaderFailure(arm_label, subprocess.CalledProcessError(
+                    2, ["reader"], stderr=""))
+
+        output, errors = io.StringIO(), io.StringIO()
+        with patch.object(sys, "argv", [__file__, "--pid", "7"]), \
+             patch.object(sys, "platform", "linux"), patch.object(os, "geteuid", return_value=0), \
+             patch.object(subprocess, "check_output", return_value="170000"), \
+             patch(__name__ + ".build_reader", return_value=Path("/tmp/reader")), \
+             patch(__name__ + ".run_arm", side_effect=fake_arm) as arm, \
+             contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            assert main() == expected, label
+        expected_arms = list(ARMS) if reader_arm == "startup" else list(ARMS[:3])
+        assert [call.args[3] for call in arm.call_args_list] == expected_arms, label + " arm order"
+        assert ("KNOWN-SYMPTOM" in output.getvalue()) == (expected == 82), label + " diagnostic"
+        assert "FAIL:" in errors.getvalue(), label + " failure shown"
+        print(f"PASS: {label} -> exit {expected}; arms={','.join(expected_arms)}")
+
+    # Reach the real reader call with the live dependencies replaced. This
+    # pins run_arm's capture/echo/wrapper, not just TraceReaderFailure itself.
+    for label, reader_status, reader_stderr, expected in (
+            ("startup", 2, "", 82),
+            ("startup", 2, "WARN: bad magic\n", 1),
+            ("startup", 2, "ERROR: unsupported trace version\n", 1),
+            ("startup", 1, "", 1),
+            ("skip-wait-seed", 2, "", 1)):
+        with tempfile.TemporaryDirectory(prefix="pgwt616-reader-wiring-") as temporary:
+            def launch(*args, **kwargs):
+                (Path(temporary) / label / "current.trace").touch()
+                kwargs["stderr"].write("TEST ONLY skip unpublished wait seed PID 123\n")
+                kwargs["stderr"].flush()
+                return daemon
+
+            metrics_calls = 0
+
+            def reply(directory, cmd, **kwargs):
+                nonlocal metrics_calls
+                if cmd == "metrics":
+                    metrics_calls += 1
+                    return dict(ok=True, tier="sampled",
+                                exact_preseed_unpublished_total=metrics_calls - 1,
+                                exact_preseed_wait_addr_refreshed_total=metrics_calls - 1,
+                                exact_preseed_failures_total=0, exact_preseed_torn_exhausted_total=0)
+                return dict(ok=True, pgbackend_layout_validation="validated",
+                            exact_preseed_unpublished_total=1, exact_preseed_wait_addr_refreshed_total=1,
+                            pids=[dict(pid=123, event_id=0x03000001)])
+
+            from unittest.mock import MagicMock
+            daemon = MagicMock(returncode=0)
+            daemon.poll.return_value = 0
+            clients = MagicMock()
+            clients.handles = ["observer", "holder"]
+            clients.query.return_value = [["0"]]
+            errors = io.StringIO()
+            with patch(__name__ + ".IdleConnections", return_value=clients), \
+                 patch(__name__ + ".ThreadPoolExecutor"), patch.object(time, "sleep"), \
+                 patch(__name__ + ".until", side_effect=[True, 123, True, True, 456]), \
+                 patch(__name__ + ".request", side_effect=reply), \
+                 patch.object(subprocess, "Popen", side_effect=launch), \
+                 patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
+                     ["reader"], reader_status, stdout="", stderr=reader_stderr)) as read, \
+                 contextlib.redirect_stderr(errors):
+                try:
+                    run_arm(7, Path(temporary), Path("/tmp/reader"), label)
+                except TraceReaderFailure as error:
+                    assert error.failure == ("trace_reader", label, reader_status, reader_stderr), "run_arm reader failure record"
+                    assert failure_exit([error.failure], 17) == expected, "run_arm reader verdict"
+                except subprocess.CalledProcessError as error:
+                    raise AssertionError("run_arm must wrap reader failure") from error
+                else:
+                    raise AssertionError("run_arm must wrap reader failure")
+            assert read.call_args.kwargs["stderr"] == subprocess.PIPE, "run_arm captures reader stderr"
+            assert errors.getvalue().startswith(reader_stderr), "run_arm echoes reader stderr"
+        print(f"PASS: run_arm wraps {label} reader status {reader_status} stderr={reader_stderr!r} -> exit {expected}")
     print(f"startup live oracle host: 6 positive, {red} red controls; decoder build PASS")
     print(f"startup waiter selection: {waiter_cases} cases (published waiter excluded, "
           "two unpublished ambiguous, published-only keeps waiting) PASS")
@@ -567,10 +654,18 @@ def run_arm(pm_pid, base, reader, label, tracer=TRACER):
             paths = sorted(directory.glob("current.trace")) + sorted(directory.glob("????-??-??_??*.trace.lz4"))
             assert paths, "startup capture has no trace files"
             try:
-                decoded = subprocess.check_output([str(reader), str(pid), *map(str, paths)], text=True, timeout=15)
+                result = subprocess.run([str(reader), str(pid), *map(str, paths)],
+                                        text=True, timeout=15, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE)
+                print(result.stderr, end="", file=sys.stderr, flush=True)
+                result.check_returncode()
+                decoded = result.stdout
             except subprocess.CalledProcessError as error:
                 # This exact call only: build failures, timeouts, JSON errors
                 # and assertions must still fail with ordinary status 1.
+                # Zero committed blocks and decode/count failure are silent;
+                # they cannot be told apart without changing the reader,
+                # which this unit does not do.
                 raise TraceReaderFailure(label, error) from error
             events = [json.loads(line) for line in decoded.splitlines()]
             clocks = send, armed, release_before, release_after
@@ -629,17 +724,32 @@ def main():
     with tempfile.TemporaryDirectory(prefix="pgwt616-startup-live-") as temporary:
         base = Path(temporary)
         reader = build_reader(base)
+        failures = []
         for label in ARMS:
             try:
                 run_arm(pm_pid, base, reader, label, args.tracer.resolve())
             except TraceReaderFailure as error:
-                status = failure_exit([error.failure], version)
+                startup_recorded = bool(failures)
+                failures.append(error.failure)
                 print(f"FAIL: {error}", file=sys.stderr)
-                if status == STARTUP_READER_EXIT:
-                    print(f"KNOWN-SYMPTOM issue 1014: PG17 startup trace reader status 2; exit {status}")
-                return status
+                if not startup_recorded and failure_exit(failures, version) != STARTUP_READER_EXIT:
+                    return 1
+                if not startup_recorded:
+                    print("INFO: startup reader symptom recorded; continuing red controls A/B/C/D")
+            except Exception as error:
+                if not failures:
+                    raise
+                failures.append(("exception", label, str(error)))
+                print(f"FAIL: {label}: {error}", file=sys.stderr)
+    status = failure_exit(failures, version)
+    if status == STARTUP_READER_EXIT:
+        print(f"KNOWN-SYMPTOM issue 1014: PG17 startup trace reader status 2 with no reader message; "
+              f"red controls A/B/C/D passed; exit {status}")
+        return status
+    if status:
+        return status
     print("test_preseed_startup_live: PASS (cold-cache startup hold, red controls A/B/C/D)")
-    return failure_exit([], version)
+    return status
 
 
 if __name__ == "__main__":

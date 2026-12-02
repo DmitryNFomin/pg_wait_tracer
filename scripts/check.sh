@@ -441,7 +441,6 @@ run python3 -B tests/test_run_all_known_failing.py
 
 step "legacy EL8 failure symptom self-tests (Refs #1007)"
 run python3 -B tests/test_query_event.py --self-test
-run python3 -B tests/test_preseed_startup_live.py --self-test
 run python3 -B tests/test_cross_validate.py --self-test
 
 # Runner-image pin guard (2026-10-22). GitHub rolled `ubuntu-latest` to Ubuntu

@@ -44,6 +44,9 @@ def failure_exit(failures, pg_major):
 
 
 def self_test():
+    import contextlib
+    import io
+    from unittest.mock import patch
     symptom = [("missing_catalog_event", "IPC:BufferIO")]
     for label, failures, version, expected in (
             ("no failures", [], 17, 0),
@@ -57,6 +60,30 @@ def self_test():
             ("PG13", symptom, 13, 1),
             ("unknown PG major", symptom, None, 1)):
         assert failure_exit(failures, version) == expected, label
+        print(f"PASS: {label} -> exit {expected}")
+    for label, record, version, expected in (
+            ("main unrelated check", None, 17, 1),
+            ("main BufferIO PG17", symptom[0], 17, 83),
+            ("main BufferIO PG18", symptom[0], 18, 1)):
+        with patch.object(sys, "argv", [__file__, "--pid", "7"]), \
+             patch.object(os, "geteuid", return_value=0), \
+             patch.object(os.path, "exists", return_value=True), \
+             patch.object(subprocess, "Popen"), patch.object(time, "sleep"), \
+             patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
+                 ["psql"], 0, stdout=str(version * 10000))), \
+             patch(__name__ + ".test_backend_coverage"), \
+             patch(__name__ + ".test_backend_types"), \
+             patch(__name__ + ".test_event_decode"), \
+             patch(__name__ + ".test_wait_event_cross_check", side_effect=lambda pid:
+                   check(False, "catalog or unrelated failure", failure=record)), \
+             patch.multiple(__name__, tests_run=0, tests_passed=0, tests_failed=0, failed_checks=[]), \
+             contextlib.redirect_stdout(io.StringIO()):
+            try:
+                main()
+            except SystemExit as error:
+                assert error.code == expected, label
+            else:
+                raise AssertionError(f"{label}: main must exit")
         print(f"PASS: {label} -> exit {expected}")
     print("test_cross_validate self-test: all cases PASS")
 
