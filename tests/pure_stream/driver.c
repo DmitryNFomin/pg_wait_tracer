@@ -6,6 +6,22 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+
+#ifdef PGWT_STREAM_TEST_ALLOCATOR
+static size_t allocation_limit=SIZE_MAX, allocation_count;
+void *pgwt_stream_test_malloc(size_t size)
+{ return allocation_count++==allocation_limit ? NULL : malloc(size); }
+void *pgwt_stream_test_calloc(size_t count, size_t size)
+{ return allocation_count++==allocation_limit ? NULL : calloc(count,size); }
+#endif
+
+static bool projection(const pgwt_stream_result *r)
+{
+    return r->lifetimes || r->lifetime_count || r->run_records || r->run_record_count ||
+           r->nice_opt_in || r->test_only_kinds_present || r->writer.close_status ||
+           r->writer.errors_known || r->writer.write_errors;
+}
 
 static uint64_t get64(const unsigned char *p)
 {
@@ -42,8 +58,39 @@ static void result(const pgwt_stream_result *r)
     for (size_t i=0;i<r->run_record_count;++i) { if (i) printf(",");record(&r->run_records[i]); }
     printf("]}}\n");
 }
-int main(void)
+#ifdef PGWT_STREAM_TEST_ALLOCATOR
+static int allocation_test(void)
 {
+    /* A valid store, setting and terminal exercise every allocation site. */
+    unsigned char bytes[192]={0};
+    bytes[0]=1;bytes[48]=1;bytes[56]=1;bytes[60]=1;bytes[62]=24;
+    bytes[64+16]='1';bytes[64+52]=1;bytes[64+60]=71;bytes[64+62]=17;
+    bytes[128+60]=78;bytes[128+62]=16;
+    for (size_t limit=0;limit<32;++limit) {
+        allocation_limit=limit;allocation_count=0;
+        pgwt_stream_result out;
+        int rc=pgwt_stream_validate(bytes,sizeof(bytes),(pgwt_stream_writer){PGWT_STREAM_CLOSE_OK,true,0},&out);
+        if (rc==-1) {
+            if (out.reason!=PGWT_STREAM_INTERNAL_ERROR || projection(&out)) {
+                fprintf(stderr,"internal failure reads as contract result at allocation %zu\n",limit);
+                pgwt_stream_result_free(&out);return 4;
+            }
+        } else if (rc==0 && out.reason==PGWT_STREAM_VALID && allocation_count<=limit) {
+            pgwt_stream_result_free(&out);
+            printf("allocation-failure sentinel: %zu allocation sites PASS\n",limit);return 0;
+        } else { pgwt_stream_result_free(&out);return 4; }
+        pgwt_stream_result_free(&out);
+    }
+    return 4;
+}
+#endif
+int main(int argc, char **argv)
+{
+#ifdef PGWT_STREAM_TEST_ALLOCATOR
+    if (argc==2 && !strcmp(argv[1],"--allocation-test")) return allocation_test();
+#else
+    (void)argc;(void)argv;
+#endif
     unsigned char header[18];
     for (;;) {
         size_t got=fread(header,1,sizeof(header),stdin);
@@ -59,6 +106,10 @@ int main(void)
         int rc=pgwt_stream_validate(bytes,size,writer,&out);
         free(bytes);
         if (rc) return 2;
+        if (out.reason!=PGWT_STREAM_VALID && projection(&out)) {
+            fprintf(stderr,"INVALID carries projection (harness error, not a kill)\n");
+            pgwt_stream_result_free(&out);return 3;
+        }
         result(&out);pgwt_stream_result_free(&out);
         if (ferror(stdout)) return 2;
     }

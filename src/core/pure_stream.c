@@ -2,6 +2,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* The driver alone enables allocation fault injection. */
+#ifdef PGWT_STREAM_TEST_ALLOCATOR
+void *pgwt_stream_test_malloc(size_t size);
+void *pgwt_stream_test_calloc(size_t count, size_t size);
+#define malloc pgwt_stream_test_malloc
+#define calloc pgwt_stream_test_calloc
+#endif
+
 typedef struct {
     pgwt_stream_record raw;
     size_t position, lifetime;
@@ -323,6 +331,7 @@ int pgwt_stream_validate(const unsigned char *bytes, size_t size,
 {
     if (!out) return -1;
     memset(out,0,sizeof(*out));
+    out->reason=PGWT_STREAM_INTERNAL_ERROR;
     if ((!bytes && size) || size%64 || writer.close_status<PGWT_STREAM_CLOSE_OK ||
         writer.close_status>PGWT_STREAM_CLOSE_UNKNOWN) {
         out->reason=PGWT_STREAM_MALFORMED_INPUT;return 0;
@@ -393,6 +402,7 @@ int pgwt_stream_validate(const unsigned char *bytes, size_t size,
         obs[obs_count++]=all[i];
     }
     sequences(obs,obs_count,faults);
+    out->reason=PGWT_STREAM_VALID;
     for (unsigned reason=PGWT_STREAM_MALFORMED_INPUT;reason<=PGWT_STREAM_FIRST_FLAG;++reason)
         if (bits&(UINT32_C(1)<<reason)) { out->reason=(pgwt_stream_reason)reason;goto finish; }
     /* Only valid runs allocate the public projection. */
@@ -419,7 +429,7 @@ int pgwt_stream_validate(const unsigned char *bytes, size_t size,
         out->run_records[out->run_record_count++]=all[i].raw;
 finish:
     free(all);free(obs);free(exits);free(chunks);
-    if (rc) pgwt_stream_result_free(out);
+    if (rc) { pgwt_stream_result_free(out);out->reason=PGWT_STREAM_INTERNAL_ERROR; }
     return rc;
 }
 const char *pgwt_stream_reason_name(pgwt_stream_reason reason)
