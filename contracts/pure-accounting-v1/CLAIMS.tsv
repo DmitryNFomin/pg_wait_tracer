@@ -1,0 +1,92 @@
+claim	rules	scenarios	mutant	claim_text	status
+C01	R01,R04,R26	01	M01	Empty stream projection returns one complete answer per window	NOT_RUN
+C02	R11,R13,R15,R16,R21	02	M02	Endpoint subtraction and half-open occupation and count boundaries	NOT_RUN
+C03	R11,R13	03	M03	Nonzero cumulative baselines are subtracted	NOT_RUN
+C04	R09,R10,R16	04	M04	Between-call time remains a separate outside-wait segment	NOT_RUN
+C05	R07,R09,R17	05	M05	Owned store occupation and completion use upstream fragment endpoints	NOT_RUN
+C06	R07,R09,R17,R25	06	M06	First-store uncertainty retains its word and start_unknown cause	NOT_RUN
+C07	R04,R17,R23	07	M07	Changed-word stores have numerically ordered rows and per-word counts	NOT_RUN
+C08	R10,R16,R17	08	M08	Redundant stores supply boundaries without extra completions	NOT_RUN
+C09	R05,R07,R20,R21	09	M09	Trailing store at exit supplies end_bounded occupation and disposition	NOT_RUN
+C10	R07,R20	10	M10	Trailing known-start store at stop supplies open_at_stop occupation	NOT_RUN
+C11	R07,R09,R20	11	M11	Kind-66 support is end_bounded occupation rather than completed duration	NOT_RUN
+C12	R05,R20,R21	12	M12	Termination bounds count at their stamp without completed waits	NOT_RUN
+C13	R04,R05,R07,R20	13	M13	Sole kind 53 retains its word and open_at_stop subrow	NOT_RUN
+C14	R07,R14,R20	14	M14	Kind 54 has no published split or return count	NOT_RUN
+C15	R07,R09,R17	15	M15	Flag-512 completion has ownership_conflict occupation and unattributed completion	NOT_RUN
+C16	R09,R19	16	M16	Unknown word has unclassified occupation and its own count	NOT_RUN
+C17	R07,R09,R19	17	M17	Unknown ownership takes occupation precedence for unclassified_call	NOT_RUN
+C18	R17,R19	18	M18	Exit-read word follows upstream known-word classification	NOT_RUN
+C19	R09,R11,R19	19	M19	Kind 62 supplies outside-wait snapshots without wait counts	NOT_RUN
+C20	R09,R11,R19	20	M20	Kind 63 does not become named occupation from its non-I/O word	NOT_RUN
+C21	R06,R18,R21	21	M21	Point count is per word with no occupied duration	NOT_RUN
+C22	R18	22	M22	Zero latch raw record creates no point count	NOT_RUN
+C23	R17	23	M23	Delivered completions are counted rather than episodes	NOT_RUN
+C24	R18	24	M24	Attached latch adds no point or substitute word	NOT_RUN
+C25	R18	25	M25	Orphan-retry point remains one observed point	NOT_RUN
+C26	R18,R20	26	M26	Bounded continuation adds no completion or extra point	NOT_RUN
+C27	R07,R09,R22	27	M27	Conflicting supports form a union with null word only where words compete	NOT_RUN
+C28	R07,R09,R17,R22	28	M28	Store-call conflicts retain whole uncertain supports without remainder allocation	NOT_RUN
+C29	R07,R22	29	M29	Raw non-wait conflict support follows W notes and remains uncertain	NOT_RUN
+C30	R08,R09,R11	30	M30	Store-loss counters are not snapshots and loss reclassifies occupation	NOT_RUN
+C31	R11,R13	31	M31	Kind-68 reason-1 pair belongs only to end	NOT_RUN
+C32	R11,R14	32	M32	Kind-68 reason-3 zeros do not supply a snapshot	NOT_RUN
+C33	R08,R09	33	M33	Overlapping losses use union length	NOT_RUN
+C34	R07,R09,R17	34	M34	Loss wins while the whole qualified call support remains uncertain	NOT_RUN
+C35	R08,R09,R17,R21	35	M35	On-store completion under loss is unattributed even in a count-only window	NOT_RUN
+C36	R08,R22	36	M36	After-store records strictly inside address loss retain raw-only effect and qualification	NOT_RUN
+C37	R07,R08,R10,R20	37	M37	Zero-length loss consumes no time but interrupts the prior fragment	NOT_RUN
+C38	R07,R08,R20	38	M38	Hook-4 failure and subsequent store delimit loss without requiring kind 61	NOT_RUN
+C39	R02,R11,R19	39	M39	Failure payload does not enter cumulative arithmetic	NOT_RUN
+C40	R05,R06	40	M40	Diagnostics alone establish no accounting envelope	NOT_RUN
+C41	R10,R11,R16	41	M41	Scheduler diagnostics do not enable interior clipping	NOT_RUN
+C42	R11,R14,R15	42	M42	Survivor tail has no terminal cumulative snapshot	NOT_RUN
+C43	R10,R11,R13	43	M43	Raw-only point markers supply cumulative boundaries	NOT_RUN
+C44	R13,R15	44	M44	Legitimate zero components remain numeric zeros	NOT_RUN
+C45	R13,R14,R22	45	M45	P regression withholds split without deleting occupation or count	NOT_RUN
+C46	R13,R14,R22	46	M46	S regression is independently checked	NOT_RUN
+C47	R13,R14,R24	47	M47	Off-CPU inequality is checked before computing CPU remainder	NOT_RUN
+C48	R13,R14,R22	48	M48	Disagreeing same-stamp snapshots have no selected winner	NOT_RUN
+C49	R13,R23	49	M49	Agreeing same-stamp snapshots remain usable	NOT_RUN
+C50	R10,R13,R15	50	M50	Interior regression cannot be hidden by outer endpoints	NOT_RUN
+C51	R02,R12,R15	51	M51	Absent kind 73 is not zero and empty occupation remains known zero	NOT_RUN
+C52	R12,R14,R23	52	M52	Positive missing-wake evidence withholds all lifetimes and windows	NOT_RUN
+C53	R12,R14	53	M53	Multiple counters are not combined or selected and reasons accumulate	NOT_RUN
+C54	R01,R03,R12	54	M54	Unsupported mode is upstream refusal before query validation	NOT_RUN
+C55	R01,R03	55	M55	Missing terminal prevents accounting before query validation	NOT_RUN
+C56	R01	56	M56	External close failure prevents accounting	NOT_RUN
+C57	R01,R02	57	M57	Missing writer input has no inferred default	NOT_RUN
+C58	R03,R24	58	M58	Query types widths and shape are checked strictly	NOT_RUN
+C59	R03	59	M59	Empty windows are invalid	NOT_RUN
+C60	R03	60	M60	Reversed windows are invalid	NOT_RUN
+C61	R05,R06,R23	61	M61	Pid reuse follows upstream identity despite delivery order	NOT_RUN
+C62	R05,R06,R23	62	M62	Store state and coverage do not cross lifetime boundaries	NOT_RUN
+C63	R24	63	M63	Cumulative subtraction preserves integers above binary64 precision	NOT_RUN
+C64	R16,R21,R24	64	M64	Large-stamp clipping and counts use integer arithmetic	NOT_RUN
+C65	R05,R06	65	M65	Exit-only lifetime invents no prior occupation	NOT_RUN
+C66	R05,R21,R22	66	M66	Post-boundary evidence is qualified without extending coverage	NOT_RUN
+C67	R06,R15,R17,R21	67	M67	Zero-duration completion can count with an empty occupation envelope	NOT_RUN
+C68	R10,R15,R16	68	M68	Existing snapshots permit whole subsegments but not arbitrary cuts	NOT_RUN
+C69	R09,R14	69	M69	Loss precedence and multiple withholding reasons coexist without double counting	NOT_RUN
+C70	R05,R07,R11,R21	70	M70	First kind 67 has empty backward support and no fabricated count	NOT_RUN
+C71	R22,R25	71	M71	Thread-hit counters and post-stop scheduler diagnostics add no work	NOT_RUN
+C72	R25,R26	02,72	M72	Identical execution inputs cannot be repaired using descriptive history	NOT_RUN
+C73	R07,R20,R21	73	M73	Loss-interrupted fragment uses raw ts for support end and disposition stamp	NOT_RUN
+C74	R08,R22	74	M74	Recovery store exactly at address-loss end is outside the extent	NOT_RUN
+C75	R13,R22	75	M75	Conflicted stamps remain in adjacency order and are not bridged	NOT_RUN
+C76	R03,R13,R14,R22	76	M76	Lifetime qualifications are window-independent while segment reasons are local	NOT_RUN
+C77	R08,R11,R13	77	M77	Reason-2 address loss contributes a snapshot at end only	NOT_RUN
+C78	R08,R17,R21	78	M78	Reason-1 address loss routes a masked store completion to unattributed	NOT_RUN
+C79	R04,R07,R09,R14,R20	79	M79	Open call retains cause and word without adding duration split or completion	NOT_RUN
+C80	R12,R14,R25	80	M80	Positive missing-wake evidence withholds the unaffected CPU component by policy	NOT_RUN
+C81	R07,R09,R14,R21	81	M81	Kind-67 support starts at preceding sequenced observation and ignores witness stamps	NOT_RUN
+C82	R07,R08,R20	82	M82	Equal-stamp hook-4 barrier precedes store despite zero mask length	NOT_RUN
+C83	R04,R07,R09	83	M83	Open unknown-word and unknown-ownership calls select explicit cause and word keys	NOT_RUN
+C84	R04,R07,R09,R20	84	M84	Start-unknown cause precedes open-at-stop cause while disposition stays open	NOT_RUN
+C85	R04,R17,R18,R21	85	M85	Named counts are per word and lifetime totals are derived only from those rows	NOT_RUN
+C86	R08,R17	86	M86	Empty completion support does not intersect a positive loss mask	NOT_RUN
+C87	R07,R09,R22	87	M87	Raw-only call pairs use the narrow conflict fallback without fabricated W observations	NOT_RUN
+C88	R07,R09	88	M88	Kind-67 predecessor span contributes its end stamp rather than its start	NOT_RUN
+C89	R04,R07,R09,R20	89	M89	Conflict cause precedes bounded cause and unanimous known word is retained	NOT_RUN
+C90	R07,R09,R20	90	M90	Loss-interruption cause precedes unknown-start cause without inventing an end bound	NOT_RUN
+C91	R23,R26	02	M91	Both runtime input objects remain unchanged after evaluation	NOT_RUN

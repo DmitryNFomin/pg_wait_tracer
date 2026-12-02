@@ -1,0 +1,1 @@
+{"id":"10","description":"A nonzero store fragment has no later process record before stop.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":1,"pid":7,"seq":1,"flags":24,"ts":5},{"kind":1,"pid":7,"seq":2,"flags":16,"ts":10,"val":83886081},{"kind":73,"flags":16},{"kind":78,"flags":16,"ts":20,"end":20,"pre1":20}],"windows":[[5,20],[20,21],[12,18]]}

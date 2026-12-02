@@ -1,0 +1,1 @@
+{"id":"67","description":"A completed call has equal start and end at stop.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":20,"pid":7,"seq":1,"flags":24,"ts":20,"end":20,"val":83886081,"pre0":3,"pre1":3,"slp0":5,"slp1":5},{"kind":73,"flags":16},{"kind":78,"flags":16,"ts":20,"end":20,"pre1":20}],"windows":[[0,20],[20,21]]}

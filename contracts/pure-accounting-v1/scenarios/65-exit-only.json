@@ -1,0 +1,1 @@
+{"id":"65","description":"A lifetime's only process record is exit.","inputs":{"writer_close_status":"OK","writer_write_errors":0},"records":[{"kind":50,"pid":7,"seq":1,"flags":24,"ts":20,"end":20,"pre0":7,"pre1":7,"slp0":9,"slp1":9},{"kind":73,"flags":16},{"kind":78,"flags":16,"ts":30,"end":30,"pre1":30}],"windows":[[0,30],[20,21]]}
