@@ -1136,7 +1136,11 @@ test_coverage_drain.py
 # Compile/link-only capability guard: no BPF on the host.
 test_libbpf_positions.py
 test_pure_stream.py
-# Pure pipeline units: default invocation includes their complete qualification.
+# Pure pipeline unit mode checks every product stage (including scales/witnesses).
+# Mutants and harness controls run with --all in check steps 26-30 and hosted
+# Linux full-check; the unit tier does not qualify the harness. The lead records
+# full --all qualification on EL8 gcc 8.5 and Ubuntu gcc 13 per revision of each
+# unit, its tests or compiler image: a qualification record, not a gate.
 test_pipeline_p1.py
 test_pipeline_p2.py
 test_pipeline_p3.py

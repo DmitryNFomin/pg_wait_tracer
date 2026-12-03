@@ -6,6 +6,41 @@ The header remains byte-identical. Contracts, independent answers, upstream
 implementations, registration and other pipeline tests are unchanged.
 There is no resume, as-of, publication or durable cross-run storage work here.
 
+## Runner modes and qualification
+
+Without arguments, the runner builds the clean product and driver with the caller's
+CC/CFLAGS and `-Werror`, qualifies the independent reference/frozen answers, and
+runs every product check at the registered seed and counts: differential and hostile
+corpora, coverage, prefixes/properties/protocol where applicable, resources/failure
+injection, cleanup/nonpublication, clean witness configurations, and deterministic
+scale shapes with their original counters and bounds. `PRODUCT_STAGES` lists the
+shared product manifest; the setup build/reference/frozen checks precede it in both
+modes. `--test-mode-completeness` probes the actual dispatcher with spies in both
+modes. Unit mode runs no mutants or harness self-test controls and finishes with
+`MODE=unit MUTANTS=NOT_RUN SELF_TEST=NOT_RUN`.
+Historical command/output records below predate this split; use `--all` with
+those commands when mutation and self-test qualification is intended.
+
+`--all` adds every contract/product mutant and every harness self-test control,
+then finishes with `MODE=all MUTANTS=<killed>/<total> SELF_TEST=PASS`. Steps 26–30
+assert that exact final line (including the expected counts), and run self-test
+once inside `--all`. Mutation and harness qualification is gated by these check
+steps and the hosted Linux full-check, not by the unit tier. The lead records a
+full `--all` qualification per unit on EL8 gcc 8.5 and Ubuntu gcc 13, with normal
+and supported sanitizer flags, per revision of the unit, its tests, consumed
+references/witnesses or compiler/runtime image. This is a qualification record,
+not a gate. Linux qualification is owed to the lead; Mac results cannot replace it.
+
+All subprocess timeouts are 1,800-second hang detectors, not performance budgets.
+No deadline counts as a mutant kill or a complexity assertion. No runner schedules
+more than four busy child processes at once, including nested shards and controls.
+
+Clean witnesses now include every AM/product witness and both overflow-delta
+cases. The positive public A protocol comparison and the clean 128-stream coverage
+sample are product stages. Oracle and compiler pools use three workers, reserving
+one of four slots for the foreground candidate; stages run sequentially.
+
+
 ## Representation and ownership
 
 `prepare` consumes one complete, resolved lifetime. It copies raw records,
@@ -229,7 +264,7 @@ compiled/imported and mark the reached coercion branch. Temporary W/S copies
 exercise decisions owned by those dependencies; tracked dependencies stay
 unchanged. Generated C copies receive lexical whitespace formatting and compile
 with the same warning/sanitizer flags as the clean unit. Mutant compilation
-uses -O0; the clean driver uses -O2. Up to four independent compiler jobs run
+uses -O0; the clean driver uses -O2. Up to three independent compiler jobs run
 in parallel, while reference evaluation and reached/intended-assertion decisions
 remain in deterministic enumeration order on the main thread. The expected side
 is never evaluated by compiler workers.
@@ -713,11 +748,27 @@ removed after these receipts are saved. No PR or push was performed.
 
 ## Integration scheduling
 
-The default full command retains every existing check. Its scale-only and
-self-test commands run in separate subprocess arms alongside the semantic,
-mutation and fault checks. Each arm has its own build, reference state and
-scratch, inherits CC/CFLAGS, and must return success; output is printed in
-fixed arm order. Explicit long qualification keeps its original sequential
-orchestration. The registered step also runs the standalone self-test.
-The oracle pool explicitly uses spawn so Linux does not fork a parent with
-active subprocess-launch threads. No accounting rule or gate bound changed.
+The product manifest is shared by unit and `--all` modes. Scale checks run as a
+product stage. Mutants and harness controls run sequentially after product stages
+in `--all` only; no self-test subprocess arm overlaps the compiler/oracle pools.
+The oracle pool uses spawn. No accounting rule or gate bound changed.
+
+## Integration round 2 measurements (2026-12-03)
+
+Ten-core Mac; Python 3.11.7. Unit commands used CFLAGS unset, with CC unset
+(`cc`, Apple clang 17) and then `CC=/opt/homebrew/bin/gcc-16`. The full
+qualification used CC unset and
+`CFLAGS=' -fsanitize=address,undefined -fno-omit-frame-pointer'`.
+Load is the one-minute average at command completion; these are loaded timings,
+not idle estimates. Every row exited 0.
+
+| Command | Seconds | Load average |
+|---|---:|---:|
+| `PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p3.py` (cc unit) | 141.893 | 9.676 |
+| `PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p3.py` (gcc-16 unit) | 194.146 | 10.632 |
+| `PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p3.py --all --seed 202612023 --generated 4096` (core_cflags) | 359.511 | 13.077 |
+
+Both unit runs ended with `MODE=unit MUTANTS=NOT_RUN SELF_TEST=NOT_RUN`.
+The full run ended with `MODE=all MUTANTS=180/180 SELF_TEST=PASS`.
+Mutant kills before/current: 180/180; self-test controls before/current:
+19/19. Mutation recipes are byte-identical to `5a85fa3e`.

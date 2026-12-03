@@ -22,6 +22,10 @@ import tempfile
 import time
 
 sys.dont_write_bytecode = True
+# Hang detector only, not a budget: allow severe machine contention.
+HANG_TIMEOUT = 1800
+from pipeline_modes import execute_products, verify_modes, finish_mode
+
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = ROOT / 'contracts/pure-accounting-v1'
 MAX = 2**64-1
@@ -192,12 +196,12 @@ def build(directory, shared=None, changed=None, cc=None):
             obj = shared / (name + '.o')
         else:
             result = subprocess.run(common + ['-c', str(directory / (name + '.c')), '-o', str(obj)],
-                                    capture_output=True, text=True, timeout=90)
+                                    capture_output=True, text=True, timeout=HANG_TIMEOUT)
             if result.returncode:
                 raise Infrastructure('BUILD_ERROR (not a kill): ' + result.stdout + result.stderr)
         objects.append(str(obj))
     binary = directory / 'driver'
-    result = subprocess.run(common + objects + ['-o', str(binary)], capture_output=True, text=True, timeout=90)
+    result = subprocess.run(common + objects + ['-o', str(binary)], capture_output=True, text=True, timeout=HANG_TIMEOUT)
     if result.returncode:
         raise Infrastructure('BUILD_ERROR (not a kill): ' + result.stdout + result.stderr)
     return binary
@@ -243,7 +247,7 @@ def run(binary, fixtures, *, limit=1073741824, inspect=False, injections=None, f
     encode = encoder.request_bytes if encoder is not None else request_bytes
     payload = b''.join(encode(f, limit, c, inspect) for f, c in
                        zip(fixtures, injections if injections is not None else [controls]*len(fixtures)))
-    result = subprocess.run([str(binary)], input=payload, capture_output=True, timeout=180, cwd=binary.parent)
+    result = subprocess.run([str(binary)], input=payload, capture_output=True, timeout=HANG_TIMEOUT, cwd=binary.parent)
     if result.returncode:
         raise Infrastructure(f'CRASH/PROTOCOL exit={result.returncode} (not a kill): ' + result.stderr.decode(errors='replace'))
     diagnostics = result.stderr.decode(errors='replace')
@@ -619,7 +623,7 @@ def differential(binary, seed, total, refs, *, sample=None, remove_class=None, f
         return group
     # Independent reference evaluations run in deterministic shards. Neither
     # oracle workers nor their inputs receive candidate output or state.
-    with ProcessPoolExecutor(max_workers=4, mp_context=multiprocessing.get_context('spawn'),
+    with ProcessPoolExecutor(max_workers=3, mp_context=multiprocessing.get_context('spawn'),
                              initializer=oracle_worker_init) as pool:
         pending = deque()
         for _ in range(8):
@@ -777,15 +781,15 @@ def witness(definition, fixtures):
 def mutant_run(work, binary, definitions, fixtures, refs):
     from collections import deque
     remaining = iter(definitions)
-    # Four independent compiler jobs fit the ten-core gate machine. Keep only
-    # four in flight; no expected-side evaluation or decision runs in a worker.
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    # Three compiler jobs reserve one of four child slots for the candidate.
+    # Keep only three in flight; no expected-side evaluation or decision runs in a worker.
+    with ThreadPoolExecutor(max_workers=3) as pool:
         pending = deque()
         def submit():
             definition = next(remaining, None)
             if definition is not None:
                 pending.append((definition, pool.submit(mutate, work / definition['name'], definition, binary.parent)))
-        for _ in range(4):
+        for _ in range(3):
             submit()
         while pending:
             definition, future = pending.popleft()
@@ -808,6 +812,30 @@ def mutant_run(work, binary, definitions, fixtures, refs):
     return len(definitions)
 
 
+def witness_checks(binary, fixtures, refs):
+    definitions = module(ROOT / 'tests/pipeline_p3/mutants.py', 'p3_clean_witnesses')
+    for definition in definitions.MUTANTS + definitions.PRODUCT:
+        fixture = witness(definition, fixtures)
+        compare(binary, [fixture], [reference(fixture, refs)[2]], 'MUTANT BASELINE')
+        if definition['name'] == 'X11.wrapping-delta-sum':
+            fixture = CASES.overflow_delta(3)
+            compare(binary, [fixture], [reference(fixture, refs)[2]], 'OVERFLOW BASELINE')
+    print('WITNESSES accounting overflow=2 all_configurations=PASS', flush=True)
+
+
+def protocol_check(binary, fixtures, refs):
+    fixture = witness(dict(witness=2), fixtures)
+    wanted = reference(fixture, refs)[2]
+    data, _, _ = WIRE.encode(fixture)
+    req = dict(id='protocol-control', stage='A', op='evaluate', source_id=fixture['id'], input_hex=data.hex(),
+               writer=fixture['inputs'], windows=fixture['windows'], selector=None, disposition=None,
+               allowance=None, chunk_sizes=[len(data)])
+    public = list(run_candidate([str(binary)], [req]))
+    equal({str(i): value for i, value in enumerate(wanted)}, public[0]['result'], 'unchanged P0 A boundary')
+    equal(set(('id', 'exec', 'result', 'checks')), set(public[0]), 'unchanged P0 response fields')
+    print('PROTOCOL stage=A complete_objects=PASS mandatory_checks=PASS', flush=True)
+
+
 def mutants(work, binary, fixtures, refs):
     definitions = module(ROOT / 'tests/pipeline_p3/mutants.py', 'p3_mutants')
     all_names = [m['name'] for m in definitions.MUTANTS + definitions.NOT_EXPRESSED]
@@ -828,13 +856,14 @@ def mutants(work, binary, fixtures, refs):
     killed = mutant_run(work, binary, definitions.MUTANTS, fixtures, refs)
     for definition in definitions.NOT_EXPRESSED:
         print(definition['name'] + ' NOT_EXPRESSED: ' + definition['reason'], flush=True)
-    mutant_run(work, binary, definitions.PRODUCT, fixtures, refs)
+    product_killed = mutant_run(work, binary, definitions.PRODUCT, fixtures, refs)
     print(f'AM_ACCOUNTING alternatives={len(all_names)} semantic_kills={killed} not_expressed={len(definitions.NOT_EXPRESSED)}', flush=True)
     print(f'MUTANTS ids=91 alternatives=ALL product={len(definitions.PRODUCT)} survived=0 invalid=0 not_expressed={len(definitions.NOT_EXPRESSED)}', flush=True)
+    return killed + product_killed
 
 
 def resources(binary, fixtures):
-    api = subprocess.run([str(binary), '--api-test'], capture_output=True, text=True, timeout=30, cwd=binary.parent)
+    api = subprocess.run([str(binary), '--api-test'], capture_output=True, text=True, timeout=HANG_TIMEOUT, cwd=binary.parent)
     require(api.returncode == 0 and api.stdout == 'API PASS\n' and not api.stderr, 'API/refusal callback bypass')
     chosen = [f for name, f in fixtures.items() if int(name.split('-')[0]) in (28, 33, 38, 69, 90)]
     chosen += [CASES.long_sources()]
@@ -894,7 +923,7 @@ def scale_case(binary, shape, size):
     started = time.monotonic()
     tight_bound = SCALE_BASELINES[shape][size]*3//2
     result = subprocess.run([str(binary), '--scale', shape, str(size), str(tight_bound)],
-                            capture_output=True, text=True, timeout=180, cwd=binary.parent)
+                            capture_output=True, text=True, timeout=HANG_TIMEOUT, cwd=binary.parent)
     if result.returncode == 1 and 'SCALE_COUNTER_LIMIT' in result.stderr:
         raise AssertionError(f'scale comparison/index bound shape={shape} N={size} ' + result.stderr.strip())
     if result.returncode or result.stderr:
@@ -939,7 +968,7 @@ def scale_test(binary, refs, long=False):
             upstream, _, expected = reference(fixture, refs)
             require(upstream['status'] == 'VALID', 'large reference admission')
             result = subprocess.run([str(binary), '--scale', 'same_store', str(size), '--objects'],
-                                    capture_output=True, text=True, timeout=180, cwd=binary.parent)
+                                    capture_output=True, text=True, timeout=HANG_TIMEOUT, cwd=binary.parent)
             if result.returncode or result.stderr:
                 raise Infrastructure('large candidate execution failure: ' + result.stderr)
             equal(expected[0], json.loads(result.stdout), 'large complete-object reference')
@@ -964,13 +993,6 @@ def self_test(work, binary, fixtures, expected, refs):
     fixture = witness(base, fixtures)
     wanted = reference(fixture, refs)[2]
     clean = run(binary, [fixture])[0]
-    data, _, _ = WIRE.encode(fixture)
-    req = dict(id='protocol-control', stage='A', op='evaluate', source_id=fixture['id'], input_hex=data.hex(),
-               writer=fixture['inputs'], windows=fixture['windows'], selector=None, disposition=None,
-               allowance=None, chunk_sizes=[len(data)])
-    public = list(run_candidate([str(binary)], [req]))
-    equal({str(i): value for i, value in enumerate(wanted)}, public[0]['result'], 'unchanged P0 A boundary')
-    equal(set(('id', 'exec', 'result', 'checks')), set(public[0]), 'unchanged P0 response fields')
     def candidate(name, change=None, function=None):
         definition = copy.deepcopy(base)
         definition['name'] = 'CONTROL-' + name
@@ -1094,36 +1116,32 @@ def migration_evidence(work, refs, fixtures, seed, total):
           f'seconds={time.monotonic()-started:.3f} load_average={os.getloadavg()}', flush=True)
 
 
+def product_checks(work, binary, fixtures, expected, refs, args):
+    return [
+        ('differential', lambda: differential(binary, args.seed, args.generated, refs)),
+        ('witnesses', lambda: witness_checks(binary, fixtures, refs)),
+        ('protocol', lambda: protocol_check(binary, fixtures, refs)),
+        ('coverage-sample', lambda: coverage_control(binary, refs)),
+        ('hostile', lambda: hostile_relations(binary, refs, args.seed)),
+        ('resources', lambda: resources(binary, fixtures)),
+        ('scales', lambda: scale_test(binary, refs, long=args.long)),
+    ]
+
+
 def full_qualification(work, binary, fixtures, expected, refs, args):
-    if args.long:
-        differential(binary, args.seed, args.generated, refs)
-        mutants(work, binary, fixtures, refs)
-        hostile_relations(binary, refs, args.seed)
-        resources(binary, fixtures)
-        scale_test(binary, refs, long=True)
+    execute_products(product_checks(work, binary, fixtures, expected, refs, args), args.all, dispatch_product)
+    if args.all:
+        killed = mutants(work, binary, fixtures, refs)
+        require(killed == 180, 'incomplete accounting mutant count')
         self_test(work, binary, fixtures, expected, refs)
-        return
-    def arm(flag):
-        command = [sys.executable, '-B', str(Path(__file__).resolve()), flag,
-                   '--round', str(args.round), '--seed', str(args.seed), '--generated', str(args.generated)]
-        return flag, subprocess.run(command, capture_output=True, text=True, cwd=ROOT)
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        pending = [pool.submit(arm, flag) for flag in ('--scale-only', '--self-test')]
-        differential(binary, args.seed, args.generated, refs)
-        mutants(work, binary, fixtures, refs)
-        hostile_relations(binary, refs, args.seed)
-        resources(binary, fixtures)
-        for future in pending:
-            flag, result = future.result()
-            print('SHARD ' + flag + ' BEGIN', flush=True)
-            print(result.stdout, end='', flush=True)
-            if result.stderr:
-                sys.stderr.write(result.stderr)
-            if result.returncode == 1:
-                raise AssertionError('SHARD ' + flag + ' exit=1')
-            if result.returncode:
-                raise Infrastructure('SHARD ' + flag + ' exit=' + str(result.returncode))
-            print('SHARD ' + flag + ' exit=0 PASS', flush=True)
+        return killed
+    return 0
+
+
+def dispatch_product(stages, all_mode, invoke):
+    # Both modes walk this one product manifest; qualification is added outside it.
+    for name, check in stages:
+        invoke(name, check)
 
 
 def main(argv=None):
@@ -1141,9 +1159,14 @@ def main(argv=None):
     parser.add_argument('--resources-only', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--old-against-new', action='store_true', help='evidence only, complete b102cb19/current outputs under clang')
     parser.add_argument('--candidate', action='store_true', help='P0 JSONL A/evaluate candidate on stdin/stdout')
+    parser.add_argument('--test-mode-completeness', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     started = time.monotonic()
+    mode_complete = False
     try:
+        if args.test_mode_completeness:
+            verify_modes(product_checks(None, None, None, None, None, args), dispatch_product)
+            return 0
         if args.candidate:
             with tempfile.TemporaryDirectory(prefix='pgwt-p3-candidate-') as tmp:
                 directory = Path(tmp) / 'candidate';sources(directory);binary = build(directory)
@@ -1171,7 +1194,8 @@ def main(argv=None):
             binary = build(directory)
             frozen(binary, fixtures, expected, refs)
             if not any((args.self_test, args.fixtures, args.generated_only, args.mutants_only, args.scale_only, args.resources_only)):
-                full_qualification(work, binary, fixtures, expected, refs, args)
+                killed = full_qualification(work, binary, fixtures, expected, refs, args)
+                mode_complete = True
             elif args.self_test:
                 self_test(work, binary, fixtures, expected, refs)
             elif args.mutants_only:
@@ -1183,6 +1207,8 @@ def main(argv=None):
             elif args.generated_only and not args.fixtures:
                 differential(binary, args.seed, args.generated, refs)
         print(f'WALL_CLOCK seconds={time.monotonic()-started:.3f} load_average=' + ' '.join(f'{v:.2f}' for v in os.getloadavg()), flush=True)
+        if mode_complete:
+            finish_mode(args.all, killed, 180)
         return 0
     except AssertionError as error:
         print('FAIL ' + str(error), flush=True)

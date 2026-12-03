@@ -8,6 +8,40 @@ resolution, resumption, accounting, publication and the fallback-B coordinator
 remain outside this unit. Round 2b qualifies the capped general evaluator over
 hostile relations, including all 96 contract mutant IDs with explicit exceptions.
 
+## Runner modes and qualification
+
+Without arguments, the runner builds the clean product and driver with the caller's
+CC/CFLAGS and `-Werror`, qualifies the independent reference/frozen answers, and
+runs every product check at the registered seed and counts: differential and hostile
+corpora, coverage, prefixes/properties/protocol where applicable, resources/failure
+injection, cleanup/nonpublication, clean witness configurations, and deterministic
+scale shapes with their original counters and bounds. `PRODUCT_STAGES` lists the
+shared product manifest; the setup build/reference/frozen checks precede it in both
+modes. `--test-mode-completeness` probes the actual dispatcher with spies in both
+modes. Unit mode runs no mutants or harness self-test controls and finishes with
+`MODE=unit MUTANTS=NOT_RUN SELF_TEST=NOT_RUN`.
+Historical command/output records below predate this split; use `--all` with
+those commands when mutation and self-test qualification is intended.
+
+`--all` adds every contract/product mutant and every harness self-test control,
+then finishes with `MODE=all MUTANTS=<killed>/<total> SELF_TEST=PASS`. Steps 26–30
+assert that exact final line (including the expected counts), and run self-test
+once inside `--all`. Mutation and harness qualification is gated by these check
+steps and the hosted Linux full-check, not by the unit tier. The lead records a
+full `--all` qualification per unit on EL8 gcc 8.5 and Ubuntu gcc 13, with normal
+and supported sanitizer flags, per revision of the unit, its tests, consumed
+references/witnesses or compiler/runtime image. This is a qualification record,
+not a gate. Linux qualification is owed to the lead; Mac results cannot replace it.
+
+All subprocess timeouts are 1,800-second hang detectors, not performance budgets.
+No deadline counts as a mutant kill or a complexity assertion. No runner schedules
+more than four busy child processes at once, including nested shards and controls.
+
+The clean witness stage retains the exit-stamp and barrier-tie separating cases
+and their reference answers. Randomized/hostile oracle pools use four workers;
+mutants and self-test each run separately with at most four workers.
+
+
 ## Algorithm and cost
 
 Let N be input records, R the interval/candidate relations visited, and K the
@@ -362,3 +396,23 @@ compiler qualification and live resumption/publication remain outside this gate.
 | M94 | M94.1: source_seqs; M94.2: episode | 94 | 2 killed |
 | M95 | M95.1: source_seqs; M95.2: source_seqs | 95 | 2 killed |
 | M96 | M96.1: identity; M96.2: nonmutation | 54, 56 | 2 killed |
+
+## Integration round 2 measurements (2026-12-03)
+
+Ten-core Mac; Python 3.11.7. Unit commands used CFLAGS unset, with CC unset
+(`cc`, Apple clang 17) and then `CC=/opt/homebrew/bin/gcc-16`. The full
+qualification used CC unset and
+`CFLAGS=' -fsanitize=address,undefined -fno-omit-frame-pointer'`.
+Load is the one-minute average at command completion; these are loaded timings,
+not idle estimates. Every row exited 0.
+
+| Command | Seconds | Load average |
+|---|---:|---:|
+| `PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p2.py` (cc unit) | 103.741 | 13.519 |
+| `PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p2.py` (gcc-16 unit) | 99.330 | 8.270 |
+| `PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p2.py --all --seed 202612022 --generated 4608` (core_cflags) | 283.260 | 40.417 |
+
+Both unit runs ended with `MODE=unit MUTANTS=NOT_RUN SELF_TEST=NOT_RUN`.
+The full run ended with `MODE=all MUTANTS=143/143 SELF_TEST=PASS`.
+Mutant kills before/current: 143/143; self-test controls before/current:
+15/15. Mutation recipes are byte-identical to `5a85fa3e`.

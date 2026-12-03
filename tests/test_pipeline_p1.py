@@ -19,6 +19,10 @@ import tempfile
 import time
 
 sys.dont_write_bytecode = True
+# Hang detector only, not a budget: allow severe machine contention.
+HANG_TIMEOUT = 1800
+from pipeline_modes import execute_products, verify_modes, finish_mode
+
 ROOT = Path(__file__).resolve().parents[1]
 SEED = 202612021
 
@@ -68,7 +72,7 @@ def build(directory, scale=False):
                ([] if scale else shlex.split(os.environ.get('CFLAGS', ''))) +
                ['-I' + str(directory), str(directory / 'driver.c'),
                 str(directory / 'pure_sort.c'), '-o', str(binary)])
-    result = subprocess.run(command, capture_output=True, text=True, timeout=60, cwd=directory)
+    result = subprocess.run(command, capture_output=True, text=True, timeout=HANG_TIMEOUT, cwd=directory)
     if result.returncode:
         raise BuildError('BUILD_ERROR (not a kill):\n' + result.stdout + result.stderr)
     return binary
@@ -108,7 +112,7 @@ def validate_shape(answer):
 def run(binary, cases):
     result = subprocess.run([str(binary), str(binary.parent / 'scratch')],
                             input=b''.join(CASES.encode(c) for c in cases),
-                            capture_output=True, timeout=60, cwd=binary.parent)
+                            capture_output=True, timeout=HANG_TIMEOUT, cwd=binary.parent)
     if result.returncode or result.stderr:
         raise HarnessError(f'RUNTIME_ERROR exit={result.returncode} cases={cases[0]["name"]}..{cases[-1]["name"]} (not a kill): '
                            + result.stderr.decode(errors='replace'))
@@ -336,6 +340,31 @@ def assertion_holds(kind, c, a, baseline):
     raise HarnessError('unknown mutant assertion')
 
 
+def witness_checks(binary):
+    # These clean configurations used to run only inside mutant_run().
+    known = CASES.witnesses()
+    for *_, witness, assertion in MUTANTS:
+        c = known[witness]
+        baseline = run(binary, [c])[0]
+        if assertion in ('allocation-refusal', 'write-refusal', 'read-refusal'):
+            invariants(c, baseline)
+        else:
+            success(c, baseline)
+        require(assertion_holds(assertion, c, baseline, baseline),
+                witness + ': baseline witness assertion did not pass')
+    print('WITNESSES configurations=14 PASS', flush=True)
+
+
+def product_checks(work, binary, args):
+    return [
+        ('sorting', lambda: sorting(binary, args.seed, args.generated)),
+        ('spill', lambda: spill_tests(binary)),
+        ('resources', lambda: resources(binary)),
+        ('witnesses', lambda: witness_checks(binary)),
+        ('scales', lambda: scale_test(work, long=args.long)),
+    ]
+
+
 def mutant_run(work, baseline_binary, definitions):
     known = CASES.witnesses()
     for name, description, filename, before, after, witness, assertion in definitions:
@@ -379,7 +408,7 @@ def self_test():
             environment['CC'] = 'false'
         result = subprocess.run([sys.executable, '-B', str(Path(__file__).resolve()),
                                  '--control', control], cwd=ROOT, env=environment,
-                                capture_output=True, text=True, timeout=60)
+                                capture_output=True, text=True, timeout=HANG_TIMEOUT)
         require(result.returncode == wanted and marker in result.stdout and
                 ' KILLED ' not in result.stdout, f'self-test {control}: wanted={wanted} '
                 f'got={result.returncode}\n{result.stdout}{result.stderr}')
@@ -436,7 +465,7 @@ def scale_test(work, *, long=False):
     peak = None
     for count in (4000000, 8000000, 16000000):
         result = subprocess.run([str(binary), str(directory / 'scratch'), '--scale', str(count)],
-                                capture_output=True, text=True, timeout=180, cwd=directory)
+                                capture_output=True, text=True, timeout=HANG_TIMEOUT, cwd=directory)
         if result.returncode or result.stderr:
             raise HarnessError(f'scale runtime exit={result.returncode}: {result.stderr}')
         try:
@@ -463,6 +492,12 @@ def scale_test(work, *, long=False):
     print('SCALE PASS', flush=True)
 
 
+def dispatch_product(stages, all_mode, invoke):
+    # Both modes walk this one product manifest; qualification is added outside it.
+    for name, check in stages:
+        invoke(name, check)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--all', action='store_true')
@@ -474,9 +509,13 @@ def main(argv=None):
     parser.add_argument('--control', choices=('clean', 'noop', 'bad-order', 'compiler', 'crash', 'empty',
                                              'disabled-charge', 'missing-anchor', 'duplicate-anchor',
                                              'unreachable'), help=argparse.SUPPRESS)
+    parser.add_argument('--test-mode-completeness', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     start = time.monotonic()
     try:
+        if args.test_mode_completeness:
+            verify_modes(product_checks(None, None, args), dispatch_product)
+            return 0
         if args.self_test:
             self_test()
             return 0
@@ -491,17 +530,18 @@ def main(argv=None):
             binary = build(directory)
             if args.control:
                 return control_run(args.control, work, binary)
-            sorting(binary, args.seed, args.generated)
-            spill_tests(binary)
-            resources(binary)
-            if {row[0] for row in MUTANTS} != {f'M{i:02}' for i in range(1, 15)} or len(MUTANTS) != 14:
-                raise HarnessError('mutant set differs from exactly M01 through M14')
-            result = mutant_run(work, binary, MUTANTS)
-            if result:
-                return result
-            self_test()
-            scale_test(work, long=args.long)
+            killed = 0
+            execute_products(product_checks(work, binary, args), args.all, dispatch_product)
+            if args.all:
+                if {row[0] for row in MUTANTS} != {f'M{i:02}' for i in range(1, 15)} or len(MUTANTS) != 14:
+                    raise HarnessError('mutant set differs from exactly M01 through M14')
+                result = mutant_run(work, binary, MUTANTS)
+                if result:
+                    return result
+                killed = len(MUTANTS)
+                self_test()
         print(f'ELAPSED seconds={time.monotonic()-start:.3f} load_average={os.getloadavg()}')
+        finish_mode(args.all, killed, 14)
         return 0
     except AssertionError as error:
         print('ASSERT ' + str(error))

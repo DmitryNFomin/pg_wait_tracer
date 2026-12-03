@@ -22,6 +22,10 @@ import tempfile
 import time
 
 sys.dont_write_bytecode = True
+# Hang detector only, not a budget: allow severe machine contention.
+HANG_TIMEOUT = 1800
+from pipeline_modes import execute_products, verify_modes, finish_mode, shard_result, collect_shard, mutation_count
+
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = ROOT / 'contracts/pure-stream-v1'
 MAX = 2**64-1
@@ -83,12 +87,12 @@ def build(directory, *, sanitize=True):
         if not obj.exists():
             temporary=directory/(name+'.o')
             command=compiler+flags+['-I'+str(directory),'-c',str(directory/name),'-o',str(temporary)]
-            result=subprocess.run(command,capture_output=True,text=True,timeout=90)
+            result=subprocess.run(command,capture_output=True,text=True,timeout=HANG_TIMEOUT)
             if result.returncode:
                 raise Infrastructure('BUILD_ERROR (not a kill): '+result.stdout+result.stderr)
             os.replace(temporary,obj)  # Atomic immutable-cache publication across workers.
         objects.append(str(obj))
-    result=subprocess.run(compiler+flags+objects+['-o',str(directory/'driver')],capture_output=True,text=True,timeout=90)
+    result=subprocess.run(compiler+flags+objects+['-o',str(directory/'driver')],capture_output=True,text=True,timeout=HANG_TIMEOUT)
     if result.returncode:
         raise Infrastructure('BUILD_ERROR (not a kill): '+result.stdout+result.stderr)
     return directory/'driver'
@@ -121,7 +125,7 @@ def run_bytes(binary, inputs, *, limit=1073741824, fail_at=MAX, alloc_code=2,
                   io_kind,io_index,io_mode,not secondary,0,0,0,0]
         request += struct.pack('<24Q',*header)+data
     result = subprocess.run([str(binary),str(binary.parent/'scratch')],input=request,
-                            capture_output=True,timeout=120,cwd=binary.parent)
+                            capture_output=True,timeout=HANG_TIMEOUT,cwd=binary.parent)
     if result.returncode:
         raise Infrastructure(f'CRASH/PROTOCOL exit={result.returncode} (not a kill): '+result.stderr.decode(errors='replace'))
     stderr = result.stderr.decode(errors='replace')
@@ -424,7 +428,7 @@ def checkpoint_reference(directory):
 
 
 def local_masks(binary, raws):
-    proc=subprocess.run([str(binary),'--local-masks'],input=b''.join(raws),capture_output=True,timeout=120)
+    proc=subprocess.run([str(binary),'--local-masks'],input=b''.join(raws),capture_output=True,timeout=HANG_TIMEOUT)
     if proc.returncode or proc.stderr:
         raise Infrastructure('LOCAL_MASKS protocol/crash '+str(proc.returncode))
     try:
@@ -604,7 +608,7 @@ def coverage(binary, fixtures, baseline, oracle):
 
 def scale_one(binary, shape, count):
     proc=subprocess.run([str(binary),'--scale',shape,str(count),str(binary.parent/'scratch')],
-                        capture_output=True,text=True,timeout=180,cwd=binary.parent)
+                        capture_output=True,text=True,timeout=HANG_TIMEOUT,cwd=binary.parent)
     if proc.returncode or proc.stderr:
         raise Infrastructure(f'SCALE {shape}/{count} exit={proc.returncode}: '+proc.stdout+proc.stderr)
     stats=json.loads(proc.stdout);N=stats['records'];log=math.ceil(math.log2(N+2))
@@ -660,7 +664,7 @@ def scales(binary, *, long=False):
 
 
 def resources(binary):
-    api=subprocess.run([str(binary),'--api-test'],capture_output=True,text=True,timeout=30)
+    api=subprocess.run([str(binary),'--api-test'],capture_output=True,text=True,timeout=HANG_TIMEOUT)
     require(api.returncode==0 and api.stdout=='API PASS\n' and not api.stderr,'API sentinel checks')
     fixture=CASES.fixture([CASES.point(7,i,1,i==1) for i in range(8,0,-1)]+
                          CASES.text(71,2,1,b'x'*64)+[CASES.terminal()])
@@ -854,9 +858,7 @@ def mutant_run(work, definitions, fixtures, expected, baseline, *, workers=4):
     return len(definitions)
 
 
-def mutants(work, binary, fixtures, expected, baseline, oracle, reader):
-    definitions=mutation_definitions()
-    mutant_run(work,definitions.MUTANTS,fixtures,expected,baseline)
+def supplemental_checks(binary, oracle, reader):
     supplemental=product_fixtures()
     wanted={name:reference(f,oracle) for name,f in supplemental.items()}
     actual=dict(zip(supplemental,run(binary,list(supplemental.values()),buffer=224,fan_in=2)))
@@ -868,9 +870,18 @@ def mutants(work, binary, fixtures, expected, baseline, oracle, reader):
     actual['excluded-first-flag']=run(binary,[first],mode=1,W=15,secondary=False)[0]
     for name in supplemental:
         compare(actual[name],wanted[name],'PRODUCT baseline '+name,secondary=actual[name]['secondary'] is not None)
-    mutant_run(work,definitions.PRODUCT,supplemental,wanted,actual)
+    print(f'WITNESSES supplemental={len(supplemental)} PASS',flush=True)
+    return supplemental,wanted,actual
+
+
+def mutants(work, binary, fixtures, expected, baseline, oracle, reader, workers=4):
+    definitions=mutation_definitions()
+    mutant_run(work,definitions.MUTANTS,fixtures,expected,baseline,workers=workers)
+    supplemental,wanted,actual=supplemental_checks(binary,oracle,reader)
+    mutant_run(work,definitions.PRODUCT,supplemental,wanted,actual,workers=workers)
     print(f'MUTATION_VARIANTS contract={len(definitions.MUTANTS)} product={len(definitions.PRODUCT)}',flush=True)
     print('MUTANTS ids=191 alternatives=ALL product=15 survived=0 invalid=0',flush=True)
+    return len(definitions.MUTANTS)+len(definitions.PRODUCT)
 
 
 def control(work, name, fixtures, expected, baseline, oracle, binary):
@@ -951,7 +962,7 @@ def self_test():
     def evaluate_control(item):
         name,wanted,marker=item
         proc=subprocess.run([sys.executable,'-B',str(Path(__file__).resolve()),'--control',name],
-                            capture_output=True,text=True,timeout=120,cwd=ROOT)
+                            capture_output=True,text=True,timeout=HANG_TIMEOUT,cwd=ROOT)
         require(proc.returncode==wanted and marker in proc.stdout and ' KILLED ' not in proc.stdout,
                 f'SELF_TEST {name} wanted={wanted} actual={proc.returncode}: '+proc.stdout+proc.stderr)
         lines=[]
@@ -989,7 +1000,7 @@ def response_check(value, identifier):
 def run_candidate(command, requests):
     """P0's unchanged byte-only JSONL S boundary; no named fields bypass C."""
     wire=''.join(canonical(item)+'\n' for item in requests)
-    proc=subprocess.run(command,input=wire,capture_output=True,text=True,timeout=120,cwd=ROOT)
+    proc=subprocess.run(command,input=wire,capture_output=True,text=True,timeout=HANG_TIMEOUT,cwd=ROOT)
     if proc.returncode:
         raise Infrastructure(f'JSONL candidate exit={proc.returncode}: '+proc.stderr)
     try:
@@ -1055,7 +1066,7 @@ def protocol_check(fixtures, expected):
 def old_against_new(work, binary, fixtures, seed, total, oracle, reader):
     directory=work/'old';sources(directory);(directory/'scratch').mkdir()
     proc=subprocess.run(['git','show','26935f2b:src/core/pure_normalize.c'],cwd=ROOT,
-                        capture_output=True,timeout=30)
+                        capture_output=True,timeout=HANG_TIMEOUT)
     if proc.returncode:
         raise Infrastructure('old source git show failed: '+proc.stderr.decode(errors='replace'))
     (directory/'pure_normalize.c').write_bytes(proc.stdout)
@@ -1130,49 +1141,49 @@ def old_against_new(work, binary, fixtures, seed, total, oracle, reader):
           ' without_first_flag=0 fault_sets='+canonical(fault_counts),flush=True)
 
 
+def product_checks(work,binary,fixtures,expected,baseline,oracle,reader,args,scale_check):
+    return [
+        ('differential', lambda: differential(binary,args.seed,args.generated,oracle)),
+        ('loaded-blocks', lambda: loaded_blocks(binary,oracle)),
+        ('round2-coverage', lambda: round2_coverage(binary,oracle,args.seed)),
+        ('protocol', lambda: protocol_check(fixtures,expected)),
+        ('prefixes', lambda: prefixes(binary,fixtures,oracle)),
+        ('checkpoint-prefixes', lambda: checkpoint_prefixes(binary,reader,args.seed)),
+        ('coverage', lambda: coverage(binary,fixtures,baseline,oracle)),
+        ('priorities', lambda: priorities(binary,oracle)),
+        ('text-exit', lambda: text_exit_coverage(binary,oracle,args.seed)),
+        ('resources', lambda: resources(binary)),
+        ('witnesses', lambda: supplemental_checks(binary,oracle,reader)),
+        ('scales', scale_check),
+    ]
+
+
 def full_qualification(work,binary,fixtures,expected,baseline,oracle,reader,args):
-    if args.long:
-        differential(binary,args.seed,args.generated,oracle)
-        loaded_blocks(binary,oracle)
-        round2_coverage(binary,oracle,args.seed)
-        protocol_check(fixtures,expected)
-        prefixes(binary,fixtures,oracle)
-        checkpoint_prefixes(binary,reader,args.seed)
-        coverage(binary,fixtures,baseline,oracle)
-        priorities(binary,oracle)
-        text_exit_coverage(binary,oracle,args.seed)
-        resources(binary)
-        mutants(work,binary,fixtures,expected,baseline,oracle,reader)
-        scales(binary,long=args.long)
-        self_test()
-        return
     def arm(flag):
         command=[sys.executable,'-B',str(Path(__file__).resolve()),flag,
-                 '--round',str(args.round),'--seed',str(args.seed),'--generated',str(args.generated)]
+                 '--round',str(args.round),'--seed',str(args.seed),'--generated',str(args.generated),
+                 '--workers',str(args.workers)]
         if args.checkpoint_reference is not None:
             command += ['--checkpoint-reference',str(args.checkpoint_reference)]
-        return flag,subprocess.run(command,capture_output=True,text=True,cwd=ROOT)
+        if args.long: command.append('--long')
+        return shard_result(flag,command,ROOT)
+    # Foreground product (one), scale shard (one), mutant shard (two).
+    # Run self-test only after all shards join: never nest four control workers
+    # inside concurrent qualification arms.
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-        pending=[pool.submit(arm,flag) for flag in ('--scales-only','--self-test')]
-        differential(binary,args.seed,args.generated,oracle)
-        loaded_blocks(binary,oracle)
-        round2_coverage(binary,oracle,args.seed)
-        protocol_check(fixtures,expected)
-        prefixes(binary,fixtures,oracle)
-        checkpoint_prefixes(binary,reader,args.seed)
-        coverage(binary,fixtures,baseline,oracle)
-        priorities(binary,oracle)
-        text_exit_coverage(binary,oracle,args.seed)
-        resources(binary)
-        mutants(work,binary,fixtures,expected,baseline,oracle,reader)
-        for future in pending:
-            flag,proc=future.result()
-            print('SHARD '+flag+' BEGIN',flush=True)
-            print(proc.stdout,end='',flush=True)
-            if proc.stderr: sys.stderr.write(proc.stderr)
-            if proc.returncode==1: raise AssertionError('SHARD '+flag+' exit=1')
-            if proc.returncode: raise Infrastructure('SHARD '+flag+' exit='+str(proc.returncode))
-            print('SHARD '+flag+' exit=0 PASS',flush=True)
+        scale_future=pool.submit(arm,'--scales-only')
+        mutant_future=pool.submit(arm,'--mutants-only') if args.all else None
+        execute_products(product_checks(work,binary,fixtures,expected,baseline,oracle,reader,args,
+                                        lambda: collect_shard(scale_future)),args.all,dispatch_product)
+        killed=mutation_count(collect_shard(mutant_future),230) if mutant_future else 0
+    if args.all: self_test()
+    return killed
+
+
+def dispatch_product(stages, all_mode, invoke):
+    # Both modes walk this one product manifest; qualification is added outside it.
+    for name, check in stages:
+        invoke(name, check)
 
 
 def main(argv=None):
@@ -1180,6 +1191,7 @@ def main(argv=None):
     parser.add_argument('--checkpoint-reference',type=Path,metavar='DIR')
     parser.add_argument('--prefix-only',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--all',action='store_true')
+    parser.add_argument('--workers',type=int,choices=(1,2),default=2,help=argparse.SUPPRESS)
     parser.add_argument('--round',type=int,choices=(1,2,3),default=3)
     parser.add_argument('--seed',type=int,default=202612024)
     parser.add_argument('--generated',type=int)
@@ -1191,13 +1203,18 @@ def main(argv=None):
     parser.add_argument('--scales-only',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--control',help=argparse.SUPPRESS)
     parser.add_argument('--candidate',action='store_true',help=argparse.SUPPRESS)
+    parser.add_argument('--test-mode-completeness',action='store_true',help=argparse.SUPPRESS)
     args=parser.parse_args(argv);started=time.monotonic()
     print_load=not args.candidate
     if print_load:
         print(f'LOAD_AVERAGE start={os.getloadavg()[0]:.6f}',flush=True)
     if args.generated is None:
         args.generated=65536 if args.long else 4096
+    mode_complete=False
     try:
+        if args.test_mode_completeness:
+            verify_modes(product_checks(None,None,None,None,None,None,None,args,lambda: None),dispatch_product)
+            return 0
         reader=None
         if not (args.candidate or args.control or args.self_test or args.fixtures):
             reader=checkpoint_reference(args.checkpoint_reference)
@@ -1221,17 +1238,19 @@ def main(argv=None):
             elif args.scales_only:
                 scales(binary,long=args.long)
             elif args.mutants_only:
-                mutants(work,binary,fixtures,expected,baseline,oracle,reader)
+                mutants(work,binary,fixtures,expected,baseline,oracle,reader,workers=args.workers)
             elif not args.fixtures:
                 require(args.generated==(65536 if args.long else 4096),'generated count must match the qualification mode')
-                full_qualification(work,binary,fixtures,expected,baseline,oracle,reader,args)
+                killed=full_qualification(work,binary,fixtures,expected,baseline,oracle,reader,args)
+                mode_complete=True
             print(f'WALL_CLOCK seconds={time.monotonic()-started:.3f} load_average={os.getloadavg()[0]:.6f}',flush=True)
             if print_load:
                 print(f'LOAD_AVERAGE end={os.getloadavg()[0]:.6f}',flush=True)
+        if mode_complete: finish_mode(args.all,killed,230)
         return 0
     except AssertionError as error:
         print('FAIL '+str(error),flush=True);return 1
-    except (OSError,ValueError,ImportError,Infrastructure,subprocess.SubprocessError) as error:
+    except (OSError,ValueError,ImportError,RuntimeError,subprocess.SubprocessError) as error:
         print('INFRASTRUCTURE '+str(error),flush=True);return 2
 
 
