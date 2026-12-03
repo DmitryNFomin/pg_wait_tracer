@@ -25,6 +25,12 @@ K3_EXIT = ("EXIT-BEFORE-ATTACH: pid=13 opportunity=unknown entry_present=1 boots
            "counter_deltas_valid=1 lifecycle_init_no_state_delta=0 wait_read_fail_delta=0")
 K3_WP = ("WP-ATTACH-FAIL: pid=13 site=bootstrap_watchpoint_open/backend_wait_addr_resolve "
          "errno=3 resolve_errno=3 liveness=exiting liveness_result=1 liveness_errno=0 exit_proof=2")
+# Recorded EL8 4.18 box-check, 2026-12-03 (#959 comment 7376357979).
+EL8_K3_EXIT = ("EXIT-BEFORE-ATTACH: pid=1352707 opportunity=unknown entry_present=1 bootstrap_armed=0 "
+               "post_arm_checked=0 post_arm_ptr=0x0 addr_shared=0 resolve_errno=0 shared_errno=0 "
+               "counter_deltas_valid=1 lifecycle_init_no_state_delta=0 wait_read_fail_delta=0")
+EL8_K3_WP = ("WP-ATTACH-FAIL: pid=1352707 site=bootstrap_watchpoint_open/backend_wait_addr_resolve "
+             "errno=3 resolve_errno=5 liveness=exiting liveness_result=1 liveness_errno=0 exit_proof=2")
 HEALTHY = "INFO: PID 99 initialized (client)"
 
 
@@ -61,6 +67,12 @@ def fixture(k1=False, k2=False, k3=False):
         deltas["lifecycle_exit_before_attach_unknown_total"] = 1
         deltas["wp_attach_exit_race_total"] += 1
     return "\n".join(text), deltas, pids, set(pids)
+
+
+def el8_fixture():
+    text, deltas, pids, short = fixture(k3=True)
+    return (text.replace(K3_EXIT, EL8_K3_EXIT).replace(K3_WP, EL8_K3_WP), deltas,
+            pids - {13} | {1352707}, short - {13} | {1352707})
 
 
 class KnownClassCases(unittest.TestCase):
@@ -105,6 +117,32 @@ class KnownClassCases(unittest.TestCase):
         data = text, deltas, pids - {13}, short - {13}
         self.assertEqual(self.classify(data)[0], 93)
         self.assertEqual(self.fake_arm(data)["K3"], {13})
+
+    def test_k3_el8_errno5_known_exit(self):
+        data = el8_fixture()
+        self.assertEqual(self.classify(data),
+                         (93, {"K1": set(), "K2": set(), "K3": {1352707}}))
+        code, calls, output = self.run_arms(churn_data=data)
+        self.assertEqual(code, 93)
+        self.assertEqual(calls, [(False, False), (False, True), (True, False)])
+        self.assertIn("KNOWN-CLASS #959 arm=churn K1=[] K2=[] K3=[1352707] count=1 cap=2", output)
+
+    def test_k3_el8_errno7_strict_failure(self):
+        text, deltas, pids, short = el8_fixture()
+        data = text.replace("resolve_errno=5", "resolve_errno=7"), deltas, pids, short
+        self.assertEqual(self.classify(data), (1, None))
+        code, calls, output = self.run_arms(churn_data=data)
+        self.assertEqual(code, 1)
+        self.assertEqual(calls, [(False, False), (False, True)])
+        self.assertNotIn("KNOWN-CLASS", output)
+        with self.assertRaisesRegex(AssertionError, "unknown retirement delta must be zero"):
+            self.fake_arm(data, churn=True)
+
+    def test_k3_el8_gone_errno5_stays_red(self):
+        text, deltas, pids, short = el8_fixture()
+        text = text.replace("liveness=exiting liveness_result=1", "liveness=gone liveness_result=0")
+        text = text.replace("exit_proof=2", "exit_proof=1")
+        self.assertEqual(self.classify((text, deltas, pids, short)), (1, None))
 
     def test_k2_gone(self):
         text, deltas, pids, short = fixture(k2=True)
@@ -363,13 +401,17 @@ class KnownClassCases(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "no cohort backend entered pending bootstrap"):
                 self.fake_arm(fixture(k1=True), churn=True)
 
-    def run_arms(self, fail_control=False, known=True):
+    def run_arms(self, fail_control=False, known=True, churn_data=None):
         calls = []
+        original_arm = self.module.run_arm
 
         def arm(pid, skip_store, churn=False):
             calls.append((skip_store, churn))
             if skip_store and fail_control:
                 raise AssertionError("skipped-store control failed")
+            if churn and churn_data is not None:
+                with patch.object(self.module, "run_arm", original_arm):
+                    return self.fake_arm(churn_data, churn=True, output=output)
             return {"K1": {11} if churn and known else set(), "K2": set(), "K3": set()}
 
         output = io.StringIO()
@@ -435,6 +477,12 @@ def mutants():
          "test_unknown_only"),
         ("cap ignored", "if len(known) > KNOWN_CLASS_CAP:", "if False:", "test_over_cap"),
         ("diagnostic requirement dropped", "if not valid:", "if False:", "test_partial_diagnostic"),
+        ("EL8 K3 errno-5 pair removed", '("gone", "2"), ("exiting", "5"))',
+         '("gone", "2"))', "test_k3_el8_errno5_known_exit"),
+        ("K3 errno-7 pair accepted", '("exiting", "5"))',
+         '("exiting", "5"), ("exiting", "7"))', "test_k3_el8_errno7_strict_failure"),
+        ("K3 gone errno-5 pair accepted", '("exiting", "5"))',
+         '("exiting", "5"), ("gone", "5"))', "test_k3_el8_gone_errno5_stays_red"),
         ("K3 exit proof dropped", '            if not exit_proved(wp[0]):',
          '            if False:', "test_k3_exact_exit_proof"),
         ("K3 duplicate WP accepted", 'len(retired) != 1 or len(wp) != 1 or init:',
