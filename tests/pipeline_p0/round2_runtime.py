@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 import copy
 import hashlib
+import os
 from pathlib import Path
 import time
 
@@ -85,7 +86,7 @@ def feature_result(refs, fixture, stage):
 
 
 def feature_difference(history, stage, before, after):
-    c = corpus.CLASSES.index(history.family) + 1
+    c = corpus.class_number(history.family)
     if stage == 'W' and c in (2, 7, 8, 15, 20, 21):
         def observations(result):
             return [o for lt in result.get('lifetimes', []) if lt['pid'] < 1000 for o in lt['observations']]
@@ -129,7 +130,7 @@ def negative_control(refs, history):
     negative, stage = corpus.negative(history)
     if negative is None:
         return stage, None
-    c = corpus.CLASSES.index(history.family) + 1
+    c = corpus.class_number(history.family)
     fixtures = [history.fixture, negative]
     raws = [refs.K.fixture_bytes(f['container']) for f in fixtures]
     ends = [[end for block, end in zip(f['container']['blocks'], rig.boundaries(raw)[1:])
@@ -170,6 +171,20 @@ def negative_control(refs, history):
         difference = feature_difference(history, stage, *results)
         if difference:
             return stage, f'cut[{checkpoint}]' + difference
+    if c in (24, 27):
+        # Final counts can disappear with an admitted actual terminal before
+        # their stamp. The two fixtures have identical checkpoint bytes; only
+        # finished warning retention may qualify this class's depth.
+        results = []
+        for f, raw in zip(fixtures, raws):
+            refs.clear()
+            context = refs.F.Snapshot(raw)
+            result = rig.f_result(context, f, 'finished')
+            equal('FINISHED_OK', result['observation']['status'], history.name + ': count-tail finish admitted')
+            results.append(result['observation'].get('live_checkpoint_warning'))
+        difference = first_difference(*results, '$.observation.live_checkpoint_warning')
+        if difference:
+            return stage, 'cut[finished]' + difference
     # Actual FINAL is also a publication cut. Some classes deliberately cannot
     # enter a live checkpoint (kind 68, or unavailable prefix sequence tails).
     # They earn depth here only when BOTH finished projectors admit the input;
@@ -344,7 +359,7 @@ def generated_shard(histories):
                 yield from stream_jobs(refs, history, mode, appends)
                 streams[mode] += 3
                 stream_histories[mode].add((history.family, history.name))
-            timings.append((time.monotonic() - start, history.name))
+            timings.append((time.monotonic() - start, history.name, os.getloadavg()[0]))
 
     def observe(response, metadata):
         if metadata is not None and metadata[1] == 'unresolved-F':
@@ -429,7 +444,7 @@ def merge_reports(reports, count, full=True):
     for c in corpus.CLASSES:
         require_depth(c, histories[c], deep[c])
         print(f'COVERAGE {c} histories={histories[c]} deep={deep[c]} negative={negative_paths[c]}', flush=True)
-    for family in corpus.CLASSES[16:]:
+    for family in corpus.CLASSES[16:22]:
         for domain in ('raw', 'stamp'):
             for relation in (-1, 0, 1):
                 if own_crosses[(family, domain, relation)] < 12:
@@ -463,12 +478,13 @@ def merge_reports(reports, count, full=True):
         equal(streams[mode], len(counts), 'per-sequence append instrumentation ' + mode)
         if min(counts) <= 1:
             raise Difference('single-append chunked sequence: ' + mode)
-        print(f'STREAM_APPENDS mode={mode} sequences={len(counts)} histories={len(stream_histories[mode])} classes={len({c for c, _ in stream_histories[mode]})} early_close={sum(n.endswith('-early-close') for _, n in stream_histories[mode])} min={min(counts)} max={max(counts)} total={sum(counts)}', flush=True)
+        early_close = sum(n.endswith('-early-close') for _, n in stream_histories[mode])
+        print(f'STREAM_APPENDS mode={mode} sequences={len(counts)} histories={len(stream_histories[mode])} classes={len({c for c, _ in stream_histories[mode]})} early_close={early_close} min={min(counts)} max={max(counts)} total={sum(counts)}', flush=True)
     print(f'WITNESS_UNRESOLVED cases={unresolved} source=generated', flush=True)
     combined = hashlib.sha256(''.join(n + ':' + h + '\n' for n,h in sorted(hashes)).encode()).hexdigest()
     print(f'GENERATED histories={count} differences=0 sha256={combined}', flush=True)
-    for seconds, name in sorted(timings, reverse=True)[:5]:
-        print(f'SLOWEST history={name} seconds={seconds:.3f}', flush=True)
+    for seconds, name, load in sorted(timings, reverse=True)[:5]:
+        print(f'SLOWEST history={name} seconds={seconds:.3f} load_average={load:.3f}', flush=True)
     return unresolved, combined
 
 
@@ -580,7 +596,7 @@ def assign_stream_modes(histories, sizes):
     eligible = [h for h in histories if h.sources <= 2 and not h.tie_records
                 and h.text_length <= 33 and not h.name.startswith('x')]
     selected = []
-    for family in corpus.CLASSES:
+    for family in corpus.CLASSES[:22]:
         members = sorted((h for h in eligible if h.family == family),
                          key=lambda h: (sizes[h.name], h.name))
         # Include both probe versions in every original class.
@@ -589,12 +605,17 @@ def assign_stream_modes(histories, sizes):
             chosen = next(h for h in pool if h not in selected)
             selected.append(chosen)
     extras = sorted((h for h in eligible if h not in selected), key=lambda h: (sizes[h.name], h.name))
+    extras = [h for h in extras if h.family in corpus.CLASSES[:22]]
     selected += extras[:48 - len(selected)]
+    for family in corpus.CLASSES[22:]:
+        selected += sorted((h for h in eligible if h.family == family),
+                           key=lambda h: (sizes[h.name], h.name))[:2]
     for h in selected:
         h.stream_modes = ['1', '7', '64']
-    # 528 additional block histories + 144 small-chunk history/mode pairs +
-    # eight long histories make 2040 W/A/F sequences.
-    remaining = sorted((h for h in eligible if h not in selected), key=lambda h: (sizes[h.name], h.name))
+    # Preserve the old 528-history block cohort. New classes add only balanced
+    # small-chunk coverage; the eight long histories still use 4096 mode.
+    remaining = sorted((h for h in eligible if h not in selected and h.family in corpus.CLASSES[:22]),
+                       key=lambda h: (sizes[h.name], h.name))
     for h in remaining[:528]:
         h.stream_modes = ['blocks']
     for h in histories:

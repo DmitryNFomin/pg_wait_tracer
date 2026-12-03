@@ -1,4 +1,4 @@
-# Pipeline P0, round 3
+# Pipeline P0, round 4
 
 This Python standard-library rig qualifies byte transport, stateless reference
 agreement, an independent derived-stream builder, hostile histories and fault
@@ -22,6 +22,7 @@ p0_locations=(
   --asof-answers "$HOME/work/git/pg_wait_tracer/tests/results/pure-mvp/u1d/asof/answers-r3"
   --asof-scenarios "$HOME/work/git/pg_wait_tracer/tests/results/pure-mvp/u1d/asof/bundle-r3/scenarios"
 )
+PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p0.py --all --seed 202612020 --jobs 8 "${p0_locations[@]}"
 python3 -B tests/test_pipeline_p0.py --all --seed 202612020 --jobs 8 "${p0_locations[@]}"
 python3 -B tests/test_pipeline_p0.py --all --long --seed 202612020 --jobs 8 "${p0_locations[@]}"
 python3 -B tests/test_pipeline_p0.py --section generated --sample-per-class 1 --jobs 1 "${p0_locations[@]}"
@@ -34,7 +35,7 @@ clock assertion, at any job count. The runner reports `ELAPSED seconds=... jobs=
 load_average=...`, stage timings and five slowest histories. The external gate
 owns its timeout. Timing snapshots do not establish that the machine was idle.
 
-The default keeps all 2,870 histories' S/W/A/K stages. Only the F stages of the
+The default keeps all 3,086 histories' S/W/A/K stages. Only the F stages of the
 4,096-source and 4,096-tie histories and their early-close duplicates move under
 `--long`. Default fault separation stops each fault immediately after at least
 three distinct generated histories separate in each of two classes. Its table
@@ -107,11 +108,17 @@ Round one's unchanged 1,152 encoded histories retain concatenated-byte SHA-256
 `496c9338e818e72784ff1ca4172724240aae3d60d8e3aaf0ecdbd49e1b6ff5d9`.
 The runner prints it before and after. Round-two's 2,850-history combined name/hash
 manifest was `2635498ad7bda79c715276eb215e0d02cd644cbbdaf7ae812266e68055c300fe`.
-Per-class baseline hashes enforce the authorised changes. Only classes
-2, 3, 4, 6, 9, 12, 13, 17 and 18 change: class 17's zero-extent delivery;
+The historical round-two baseline still enforces the changes made in round three.
+Only classes 2, 3, 4, 6, 9, 12, 13, 17 and 18 changed then: class 17's zero-extent delivery;
 extension relations in 2/3/4/9/12/13/18; exit-plus-one additions in 3/12; and
-long transport additions in 6. Every other round-two history stays byte-identical.
-The runner prints both combined hashes and this complete changed-class list.
+long transport additions in 6. Every existing round-three history stays byte-identical in round four.
+The measured 2,870-history manifest is pinned at
+`1f6c24db2e546e0a404feced18615ea6e66319277885d6c81de58d97ce543f01`.
+The runner prints measured combined and per-class hashes before and after the
+generated run, checks their equality, and checks that old manifest on both passes.
+Only classes 24, 26 and 27 are added. The full 3,086-history hash is
+`ec71744e285a89aa19b48d58d1e73123acecd5d50e1a2758d81efd86d22de1ec`.
+The unmeasured literal `ROUND2_BEFORE` line has been removed.
 
 All original early-close variants remain. Their span ends precede the second
 watermark, agreeing endpoint pairs reach later publication, and below-h starts
@@ -129,6 +136,9 @@ records:
 | 20 | same-batch/cross-cut call overlap above prior h; break strict overlap |
 | 21 | second outcome at h of an already matched failure; remove outcome |
 | 22 | new pids and unrelated earlier ordinal, direct/preservation failures; remove failing evidence |
+| 24 | published final point at 120, actual stop 119/120/121; move only the terminal to 900 |
+| 26 | delayed span starting at h-1/h/h+1 and ending W-1/W/W+1; remove the span |
+| 27 | published final zero-duration call at 120, actual stop 119/120/121; move only the terminal to 900 |
 
 A history is deep only when removing its defining records or relation changes a
 named W/A/F result **at the publication cut where that feature acts**. Both
@@ -141,7 +151,16 @@ checkpoint warnings are distinct from a finished refusal. Later payloads cannot
 supply a difference at an earlier cut. The negative control retains the probe and
 repairs positive sequences after deletions so a manufactured gap cannot qualify.
 At least 12 deep histories and 72 total histories are required in every class.
-Missing defining records fail this evaluated gate.
+Missing defining records fail this evaluated gate. Each new class has 72 histories.
+Class 26 has 72 deep histories, and classes 24/27 each have 24. Classes 24/27
+can earn depth only from a changed finished warning with both finishes admitted;
+their checkpoint bytes are identical under the negative control. Their h-setting
+record crosses the first W at W-1/W/W+1. Counts must be strictly below h to
+be final, so moving a count to h or above cannot isolate this preservation
+clause. The meaningful final-tail boundary is the actual stop at count-1/count/
+count+1. Class 26 supplies the full raw h and observation-stamp W crossings.
+Late-record refusals do not earn its depth: those variants qualify at actual
+finish, where both streams are admitted and W changes under span removal.
 
 Class 17's 72 zero-extent variants are rebuilt: kind 61 arrives in the initial
 DATA batch, before the first checkpoint, together with the closing store. Their sequence numbers follow observation-stamp order, placing a below-store
@@ -179,12 +198,14 @@ that retained prefix, including partial records. W/A use actual DATA bytes; F us
 container bytes. The exact append count is asserted per sequence after delivery;
 all chunked modes must send more than one append.
 
-Each of sizes 1, 7 and 64 covers 48 distinct histories spanning all 22 classes,
+Each of sizes 1, 7 and 64 covers 54 distinct histories spanning all 25 classes,
 including both probe versions in every original class. Whole-block mode adds
 528 histories. Eight new histories each contain several lifetimes, a complete
 4,096-byte text message and many records: **each W/A/F byte input exceeds
 12,288 bytes**, and 4096 mode requires at least three appends per sequence.
-There are 2,040 sequences in the default run. `STREAM_APPENDS` reports each mode's
+There are 2,094 sequences in the default run. The old 48-history small-chunk
+sample and 528-history whole-block sample are retained; two members of each
+new class add small-chunk coverage. `STREAM_APPENDS` reports each mode's
 sequence/history/class/early-close counts and actual min/max/total appends.
 This qualifies fragmentation/retention, not incremental computation or bounded RAM.
 
@@ -197,6 +218,10 @@ F_omitted_preservation on round two's 2,850-history corpus and provided no disti
 S_exit_slack_one instead assigns raw ts using a one-tick tolerance. Dedicated
 class-3 and class-12 cases place a successor at exactly predecessor exit+1;
 that fault must separate at least three histories in each of two classes.
+Round four adds NF2 (skip the old-count subset) and NF5 (accept a late record
+at W-1). NF2 separates in classes 24 and 27; NF5 separates in classes 16 and
+26. There are 24 permanent faults. NF1/NF3 are not counted as qualified faults;
+the reachability arguments below explain the reserved class ids 23/25.
 
 Every primary kill requires a unique source anchor, successful compile/import/
 execution, reach in the exact separating request and a complete-object difference
@@ -212,13 +237,19 @@ latest-read anchor and first W; sequence-priority points cross W with coupled
 point stamps; exit-crossing spans cross the exit and first W. New exit-plus-one
 variants supplement these intersections. All extension variants remain additive.
 
-Sixteen subprocess controls drive the production loader, comparator and fault
+Twenty-four subprocess controls drive the production loader, comparator and fault
 suite. Injected controls include no-op survival, unreachable mutation, unrelated
 object difference, bad syntax, a runtime-raising replacement, non-OK execution and
 two requests where only the first reaches the mutation. Parent checks both the
 prescribed exit and named diagnostic. Clean, wrong expected value, empty corpus,
 invalid anchors, typed comparisons, syntax/crash and hidden payload controls remain.
-The damaged-decision experiments below invoke these same production functions.
+Seven new separation controls invoke the real `fault_shard`, nested `rule_met`
+and `report`: two/three histories in one class, one/two histories per two
+classes, a non-intended difference, an unreached mutation, and a passing case
+that must stop at exactly three histories in each of two classes. An eighth
+new control requires exit 2 for rejection while traversing the intended
+assertion path in `exercise_fault`. The damaged-decision experiments below
+invoke these same production functions.
 
 ## What the rig still cannot reach
 
@@ -241,349 +272,403 @@ The damaged-decision experiments below invoke these same production functions.
 - Independent acceptance of raw-anchor membership by the merged 212-object A
   anchor set, which misses it; f1/f1c and generated anchor cases add that gate.
 
-## Measured evidence — 2026-12-03
-Qualification is **partial**. The first default attempt passed before the final
-corpus/cache refinements. The second default attempt failed on an incorrect new
-assertion that an unfinished raw stream should already be VALID. That assertion
-is corrected: zero extents must pass K certificate admission and the F checkpoint
-observation must be OK. The corrected probe admits all 72 zero extents and all 72
-flip under feature removal. The two-default-run allowance is exhausted; no final
-default re-run is claimed. The idle-machine 3–5 minute target is unverified.
-Observed shared-machine one-minute load reached 93.09; all durations below are
-measurements with the reported load, not idle-machine qualification.
-The five location arguments are exactly the `p0_locations` array above. No
-brief/report-audit scripts, integration gates, SSH/VMs, push or PR actions ran.
+- Isolated NF1 named-word and NF3 published-split preservation failures that
+  independently decide an admitted reference result. Their obligations remain
+  compared by the references; no qualifying planted faults/classes 23/25 are
+  claimed. The contract arguments below delimit this gap. NF2 is now reached
+  through an accepted actual finish, rather than a later live cut.
+- Broad coverage by the 4,096-byte and block stream modes: 4096 covers one
+  class (6), and blocks covers seven classes. Small modes cover all 25.
 
-### Earlier default attempt (before final refinements)
+## Preservation reachability and the new final-tail population
+
+Line citations in this section use the pinned `--asof-reference` directory:
+F = `CONTRACT.md`, K = `CHECKPOINT-CONTRACT.md`, S = `STREAM-CONTRACT.md`,
+W = `WAITS-CONTRACT.md`, A = `ACCOUNTING-CONTRACT.md`. These are static
+arguments under the admitted contracts, not claims that a search proves absence.
+
+**Shared admission lemma.** K R12 lines 444–449 and R13 line 475,
+S lines 344–358, and F lines 119–130 imply that a newly selected sequenced
+record has an ordering stamp at least the preceding W, strictly above old h.
+Dense positive sequences cannot insert an earlier sequence into a trusted
+selection. Below-h raw starts already trigger F lines 174–180, except kind 61
+anchored at an already selected hook-4 failure. Selected closed lifetimes cannot
+acquire another admitted sequence: exit is N and no span can exceed exit
+(S lines 355–358). Apply the following arguments also to the actual-tail
+comparison required by F lines 211–215.
+
+**NF1, named word only (reserved class 23).** A named support's word is the
+immutable numeric word of its old call or opening store (W lines 280–305).
+New overlapping call/store support removes ownership rather than substituting
+a different named word (W lines 395–423; A lines 282–296). The exceptional
+backdated kind 61 can suppress stores, but its loss mask covers those stamps
+and the affected formerly named cells become uncovered (W lines 361–381;
+A lines 262–280). The earlier class comparison then already refuses. An actual
+stop removing a named cell fails coverage before word comparison. No admitted
+case changing only the word of an old final named cell is constructed. F line
+184 still requires both class and word; the reference check is unchanged.
+
+**NF2, old final counts (class 24 plus second class 27).** This clause does
+independently decide a final-tail warning. An open store at 100 keeps occupation
+pending (F lines 248–255), while a point, or zero-duration completed call, at
+120 is final once h advances beyond 120 (F lines 298–304). The actual terminal
+can have T=119 while S still admits those non-stop-dependent observations
+(S lines 228–241). Their facts remain present but their counts lie past the
+actual envelope boundary (A lines 485–489, 519–523). Only the old-count subset
+then fails. Both finishes return FINISHED_OK; the reference carries
+LIVE_CHECKPOINT_CONTRADICTED and NF2 incorrectly omits that warning
+(F lines 211–215, 318–330). T=120/121 retain the count. The negative control
+changes only actual T to 900, leaving every checkpoint and count record intact.
+Each new count class crosses T=119/120/121 and a horizon-setting failure at
+the first W-1/W/W+1, in eight variants per pair. Subsequent 400/600 cuts
+publish the count for all three failure-stamp relations. Permanent NF2 must
+separate in both count classes; no semantic refusal is manufactured.
+
+**NF3, published scheduler retention (reserved class 25).** A published segment
+has unique real snapshot endpoints and no A refusal (A lines 398–417). Its
+end is strictly below h and the checked split cursor unless closed
+(F lines 265–277). A lines 308–336 enumerate every real boundary and snapshot
+source. Newly selected ordinary support cannot introduce an interior boundary
+or pair below h without an earlier direct failure. The exceptional 61 has no
+snapshot, starts at an existing barrier and ends at least at old W; any newly
+masked old split fails class preservation first. A new 67 starts uncertainty
+at its sequenced predecessor, at least old h (A lines 213–219). Raw anchor
+endpoints already supplied their boundaries and pairs. The temporary h-only
+boundary cannot carry a published split. Moving the actual stop inside a
+published segment removes final-cell coverage, so that earlier comparison
+already fails. No independent NF3 difference is claimed, and F line 187's
+obligation remains intact.
+
+The final-tail counterexample prevents extending the live-arrival argument to
+NF2. The count-only fault and two new classes test that distinction. No contract
+or expected answer was changed.
+
+## Measured evidence — round four, 2026-12-03
+
+The commands below ran from the repository root with the five `p0_locations`
+arguments shown above. Python 3.11.7 is the qualification interpreter; the
+system interpreter is Python 3.14.7. Every listed rig command ran under both.
+No integration/brief/report gate scripts, SSH, pushes or PR actions ran.
+All durations below include the accompanying measured shared-machine load.
+
+### Default, Python 3.11.7
+
 ```sh
-python3 -B tests/test_pipeline_p0.py --all --seed 202612020 --jobs 8 "${p0_locations[@]}"
+PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p0.py --all --seed 202612020 --jobs 8 "${p0_locations[@]}"
 ```
 ```text
-RUNTIME_LOAD jobs=8 cpus=10 averages=(8.03369140625, 13.560546875, 12.3671875)
-CORPUS_SHA256 histories=2870 sha256=6984ba373e3c441f7b19e6c2f4caf2eab508fd93d4fc73eefcbc1eacbfc4179d
-STREAM sequences=2040 differences=0 modes={'1': 144, '4096': 24, '64': 144, '7': 144, 'blocks': 1584}
-GENERATED histories=2870 differences=0 sha256=6984ba373e3c441f7b19e6c2f4caf2eab508fd93d4fc73eefcbc1eacbfc4179d
-TIMING generated seconds=624.864
-FAULTS killed=22 survived=0 invalid=0
-TIMING separation seconds=63.341
-SELF_TEST controls=16 passed=16 injected_exits=1,2,2,2,2,2,2
-ELAPSED seconds=706.795 jobs=8 load_average=13.075
-EXIT 0
-```
-
-### Final recorded default attempt; incorrect assertion subsequently corrected
-```sh
-python3 -B tests/test_pipeline_p0.py --all --seed 202612020 --jobs 8 "${p0_locations[@]}"
-```
-```text
-RUNTIME_LOAD jobs=8 cpus=10 averages=(5.212890625, 16.28369140625, 21.37646484375)
+INTERPRETER version=3.11.7
 ANCHORS S=178 W=95 A=212 F=655 differences=0
-TIMING anchors seconds=0.648
 DERIVED scenarios=83 differences=0
-TIMING derived seconds=0.189
 WITNESSES fixed=19 pinned_answers=19 differences=0
 WITNESS_UNRESOLVED cases=2 source=fixed
-TIMING witnesses seconds=0.374
-TIMING point-equality seconds=0.102
-ROUND1_BEFORE histories=1152 sha256=496c9338e818e72784ff1ca4172724240aae3d60d8e3aaf0ecdbd49e1b6ff5d9
-ROUND2_BEFORE histories=2850 sha256=2635498ad7bda79c715276eb215e0d02cd644cbbdaf7ae812266e68055c300fe
-CORPUS_CHANGED classes=2,3,4,6,9,12,13,17,18 reasons=3:long-chunks;4:kind61-delivery;6:extension-relations+exit-plus-one
-CORPUS_SHA256 histories=2870 sha256=1f6c24db2e546e0a404feced18615ea6e66319277885d6c81de58d97ce543f01
-ROUND2_AFTER histories=2870 sha256=1f6c24db2e546e0a404feced18615ea6e66319277885d6c81de58d97ce543f01
-ASOF_STRESS histories=4 mode=long-only default_stages=S,W,A,K
-FAIL: g17-r+0-s+1-v12: zero-extent reaches stream evaluator $: 'VALID' != 'INVALID'
-EXIT 1
-```
-
-### Corrected rig, single long run
-```sh
-python3 -B tests/test_pipeline_p0.py --all --long --seed 202612020 --jobs 8 "${p0_locations[@]}"
-```
-```text
-RUNTIME_LOAD jobs=8 cpus=10 averages=(27.0810546875, 44.69580078125, 35.91357421875)
-ANCHORS S=178 W=95 A=212 F=655 differences=0
-TIMING anchors seconds=0.833
-DERIVED scenarios=83 differences=0
-TIMING derived seconds=0.229
-WITNESSES fixed=19 pinned_answers=19 differences=0
-WITNESS_UNRESOLVED cases=2 source=fixed
-TIMING witnesses seconds=0.472
-TIMING point-equality seconds=0.127
-ROUND1_BEFORE histories=1152 sha256=496c9338e818e72784ff1ca4172724240aae3d60d8e3aaf0ecdbd49e1b6ff5d9
-ROUND2_BEFORE histories=2850 sha256=2635498ad7bda79c715276eb215e0d02cd644cbbdaf7ae812266e68055c300fe
-CORPUS_CHANGED classes=2,3,4,6,9,12,13,17,18 reasons=3:long-chunks;4:kind61-delivery;6:extension-relations+exit-plus-one
-CORPUS_SHA256 histories=2870 sha256=1f6c24db2e546e0a404feced18615ea6e66319277885d6c81de58d97ce543f01
-ROUND2_AFTER histories=2870 sha256=1f6c24db2e546e0a404feced18615ea6e66319277885d6c81de58d97ce543f01
-ASOF_STRESS histories=4 mode=included default_stages=S,W,A,K
-COVERAGE conformant_calls_points histories=144 deep=144 negative=W:cut[1]$.lifetimes
-COVERAGE overlapping_calls_stores histories=150 deep=146 negative=W:cut[1]$.kernel_call.ownership[0]
-COVERAGE permutations_pid_reuse_late_exits histories=156 deep=150 negative=W:cut[1]$.lifetimes
-COVERAGE equal_stamp_multiplicity_ambiguity histories=150 deep=144 negative=W:cut[1]$.lifetimes[1].exit_stamp
-COVERAGE combined_sequence_faults_priority histories=144 deep=72 negative=W:cut[1]$.reason
-COVERAGE interleaved_long_text histories=152 deep=116 negative=W:cut[1]$.status
-COVERAGE duplicated_failure_candidates histories=144 deep=126 negative=W:cut[1]$.kernel_call.notes.ambiguous_entry_failure
-COVERAGE same_word_stores_retry_provenance histories=144 deep=72 negative=W:cut[1]$.observations.source_seqs.length[0]
-COVERAGE old_hook4_kind61_closures histories=150 deep=150 negative=W:cut[2]$.lifetimes[0].observations
-COVERAGE kind68_address_gaps histories=144 deep=108 negative=W:cut[finished]$.lifetimes[0].observations[0].duration_ns
-COVERAGE raw_only_62_63_conflicts histories=144 deep=144 negative=A:cut[1]$.0.lifetimes[0].classes[1].subrows
-COVERAGE zero_length_touching_supports histories=156 deep=150 negative=W:cut[1]$.lifetimes
-COVERAGE absent_agreeing_conflicting_snapshots histories=150 deep=150 negative=A:cut[1]$.0.lifetimes[0].qualifications
-COVERAGE maximum_width_arithmetic histories=144 deep=108 negative=A:cut[finished]$.0.lifetimes[0].qualifications
-COVERAGE first_store_latest_read_raw_only histories=144 deep=36 negative=W:cut[finished]$.store_probe.start_status[0]
-COVERAGE silent_lifetimes_latches_warned_finishes histories=144 deep=144 negative=W:cut[1]$.lifetimes
-COVERAGE kind61_equal_h_closing_store histories=144 deep=144 negative=F:cut[1]$.figures[2].lifetimes[0].counts.final.completed_waits
-COVERAGE nonhook4_h_scheduler_resegmentation histories=78 deep=78 negative=F:cut[1]$.figures[2].lifetimes[0].rows[2].final_ns
-COVERAGE raw_first_store_anchor_overlap histories=72 deep=72 negative=F:cut[1]$.figures[0].lifetimes
-COVERAGE call_overlap_above_h_across_cuts histories=72 deep=48 negative=W:cut[2]$.kernel_call.ownership[0]
-COVERAGE second_outcome_at_h histories=72 deep=24 negative=W:cut[2]$.kernel_call.notes.ambiguous_entry_failure
-COVERAGE multipid_direct_and_preservation histories=72 deep=72 negative=F:cut[2]$.figures[0].boundary_ns
-COVERAGE zero_extent_admitted=72 PASS
-COVERAGE multipid_joint_failures=8 PASS
-COVERAGE own_features classes=6 raw_relations=3 stamp_relations=3 PASS
-COVERAGE scheduler_hooks=1:18,2:18,3:24,5:9,6:9
-COVERAGE text_lengths=31,32,33,4096 sources=1,2,4096 tie_records=4096 staging_buffer_records=32
-CUT_STATUS before cut=1 OK=918 CERTIFICATE_INVALID=234 ASOF_INELIGIBLE=0 NO_CHECKPOINT=0
-CUT_STATUS before cut=2 OK=408 CERTIFICATE_INVALID=744 ASOF_INELIGIBLE=0 NO_CHECKPOINT=0
-CUT_STATUS before cut=3 OK=102 CERTIFICATE_INVALID=1050 ASOF_INELIGIBLE=0 NO_CHECKPOINT=0
-CUT_STATUS after cut=1 OK=918 CERTIFICATE_INVALID=234 ASOF_INELIGIBLE=0 NO_CHECKPOINT=0
-CUT_STATUS after cut=2 OK=846 CERTIFICATE_INVALID=306 ASOF_INELIGIBLE=0 NO_CHECKPOINT=0
-CUT_STATUS after cut=3 OK=846 CERTIFICATE_INVALID=306 ASOF_INELIGIBLE=0 NO_CHECKPOINT=0
-CUT_STATUS frontier cut=1 OK=548 CERTIFICATE_INVALID=18 ASOF_INELIGIBLE=0 NO_CHECKPOINT=0
-CUT_STATUS frontier cut=2 OK=490 CERTIFICATE_INVALID=76 ASOF_INELIGIBLE=0 NO_CHECKPOINT=0
-CUT_STATUS frontier cut=3 OK=346 CERTIFICATE_INVALID=220 ASOF_INELIGIBLE=0 NO_CHECKPOINT=0
-CUT_STATUS frontier cut=4 OK=108 CERTIFICATE_INVALID=36 ASOF_INELIGIBLE=0 NO_CHECKPOINT=0
-CUT_STATUS frontier cut=5 OK=0 CERTIFICATE_INVALID=18 ASOF_INELIGIBLE=0 NO_CHECKPOINT=0
-STREAM sequences=2040 differences=0 modes={'1': 144, '4096': 24, '64': 144, '7': 144, 'blocks': 1584}
-STREAM_APPENDS mode=1 sequences=144 histories=48 classes=22 early_close=18 min=448 max=2966 total=182416
-STREAM_APPENDS mode=4096 sequences=24 histories=8 classes=1 early_close=0 min=4 max=4 total=96
-STREAM_APPENDS mode=64 sequences=144 histories=48 classes=22 early_close=18 min=7 max=47 total=2882
-STREAM_APPENDS mode=7 sequences=144 histories=48 classes=22 early_close=18 min=64 max=424 total=26120
-STREAM_APPENDS mode=blocks sequences=1584 histories=528 classes=7 early_close=142 min=3 max=9 total=7494
+STREAM sequences=2094 differences=0 modes={'1': 162, '4096': 24, '64': 162, '7': 162, 'blocks': 1584}
 WITNESS_UNRESOLVED cases=76 source=generated
-GENERATED histories=2870 differences=0 sha256=1f6c24db2e546e0a404feced18615ea6e66319277885d6c81de58d97ce543f01
-SLOWEST history=g08-r+0-s+0-v3-early-close seconds=162.755
-SLOWEST history=g08-r+0-s+0-v3 seconds=132.239
-SLOWEST history=g04-r+0-s+0-v1 seconds=27.067
-SLOWEST history=g04-r+0-s+0-v1-early-close seconds=26.640
-SLOWEST history=g12-r+0-s+0-v0 seconds=23.372
-TIMING generated seconds=428.060
-ROUND1_AFTER histories=1152 sha256=496c9338e818e72784ff1ca4172724240aae3d60d8e3aaf0ecdbd49e1b6ff5d9
-FAULTS killed=22 survived=0 invalid=0
-TIMING faults seconds=2.434
-SEPARATION_SCOPE exhaustive histories=2870 F=final-prefix-all-windows
-SEPARATION fault frozen fixed conformant_calls_points overlapping_calls_stores permutations_pid_reuse_late_exits equal_stamp_multiplicity_ambiguity combined_sequence_faults_priority interleaved_long_text duplicated_failure_candidates same_word_stores_retry_provenance old_hook4_kind61_closures kind68_address_gaps raw_only_62_63_conflicts zero_length_touching_supports absent_agreeing_conflicting_snapshots maximum_width_arithmetic first_store_latest_read_raw_only silent_lifetimes_latches_warned_finishes kind61_equal_h_closing_store nonhook4_h_scheduler_resegmentation raw_first_store_anchor_overlap call_overlap_above_h_across_cuts second_outcome_at_h multipid_direct_and_preservation
-SEPARATION S_lifetime_by_end 1 0 0 0 4 0 0 0 0 0 0 0 0 4 0 0 0 0 0 0 0 0 0 0
-SEPARATION S_tied_record_deduplication 4 0 0 0 0 72 0 8 54 54 0 0 0 108 108 0 0 0 24 0 0 0 72 0
-SEPARATION S_wrong_sequence_priority 1 0 0 0 0 6 54 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-SEPARATION K_inclusive_W 1 0 24 26 26 14 12 24 24 24 24 0 24 24 26 24 6 12 24 26 24 24 24 24
-SEPARATION K_split_latch_reopening 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 36 0 6 0 0 0 0
-SEPARATION W_nonunique_failure_matching 2 0 0 0 0 0 0 0 108 0 0 0 0 0 0 0 0 0 0 0 0 0 24 0
-SEPARATION W_asymmetric_overlap 2 1 0 114 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 60 0 0 0
-SEPARATION W_loss_crossing_anchor 1 0 0 0 0 0 0 0 0 0 6 0 0 0 0 0 36 0 0 0 0 0 0 0
-SEPARATION W_truncated_sources 54 2 108 114 108 72 54 116 108 108 114 108 108 108 108 108 108 108 144 0 72 48 48 72
-SEPARATION A_null_to_zero 58 1 108 114 114 72 54 116 108 108 114 108 108 114 114 108 108 108 144 78 72 72 72 72
-SEPARATION A_interpolated_window_split 12 0 72 78 78 54 54 8 18 72 6 0 0 78 60 0 72 0 90 78 36 72 72 72
-SEPARATION F_wrong_synthetic_terminal 62 13 144 150 150 78 72 152 144 144 144 0 144 150 150 144 36 72 144 78 72 72 72 72
-SEPARATION F_omitted_preservation 1 4 0 1 0 0 0 0 0 0 52 0 0 0 0 0 0 0 12 0 32 0 0 16
-SEPARATION F_frozen_silent_boundary 2 0 104 108 104 68 52 112 104 104 0 0 104 110 82 80 26 68 120 78 30 24 48 56
-SEPARATION F_blind_finished_restoration 5 0 72 72 78 36 36 8 0 36 0 0 0 78 42 0 36 0 72 72 0 72 48 72
-SEPARATION F_suppressed_warning 4 0 46 52 46 28 23 46 77 46 114 108 46 46 46 46 88 64 36 0 72 40 24 60
-SEPARATION N1_final_end_inclusive 18 9 144 150 146 68 52 152 144 144 144 0 104 150 104 104 36 68 84 0 60 72 72 72
-SEPARATION N1b_duration_inclusive 14 7 104 104 146 68 52 112 144 124 0 0 104 150 104 104 26 68 36 0 0 72 72 72
-SEPARATION N2_permanent_old_h 0 1 0 0 0 0 0 0 0 0 0 0 0 0 6 0 0 0 0 78 0 0 0 0
-SEPARATION N3_excluded_first_store_anchor 0 1 0 6 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 60 0 0 0
-SEPARATION N4_kind61_equal_store_skipped 0 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 12 0 0 0 0 16
-SEPARATION S_exit_slack_one 0 0 0 0 8 0 0 0 0 0 0 0 0 8 0 0 0 0 0 0 0 0 0 0
+GENERATED histories=3086 differences=0 sha256=ec71744e285a89aa19b48d58d1e73123acecd5d50e1a2758d81efd86d22de1ec
+FAULTS killed=24 survived=0 invalid=0
+SEPARATION_SCOPE stop_at_rule histories=3086 F=final-prefix-all-windows
 SEPARATION_CACHE final_prefix=PASS expected_only=true
-TIMING separation seconds=960.325
-CONTROL clean_candidate child_exit=0 PASS
-CONTROL int_bool_comparison child_exit=1 PASS
-CONTROL float_int_comparison child_exit=1 PASS
-CONTROL noop_survives child_exit=1 PASS
-CONTROL unreachable_mutation child_exit=2 PASS
-CONTROL fault_runtime_crash child_exit=2 PASS
-CONTROL fault_execution_status child_exit=2 PASS
-CONTROL per_request_reach child_exit=2 PASS
-CONTROL unrelated_difference child_exit=2 PASS
-CONTROL broken_fault child_exit=2 PASS
-CONTROL wrong_expected_field child_exit=1 PASS
-CONTROL empty_corpus child_exit=1 PASS
-CONTROL missing_duplicate_anchors child_exit=2 PASS
-CONTROL syntax_build_failure child_exit=2 PASS
-CONTROL crash child_exit=2 PASS
-CONTROL hidden_refusal_payload child_exit=1 PASS
-SELF_TEST controls=16 passed=16 injected_exits=1,2,2,2,2,2,2
-TIMING self-test seconds=4.044
-ELAPSED seconds=1404.868 jobs=8 load_average=29.107
+SELF_TEST controls=24 passed=24 separation_controls=7 intended_rejection=PASS
+ELAPSED seconds=534.880 jobs=8 load_average=11.015
 EXIT 0
 ```
 
-### Corrected rig, serial subset
+### Default, Python 3.14.7
+
 ```sh
-python3 -B tests/test_pipeline_p0.py --section generated --sample-per-class 1 --seed 202612020 --jobs 1 "${p0_locations[@]}"
+python3 -B tests/test_pipeline_p0.py --all --seed 202612020 --jobs 8 "${p0_locations[@]}"
 ```
 ```text
-RUNTIME_LOAD jobs=1 cpus=10 averages=(18.1611328125, 25.732421875, 31.4296875)
+INTERPRETER version=3.14.7
 ANCHORS S=178 W=95 A=212 F=655 differences=0
-TIMING anchors seconds=1.807
-TIMING point-equality seconds=0.238
-ROUND1_BEFORE histories=1152 sha256=496c9338e818e72784ff1ca4172724240aae3d60d8e3aaf0ecdbd49e1b6ff5d9
-ROUND2_BEFORE histories=2850 sha256=2635498ad7bda79c715276eb215e0d02cd644cbbdaf7ae812266e68055c300fe
-CORPUS_CHANGED classes=2,3,4,6,9,12,13,17,18 reasons=3:long-chunks;4:kind61-delivery;6:extension-relations+exit-plus-one
-CORPUS_SHA256 histories=2870 sha256=1f6c24db2e546e0a404feced18615ea6e66319277885d6c81de58d97ce543f01
-ROUND2_AFTER histories=2870 sha256=1f6c24db2e546e0a404feced18615ea6e66319277885d6c81de58d97ce543f01
-ASOF_STRESS histories=4 mode=long-only default_stages=S,W,A,K
-SUBSET_SCOPE histories=22 per_class=1
-SUBSET_COVERAGE conformant_calls_points histories=1 deep=1 negative=W:cut[1]$.lifetimes
-SUBSET_COVERAGE overlapping_calls_stores histories=1 deep=1 negative=W:cut[3]$.kernel_call.ownership
-SUBSET_COVERAGE permutations_pid_reuse_late_exits histories=1 deep=1 negative=W:cut[1]$.lifetimes[0].exit_stamp
-SUBSET_COVERAGE equal_stamp_multiplicity_ambiguity histories=1 deep=0 negative=none
-SUBSET_COVERAGE combined_sequence_faults_priority histories=1 deep=0 negative=none
-SUBSET_COVERAGE interleaved_long_text histories=1 deep=0 negative=none
-SUBSET_COVERAGE duplicated_failure_candidates histories=1 deep=1 negative=W:cut[finished]$.kernel_call.notes.ambiguous_entry_failure
-SUBSET_COVERAGE same_word_stores_retry_provenance histories=1 deep=0 negative=none
-SUBSET_COVERAGE old_hook4_kind61_closures histories=1 deep=1 negative=W:cut[2]$.lifetimes[0].observations
-SUBSET_COVERAGE kind68_address_gaps histories=1 deep=1 negative=W:cut[finished]$.lifetimes[0].observations[0].duration_ns
-SUBSET_COVERAGE raw_only_62_63_conflicts histories=1 deep=1 negative=A:cut[1]$.0.lifetimes[0].classes[1].subrows
-SUBSET_COVERAGE zero_length_touching_supports histories=1 deep=1 negative=W:cut[1]$.lifetimes
-SUBSET_COVERAGE absent_agreeing_conflicting_snapshots histories=1 deep=1 negative=A:cut[2]$.2.lifetimes[0].classes[2].scheduler.measured.asleep_ns
-SUBSET_COVERAGE maximum_width_arithmetic histories=1 deep=1 negative=A:cut[finished]$.0.lifetimes[0].qualifications
-SUBSET_COVERAGE first_store_latest_read_raw_only histories=1 deep=0 negative=none
-SUBSET_COVERAGE silent_lifetimes_latches_warned_finishes histories=1 deep=1 negative=W:cut[1]$.lifetimes
-SUBSET_COVERAGE kind61_equal_h_closing_store histories=1 deep=1 negative=F:cut[3]$.figures[2].lifetimes[0].counts.final.ends_not_observed
-SUBSET_COVERAGE nonhook4_h_scheduler_resegmentation histories=1 deep=1 negative=F:cut[1]$.figures[2].lifetimes[0].rows[2].final_ns
-SUBSET_COVERAGE raw_first_store_anchor_overlap histories=1 deep=1 negative=F:cut[1]$.figures[0].lifetimes
-SUBSET_COVERAGE call_overlap_above_h_across_cuts histories=1 deep=1 negative=W:cut[3]$.kernel_call.ownership[1]
-SUBSET_COVERAGE second_outcome_at_h histories=1 deep=1 negative=W:cut[3]$.kernel_call.notes.ambiguous_entry_failure
-SUBSET_COVERAGE multipid_direct_and_preservation histories=1 deep=1 negative=F:cut[3]$.figures[0].boundary_ns
-SUBSET_STREAM sequences=144 differences=0
-WITNESS_UNRESOLVED cases=1 source=subset
-SUBSET histories=22 differences=0 sha256=7e990a8e432fd61747166a47925233035325e4dde3bb2bf735d995c1b7826de8
-TIMING generated seconds=320.537
-ROUND1_AFTER histories=1152 sha256=496c9338e818e72784ff1ca4172724240aae3d60d8e3aaf0ecdbd49e1b6ff5d9
-ELAPSED seconds=326.877 jobs=1 load_average=35.613
+DERIVED scenarios=83 differences=0
+WITNESSES fixed=19 pinned_answers=19 differences=0
+WITNESS_UNRESOLVED cases=2 source=fixed
+STREAM sequences=2094 differences=0 modes={'1': 162, '4096': 24, '64': 162, '7': 162, 'blocks': 1584}
+WITNESS_UNRESOLVED cases=76 source=generated
+GENERATED histories=3086 differences=0 sha256=ec71744e285a89aa19b48d58d1e73123acecd5d50e1a2758d81efd86d22de1ec
+FAULTS killed=24 survived=0 invalid=0
+SEPARATION_SCOPE stop_at_rule histories=3086 F=final-prefix-all-windows
+SEPARATION_CACHE final_prefix=PASS expected_only=true
+SELF_TEST controls=24 passed=24 separation_controls=7 intended_rejection=PASS
+ELAPSED seconds=493.581 jobs=8 load_average=9.969
 EXIT 0
 ```
 
-### Corrected rig, sharded subset
+### Serial and sharded generated subsets
+
+The four commands were run sequentially:
+
 ```sh
+PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p0.py --section generated --sample-per-class 1 --seed 202612020 --jobs 1 "${p0_locations[@]}"
+PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p0.py --section generated --sample-per-class 1 --seed 202612020 --jobs 3 "${p0_locations[@]}"
+python3 -B tests/test_pipeline_p0.py --section generated --sample-per-class 1 --seed 202612020 --jobs 1 "${p0_locations[@]}"
 python3 -B tests/test_pipeline_p0.py --section generated --sample-per-class 1 --seed 202612020 --jobs 3 "${p0_locations[@]}"
 ```
+
+Python 3.11.7, jobs=1:
+
 ```text
-RUNTIME_LOAD jobs=3 cpus=10 averages=(35.61328125, 30.7578125, 31.759765625)
 ANCHORS S=178 W=95 A=212 F=655 differences=0
-TIMING anchors seconds=1.380
-TIMING point-equality seconds=0.218
-ROUND1_BEFORE histories=1152 sha256=496c9338e818e72784ff1ca4172724240aae3d60d8e3aaf0ecdbd49e1b6ff5d9
-ROUND2_BEFORE histories=2850 sha256=2635498ad7bda79c715276eb215e0d02cd644cbbdaf7ae812266e68055c300fe
-CORPUS_CHANGED classes=2,3,4,6,9,12,13,17,18 reasons=3:long-chunks;4:kind61-delivery;6:extension-relations+exit-plus-one
-CORPUS_SHA256 histories=2870 sha256=1f6c24db2e546e0a404feced18615ea6e66319277885d6c81de58d97ce543f01
-ROUND2_AFTER histories=2870 sha256=1f6c24db2e546e0a404feced18615ea6e66319277885d6c81de58d97ce543f01
-ASOF_STRESS histories=4 mode=long-only default_stages=S,W,A,K
-SUBSET_SCOPE histories=22 per_class=1
-SUBSET_COVERAGE conformant_calls_points histories=1 deep=1 negative=W:cut[1]$.lifetimes
-SUBSET_COVERAGE overlapping_calls_stores histories=1 deep=1 negative=W:cut[3]$.kernel_call.ownership
-SUBSET_COVERAGE permutations_pid_reuse_late_exits histories=1 deep=1 negative=W:cut[1]$.lifetimes[0].exit_stamp
-SUBSET_COVERAGE equal_stamp_multiplicity_ambiguity histories=1 deep=0 negative=none
-SUBSET_COVERAGE combined_sequence_faults_priority histories=1 deep=0 negative=none
-SUBSET_COVERAGE interleaved_long_text histories=1 deep=0 negative=none
-SUBSET_COVERAGE duplicated_failure_candidates histories=1 deep=1 negative=W:cut[finished]$.kernel_call.notes.ambiguous_entry_failure
-SUBSET_COVERAGE same_word_stores_retry_provenance histories=1 deep=0 negative=none
-SUBSET_COVERAGE old_hook4_kind61_closures histories=1 deep=1 negative=W:cut[2]$.lifetimes[0].observations
-SUBSET_COVERAGE kind68_address_gaps histories=1 deep=1 negative=W:cut[finished]$.lifetimes[0].observations[0].duration_ns
-SUBSET_COVERAGE raw_only_62_63_conflicts histories=1 deep=1 negative=A:cut[1]$.0.lifetimes[0].classes[1].subrows
-SUBSET_COVERAGE zero_length_touching_supports histories=1 deep=1 negative=W:cut[1]$.lifetimes
-SUBSET_COVERAGE absent_agreeing_conflicting_snapshots histories=1 deep=1 negative=A:cut[2]$.2.lifetimes[0].classes[2].scheduler.measured.asleep_ns
-SUBSET_COVERAGE maximum_width_arithmetic histories=1 deep=1 negative=A:cut[finished]$.0.lifetimes[0].qualifications
-SUBSET_COVERAGE first_store_latest_read_raw_only histories=1 deep=0 negative=none
-SUBSET_COVERAGE silent_lifetimes_latches_warned_finishes histories=1 deep=1 negative=W:cut[1]$.lifetimes
-SUBSET_COVERAGE kind61_equal_h_closing_store histories=1 deep=1 negative=F:cut[3]$.figures[2].lifetimes[0].counts.final.ends_not_observed
-SUBSET_COVERAGE nonhook4_h_scheduler_resegmentation histories=1 deep=1 negative=F:cut[1]$.figures[2].lifetimes[0].rows[2].final_ns
-SUBSET_COVERAGE raw_first_store_anchor_overlap histories=1 deep=1 negative=F:cut[1]$.figures[0].lifetimes
-SUBSET_COVERAGE call_overlap_above_h_across_cuts histories=1 deep=1 negative=W:cut[3]$.kernel_call.ownership[1]
-SUBSET_COVERAGE second_outcome_at_h histories=1 deep=1 negative=W:cut[3]$.kernel_call.notes.ambiguous_entry_failure
-SUBSET_COVERAGE multipid_direct_and_preservation histories=1 deep=1 negative=F:cut[3]$.figures[0].boundary_ns
-SUBSET_STREAM sequences=144 differences=0
-WITNESS_UNRESOLVED cases=1 source=subset
-SUBSET histories=22 differences=0 sha256=7e990a8e432fd61747166a47925233035325e4dde3bb2bf735d995c1b7826de8
-TIMING generated seconds=76.829
-ROUND1_AFTER histories=1152 sha256=496c9338e818e72784ff1ca4172724240aae3d60d8e3aaf0ecdbd49e1b6ff5d9
-ELAPSED seconds=81.947 jobs=3 load_average=23.419
+SUBSET_SCOPE histories=25 per_class=1
+SUBSET_STREAM sequences=171 differences=0
+SUBSET histories=25 differences=0 sha256=8f69b6585fc0fb2e8b5505d560d5665adb7a0aaa17fc694a242c9309a34233be
+ELAPSED seconds=85.626 jobs=1 load_average=4.994
 EXIT 0
 ```
 
-### Deliberately damaged rig controls
-Each edit used its own temporary copy of this rig, the unchanged contract inputs
-and the same five location arguments. The first three ran `--section self-test`
-through the production `faults_suite`/`exercise_fault` path. Edits: catch the
-`run_candidate` InfrastructureError and return a kill; delete the non-OK execution
-rejection; replace exact `{id, fault}` reach matching with fault-name-only matching.
-No prescribed self-test outcome changed. The pinned control ran `--section
-witnesses` after incrementing w1 `0/1.boundary_ns`. The generator control removed
-class 17's kind-61 deliveries and drove all 144 affected histories through the
-production `negative_control` and `require_depth` gate. Each temporary tree was
-deleted. Commands were the same Python entry point/locations above; the targeted
-generator driver invoked those production functions directly.
+Python 3.11.7, jobs=3:
+
 ```text
-crash_is_killed exit=1
-FAIL: self-test prescribed outcome: fault_runtime_crash $: 2 != 0
-execution_check_deleted exit=1
-FAIL: self-test prescribed outcome: fault_execution_status $: 2 != 0
-reach_per_fault exit=1
-FAIL: self-test prescribed outcome: per_request_reach $: 2 != 0
-pinned_value_changed exit=1
-FAIL: pinned witness w1-kind61-at-h-over-closing-store $.0/1.boundary_ns: 201 != 200
+ANCHORS S=178 W=95 A=212 F=655 differences=0
+SUBSET_SCOPE histories=25 per_class=1
+SUBSET_STREAM sequences=171 differences=0
+SUBSET histories=25 differences=0 sha256=8f69b6585fc0fb2e8b5505d560d5665adb7a0aaa17fc694a242c9309a34233be
+ELAPSED seconds=52.015 jobs=3 load_average=6.931
+EXIT 0
 ```
+
+Python 3.14.7, jobs=1:
+
 ```text
-class17_defining_record_deleted exit=1
-STRIPPED class=17 histories=144 deep=0
-FAIL: feature coverage kind61_equal_h_closing_store: histories=144 deep=0 required=72/12
+ANCHORS S=178 W=95 A=212 F=655 differences=0
+SUBSET_SCOPE histories=25 per_class=1
+SUBSET_STREAM sequences=171 differences=0
+SUBSET histories=25 differences=0 sha256=8f69b6585fc0fb2e8b5505d560d5665adb7a0aaa17fc694a242c9309a34233be
+ELAPSED seconds=110.527 jobs=1 load_average=4.958
+EXIT 0
+```
+
+Python 3.14.7, jobs=3:
+
+```text
+ANCHORS S=178 W=95 A=212 F=655 differences=0
+SUBSET_SCOPE histories=25 per_class=1
+SUBSET_STREAM sequences=171 differences=0
+SUBSET histories=25 differences=0 sha256=8f69b6585fc0fb2e8b5505d560d5665adb7a0aaa17fc694a242c9309a34233be
+ELAPSED seconds=63.274 jobs=3 load_average=7.158
+EXIT 0
+```
+
+All 28 subset result lines, including each class/depth line and input
+hash, are identical across jobs 1/3 and both interpreters.
+
+### Production fault separation and reachability
+
+The default scans stop at the rule and report lower bounds. Both interpreters
+printed the following identical new-fault rows and separating ids:
+
+```text
+SEPARATION NF5_late_W_minus_one 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 6 0 0 0 0 0 0 0 3 0
+SEPARATING_HISTORIES fault=NF5_late_W_minus_one class=16 ids=g16-r+0-s+0-v2,g16-r+0-s+0-v2-early-close,g16-r+0-s+0-v3,g16-r+0-s+0-v3-early-close,g16-r+0-s+0-v6,g16-r+0-s+0-v6-early-close
+SEPARATING_HISTORIES fault=NF5_late_W_minus_one class=26 ids=g26-r+0-s-1-v0,g26-r+0-s-1-v1,g26-r+0-s-1-v2
+SEPARATION NF2_old_counts_ignored 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 0 3
+SEPARATING_HISTORIES fault=NF2_old_counts_ignored class=24 ids=g24-r-1-s+0-v0,g24-r-1-s+0-v1,g24-r-1-s+0-v2
+SEPARATING_HISTORIES fault=NF2_old_counts_ignored class=27 ids=g27-r-1-s+0-v0,g27-r-1-s+0-v1,g27-r-1-s+0-v2
+```
+
+All 134 compared full-run result lines (anchors, depth, cut status, stream
+instrumentation, corpus hashes, separation and controls) are identical between
+interpreters. The complete separation table is:
+
+```text
+SEPARATION fault frozen fixed conformant_calls_points overlapping_calls_stores permutations_pid_reuse_late_exits equal_stamp_multiplicity_ambiguity combined_sequence_faults_priority interleaved_long_text duplicated_failure_candidates same_word_stores_retry_provenance old_hook4_kind61_closures kind68_address_gaps raw_only_62_63_conflicts zero_length_touching_supports absent_agreeing_conflicting_snapshots maximum_width_arithmetic first_store_latest_read_raw_only silent_lifetimes_latches_warned_finishes kind61_equal_h_closing_store nonhook4_h_scheduler_resegmentation raw_first_store_anchor_overlap call_overlap_above_h_across_cuts second_outcome_at_h multipid_direct_and_preservation final_point_count_before_stop late_span_watermark_boundary final_zero_call_count_before_stop
+SEPARATION S_lifetime_by_end 1 0 0 0 4 0 0 0 0 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 0 0 0
+SEPARATION S_tied_record_deduplication 4 0 0 0 0 3 0 1 1 1 0 0 0 3 2 0 0 0 0 0 0 0 2 0 0 0 0
+SEPARATION S_wrong_sequence_priority 1 0 0 0 0 6 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+SEPARATION K_inclusive_W 1 0 1 3 3 2 0 0 0 0 0 0 0 0 2 0 0 0 0 2 0 0 0 0 0 0 0
+SEPARATION K_split_latch_reopening 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 0 6 0 0 0 0 0 0 0
+SEPARATION W_nonunique_failure_matching 2 0 0 0 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 0 0 0 3 0 0 0 0
+SEPARATION W_asymmetric_overlap 2 1 0 9 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 0 0 0 0 0 0
+SEPARATION W_loss_crossing_anchor 1 0 0 0 0 0 0 0 0 0 6 0 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0
+SEPARATION W_truncated_sources 54 2 0 6 0 0 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+SEPARATION A_null_to_zero 58 1 0 6 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+SEPARATION A_interpolated_window_split 12 0 0 6 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+SEPARATION F_wrong_synthetic_terminal 62 13 0 6 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+SEPARATION F_omitted_preservation 1 4 0 1 0 0 0 0 0 0 2 0 0 0 0 0 0 0 2 0 3 0 0 4 0 0 0
+SEPARATION F_frozen_silent_boundary 2 0 0 4 0 0 0 0 0 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 0 0 0
+SEPARATION F_blind_finished_restoration 5 0 0 0 6 0 0 0 0 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 0 0 0
+SEPARATION F_suppressed_warning 4 0 0 6 0 0 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+SEPARATION N1_final_end_inclusive 18 9 0 6 2 0 0 0 0 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 0 0 0
+SEPARATION N1b_duration_inclusive 14 7 1 1 3 0 0 0 0 0 0 0 0 6 0 0 0 0 0 0 0 0 0 0 0 0 0
+SEPARATION N2_permanent_old_h 0 1 0 0 0 0 0 0 0 0 0 0 0 0 6 0 0 0 0 3 0 0 0 0 0 0 0
+SEPARATION N3_excluded_first_store_anchor 0 1 0 6 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 0 0 0 0 0 0
+SEPARATION N4_kind61_equal_store_skipped 0 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 0 0 0 0 4 0 0 0
+SEPARATION S_exit_slack_one 0 0 0 0 8 0 0 0 0 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 0 0 0
+SEPARATION NF5_late_W_minus_one 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 6 0 0 0 0 0 0 0 3 0
+SEPARATION NF2_old_counts_ignored 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 0 3
+```
+
+NF1/NF3 use the explicit reachability arguments above; they are not included
+in the killed denominator.
+
+### Self-test, compilation and damaged-decision controls
+
+```sh
+PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p0.py --section self-test "${p0_locations[@]}"
+python3 -B tests/test_pipeline_p0.py --section self-test "${p0_locations[@]}"
+```
+
+Python 3.11.7:
+
+```text
+CONTROL intended_path_rejection child_exit=2 PASS
+CONTROL separation_two_in_one child_exit=1 PASS
+CONTROL separation_one_in_two child_exit=1 PASS
+CONTROL separation_three_in_one child_exit=1 PASS
+CONTROL separation_two_in_two child_exit=1 PASS
+CONTROL separation_unrelated child_exit=1 PASS
+CONTROL separation_unreached child_exit=2 PASS
+CONTROL separation_rule_met child_exit=0 PASS
+SELF_TEST controls=24 passed=24 separation_controls=7 intended_rejection=PASS
+ELAPSED seconds=10.164 jobs=8 load_average=48.243
+EXIT 0
+```
+
+Python 3.14.7:
+
+```text
+CONTROL intended_path_rejection child_exit=2 PASS
+CONTROL separation_two_in_one child_exit=1 PASS
+CONTROL separation_one_in_two child_exit=1 PASS
+CONTROL separation_three_in_one child_exit=1 PASS
+CONTROL separation_two_in_two child_exit=1 PASS
+CONTROL separation_unrelated child_exit=1 PASS
+CONTROL separation_unreached child_exit=2 PASS
+CONTROL separation_rule_met child_exit=0 PASS
+SELF_TEST controls=24 passed=24 separation_controls=7 intended_rejection=PASS
+ELAPSED seconds=13.498 jobs=8 load_average=55.640
+EXIT 0
+```
+
+Every Python source file was read and searched for post-3.11 syntax/APIs
+(including same-quote nested f-strings, type statements, PEP 695 generics and
+itertools.batched). The one offending f-string now uses a hoisted local count.
+Compilation used fresh temporary copies of both authorised paths; a repeatable
+recipe is:
+
+```sh
+p0_compile=$(mktemp -d)
+mkdir -p "$p0_compile/tests"
+cp -R tests/pipeline_p0 "$p0_compile/tests/pipeline_p0"
+cp tests/test_pipeline_p0.py "$p0_compile/tests/test_pipeline_p0.py"
+PYENV_VERSION=3.11.7 python3 -B -m compileall -q "$p0_compile/tests/pipeline_p0" "$p0_compile/tests/test_pipeline_p0.py"
+python3 -B -m compileall -q "$p0_compile/tests/pipeline_p0" "$p0_compile/tests/test_pipeline_p0.py"
+rm -rf "$p0_compile"
 ```
 
 ```text
-SHARD_COMPARISON jobs=1,3 result_lines=34 identical=true subset_sha256=7e990a8e432fd61747166a47925233035325e4dde3bb2bf735d995c1b7826de8
+COMPILE interpreter=3.11.7 exit=0 seconds=0.077 load_average=(63.7265625, 31.92529296875, 17.38427734375)
+COMPILE interpreter=3.14.7 exit=0 seconds=0.112 load_average=(63.7265625, 31.92529296875, 17.38427734375)
 ```
-Cost: one authorised implementation round; tokens are not exposed by this
-session; gate-box hours 0. Both permitted full default attempts and the single
-long run were used. Remaining qualification: a passing full default run on the
-corrected tree, and the 3–5 minute idle-machine measurement, require a new
-authorisation beyond this brief's run cap. The capability limits are listed above.
 
-### Scope and path checks
+Each of the review's four edits was applied separately to a fresh temporary
+copy of the unit and entry point, with the original contracts linked read-only.
+The command for every edit was the corresponding `--section self-test` command
+above, run from that copy's root with the same five arguments. The real parent
+self-test exited 1 in every case; no prescribed outcome was changed.
 
-The concatenated shell quoting below passes the literal home-directory pattern
-to grep without embedding it in this document.
+| Edit | Exact change |
+|---|---|
+| rejection_absent | Replace the `unrelated rejection before intended assertion` raise in `exercise_fault.at` with `return {'absent': True}` |
+| intended_true | Insert `return True` at the start of `separation.intended` |
+| report_one_in_one | Change report's `sum(n >= 3 ...) < 2` to `sum(n >= 1 ...) < 1` |
+| rule_and_report_one_in_one | Apply the preceding report change and change `rule_met` to one history in one class |
+
+Python 3.11.7:
+
+```text
+DAMAGE rejection_absent exit=1 seconds=7.234 load_average=(58.3115234375, 39.33544921875, 22.4033203125)
+FAIL: self-test prescribed outcome: intended_path_rejection $: 2 != 0
+DAMAGE intended_true exit=1 seconds=9.294 load_average=(65.49853515625, 41.5107421875, 23.37353515625)
+FAIL: self-test prescribed outcome: separation_unrelated $: 1 != 0
+DAMAGE report_one_in_one exit=1 seconds=7.370 load_average=(70.74365234375, 42.99609375, 24.00390625)
+FAIL: self-test prescribed outcome: separation_two_in_one $: 1 != 0
+DAMAGE rule_and_report_one_in_one exit=1 seconds=7.332 load_average=(76.52880859375, 45.1650390625, 24.99560546875)
+FAIL: self-test prescribed outcome: separation_two_in_one $: 1 != 0
+```
+
+Python 3.14.7:
+
+```text
+DAMAGE rejection_absent exit=1 seconds=8.877 load_average=(82.5712890625, 47.49609375, 26.05859375)
+FAIL: self-test prescribed outcome: intended_path_rejection $: 2 != 0
+DAMAGE intended_true exit=1 seconds=12.087 load_average=(88.91796875, 50.0009765625, 27.197265625)
+FAIL: self-test prescribed outcome: separation_unrelated $: 1 != 0
+DAMAGE report_one_in_one exit=1 seconds=9.460 load_average=(94.9580078125, 52.56982421875, 28.37451171875)
+FAIL: self-test prescribed outcome: separation_two_in_one $: 1 != 0
+DAMAGE rule_and_report_one_in_one exit=1 seconds=9.752 load_average=(92.57421875, 53.4423828125, 28.9658203125)
+FAIL: self-test prescribed outcome: separation_two_in_one $: 1 != 0
+```
+
+### Measured byte identities before and after
+
+Both interpreters produced identical bytes. Each existing class below is equal
+before/after, with no changed or deleted existing history; 216 histories were
+added in new classes only. The runner prints these as separate `phase=before`
+and `phase=after` lines and fails if the manifests differ. The old 22-class
+combined digest is independently pinned on each pass.
+
+```text
+ROUND1_BEFORE histories=1152 sha256=496c9338e818e72784ff1ca4172724240aae3d60d8e3aaf0ecdbd49e1b6ff5d9
+ROUND3_BEFORE histories=2870 sha256=1f6c24db2e546e0a404feced18615ea6e66319277885d6c81de58d97ce543f01
+CORPUS_SHA256 histories=3086 sha256=ec71744e285a89aa19b48d58d1e73123acecd5d50e1a2758d81efd86d22de1ec
+ROUND3_AFTER histories=2870 sha256=1f6c24db2e546e0a404feced18615ea6e66319277885d6c81de58d97ce543f01
+CORPUS_EXISTING_UNCHANGED histories=2870 classes=22 PASS
+ROUND1_AFTER histories=1152 sha256=496c9338e818e72784ff1ca4172724240aae3d60d8e3aaf0ecdbd49e1b6ff5d9
+```
+
+| Class | Histories | SHA-256 before | SHA-256 after |
+|---|---:|---|---|
+| 1 | 144 | `b8cb70f66410a97967aac59fd90f86af36a57eb6d9c8c813bed101ac1db0664f` | `b8cb70f66410a97967aac59fd90f86af36a57eb6d9c8c813bed101ac1db0664f` |
+| 2 | 150 | `9145fe0f87e25e59e7c66d17fc25ff7b638f149121a5d49289a2e3753e0f4435` | `9145fe0f87e25e59e7c66d17fc25ff7b638f149121a5d49289a2e3753e0f4435` |
+| 3 | 156 | `ef60d2ef6f88d2d6df44e759dcdaa05090dd16c0ee42e45e707f72774d233e4a` | `ef60d2ef6f88d2d6df44e759dcdaa05090dd16c0ee42e45e707f72774d233e4a` |
+| 4 | 150 | `649a3a144fc82b28a083f629ac7f2963b876a349dec183c4f9b8f6fd7ecd0a16` | `649a3a144fc82b28a083f629ac7f2963b876a349dec183c4f9b8f6fd7ecd0a16` |
+| 5 | 144 | `22dd4692a29f6fe0927c9c39849da64529af483bc49e248ff63b13fc4d48688f` | `22dd4692a29f6fe0927c9c39849da64529af483bc49e248ff63b13fc4d48688f` |
+| 6 | 152 | `bca0cf7304f66f83d828c5c0cdc7a3a05f940c852e3ed88a4f8e6561669a19cd` | `bca0cf7304f66f83d828c5c0cdc7a3a05f940c852e3ed88a4f8e6561669a19cd` |
+| 7 | 144 | `d099b11243113775845eb5876e72ddc3cf1ed44a22b36a9ec2c4d54515f4bd7a` | `d099b11243113775845eb5876e72ddc3cf1ed44a22b36a9ec2c4d54515f4bd7a` |
+| 8 | 144 | `7376f1b008a10a64d1ba1db993ad50a878a9f4d4d571962edbf9bdab9b7c701a` | `7376f1b008a10a64d1ba1db993ad50a878a9f4d4d571962edbf9bdab9b7c701a` |
+| 9 | 150 | `48fd30e1f3d8b389b1ad6992175f80bea8d3a80a6925960472fc1a531460c4a5` | `48fd30e1f3d8b389b1ad6992175f80bea8d3a80a6925960472fc1a531460c4a5` |
+| 10 | 144 | `35cc589ab076fc999c3a209f462239206220d1903488fe6f2274f2c647bee4ca` | `35cc589ab076fc999c3a209f462239206220d1903488fe6f2274f2c647bee4ca` |
+| 11 | 144 | `db518215a38adc1bd34483df96ed3d1a9abfdacf3e47e8e905080bfd44941f6d` | `db518215a38adc1bd34483df96ed3d1a9abfdacf3e47e8e905080bfd44941f6d` |
+| 12 | 156 | `ad03c49b2e22997a104e61f9ed24223fc39895ec5b73d2b9c96b58ed19748910` | `ad03c49b2e22997a104e61f9ed24223fc39895ec5b73d2b9c96b58ed19748910` |
+| 13 | 150 | `55868d86d49457439e41ed89698571a5b11246107d44ba9cdf820041457b3619` | `55868d86d49457439e41ed89698571a5b11246107d44ba9cdf820041457b3619` |
+| 14 | 144 | `582baeee541ac120a8c828d9a98e5c963fb86c57a82f3178e53868a4fe3b81fc` | `582baeee541ac120a8c828d9a98e5c963fb86c57a82f3178e53868a4fe3b81fc` |
+| 15 | 144 | `2bbbe0ebe676f97c365fdf23e9d72a858b0e29296cce40baaed7518523a9e28c` | `2bbbe0ebe676f97c365fdf23e9d72a858b0e29296cce40baaed7518523a9e28c` |
+| 16 | 144 | `43a24dd2b43f65659df1b166ad2f54259a1fb869c7efba1fd723ae2658142722` | `43a24dd2b43f65659df1b166ad2f54259a1fb869c7efba1fd723ae2658142722` |
+| 17 | 144 | `c866c07f9086d0991cfa5567b14b3abf04687aca7db7249ca1dd927fc9da2c19` | `c866c07f9086d0991cfa5567b14b3abf04687aca7db7249ca1dd927fc9da2c19` |
+| 18 | 78 | `0a2ccebb5f682a1e4bccb542fa8b9746ebb299087797da9c0a81c73c621cd7ba` | `0a2ccebb5f682a1e4bccb542fa8b9746ebb299087797da9c0a81c73c621cd7ba` |
+| 19 | 72 | `cc1d4c7119f68f810357f09baea5d03c2af158f5506a1b9b85f3663d704e5ab5` | `cc1d4c7119f68f810357f09baea5d03c2af158f5506a1b9b85f3663d704e5ab5` |
+| 20 | 72 | `e09adafd6d4c6e6c022d9f99787893b19df3f0208c9333adf75a3ad34b0ee7d0` | `e09adafd6d4c6e6c022d9f99787893b19df3f0208c9333adf75a3ad34b0ee7d0` |
+| 21 | 72 | `a2601025726e623c5aa5f11888396b597100e2693df8f287e1b78fca5ddbd727` | `a2601025726e623c5aa5f11888396b597100e2693df8f287e1b78fca5ddbd727` |
+| 22 | 72 | `514e7d7d4ae81b238df36a528f7967ec63a24eebe285990fcb24edea3ef6fca8` | `514e7d7d4ae81b238df36a528f7967ec63a24eebe285990fcb24edea3ef6fca8` |
+| 24 | 72 | `3765631eefe9441e8534564fa015bac2ebd663e9bb48b5154e73d6ce1d31327e` | `3765631eefe9441e8534564fa015bac2ebd663e9bb48b5154e73d6ce1d31327e` |
+| 26 | 72 | `705ac8df4aa82249e0b53999693c7037a24a5edfd62fc46f102ed3c3623f7b9a` | `705ac8df4aa82249e0b53999693c7037a24a5edfd62fc46f102ed3c3623f7b9a` |
+| 27 | 72 | `7524e797a7752ccbe0386b384f581f7c9bae2bc11b818bc65b1532a05f4b82f0` | `7524e797a7752ccbe0386b384f581f7c9bae2bc11b818bc65b1532a05f4b82f0` |
+
+
+### Final scope checks
 
 ```console
 $ git status --short
  M tests/pipeline_p0/README.md
- M tests/pipeline_p0/candidate_reference.py
  M tests/pipeline_p0/mutants.py
  M tests/pipeline_p0/round2_cases.py
  M tests/pipeline_p0/round2_runtime.py
  M tests/pipeline_p0/separation.py
  M tests/test_pipeline_p0.py
-?? tests/pipeline_p0/witnesses/f1-anchor62-finished.answers.json
-?? tests/pipeline_p0/witnesses/f1c-anchor62-no-call.answers.json
-?? tests/pipeline_p0/witnesses/w1-kind61-at-h-over-closing-store.answers.json
-?? tests/pipeline_p0/witnesses/w10-span-at-exit-stamp.answers.json
-?? tests/pipeline_p0/witnesses/w11-successor-first-span-at-exit-stamp.answers.json
-?? tests/pipeline_p0/witnesses/w12-successor-span-above-exit.answers.json
-?? tests/pipeline_p0/witnesses/w13-span-below-exit-with-successor.answers.json
-?? tests/pipeline_p0/witnesses/w14-kind61-at-h-unknown-start.answers.json
-?? tests/pipeline_p0/witnesses/w15-anchor62-flip.answers.json
-?? tests/pipeline_p0/witnesses/w16-anchor62-flip-three-cuts.answers.json
-?? tests/pipeline_p0/witnesses/w1b-single-cut.answers.json
-?? tests/pipeline_p0/witnesses/w1c-kind61-above-h.answers.json
-?? tests/pipeline_p0/witnesses/w1d-other-pid-first.answers.json
-?? tests/pipeline_p0/witnesses/w2-h-from-kind60-hook3.answers.json
-?? tests/pipeline_p0/witnesses/w5-overlap-above-h-same-batch.answers.json
-?? tests/pipeline_p0/witnesses/w6-overlap-across-cuts.answers.json
-?? tests/pipeline_p0/witnesses/w7-second-outcome-at-h.answers.json
-?? tests/pipeline_p0/witnesses/w8-hook4-at-h-after-cut.answers.json
-?? tests/pipeline_p0/witnesses/w9-exit-below-old-diagnostic.answers.json
-$ grep -rl /"Users"/ tests/pipeline_p0 tests/test_pipeline_p0.py | wc -l
-0
 $ git diff --check
 (no output; exit 0)
+$ grep -rl /"Users"/ tests/pipeline_p0 tests/test_pipeline_p0.py | wc -l
+0
 ```
+
+The concatenated shell quoting above passes the requested home-path pattern
+without embedding it in this document. The actual literal-pattern command also
+printed 0. All nine prior cannot-reach bullets remain verbatim. Existing history
+bytes, references, frozen answers and witness pins are unchanged.
+
+One authorised implementation round; about 38 wall-clock minutes; gate-box
+hours 0. The optional `--long` run was not used. There is no idle-machine timing
+claim. The requested subject, blank line and short body are in
+`.codex-commit-msg`; the dispatch wrapper owns the commit. No PR or push.
