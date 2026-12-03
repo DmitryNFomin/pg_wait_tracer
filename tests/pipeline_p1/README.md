@@ -25,6 +25,40 @@ The algorithm uses C11; scratch files use POSIX mkstemp/read/write/lseek/close/
 unlink. No stdio buffer, qsort workspace, mmap or library sorting allocation is
 hidden in the engine.
 
+## Runner modes and qualification
+
+Without arguments, the runner builds the clean product and driver with the caller's
+CC/CFLAGS and `-Werror`, qualifies the independent reference/frozen answers, and
+runs every product check at the registered seed and counts: differential and hostile
+corpora, coverage, prefixes/properties/protocol where applicable, resources/failure
+injection, cleanup/nonpublication, clean witness configurations, and deterministic
+scale shapes with their original counters and bounds. `PRODUCT_STAGES` lists the
+shared product manifest; the setup build/reference/frozen checks precede it in both
+modes. `--test-mode-completeness` probes the actual dispatcher with spies in both
+modes. Unit mode runs no mutants or harness self-test controls and finishes with
+`MODE=unit MUTANTS=NOT_RUN SELF_TEST=NOT_RUN`.
+Historical command/output records below predate this split; use `--all` with
+those commands when mutation and self-test qualification is intended.
+
+`--all` adds every contract/product mutant and every harness self-test control,
+then finishes with `MODE=all MUTANTS=<killed>/<total> SELF_TEST=PASS`. Steps 26–30
+assert that exact final line (including the expected counts), and run self-test
+once inside `--all`. Mutation and harness qualification is gated by these check
+steps and the hosted Linux full-check, not by the unit tier. The lead records a
+full `--all` qualification per unit on EL8 gcc 8.5 and Ubuntu gcc 13, with normal
+and supported sanitizer flags, per revision of the unit, its tests, consumed
+references/witnesses or compiler/runtime image. This is a qualification record,
+not a gate. Linux qualification is owed to the lead; Mac results cannot replace it.
+
+All subprocess timeouts are 1,800-second hang detectors, not performance budgets.
+No deadline counts as a mutant kill or a complexity assertion. No runner schedules
+more than four busy child processes at once, including nested shards and controls.
+
+The clean witness stage preserves all fourteen configurations and assertions
+previously reached through `mutant_run`, including exact injected refusals.
+Product and qualification stages run sequentially.
+
+
 ## Memory and scratch ownership
 
 Two allocations pass through the caller's vtable:
@@ -151,8 +185,8 @@ with exactly two allocations and no charge growth after open. Each case prints
 removed afterwards. Timings include load averages and are printed only in the
 default run. Explicit `--long` additionally requires each doubling at most
 2.4 times the prior wall time and 16 million records under 60 seconds; failures
-are reported without retries or tolerance. The no-argument unit-list invocation
-runs the same complete qualification as `--all`.
+are reported without retries or tolerance. The no-argument unit-list invocation runs every clean-product check;
+`--all` adds mutant and harness qualification.
 
 ## Mutants and controls
 
@@ -184,3 +218,23 @@ expected ordering (1), compiler failure (2), crash (2), empty generation (1),
 disabled allocation charging (1), missing anchor (2), duplicate anchor (2), and
 unreachable mutation (2). The parent succeeds only when each child has its exact
 exit and intended marker; controls may not claim mutant kills.
+
+## Integration round 2 measurements (2026-12-03)
+
+Ten-core Mac; Python 3.11.7. Unit commands used CFLAGS unset, with CC unset
+(`cc`, Apple clang 17) and then `CC=/opt/homebrew/bin/gcc-16`. The full
+qualification used CC unset and
+`CFLAGS=' -fsanitize=address,undefined -fno-omit-frame-pointer'`.
+Load is the one-minute average at command completion; these are loaded timings,
+not idle estimates. Every row exited 0.
+
+| Command | Seconds | Load average |
+|---|---:|---:|
+| `PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p1.py` (cc unit) | 63.182 | 9.579 |
+| `PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p1.py` (gcc-16 unit) | 95.757 | 22.840 |
+| `PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p1.py --all --seed 202612021 --generated 4096` (core_cflags) | 83.134 | 7.020 |
+
+Both unit runs ended with `MODE=unit MUTANTS=NOT_RUN SELF_TEST=NOT_RUN`.
+The full run ended with `MODE=all MUTANTS=14/14 SELF_TEST=PASS`.
+Mutant kills before/current: 14/14; self-test controls before/current:
+10/10. Mutation recipes are byte-identical to `5a85fa3e`.

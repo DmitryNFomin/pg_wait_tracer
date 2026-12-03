@@ -9,6 +9,46 @@ statements onto separate lines for gcc. The public header is byte-identical.
 The final commands and measured results are recorded below. This is a byte
 reader qualification, not a writer, kernel, live publication or persistence gate.
 
+## Runner modes and qualification
+
+Without arguments, the runner builds the clean product and driver with the caller's
+CC/CFLAGS and `-Werror`, qualifies the independent reference/frozen answers, and
+runs every product check at the registered seed and counts: differential and hostile
+corpora, coverage, prefixes/properties/protocol where applicable, resources/failure
+injection, cleanup/nonpublication, clean witness configurations, and deterministic
+scale shapes with their original counters and bounds. `PRODUCT_STAGES` lists the
+shared product manifest; the setup build/reference/frozen checks precede it in both
+modes. `--test-mode-completeness` probes the actual dispatcher with spies in both
+modes. Unit mode runs no mutants or harness self-test controls and finishes with
+`MODE=unit MUTANTS=NOT_RUN SELF_TEST=NOT_RUN`.
+Historical command/output records below predate this split; use `--all` with
+those commands when mutation and self-test qualification is intended.
+
+`--all` adds every contract/product mutant and every harness self-test control,
+then finishes with `MODE=all MUTANTS=<killed>/<total> SELF_TEST=PASS`. Steps 26–30
+assert that exact final line (including the expected counts), and run self-test
+once inside `--all`. Mutation and harness qualification is gated by these check
+steps and the hosted Linux full-check, not by the unit tier. The lead records a
+full `--all` qualification per unit on EL8 gcc 8.5 and Ubuntu gcc 13, with normal
+and supported sanitizer flags, per revision of the unit, its tests, consumed
+references/witnesses or compiler/runtime image. This is a qualification record,
+not a gate. Linux qualification is owed to the lead; Mac results cannot replace it.
+
+All subprocess timeouts are 1,800-second hang detectors, not performance budgets.
+No deadline counts as a mutant kill or a complexity assertion. No runner schedules
+more than four busy child processes at once, including nested shards and controls.
+
+The clean witness stage retains every adapter/product configuration and expected
+answer formerly inside `mutants()`, including every-byte and special-option cases.
+It also retains all 32 clean comparisons preceding the generated-feature control's
+negative coverage assertion, including its four repaired first-flag probes.
+The product arm uses at most two driver workers, scales one and mutants one.
+Self-test starts after both shards join; linear-index, retraction-all-later,
+surviving-linear and generated-feature controls run two at a time, then the short
+controls run at most four at a time. `--workers 1` or `--workers 2` changes only
+scheduling; output and qualification counts are independent of that choice.
+
+
 ## Authorization and starting state
 
 The supplied live comment listing for issue #1007 was:
@@ -254,18 +294,12 @@ execution failures must publish no staged result.
 
 ## Registered execution and contradiction-heavy scale
 
-The default command is `python3 -B tests/test_pipeline_p5.py --all --seed
-202612025 --generated 1024`. It retains every semantic, prefix, property,
-mutation, resource, scale and self-test check. To keep the registered step
-within its time budget, `--scales-only`, `--self-test` and `--mutants-only` execute in three
-independent subprocess shards alongside the semantic/property arm. Each uses
-its own candidate build and scratch; CC/CFLAGS and reference locations are
-forwarded. Output is printed in deterministic shard order, and any failing
-shard fails the complete command. Standalone shard commands remain available.
-Self-test children run four at a time, starting the expensive index/coverage
-controls first, with ordered output and exact status/marker checks; their build, reference
-and scratch state remain separate.
-The check step also invokes the standalone self-test explicitly.
+The registered qualification command is `python3 -B tests/test_pipeline_p5.py
+--all --seed 202612025 --generated 1024`. Unit mode omits only mutant and harness
+qualification; all clean product checks remain. Scale and mutant shards run
+alongside the semantic/property arm within the four-child allocation documented
+above. CC/CFLAGS and checkpoint locations are forwarded; output remains ordered
+and every failure propagates. Harness controls run once after shards join.
 
 The new contradiction-heavy shape has N=C=10,000. All candidates precede
 10,000 trusted late records, each contradicting candidate 1. The driver also
@@ -600,3 +634,36 @@ SEARCHED: pure_checkpoint.c, tests/pipeline_p5 and test_pipeline_p5.py.
 NOT SEARCHED: unrelated repository files for this literal check.
 
 Implementation rounds used in this dispatch: 1. Wall-clock at 2026-12-03 08:03:49 UTC: 167.81 minutes; load_average=(3.4228515625, 3.80615234375, 4.267578125). Authorized limit: 300 minutes. All numbered items are complete.
+
+## Integration round 2 measurements (2026-12-03)
+
+Ten-core Mac; Python 3.11.7. Unit commands used CFLAGS unset, with CC unset
+(`cc`, Apple clang 17) and then `CC=/opt/homebrew/bin/gcc-16`. The full
+qualification used CC unset and
+`CFLAGS=' -fsanitize=address,undefined -fno-omit-frame-pointer'`.
+Load is the one-minute average at command completion; these are loaded timings,
+not idle estimates. Every row exited 0.
+
+| Command | Seconds | Load average |
+|---|---:|---:|
+| `PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p5.py` (cc unit) | 84.470 | 11.242 |
+| `PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p5.py` (gcc-16 unit) | 91.761 | 11.728 |
+| `PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p5.py --all --seed 202612025 --generated 1024` (core_cflags) | 254.957 | 9.008 |
+
+Both unit runs ended with `MODE=unit MUTANTS=NOT_RUN SELF_TEST=NOT_RUN`.
+The full run ended with `MODE=all MUTANTS=92/92 SELF_TEST=PASS`.
+Mutant kills before/current: 92/92; self-test controls before/current:
+21/21. Mutation recipes are byte-identical to `5a85fa3e`.
+
+These unit timings include the 32 clean-reader comparisons from the
+generated-feature control, including its four repaired first-flag probes.
+
+The exact registered step-30 command (including its final-line assertion) also
+exited 0 under 20 concurrent `yes > /dev/null` processes, twice this host's
+10 CPUs. Command duration: 349.151 seconds; load average reached
+87.951 (one-minute), 52.898 (five-minute), 32.583 (fifteen-minute).
+The final one-minute load was 61.529. Summary:
+`MODE=all MUTANTS=92/92 SELF_TEST=PASS`; all 21 controls passed, including the
+linear-index, retraction-all-later, surviving-linear and generated-feature
+controls. All 20 synthetic load processes were stopped in the controller's
+finally block and reaped (SIGTERM status -15). No timeout or retry occurred.

@@ -23,6 +23,10 @@ import tempfile
 import time
 
 sys.dont_write_bytecode = True
+# Hang detector only, not a budget: allow severe machine contention.
+HANG_TIMEOUT = 1800
+from pipeline_modes import execute_products, verify_modes, finish_mode
+
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = ROOT / 'contracts/pure-waits-v1'
 MAX = 2**64-1
@@ -93,7 +97,7 @@ def build(directory, *, scale=False, plain=False):
                ([] if scale or plain else shlex.split(os.environ.get('CFLAGS', ''))) +
                ['-include', str(directory / 'work_counter.h'), '-I' + str(directory), str(directory / 'driver.c'), str(directory / 'pure_stream.c'),
                 str(directory / 'pure_waits.c'), '-o', str(directory / 'driver')])
-    result = subprocess.run(command, capture_output=True, text=True, timeout=90)
+    result = subprocess.run(command, capture_output=True, text=True, timeout=HANG_TIMEOUT)
     if result.returncode:
         raise Infrastructure('BUILD_ERROR (not a kill): ' + result.stdout + result.stderr)
     return directory / 'driver'
@@ -129,7 +133,7 @@ def execute_request(binary, request, slots, *, validate_checks=True, direct_reso
     with tempfile.TemporaryFile() as output:
         request.seek(0)
         result = subprocess.run([str(binary)] + (['--direct-resource'] if direct_resource else []), stdin=request, stdout=output, stderr=subprocess.PIPE,
-                                timeout=120, cwd=binary.parent)
+                                timeout=HANG_TIMEOUT, cwd=binary.parent)
         if result.returncode:
             raise Infrastructure(f'CRASH/PROTOCOL exit={result.returncode} (not a kill): ' +
                                  result.stderr.decode(errors='replace'))
@@ -485,6 +489,7 @@ def extra_mutants(work, binary, stream, waits, corpora):
         for message in pool.map(evaluate, definitions):
             print(message, flush=True)
     print('EXTRA_MUTANTS killed=5 survived=0 invalid=0', flush=True)
+    return len(definitions)
 
 
 WORK_CONSTANTS = {"calls": 20, "store_reads": 18, "indexed_conflicts": 64}
@@ -530,7 +535,7 @@ def scale_test(work, stream, waits, *, timing=False, quadratic=False, regression
             started = time.monotonic()
             result = subprocess.run([str(binary), '--scale', shape, str(count)] +
                                     ([] if quadratic else [str(WORK_CONSTANTS[shape]*count)]), capture_output=True,
-                                    text=True, timeout=120, cwd=directory)
+                                    text=True, timeout=HANG_TIMEOUT, cwd=directory)
             seconds = time.monotonic()-started
             if result.returncode == 1 and 'WORK_LIMIT' in result.stderr:
                 raise AssertionError(f'WORK constant {shape}: ' + result.stderr.strip())
@@ -549,7 +554,7 @@ def scale_test(work, stream, waits, *, timing=False, quadratic=False, regression
         upstream, expected = reference(fixture, stream, waits)
         require(upstream['status'] == 'VALID', 'SCALE reference admission')
         result = subprocess.run([str(binary), '--scale', shape, str(reference_count), '--objects'], capture_output=True,
-                                text=True, timeout=120, cwd=directory)
+                                text=True, timeout=HANG_TIMEOUT, cwd=directory)
         if result.returncode or result.stderr:
             raise Infrastructure('SCALE object driver failure: ' + result.stderr)
         require(canonical(json.loads(result.stdout)) == canonical(expected), 'SCALE complete reference difference ' + shape)
@@ -558,7 +563,7 @@ def scale_test(work, stream, waits, *, timing=False, quadratic=False, regression
 
 
 def resources(binary, fixtures):
-    api = subprocess.run([str(binary), '--api-test'], capture_output=True, text=True, timeout=30, cwd=binary.parent)
+    api = subprocess.run([str(binary), '--api-test'], capture_output=True, text=True, timeout=HANG_TIMEOUT, cwd=binary.parent)
     require(api.returncode == 0 and api.stdout == 'API PASS\n' and not api.stderr,
             'API sentinel/refusal argument check: ' + api.stdout + api.stderr)
     fixture = max(fixtures.values(), key=lambda f: len(f['records']))
@@ -680,6 +685,21 @@ def baseline_binary(work):
     return work / 'clean' / 'driver'
 
 
+def separating_witnesses(work, fixtures, expected, baseline, stream, waits):
+    fixtures, expected, baseline = dict(fixtures), dict(expected), dict(baseline)
+    for fixture in (CASES.exit_stamp_witness(), CASES.barrier_tie_witness()):
+        name = fixture['id']
+        fixtures[name] = fixture
+        upstream, expected[name] = reference(fixture, stream, waits)
+        require(upstream['status'] == 'VALID', 'separating witness admission ' + name)
+        baseline[name] = run(baseline_binary(work), [fixture])[0]
+        require(baseline[name]['exec'] == 'OK' and
+                canonical(baseline[name]['result']) == canonical(expected[name]),
+                'separating witness difference ' + name)
+    print('WITNESSES separating=2 PASS', flush=True)
+    return fixtures, expected, baseline
+
+
 def mutants(work, fixtures, expected, baseline, stream, waits, corpora=()):
     definitions = module(ROOT / 'tests/pipeline_p2/mutants.py', 'pipeline_p2_mutants').MUTANTS
     unavailable = module(ROOT / 'tests/pipeline_p2/mutants.py', 'pipeline_p2_exceptions').UNEXPRESSIBLE
@@ -694,19 +714,14 @@ def mutants(work, fixtures, expected, baseline, stream, waits, corpora=()):
         mutant_id = row[1].strip()
         require(sum(n.split('.')[0] == mutant_id for n in names) == row[2].count(';')+1,
                 'WM semicolon variants differ for ' + mutant_id)
-    fixtures, expected, baseline = dict(fixtures), dict(expected), dict(baseline)
-    for fixture in (CASES.exit_stamp_witness(), CASES.barrier_tie_witness()):
-        name = fixture['id']
-        fixtures[name] = fixture
-        upstream, expected[name] = reference(fixture, stream, waits)
-        require(upstream['status'] == 'VALID', 'separating witness admission ' + name)
-        baseline[name] = run(baseline_binary(work), [fixture])[0]
+    fixtures, expected, baseline = separating_witnesses(work, fixtures, expected, baseline, stream, waits)
     print('CONTRACT_MUTANTS scope=named-witness-only frozen=95 separating=2', flush=True)
     count = mutant_run(work, definitions, fixtures, expected, baseline, stream, waits)
     for name, reason in unavailable.items():
         label = 'EQUIVALENT' if name == 'M59.1' else 'NOT_EXPRESSIBLE'
         print(f'{name} {label} reason={reason}', flush=True)
     print(f'MUTANTS ids=96 variants=141 killed={count} survived=0 invalid=0 not_expressible={len(unavailable)-1} equivalent=1', flush=True)
+    return count
 
 
 def control(work, name, fixtures, expected, baseline, stream, waits, binary):
@@ -780,7 +795,7 @@ def self_test():
     def evaluate_control(item):
         name, wanted, marker = item
         result = subprocess.run([sys.executable, '-B', str(Path(__file__).resolve()), '--control', name],
-                                capture_output=True, text=True, timeout=120, cwd=ROOT)
+                                capture_output=True, text=True, timeout=HANG_TIMEOUT, cwd=ROOT)
         require(result.returncode == wanted and marker in result.stdout and ' KILLED ' not in result.stdout,
                 f'SELF_TEST {name} wanted={wanted} actual={result.returncode} {result.stdout} {result.stderr}')
         lines = []
@@ -802,6 +817,23 @@ def self_test():
     print('SELF_TEST PASS', flush=True)
 
 
+def product_checks(work, binary, plain, fixtures, expected, baseline, stream, waits, args, corpora):
+    return [
+        ('differential', lambda: corpora.append(differential(binary, args.seed, args.generated, stream, waits, work))),
+        ('randomized', lambda: corpora.append(randomized(binary, stream, waits, work, plain))),
+        ('hostile', lambda: corpora.append(hostile(binary, plain, work))),
+        ('resources', lambda: resources(binary, fixtures)),
+        ('witnesses', lambda: separating_witnesses(work, fixtures, expected, baseline, stream, waits)),
+        ('scales', lambda: scale_test(work, stream, waits)),
+    ]
+
+
+def dispatch_product(stages, all_mode, invoke):
+    # Both modes walk this one product manifest; qualification is added outside it.
+    for name, check in stages:
+        invoke(name, check)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--all', action='store_true')
@@ -816,9 +848,15 @@ def main(argv=None):
     parser.add_argument('--fixtures', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--mutants-only', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--control', help=argparse.SUPPRESS)
+    parser.add_argument('--test-mode-completeness', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     started = time.monotonic()
+    mode_complete = False
+    killed = extra_killed = 0
     try:
+        if args.test_mode_completeness:
+            verify_modes(product_checks(None, None, None, None, None, None, None, None, args, []), dispatch_product)
+            return 0
         with tempfile.TemporaryDirectory(prefix='pgwt-pipeline-p2-') as tmp:
             work = Path(tmp)
             stream, waits = oracle_modules()
@@ -847,25 +885,31 @@ def main(argv=None):
             elif args.mutants_only:
                 mutants(work, fixtures, expected, baseline, stream, waits)
             elif not args.fixtures:
-                diff = differential(binary, args.seed, args.generated, stream, waits, work)
-                rand = randomized(binary, stream, waits, work, plain)
-                adversarial = hostile(binary, plain, work)
-                resources(binary, fixtures)
-                mutants(work, fixtures, expected, baseline, stream, waits, (diff, rand, adversarial))
-                extra_mutants(work, binary, stream, waits,
-                              (rand, adversarial, diff, frozen_corpus(work / 'extra-union', fixtures, expected)))
-                self_test()
-                scale_test(work, stream, waits)
+                corpora = []
+                execute_products(product_checks(work, binary, plain, fixtures, expected, baseline,
+                                                stream, waits, args, corpora), args.all, dispatch_product)
+                if args.all:
+                    diff, rand, adversarial = corpora
+                    killed = mutants(work, fixtures, expected, baseline, stream, waits, corpora)
+                    extra_killed = extra_mutants(work, binary, stream, waits,
+                                  (rand, adversarial, diff, frozen_corpus(work / 'extra-union', fixtures, expected)))
+                    require(killed == 138, 'incomplete contract mutant count')
+                    self_test()
+                mode_complete = True
             print('IDENTITY nonmutation=PASS refusal_nonleakage=PASS', flush=True)
         return 0
     except AssertionError as error:
+        mode_complete = False
         print('FAIL ' + str(error), flush=True)
         return 1
     except (OSError, ValueError, ImportError, Infrastructure, subprocess.SubprocessError) as error:
+        mode_complete = False
         print('INFRASTRUCTURE ' + str(error), flush=True)
         return 2
     finally:
         print(f'ELAPSED seconds={time.monotonic()-started:.3f} load_average={os.getloadavg()[0]:.2f}', flush=True)
+        if mode_complete:
+            finish_mode(args.all, killed + extra_killed, 143)
 
 
 if __name__ == '__main__':

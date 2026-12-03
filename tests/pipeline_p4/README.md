@@ -10,6 +10,43 @@ The eight owned files are the two production files, `test_pipeline_p4.py`, and
 this directory's `driver.c`, `adapter.c`, `cases.py`, `mutants.py`, `README.md`.
 Registration and other units' existing files are outside this unit.
 
+## Runner modes and qualification
+
+Without arguments, the runner builds the clean product and driver with the caller's
+CC/CFLAGS and `-Werror`, qualifies the independent reference/frozen answers, and
+runs every product check at the registered seed and counts: differential and hostile
+corpora, coverage, prefixes/properties/protocol where applicable, resources/failure
+injection, cleanup/nonpublication, clean witness configurations, and deterministic
+scale shapes with their original counters and bounds. `PRODUCT_STAGES` lists the
+shared product manifest; the setup build/reference/frozen checks precede it in both
+modes. `--test-mode-completeness` probes the actual dispatcher with spies in both
+modes. Unit mode runs no mutants or harness self-test controls and finishes with
+`MODE=unit MUTANTS=NOT_RUN SELF_TEST=NOT_RUN`.
+Historical command/output records below predate this split; use `--all` with
+those commands when mutation and self-test qualification is intended.
+
+`--all` adds every contract/product mutant and every harness self-test control,
+then finishes with `MODE=all MUTANTS=<killed>/<total> SELF_TEST=PASS`. Steps 26–30
+assert that exact final line (including the expected counts), and run self-test
+once inside `--all`. Mutation and harness qualification is gated by these check
+steps and the hosted Linux full-check, not by the unit tier. The lead records a
+full `--all` qualification per unit on EL8 gcc 8.5 and Ubuntu gcc 13, with normal
+and supported sanitizer flags, per revision of the unit, its tests, consumed
+references/witnesses or compiler/runtime image. This is a qualification record,
+not a gate. Linux qualification is owed to the lead; Mac results cannot replace it.
+
+All subprocess timeouts are 1,800-second hang detectors, not performance budgets.
+No deadline counts as a mutant kill or a complexity assertion. No runner schedules
+more than four busy child processes at once, including nested shards and controls.
+
+The clean supplemental fixtures retain the original tiny-buffer configurations,
+including the excluded-FIRST_FLAG prefix witness and its pinned checkpoint answer.
+The product arm uses one child, scales use one, and the mutant shard uses at most
+two. Self-test starts after both shards join and uses at most four children.
+`--workers 1` or `--workers 2` changes scheduling only; witnesses, counts, answers
+and ordered results are unchanged. Mutation candidates still omit sanitizer flags.
+
+
 ## Algorithm and ownership
 
 1. Scan physical records, decode all eleven fields, collect local/run/terminal
@@ -83,7 +120,7 @@ from candidate normalization.
 The runner compiles temporary copies outside the checkout with `${CC:-cc}`,
 `-std=c11`, warning errors, and supplied CFLAGS. The clean binary keeps the
 requested ASan/UBSan instrumentation. Mutants remove `-fsanitize=...` and run
-four at a time; each has private source, adapter state and scratch. Identical immutable
+at most two at a time in the registered shard; each has private source, adapter state and scratch. Identical immutable
 translation units may reuse compiled objects within that temporary run; each
 changed translation unit is recompiled and every mutant is linked by the
 compiler. Cached objects are published by atomic rename; decisions and printed
@@ -769,11 +806,34 @@ commit; `.codex-commit-msg` contains the requested subject and a short body.
 
 ## Integration scheduling
 
-The default full command retains every existing check. Its scale-only and
-self-test commands run in separate subprocess arms alongside the semantic,
-mutation and fault checks. Each arm has its own build, reference state and
-scratch, inherits CC/CFLAGS, and must return success; output is printed in
-fixed arm order. Explicit long qualification keeps its original sequential
-orchestration. The registered step also runs the standalone self-test.
-Temporary C mutants remove indentation only outside protected tokens,
-avoiding GCC misleading-indentation errors after statement splitting.
+The product manifest is shared by unit and `--all` modes. A scale shard runs
+alongside product checks; `--all` also starts a mutant shard with at most two
+workers. Harness controls run once after the shards join. Shards retain private
+builds, references and scratch and propagate every failure. Temporary C mutants
+remove indentation only outside protected tokens to preserve GCC warning checks.
+
+## Integration round 2 measurements (2026-12-03)
+
+Ten-core Mac; Python 3.11.7. Unit commands used CFLAGS unset, with CC unset
+(`cc`, Apple clang 17) and then `CC=/opt/homebrew/bin/gcc-16`. The full
+qualification used CC unset and
+`CFLAGS=' -fsanitize=address,undefined -fno-omit-frame-pointer'`.
+Load is the one-minute average at command completion; these are loaded timings,
+not idle estimates. Every row exited 0.
+
+| Command | Seconds | Load average |
+|---|---:|---:|
+| `PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p4.py` (cc unit) | 63.051 | 10.878 |
+| `PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p4.py` (gcc-16 unit) | 75.536 | 13.091 |
+| `PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p4.py --all --seed 202612024 --generated 4096 --checkpoint-reference contracts/pure-checkpoint-v1/reference` (core_cflags) | 240.998 | 9.169 |
+
+Both unit runs ended with `MODE=unit MUTANTS=NOT_RUN SELF_TEST=NOT_RUN`.
+The full run ended with `MODE=all MUTANTS=230/230 SELF_TEST=PASS`.
+Mutant kills before/current: 230/230; self-test controls before/current:
+16/16. Mutation recipes are byte-identical to `5a85fa3e`.
+
+The registered step completed in 240.998 seconds under load (13.077 at start,
+9.169 at completion), within five minutes on this ten-core host. The one-worker
+mutant arm exited 0 in 215.012 seconds at load 14.104; its 230 ordered kill lines
+are identical to the two-worker arm, SHA-256
+`d564b4476b3a81ad65e9968a94363dcacde68cb8ba4a4a171f75816c8ab2a14d`.

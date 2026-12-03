@@ -25,6 +25,10 @@ import tempfile
 import time
 
 sys.dont_write_bytecode=True
+# Hang detector only, not a budget: allow severe machine contention.
+HANG_TIMEOUT = 1800
+from pipeline_modes import execute_products, verify_modes, finish_mode, shard_result, collect_shard, mutation_count
+
 ROOT=Path(__file__).resolve().parents[1]
 CONTRACT=ROOT/'contracts/pure-checkpoint-v1'
 MAX=2**64-1
@@ -86,10 +90,10 @@ def build(directory):
         if name=='driver.c': content+=(directory/'adapter.c').read_bytes()
         obj=cache/(hashlib.sha256(content).hexdigest()+'.o')
         if not obj.exists():
-            proc=subprocess.run(compiler+flags+['-I'+str(directory),'-c',str(directory/name),'-o',str(obj)],capture_output=True,text=True,timeout=90)
+            proc=subprocess.run(compiler+flags+['-I'+str(directory),'-c',str(directory/name),'-o',str(obj)],capture_output=True,text=True,timeout=HANG_TIMEOUT)
             if proc.returncode: raise Infrastructure('BUILD_ERROR (not a kill): '+proc.stdout+proc.stderr)
         objects.append(str(obj))
-    proc=subprocess.run(compiler+flags+objects+['-o',str(directory/'driver')],capture_output=True,text=True,timeout=90)
+    proc=subprocess.run(compiler+flags+objects+['-o',str(directory/'driver')],capture_output=True,text=True,timeout=HANG_TIMEOUT)
     if proc.returncode: raise Infrastructure('BUILD_ERROR (not a kill): '+proc.stdout+proc.stderr)
     return directory/'driver'
 
@@ -119,7 +123,7 @@ def run(binary,inputs,*,limit=1073741824,fail_at=MAX,alloc_code=2,chunk=0,mode=0
         h=[len(data),limit,fail_at,alloc_code,chunk,io_kind,io_index,io_mode,mode,buffer,fan_in,inspect,held,len(chunks),scale,projects]
         wire+=struct.pack('<16Q',*h)+struct.pack('<'+'Q'*len(chunks),*chunks)+data
     with tempfile.TemporaryDirectory(prefix='call-',dir=binary.parent/'scratch') as scratch:
-        proc=subprocess.run([str(binary),scratch],input=wire,capture_output=True,timeout=240)
+        proc=subprocess.run([str(binary),scratch],input=wire,capture_output=True,timeout=HANG_TIMEOUT)
     if proc.returncode: raise Infrastructure(f'CRASH/PROTOCOL exit={proc.returncode} (not a kill): '+proc.stderr.decode(errors='replace'))
     stderr=proc.stderr.decode(errors='replace')
     if any(not x.startswith('RESOURCE_LIMIT limit=') for x in stderr.splitlines()): raise Infrastructure('driver stderr '+stderr)
@@ -356,6 +360,35 @@ def adapter_answer(adapter,fixture,binary,oracle):
     return answer
 
 
+def witness_checks(binary,inputs,oracle,fixtures,round_):
+    definitions=mutation_definitions()
+    selected=[d for d in definitions.MUTANTS if round_==2 or int(d['name'][1:3])<=32]
+    for definition in selected+definitions.PRODUCT:
+        name=definition['name']
+        if definition.get('kind')=='adapter':
+            fixture=next(f for key,f in fixtures.items() if key.split('-')[0]==definition['witness'])
+            try: wanted=[reference(oracle.fixture_bytes(fixture),oracle)]
+            except oracle.Malformed: wanted=[oracle.initial_result('MALFORMED_FIXTURE')]
+            compare(adapter_answer(CASES,fixture,binary,oracle),wanted,name+' baseline')
+        else:
+            raw=inputs[definition['witness']];options=definition.get('options',{})
+            wanted=([reference(raw[:i],oracle) for i in range(len(raw)+1)]
+                    if options.get('mode',0)==1 else [reference(raw,oracle)])
+            compare(run(binary,[raw],**options)[0],wanted,name+' baseline')
+    # The generated-feature negative control compares these clean-product
+    # inputs before rejecting missing coverage. Preserve those comparisons in
+    # unit mode too, including the four repaired first-flag probe containers.
+    generated=list(CASES.generated(202612025,32,STREAM))
+    for index,fixture in enumerate(generated):
+        label,probe=CASES.fault_probe(index,'firstflag-excluded')
+        raw=CASES.encode(probe if label=='firstflag-excluded' else fixture,oracle)
+        points=CASES.boundaries(raw)
+        chunks=[b-a for a,b in zip(points,points[1:])]
+        actual=run(binary,[raw],mode=2,lists=[chunks],held=True)[0]
+        compare(actual,[reference(raw[:i],oracle) for i in points],'GENERATED_FEATURE baseline '+str(index))
+    print(f'WITNESSES configurations={len(selected)+len(definitions.PRODUCT)} generated_feature_cases=32 PASS',flush=True)
+
+
 def mutants(work,binary,inputs,oracle,fixtures,round_=2):
     definitions=mutation_definitions()
     selected=[d for d in definitions.MUTANTS if round_==2 or int(d['name'][1:3])<=32]
@@ -381,6 +414,7 @@ def mutants(work,binary,inputs,oracle,fixtures,round_=2):
             print(name+' KILLED witness='+definition['witness']+' assertion='+definition['assertion'],flush=True)
     print(f'MUTATION_VARIANTS contract={len(selected)} product={len(definitions.PRODUCT)}',flush=True)
     print(f'MUTANTS ids={len({d["name"].split(".")[0] for d in selected})} alternatives=ALL product={len(definitions.PRODUCT)} survived=0 invalid=0',flush=True)
+    return len(selected)+len(definitions.PRODUCT)
 
 
 WRITER_NAMES=('BASELINE_INVALID','BARRIER_UNQUALIFIED','BARRIER_FAILED','INVENTORY_UNAVAILABLE','INVENTORY_CHANGED','COUNTER_UNAVAILABLE','COUNTER_DISCONTINUITY','RECORD_LOSS','ADMISSION_REFUSED','STORE_SITE_MISSING','POINTER_COVERAGE_UNKNOWN','POINTER_ZERO_GUARD','POINTER_TRACKING_FAILED','PROGRAM_SKIPPED','SETTINGS_UNAVAILABLE','SETTINGS_CHANGED','SETTING_UNSAFE','READER_ERROR','WRITE_ERROR','DRAIN_INCOMPLETE','SYNC_FAILED','STREAM_PREFIX_INVALID','ADDRESS_GAP','MISSING_WAKE','PREVIOUS_FAILURE','BARRIER_AUDIT_FAILED','READER_EVIDENCE_UNAVAILABLE','WRITER_EVIDENCE_UNAVAILABLE')
@@ -716,7 +750,7 @@ def self_test(args):
         name,want,marker=item
         command=[sys.executable,'-B',str(Path(__file__).resolve()),'--control',name,'--workers','1']
         for flag in ('checkpoint-contract','checkpoint-reference','checkpoint-answers'): command += ['--'+flag,str(getattr(args,flag.replace('-','_')))]
-        proc=subprocess.run(command,capture_output=True,text=True,timeout=120,cwd=ROOT)
+        proc=subprocess.run(command,capture_output=True,text=True,timeout=HANG_TIMEOUT,cwd=ROOT)
         require(proc.returncode==want and marker in proc.stdout and ' KILLED ' not in proc.stdout,
             f'SELF_TEST {name} wanted={want} actual={proc.returncode}: '+proc.stdout+proc.stderr)
         lines=[]
@@ -725,19 +759,17 @@ def self_test(args):
                 if line.startswith(('SCALE ','FAIL ')): lines.append('CONTROL '+name+' '+line)
         lines.append(f'CONTROL {name} exit={proc.returncode} PASS')
         return lines
-    # Children own separate candidate builds, reference state and scratch.
-    # Four compiler workers fit alongside the other qualification arms.
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        # Start the expensive interleaved projection first so its runtime
-        # overlaps the short compiler/refusal controls. Keep reporting in the
-        # original order regardless of completion order.
-        expensive={'linear-index','generated-feature','retraction-all-later','surviving-linear'}
-        pending={item[0]:pool.submit(evaluate_control,item)
-                 for item in sorted(controls,key=lambda item:item[0] not in expensive)}
-        for item in controls:
-            lines=pending[item[0]].result()
-            for line in lines:
-                print(line,flush=True)
+    # No other shards are active here. Expensive index/coverage controls use
+    # two slots; the remaining independent compiler controls use at most four.
+    expensive={'linear-index','generated-feature','retraction-all-later','surviving-linear'}
+    results={}
+    for workers,selected in ((2,[item for item in controls if item[0] in expensive]),
+                             (4,[item for item in controls if item[0] not in expensive])):
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            for item,lines in zip(selected,pool.map(evaluate_control,selected)):
+                results[item[0]]=lines
+    for item in controls:
+        for line in results[item[0]]: print(line,flush=True)
     print('SELF_TEST PASS',flush=True)
 
 
@@ -762,7 +794,7 @@ def candidate_jsonl(binary):
         sessions[identifier]=state;return state
     def stop(identifier):
         state=sessions.pop(identifier);proc=state['proc'];proc.stdin.close();proc.stdout.close()
-        code=proc.wait(timeout=30)
+        code=proc.wait(timeout=HANG_TIMEOUT)
         state['errors'].seek(0);errors=state['errors'].read().decode(errors='replace');state['errors'].close();state['scratch'].cleanup()
         if code: raise Infrastructure(f'JSONL C session exit={code}: '+errors)
     def call(state,op,data,chunks):
@@ -812,7 +844,7 @@ def protocol_check(encoded,oracle):
         wanted.append(None if current is None else reference(current,oracle))
     limited=copy.deepcopy(requests[-1]);limited.update(id='limit',source_id='limited-source',allowance=1);requests.append(limited)
     command=[sys.executable,'-B',str(Path(__file__).resolve()),'--candidate']
-    proc=subprocess.run(command,input=''.join(canonical(r)+'\n' for r in requests),capture_output=True,text=True,timeout=120,cwd=ROOT)
+    proc=subprocess.run(command,input=''.join(canonical(r)+'\n' for r in requests),capture_output=True,text=True,timeout=HANG_TIMEOUT,cwd=ROOT)
     if proc.returncode: raise Infrastructure('JSONL candidate failed '+proc.stdout+proc.stderr)
     answers=[json.loads(line) for line in proc.stdout.splitlines()]
     require(len(answers)==len(requests),'JSONL response count')
@@ -822,42 +854,63 @@ def protocol_check(encoded,oracle):
     print('PROTOCOL stage=K evaluate/reset/append/project/close=PASS mandatory_checks=PASS',flush=True)
 
 
-def full_qualification(work,binary,inputs,oracle,fixtures,encoded,properties,args):
-    def arm(flag):
-        command=[sys.executable,'-B',str(Path(__file__).resolve()),flag,
-                 '--round',str(args.round),'--seed',str(args.seed),'--generated',str(args.generated),
-                 '--workers',str(args.workers)]
-        for name in ('checkpoint-contract','checkpoint-reference','checkpoint-answers'):
-            command += ['--'+name,str(getattr(args,name.replace('-','_')))]
-        if args.long: command.append('--long')
-        proc=subprocess.run(command,capture_output=True,text=True,cwd=ROOT)
-        return flag,proc
-    # These are independent qualifications, each using its own candidate build
-    # and scratch. The main arm retains all semantic, property and fault checks;
-    # compiling the mutation variants must not serialize those checks.
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-        pending=[pool.submit(arm,flag) for flag in ('--scales-only','--self-test','--mutants-only')]
-        targeted(binary,inputs,oracle)
-        histories=prefixes(binary,encoded,oracle,args.workers,properties)
+def product_checks(work,binary,inputs,oracle,fixtures,encoded,properties,args,scale_check):
+    state={}
+    def prefix_check():
+        state['histories']=prefixes(binary,encoded,oracle,args.workers,properties)
+    def generated_check():
         generated,counts=differential(binary,args.seed,args.generated,oracle,args.workers,args.long,properties=properties)
-        histories += generated
-        histories.append([oracle.initial_result('MALFORMED_FIXTURE')])
-        counts.update(input_controls(binary,oracle))
-        coverage(histories,counts)
+        state['histories']+=generated
+        state['histories'].append([oracle.initial_result('MALFORMED_FIXTURE')])
+        state['counts']=counts
+    def input_check():
+        state['counts'].update(input_controls(binary,oracle))
+    def property_check():
         if properties:
             properties.qualify(binary,CASES,STREAM,run,compare,args.seed,args.long)
             properties.stress(binary,CASES,run,compare,args.long)
             properties.report()
-        protocol_check(encoded,oracle)
-        resources(binary,inputs,oracle)
-        for future in pending:
-            flag,proc=future.result()
-            print('SHARD '+flag+' BEGIN',flush=True)
-            print(proc.stdout,end='',flush=True)
-            if proc.stderr: sys.stderr.write(proc.stderr)
-            if proc.returncode==1: raise AssertionError('SHARD '+flag+' exit=1')
-            if proc.returncode: raise Infrastructure('SHARD '+flag+' exit='+str(proc.returncode))
-            print('SHARD '+flag+' exit=0 PASS',flush=True)
+    return [
+        ('targeted', lambda: targeted(binary,inputs,oracle)),
+        ('prefixes', prefix_check),
+        ('differential', generated_check),
+        ('input-features', input_check),
+        ('coverage', lambda: coverage(state['histories'],state['counts'])),
+        ('properties', property_check),
+        ('protocol', lambda: protocol_check(encoded,oracle)),
+        ('resources', lambda: resources(binary,inputs,oracle)),
+        ('witnesses', lambda: witness_checks(binary,inputs,oracle,fixtures,args.round)),
+        ('scales', scale_check),
+    ]
+
+
+def full_qualification(work,binary,inputs,oracle,fixtures,encoded,properties,args):
+    def arm(flag):
+        command=[sys.executable,'-B',str(Path(__file__).resolve()),flag,
+                 '--round',str(args.round),'--seed',str(args.seed),'--generated',str(args.generated),
+                 '--workers','1']
+        for name in ('checkpoint-contract','checkpoint-reference','checkpoint-answers'):
+            command += ['--'+name,str(getattr(args,name.replace('-','_')))]
+        if args.long: command.append('--long')
+        return shard_result(flag,command,ROOT)
+    # Two foreground driver workers + one scale + one serial mutant = four.
+    # Join both shards before any controls; their own worker limit is separate.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        scale_future=pool.submit(arm,'--scales-only')
+        mutant_future=pool.submit(arm,'--mutants-only') if args.all else None
+        execute_products(product_checks(work,binary,inputs,oracle,fixtures,encoded,properties,args,
+                                        lambda: collect_shard(scale_future)),args.all,dispatch_product)
+        definitions=mutation_definitions()
+        total=sum(args.round==2 or int(d['name'][1:3])<=32 for d in definitions.MUTANTS)+len(definitions.PRODUCT)
+        killed=mutation_count(collect_shard(mutant_future),total) if mutant_future else 0
+    if args.all: self_test(args)
+    return killed
+
+
+def dispatch_product(stages, all_mode, invoke):
+    # Both modes walk this one product manifest; qualification is added outside it.
+    for name, check in stages:
+        invoke(name, check)
 
 
 def main(argv=None):
@@ -877,13 +930,18 @@ def main(argv=None):
     parser.add_argument('--mutants-only',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--resources-only',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--scales-only',action='store_true',help=argparse.SUPPRESS)
-    parser.add_argument('--workers',type=int,default=min(4,os.cpu_count() or 1))
+    parser.add_argument('--workers',type=int,choices=(1,2),default=min(2,os.cpu_count() or 1))
     parser.add_argument('--checkpoint-contract',type=Path,default=CONTRACT)
     parser.add_argument('--checkpoint-reference',type=Path,default=CONTRACT/'reference')
     parser.add_argument('--checkpoint-answers',type=Path,default=CONTRACT/'oracle-v1')
+    parser.add_argument('--test-mode-completeness',action='store_true',help=argparse.SUPPRESS)
     args=parser.parse_args(argv);start=time.monotonic()
     if args.generated is None: args.generated=16384 if args.long else 1024
+    mode_complete=False
     try:
+        if args.test_mode_completeness:
+            verify_modes(product_checks(None,None,None,None,None,None,None,args,lambda: None),dispatch_product)
+            return 0
         oracle=reference_load(args.checkpoint_reference)
         fixtures,expected,encoded=load(args,oracle)
         with tempfile.TemporaryDirectory(prefix='pgwt-pipeline-p5-') as tmp:
@@ -917,11 +975,16 @@ def main(argv=None):
             elif args.scales_only: scales(binary,oracle,long=args.long)
             elif not args.fixtures:
                 require(args.generated==(16384 if args.long else 1024),'generated count must match qualification mode')
-                full_qualification(work,binary,inputs,oracle,fixtures,encoded,properties,args)
+                killed=full_qualification(work,binary,inputs,oracle,fixtures,encoded,properties,args)
+                mode_complete=True
         print(f'WALL_CLOCK seconds={time.monotonic()-start:.3f} load_average={os.getloadavg()}',flush=True)
+        if mode_complete:
+            definitions=mutation_definitions()
+            total=sum(args.round==2 or int(d['name'][1:3])<=32 for d in definitions.MUTANTS)+len(definitions.PRODUCT)
+            finish_mode(args.all,killed,total)
         return 0
     except AssertionError as error: print('FAIL '+str(error),flush=True);return 1
-    except (OSError,ValueError,TypeError,SyntaxError,ImportError,Infrastructure,subprocess.SubprocessError) as error:
+    except (OSError,ValueError,TypeError,SyntaxError,ImportError,RuntimeError,subprocess.SubprocessError) as error:
         print('INFRASTRUCTURE '+str(error),flush=True);return 2
 
 if __name__=='__main__': sys.exit(main())
