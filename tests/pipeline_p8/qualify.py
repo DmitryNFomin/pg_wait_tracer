@@ -31,13 +31,14 @@ import receipt_validator
 import children
 import child_launch
 import signal_regression
+import reference_budget
 
 subprocess=children.Launches()
 
 ROOT=Path(__file__).resolve().parents[2]
 KERNELS={'el8-4.18':('4.18.','el8'),'ubuntu-6.8':('6.8.','ubuntu'),'uek-6.12':('6.12.','el9')}
 RECEIPT=re.compile(r'^CP_SYNCED checkpoint=(\d+) B=(\d+) E=(\d+) W=(\d+)$',re.M)
-COST=re.compile(r'^CP_COST barrier_ns=(\d+) fsync_ns=(\d+) directory_ns=(\d+) whole_ns=(\d+) drain_wait_ns=(\d+) copied_wait_ns=(\d+) target_drain_ns=(\d+) evidence_ns=(\d+) encode_write_ns=(\d+)$',re.M)
+COST=re.compile(r'^CP_COST barrier_ns=(\d+) fsync_ns=(\d+) directory_ns=(\d+) whole_ns=(\d+) drain_wait_ns=(\d+) target_drain_ns=(\d+) evidence_ns=(\d+) encode_write_ns=(\d+)$',re.M)
 
 
 def require(value,message):
@@ -71,7 +72,8 @@ def plan():
         for load in ('select1','tpcb-like'):
             for repetition in range(3):
                 rows.append(dict(name=f'small-{obj}-{load}-{repetition}',kind='small',
-                                 object=obj,barrier=True,load=load,seconds=10,sessions=8,ms=100))
+                                 object=obj,barrier=True,load=load,seconds=10,sessions=8,ms=100,
+                                 max_attempts=reference_budget.SMALL_MAX_ATTEMPTS))
     rows.append(dict(name='audit-30s',kind='audit',object='unmodified',barrier=True,
                      load='select1',seconds=30,sessions=8,ms=100))
     for load in ('select1','tpcb-like'):
@@ -224,7 +226,7 @@ def validate_receipts(summary,log,barrier):
 CLEANUP_RESERVE=120
 
 
-def confirm_receipts(path,log,ref,*,deadline=None,small=False):
+def confirm_receipts(path,log,ref,*,deadline=None,small=False,reference_coefficient=None):
     """Supervise independent validation, preserving cleanup/report time.
 
     k=4 is fixed from the measured frozen-reader cost, never reduced to fit a
@@ -237,7 +239,12 @@ def confirm_receipts(path,log,ref,*,deadline=None,small=False):
     if remaining<=0:
         raise receipt_validator.Incomplete('INCOMPLETE receipt worker cleanup reserve')
     receipts=[tuple(map(int,m)) for m in RECEIPT.findall(log)]
+    if small:
+        require(reference_coefficient is not None,'small-stream cost preflight required')
+        reference_budget.calls(receipts,Path(path).stat().st_size,len(receipts),reference_coefficient)
     request=dict(path=str(Path(path).resolve()),receipts=receipts,deadline=until,small=small)
+    if reference_coefficient is not None:
+        request['reference_coefficient']=reference_coefficient
     try:
         process=subprocess.Popen([sys.executable,'-B',str(Path(__file__).with_name('receipt_checks.py'))],
             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True,launch_deadline=until)
@@ -258,9 +265,36 @@ def confirm_receipts(path,log,ref,*,deadline=None,small=False):
             raise receipt_validator.Incomplete(result['message'])
         raise AssertionError(result.get('message',error))
     require(result['validator']==len(receipts),'incomplete receipt validation')
+    require(result['receipts']==len(receipts),'receipt worker input count')
     expected_reference=len(receipts) if small else min(receipt_checks.REFERENCE_K,len(receipts))
     require(result['reference']==expected_reference,'incomplete frozen-reference confirmation')
     return result
+
+
+def finish_small_streams(h,rows,ref):
+    small=[row for row in rows if row['kind']=='small']
+    require(len(small)==12,'unexercised small-stream phase')
+    samples=[sample for row in rows if row['kind']=='matrix'
+             for sample in row['receipt_validation']['reference_samples']]
+    streams=[]
+    for row in small:
+        directory=h.evidence/row['name']
+        receipts=[tuple(map(int,m)) for m in RECEIPT.findall((directory/'recorder.log').read_text())]
+        streams.append(dict(name=row['name'],receipts=receipts,attempts=row['checkpoints'],
+                            size=(directory/'capture.container').stat().st_size))
+    coefficient,projections=reference_budget.preflight(samples,streams,h.deadline-CLEANUP_RESERVE-time.monotonic())
+    for row in small:
+        h.current=row
+        h.directory=h.evidence/row['name']
+        h.guard()
+        for call in projections[row['name']]:
+            print('REFERENCE_PROJECTION '+cases.canonical(dict(run=row['name'],**call,load_average=os.getloadavg())),flush=True)
+        row['receipt_validation']=confirm_receipts(h.directory/'capture.container',
+            (h.directory/'recorder.log').read_text(),ref,deadline=h.deadline,small=True,reference_coefficient=coefficient)
+        row['stream_validated']=True
+        dump(h.directory/'result.json',row)
+        print(receipt_line(h.p8_kernel,row['name'],row['receipts'],row['receipt_validation']['validator'],row['receipt_validation']['reference']),flush=True)
+        print('RECEIPT_WORK '+cases.canonical(dict(run=row['name'],**row['receipt_validation'])),flush=True)
 
 
 def receipt_line(kernel,run,receipts,validated,reference):
@@ -280,6 +314,7 @@ def matrix_verdict(rows):
     require(all(r['late_records']>=1 for r in B),'Test B: widened no-barrier control unexercised')
     small=[r for r in rows if r['kind']=='small']
     require(len(small)==12 and all(r['stream_validated'] for r in small),'small streams')
+    require(all(1<=r['checkpoints']<=reference_budget.SMALL_MAX_ATTEMPTS for r in small),'small streams exceed eight attempts')
     audit=[r for r in rows if r['kind']=='audit']
     require(len(audit)==1 and audit[0]['audit_min']>=1 and audit[0]['audit_successes']==audit[0]['checkpoints'],'30-second audit')
     return ['TEST_A runs=20 passed=20 late_records=0 audit_min>=1',
@@ -292,9 +327,9 @@ def cost_lines(rows,kernel):
         cells=[r for r in rows if r['kind']=='cost' and r['load']==load]
         require(len(cells)==3,'cost repetitions')
         samples=[sample for cell in cells for sample in cell['costs']]
-        require(samples and all(len(sample)==9 and min(sample)>=0 for sample in samples),'cost samples')
+        require(samples and all(len(sample)==8 and min(sample)>=0 for sample in samples),'cost samples')
         fields=[]
-        for i,name in ((0,'barrier'),(1,'fsync'),(3,'whole'),(4,'drain_wait'),(5,'copied_wait'),(6,'target_drain'),(7,'evidence'),(8,'encode_write')):
+        for i,name in ((0,'barrier'),(1,'fsync'),(3,'whole'),(4,'drain_wait'),(5,'target_drain'),(6,'evidence'),(7,'encode_write')):
             values=[s[i] for s in samples]
             fields += [f'{name}_median_ns={int(statistics.median(values))}',f'{name}_max_ns={max(values)}']
         lines.append(f'CHECKPOINT_COST kernel={kernel} load={load} n={len(samples)} '+' '.join(fields)+f' load_average={os.getloadavg()}')
@@ -341,10 +376,14 @@ def persistence_model(raw,trace,ref):
 def self_test():
     ref=cases.oracle()
     receipt_checks.self_test(ref)
+    reference_budget.self_test()
     matrix=plan()[:40]
     require(all(row['seconds']==120 for row in matrix),'matrix duration')
     require(all(row['object']=='widened' and not row['barrier'] for row in matrix[:10]),'negative controls must run first')
+    require(all(row['max_attempts']==8 and row['sessions']==8 and row['ms']==100
+                for row in plan() if row['kind']=='small'),'small stream workload/cap')
     signal_regression.regression(subprocess,Path(__file__).resolve())
+    small_phase_self_test(ref)
     with tempfile.TemporaryDirectory(prefix='p8-qualify-self-') as tmp:
         raw=cases.expected(cases.fixed(ref)[0],ref)
         path=Path(tmp)/'container'
@@ -417,8 +456,9 @@ def self_test():
             raise AssertionError('unrelated negative-arm failure survived')
         fake=[]
         for p in plan():
-            fake.append(dict(p,checkpoints=550,process_records=550,late_records=int(p['kind']=='matrix' and not p['barrier'] and p['object']=='widened'),
-                             audit_min=1,audit_successes=550,receipts=550,stream_validated=True,costs=[[10,20,5,40,1,0,1,1,2],[11,22,0,45,2,0,1,1,2]]))
+            count=8 if p['kind']=='small' else 550
+            fake.append(dict(p,checkpoints=count,process_records=count,late_records=int(p['kind']=='matrix' and not p['barrier'] and p['object']=='widened'),
+                             audit_min=1,audit_successes=count,receipts=count,stream_validated=True,costs=[[10,20,5,40,1,1,1,2],[11,22,0,45,2,1,1,2]]))
         config_log='F7 verifier PASS mode=160 capacity=2048 reader=1 record_bytes=64 ring_bytes=33554432\nF7 R1 threads=2 policy=SCHED_OTHER\nK16G_TEST_SETTINGS test=1 hook=0 every=0 stage=0 store_end=0 drop_failure=0 skip_every=0 mode_mutant=0\nCP_POLICY qualified=1 interval_ms=100 no_barrier=0'
         validate_loader_configuration(config_log,160,100,True)
         for before,after in (('interval_ms=100','interval_ms=1'),('no_barrier=0','no_barrier=1'),('capacity=2048','capacity=2')):
@@ -437,7 +477,7 @@ def self_test():
             raise AssertionError('audit attribution control survived')
         matrix_verdict(fake)
         cost_lines(fake,'self-test')
-        for change in ('late','audit','control','validation','omission','empty-A','empty-B','count-A','count-B'):
+        for change in ('late','audit','control','validation','omission','empty-A','empty-B','count-A','count-B','small-count'):
             bad=copy.deepcopy(fake)
             if change=='late': next(r for r in bad if r['barrier'])['late_records']=1
             elif change=='audit': next(r for r in bad if r['barrier'])['audit_min']=0
@@ -445,6 +485,7 @@ def self_test():
             elif change=='validation': next(r for r in bad if r['kind']=='small')['stream_validated']=False
             elif change=='count-A': next(r for r in bad if r['barrier'])['checkpoints']=499
             elif change=='count-B': next(r for r in bad if not r['barrier'] and r['object']=='widened')['checkpoints']=499
+            elif change=='small-count': next(r for r in bad if r['kind']=='small')['checkpoints']=9
             elif change=='empty-A': next(r for r in bad if r['barrier'])['process_records']=empty_summary['process_records']
             elif change=='empty-B': next(r for r in bad if not r['barrier'] and r['object']=='widened')['process_records']=0
             else: bad.pop(0)
@@ -456,6 +497,9 @@ def self_test():
                     print('SELF_TEST_CONTROL '+change+' CAUGHT '+str(error))
                 if change.startswith('empty-'):
                     require(str(error).startswith('Test '+change[-1]+': empty/insufficient process capture'),'wrong empty-capture failure')
+                    print('SELF_TEST_CONTROL '+change+' CAUGHT '+str(error))
+                if change=='small-count':
+                    require(str(error)=='small streams exceed eight attempts','wrong small-stream cap failure')
                     print('SELF_TEST_CONTROL '+change+' CAUGHT '+str(error))
             else:
                 raise AssertionError('qualification corruption survived '+change)
@@ -471,6 +515,62 @@ def self_test():
                 raise AssertionError('persistence ordering control survived')
     print('PERSISTENCE_MODEL PASS missing-file-sync=CAUGHT missing-directory-sync=CAUGHT')
     print('SELF_TEST PASS strict/equal stamps matrix audit controls validation omission identity cost persistence empty-capture receipt-confirmation')
+
+
+def small_phase_self_test(ref):
+    """Exercise the production phase boundary, including refusal before launch."""
+    from types import SimpleNamespace
+    blocks=[dict(type='DATA',records=[dict(kind=32,ts=1,end=1,pid=7,seq=1,flags=24)])]
+    blocks += [dict(type='CLEAN',W=w) for w in range(10,81,10)]
+    blocks += [dict(type='DATA',records=[dict(kind=78,ts=100,end=100,pre1=100,flags=16)]),
+               dict(type='FINAL',close_status='OK',write_errors=0)]
+    raw=ref.fixture_bytes(dict(id='bounded-small',description='eight attempts and FINAL',blocks=blocks))
+    with tempfile.TemporaryDirectory(prefix='p8-small-phase-') as tmp:
+        root=Path(tmp)
+        path=root/'container'
+        path.write_bytes(raw)
+        summary=score(path,ref)
+        log='\n'.join(f"CP_SYNCED checkpoint={cp['ordinal']} B={cp['B']} E={cp['E']} W={cp['W']}" for cp in summary['attempts'])
+        # A real timed reader call supplies the same model input shape as a
+        # matrix worker. The oracle is never replaced in the passing control.
+        start=time.monotonic()
+        first=summary['attempts'][0]
+        ref.read_bytes(raw[:first['E']])
+        sample=dict(ordinal=1,bytes=first['E'],seconds=time.monotonic()-start,load_average=os.getloadavg())
+        rows=[dict(kind='matrix',receipt_validation=dict(reference_samples=[sample]))]
+        for i in range(12):
+            name=f'small-self-{i}'
+            directory=root/name
+            directory.mkdir()
+            (directory/'capture.container').write_bytes(raw)
+            (directory/'recorder.log').write_text(log)
+            rows.append(dict(name=name,kind='small',checkpoints=8,receipts=8,stream_validated=False))
+        h=SimpleNamespace(evidence=root,p8_kernel='self-test',deadline=time.monotonic()+CLEANUP_RESERVE,
+                          guard=lambda:None)
+        launches=0
+        original=globals()['confirm_receipts']
+        def unexpected(*args,**kw):
+            nonlocal launches
+            launches+=1
+            raise AssertionError('reference worker launched before small-stream preflight')
+        try:
+            globals()['confirm_receipts']=unexpected
+            try:
+                finish_small_streams(h,rows,ref)
+            except receipt_validator.Incomplete:
+                require(launches==0,'small-stream refusal launched reference')
+                require(not any(row.get('stream_validated') for row in rows),'refusal marked a stream valid')
+                print('SMALL_STREAM_PHASE_REFUSAL PARTIAL reference_workers=0 reference_calls=0 exhausted=CAUGHT')
+            else:
+                raise AssertionError('production small-stream phase refusal survived')
+        finally:
+            globals()['confirm_receipts']=original
+        h.deadline=time.monotonic()+CLEANUP_RESERVE+3600
+        finish_small_streams(h,rows,ref)
+        small=rows[1:]
+        require(all(row['stream_validated'] and row['receipt_validation']['validator']==8 and
+                    row['receipt_validation']['reference']==8 for row in small),'eight-receipt small-stream confirmation')
+        print('SMALL_STREAM_PHASE PASS streams=12 receipts=96 validator=96 reference=96 final_validations=12')
 
 
 def load_lifecycle(config):
@@ -581,13 +681,27 @@ def capture(h,life,step,config,ref):
             for process in processes:
                 life.record_process(h.directory,process.pid,'capture-ready')
             until=opened/1e9+step['seconds']
+            next_monitor=0
             while time.monotonic()<until:
                 h.guard()
-                h.record_cluster()
                 require(rec.poll() is None and load.poll() is None and all(p.poll() is None for p in hogs),'owned capture child exited')
-                verify_reader_policy(rec.pid)
-                require(int(h.sql("SELECT count(*) FROM pg_stat_activity WHERE application_name='pgbench'").strip())>=step['sessions'],'workload population')
-                time.sleep(min(.5,max(0,until-time.monotonic())))
+                if step['kind']=='small':
+                    # CP_COST is flushed after an attempt ends. Request graceful
+                    # stop immediately at eight, during the existing 100-ms delay.
+                    # Overscheduling is retained as PARTIAL, never a larger oracle job.
+                    if len(COST.findall((h.directory/'recorder.log').read_text()))>=step['max_attempts']:
+                        break
+                # Preserve the existing half-second population/ownership checks.
+                # Small streams poll the flushed attempt count every 5 ms, not
+                # a new SQL command and /proc tree walk every 5 ms.
+                if time.monotonic()>=next_monitor:
+                    h.record_cluster()
+                    verify_reader_policy(rec.pid)
+                    require(int(h.sql("SELECT count(*) FROM pg_stat_activity WHERE application_name='pgbench'").strip())>=step['sessions'],'workload population')
+                    next_monitor=time.monotonic()+.5
+                    if step['kind']=='small' and len(COST.findall((h.directory/'recorder.log').read_text()))>=step['max_attempts']:
+                        break
+                time.sleep(min(.005 if step['kind']=='small' else .5,max(0,until-time.monotonic())))
             stop_owned(rec)
             require(rec.returncode==0,'loader exit '+str(rec.returncode))
     finally:
@@ -611,15 +725,18 @@ def capture(h,life,step,config,ref):
                           kernel=digest(config['kernel_manifest']),qualification=digest(config['barrier_dossier']))
     descriptor_identity(descriptor,expected_digests,metadata['boot_id'])
     result['receipts']=validate_receipts(result,text,step['barrier'])
-    result['receipt_validation']=confirm_receipts(raw,text,ref,deadline=h.deadline,small=step['kind']=='small')
-    result['stream_validated']=step['kind']=='small'
+    if step['kind']=='small':
+        require(1<=result['checkpoints']<=step['max_attempts'],'small-stream maximum eight attempts exceeded')
+    else:
+        result['receipt_validation']=confirm_receipts(raw,text,ref,deadline=h.deadline)
     result['costs']=[list(map(int,m)) for m in COST.findall(text)]
     require(len(result['costs'])==result['checkpoints'],'attempt cost count')
     result.update(step,historical_object_label=obj['historical_label'])
     dump(h.directory/'result.json',result)
     h.event(dict(event='p8_capture_end',step=step['name'],result=result))
-    print(receipt_line(h.p8_kernel,step['name'],result['receipts'],result['receipt_validation']['validator'],result['receipt_validation']['reference']),flush=True)
-    print('RECEIPT_WORK '+cases.canonical(dict(run=step['name'],**result['receipt_validation'])),flush=True)
+    if step['kind']!='small':
+        print(receipt_line(h.p8_kernel,step['name'],result['receipts'],result['receipt_validation']['validator'],result['receipt_validation']['reference']),flush=True)
+        print('RECEIPT_WORK '+cases.canonical(dict(run=step['name'],**result['receipt_validation'])),flush=True)
     if step['kind']=='matrix' and step['object']=='widened' and not step['barrier']:
         require(result['checkpoints']>=500 and result['process_records']>=result['checkpoints'] and result['late_records']>0,'Test B: widened no-barrier control unexercised')
         print(f"NEGATIVE_CONTROL run={step['name']} scoring=RED late_records={result['late_records']}",flush=True)
@@ -672,7 +789,7 @@ def box_live(args):
     owned_config=dict(config,data_dir=str(evidence/'unowned-cluster-placeholder'))
     h=life.Harness(argparse.Namespace(source_dir=Path(config['source_dir']),evidence_dir=evidence),owned_config)
     h.origin=args.origin
-    h.deadline=args.origin+300
+    h.deadline=args.origin+reference_budget.BOX_LIVE_BUDGET
     h.reserve=False
     h.current=dict(name='box-live')
     h.directory=evidence/'box-live'
@@ -717,7 +834,7 @@ def box_live(args):
                                   stdout=worklog,stderr=subprocess.STDOUT,start_new_session=True)
             processes.append(work)
             life.record_process(h.directory,work.pid,'pgbench')
-            deadline=time.monotonic()+10
+            deadline=time.monotonic()+reference_budget.BOX_LIVE_SECONDS
             while time.monotonic()<deadline:
                 require(rec.poll() is None and work.poll() is None,'live child exited')
                 verify_reader_policy(rec.pid)
@@ -727,14 +844,15 @@ def box_live(args):
             require(rec.returncode==0,'live loader exit')
         validate_audit_owner((h.directory/'recorder.log').read_text(),rec.pid)
         summary=score(raw,ref)
-        require(summary['checkpoints']>=50,'live checkpoint count')
+        require(summary['checkpoints']>=reference_budget.BOX_LIVE_FLOOR,'live checkpoint count')
         receipts=validate_receipts(summary,(h.directory/'recorder.log').read_text(),True)
-        checked=confirm_receipts(raw,(h.directory/'recorder.log').read_text(),ref,deadline=h.deadline,small=True)
+        checked=confirm_receipts(raw,(h.directory/'recorder.log').read_text(),ref,deadline=h.deadline)
         print(receipt_line(os.uname().release,'box-live',receipts,checked['validator'],checked['reference']),flush=True)
+        print('RECEIPT_WORK '+cases.canonical(dict(run='box-live',**checked)),flush=True)
         descriptor_identity(summary.pop('descriptor'),dict(recorder=obj['sha256'],loader=config['loader_sha256'],postgres=digest(binary),
                             sites=digest(table),kernel=digest(config['kernel_manifest']),qualification=digest(config['barrier_dossier'])),
                             Path('/proc/sys/kernel/random/boot_id').read_text().strip())
-        dump(h.directory/'result.json',dict(summary,receipts=receipts))
+        dump(h.directory/'result.json',dict(summary,receipts=receipts,receipt_validation=checked))
     except BaseException as error:
         failed=error
     finally:
@@ -820,6 +938,13 @@ def linux_run(args):
         h.setup()
         for step in plan():
             h.guard()
+            if step['kind']=='small' and not any(row['kind']=='small' for row in rows):
+                samples=[sample for row in rows for sample in row['receipt_validation']['reference_samples']]
+                estimates=reference_budget.estimate_streams(samples,[s['name'] for s in plan() if s['kind']=='small'])
+                print('SMALL_STREAM_PLANNING source=matrix-bytes-per-attempt sessions=8 interval_ms=100 max_attempts=8',flush=True)
+                reference_budget.preflight(samples,estimates,h.deadline-CLEANUP_RESERVE-time.monotonic())
+            if step['kind']=='audit':
+                finish_small_streams(h,rows,ref)
             rows.append(capture(h,life,step,config,ref))
         receipts=sum(r['receipts'] for r in rows)
         validated=sum(r['receipt_validation']['validator'] for r in rows)

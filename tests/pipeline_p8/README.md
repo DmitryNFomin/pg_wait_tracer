@@ -39,9 +39,10 @@ PYENV_VERSION=3.11.7 python3 -I contracts/pure-checkpoint-v1/reference/run_all.p
 ```
 
 Exit 0; last line: `PASS: scenarios=137 matched=137 properties=20 violations=0`.
-The dispatch wrapper owns the exact-brief gate and commit. Brief/report gates,
-Git staging/commits, pushing, PRs, global checks, kernel execution and registration
-are excluded from this implementation. Contracts and independent answers are read only.
+The mandated `scripts/lead/check-brief.sh` passed for the exact supplied brief;
+the dispatch wrapper owns the commit. Other brief/report gates, Git staging/commits,
+pushing, PRs, global checks, kernel execution and registration are excluded from
+this implementation. Contracts and independent answers are read only.
 
 Frozen source hashes, also checked in the Linux build recipe:
 
@@ -275,8 +276,15 @@ It must exit 0 and print these lines, including the literal Linux launcher:
 VALIDATOR_BYPASS CAUGHT validator-equivalence selected-prefix
 VALIDATOR_BUDGET INCOMPLETE exhausted=CAUGHT
 VALIDATOR_WORK_BOUND INCOMPLETE exhausted=CAUGHT
-VALIDATOR_EQUIVALENCE frozen=137 malformed_no_bytes=1 small_streams=12 byte_prefixes=14380 adversarial_histories=710 differences=0 reference_k=4
-SIGNAL_REGRESSION PASS launcher=setsid nohup ignored=INT,QUIT blocked=INT,QUIT stop=graceful cleanup=verified children=1
+VALIDATOR_M1 PASS exact_open_lifetime reference=(1,830,1226,20)
+VALIDATOR_RULE_MUTANTS killed=27 survived=0 redundant=6
+VALIDATOR_EQUIVALENCE frozen=137 malformed_no_bytes=1 small_streams=12 byte_prefixes=14380 adversarial_histories=710 reviewer_witnesses=20 malformed_reviewer=1 rule_witnesses=9 witness_byte_prefixes=40235 differences=0 reference_k=4
+SMALL_STREAM_COST ... streams=12 max_attempts=8 ... share=0.25 ... decision=START ... load_average=...
+SMALL_STREAM_COST_REFUSAL PARTIAL reference_calls=0 exhausted=CAUGHT
+SMALL_STREAM_PHASE_REFUSAL PARTIAL reference_workers=0 reference_calls=0 exhausted=CAUGHT
+SMALL_STREAM_PHASE PASS streams=12 receipts=96 validator=96 reference=96 final_validations=12
+SIGNAL_REGRESSION PASS launcher=setsid nohup ignored=INT,QUIT blocked=INT,QUIT signal=SIGTERM stop=graceful cleanup=verified children=1
+SIGNAL_REGRESSION PASS launcher=setsid nohup ignored=INT,QUIT blocked=INT,QUIT signal=SIGINT stop=graceful cleanup=verified children=1
 RECEIPT_WORKER INCOMPLETE exhausted=CAUGHT mode=reserve
 RECEIPT_WORKER INCOMPLETE exhausted=CAUGHT mode=supervised
 SELF_TEST_CONTROL count-A CAUGHT fewer than 500 checkpoints/run
@@ -381,31 +389,56 @@ delay **after completion**. The first 60-second EL8 capture exercised only 369;
 120 seconds projects about 740 at that rate but is never a substitute for the
 floor. Fewer than 500 kills qualification; no adaptive threshold or retry.
 
-Twelve additional eight-session/ten-second streams receive complete independent
-container and S validation. The 30-second/100-ms audit is repeated. At 1 Hz,
+Twelve additional eight-session streams retain the prescribed SELECT 1/TPC-B-like
+workloads and 100-ms delay, with a fixed **maximum of eight checkpoint attempts
+plus FINAL**. The harness stops the recorder as soon as its eighth flushed
+`CP_COST` appears; ten seconds is a watchdog, not the capture duration. It refuses
+any recording outside 1..8 attempts, retaining it as PARTIAL without reference
+work. The writer and its scheduling are unchanged.
+
+Before starting small captures, the harness fits `t = c * ordinal * prefix_bytes`
+to all actual matrix reference-call timings. `c` is the largest observed ratio,
+an upper-envelope fit rather than a mean. Planning uses the largest measured
+matrix bytes/attempt without discounting 32 sessions to eight; one extra interval
+prices terminal/drain bytes. After all 12 captures, it repeats the projection
+using their **actual** receipt offsets and FINAL sizes, before starting their
+reference-validation phase. Both projections include every receipt call and
+the additional full-file validation, print the model and costs, and must fit
+**one quarter of remaining time after the 120-s cleanup reserve**. Refusal is
+INCOMPLETE/PARTIAL. Each small reference call is also checked against its
+projected cost and the remaining worker deadline. The supervised timeout remains
+authoritative if a cost projection underestimates a later call. There are no
+retries or reduced oracle counts. Every small receipt uses both validators;
+FINAL receives separate complete container/S validation.
+
+The 30-second/100-ms audit is repeated. At 1 Hz,
 three 60-second repetitions for each load report the single file-sync cost,
 barrier, whole-attempt and separate creation-directory costs. Each attempt's
-`CP_COST` now additionally reports `drain_wait_ns`, `copied_wait_ns`,
+`CP_COST` additionally reports `drain_wait_ns`,
 `target_drain_ns`, `evidence_ns`, `encode_write_ns`. Drain wait is acquisition of
 the existing exclusion mutex, which also waits for workers' copied batches;
-the separate copied-write callback is currently a no-op, so its timer measures
-that callback only. Target drain includes its allocation, retries, DATA encoding
+the separate copied-write callback is a no-op and has no timing field.
+`copied_wait_ns` was removed because it did not measure the actual wait.
+Target drain includes its allocation, retries, DATA encoding
 and writes; evidence spans existing clock components 6..7; checkpoint frame
 encode/write (including its flush and append-lock wait) spans 7..8. These are
 disjoint measured intervals, not a subtraction of medians. Main-thread timing
 variables add no operation, second sync or scheduling change to the writer.
-The cost summaries print median/max for all five new fields. Required result
+The cost summaries print median/max for all four phase fields. Required result
 lines on **each** kernel are:
 
 ```text
 TEST_A runs=20 passed=20 late_records=0 audit_min>=1
 TEST_B widened_runs=10 late_runs=10
 SMALL_STREAMS valid=12/12
+SMALL_STREAM_PLANNING source=matrix-bytes-per-attempt sessions=8 interval_ms=100 max_attempts=8
+SMALL_STREAM_COST ... streams=12 max_attempts=8 ... share=0.25 ... decision=START ... load_average=...
+REFERENCE_PROJECTION {"run":"small-...",..."projected_seconds":...,"load_average":[...]}
 NEGATIVE_CONTROL run=widened-0-... scoring=RED late_records=L
 RECEIPTS kernel=K run=RUN receipts=N validator=N reference=R
 RECEIPT_WORK {"run":"RUN",..."byte_visits":...,"record_visits":...,"state_visits":...,"validator_elapsed_seconds":...,"reference_elapsed_seconds":...,"elapsed_seconds":...,"load_average":[...]}
 RECEIPTS kernel=K run=ALL receipts=N validator=N reference=R runs=59
-CHECKPOINT_COST kernel=... load=... n=... barrier_median_ns=... barrier_max_ns=... fsync_median_ns=... fsync_max_ns=... whole_median_ns=... whole_max_ns=... drain_wait_median_ns=... drain_wait_max_ns=... copied_wait_median_ns=... copied_wait_max_ns=... target_drain_median_ns=... target_drain_max_ns=... evidence_median_ns=... evidence_max_ns=... encode_write_median_ns=... encode_write_max_ns=...
+CHECKPOINT_COST kernel=... load=... n=... barrier_median_ns=... barrier_max_ns=... fsync_median_ns=... fsync_max_ns=... whole_median_ns=... whole_max_ns=... drain_wait_median_ns=... drain_wait_max_ns=... target_drain_median_ns=... target_drain_max_ns=... evidence_median_ns=... evidence_max_ns=... encode_write_median_ns=... encode_write_max_ns=...
 DIRECTORY_COST kernel=... load=... n=... median_ns=... max_ns=...
 POSTFLIGHT_UNIT_CLEAN
 ```
@@ -456,10 +489,45 @@ failure or exhaustion writes PARTIAL and exits unsuccessfully.
 The portable `--self-test` compares all frozen scenarios, every byte prefix of
 12 short frozen streams, fixed/seeded/adversarial histories, and a deliberately
 bypassed selected-prefix validator (must turn red on the gap-prefix receipt).
-It tests both in-loop exhaustion and supervised-worker exhaustion. Its hostile
+It also compares all 20 encodable reviewer witnesses (including the M1 open
+lifetime), every byte prefix of nine added rule witnesses, and preserves the
+reviewer's malformed counter fixture refusal. That fixture gives CLEAN a
+forbidden `reasons` field; the added `counter_history` case supplies real valid
+FAILED frames with increasing/decreasing skips. The M1 summary retains the first
+exact end and a mixed flag, deciding their agreement only when a lifetime closes.
+The gate compiles one deletion per each of the reviewer's 33 rules in memory,
+without modifying the implementation. Crashes, unexecuted edits or unrelated
+assertions cannot count as kills; an unexplained survivor fails the self-test.
+It prints each intended prefix mismatch and six checked redundancy arguments:
+
+- Span end <= exit follows from exit being the largest sequence and observation
+  stamps not regressing.
+- Mixed exact ends on close follow from first exact end = exit and sequence
+  order: a different later end regresses or exceeds the final exit stamp.
+- Duplicate sequences violate the contiguous domain of `len(batch)` positions;
+  a missing map key also refuses cleanly rather than raising an exception.
+- Equal exits either duplicate a sequence or put one exit before the largest
+  sequence in the same bucket.
+- Two terminal positions mean the first cannot be the last selected record.
+- A changed available loss/skip value is below baseline (reason 7) or above it
+  (reasons 8..14). These reasons latch persistent failure; missing samples do not
+  update history. Before failure, every available sample equals baseline.
+
+For the first five arguments, removing both the redundant rule and the named
+deciding rule must expose a reference mismatch on a concrete witness. The counter
+argument tests below/equal/above/unavailable categories for every counter family
+and nonzero skip baselines, plus equivalence of the entire corpus with the single
+history-update deletion. `exact_mixed_closed` replaces the erroneous
+`exact_open_extra` rule in the original list of 33; it does not retain that rule.
+
+The self-test exercises the actual 12-stream phase: eight receipts per stream
+checked by both authorities, complete FINAL validation, and an exhausted phase
+that demonstrably launches zero reference workers. It tests both in-loop
+exhaustion and supervised-worker exhaustion. Its hostile
 launch fixture reproduces `setsid nohup ... &` with ignored/blocked INT/QUIT on
 Linux; macOS uses the identical setsid(2)/nohup/exec operations because its CLI
-has no `setsid`. Both require graceful cancellation and verified child cleanup.
+has no `setsid`. Both SIGTERM and SIGINT are delivered to fresh harnesses; both
+require graceful cancellation, the recorded actual signal and verified child cleanup.
 
 No synthetic `PERSISTENCE_MODEL` line is emitted by the Linux matrix. The
 portable crash model remains a Mac/self-test check; hardware power-loss
@@ -481,7 +549,14 @@ They must run on the identified 4.18, 6.8 and UEK 6.12 kernels respectively and 
 `qualify.py --box-live --pid POSTMASTER_PID --machine-config EXTERNAL_JSON`.
 It verifies box-check's inherited fd 9 is the ordinary check lock, uses B1's
 existing server/connection checks, performs a real short P8 capture and independent
-validation, and uses L's process registry/kernel/BPF postflight. It does not own
+validation, and uses L's process registry/kernel/BPF postflight. It retains a
+**50-checkpoint floor**, a **10-second capture**, and a **600-second total budget**:
+the measured EL8 rate projects about 61 checkpoints in ten seconds, while the
+independent floor still detects a stalled recorder. Only the first four receipts
+go to the reference, so cost does not grow with all 50+ receipts; every receipt
+goes to the validator. The budget admits 120 seconds for attachment, ten for
+capture, about 350 for validation/setup and 120 reserved for cleanup. Exhaustion
+is PARTIAL, never PASS. It does not own
 or stop box-check's server. Evidence is retained outside the checkout.
 
 ## Registration owned by the lead
@@ -498,6 +573,169 @@ non-PG17 cells explicitly, while every required PG17/kernel cell must pass rathe
 than be excluded. Wire the live evidence directory/configuration through the
 existing box lifecycle if different paths are desired. No registration file,
 frozen target or original live test is changed by P8.
+
+## Fresh implementer evidence (42759f81)
+
+The exact brief gate printed `CHECK BRIEF: covered #1007`. HEAD and
+`git rev-parse 42759f81` both returned
+`42759f8115293c7fce30c7ffa38b44c1fce93d44`; GCC 16.2.0 ran. This is one
+implementation round. The Linux commands and required lines above remain owed;
+all results below run on the Mac, including reads of retained Linux bytes.
+
+These full commands each exited 0, with identical summaries below after replacing
+only the external temporary C-reader executable directory:
+
+```sh
+env CC=clang PYENV_VERSION=3.11.7 CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python3 -B tests/test_pipeline_p8.py --all --seed 202612028 --generated 1024 --jobs 4 --reader-command auto
+env CC=/opt/homebrew/bin/gcc-16 PYENV_VERSION=3.11.7 CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python3 -B tests/test_pipeline_p8.py --all --seed 202612028 --generated 1024 --jobs 4 --reader-command auto
+```
+
+Clang: `TIMING elapsed_seconds=143.860 load_average=(22.10498046875, 13.0361328125, 13.33935546875)`. GCC: `TIMING elapsed_seconds=240.729 load_average=(20.3154296875, 15.14697265625, 13.9990234375)`.
+
+```text
+REFERENCE scenarios=137 matched=137
+BATCHING records=128 independent_full_objects=PASS semantic_projection=IDENTICAL
+WRITER histories=1024 differences=0 corpus_sha256=f93b92913cdd6b82dfa3c3a5215f5ffbeed205be9f25b49ca93598ad36305feb jobs=1/4
+CONTAINER reference=PASS
+COVERAGE required_zero=0 counters={"BUSY":2,"CLEAN":38,"NOT_COMPLETED":12,"PERSISTENT":31,"actual-close-failure":1,"copied-batch":1,"hotplug":1,"identity-0":1,"identity-1":1,"identity-2":1,"identity-3":1,"incomplete-recovery":10,"missing-cancellation":1,"operation-failure-5":1,"operation-failure-6":1,"persistent-nonrecovery":20,"raw":1,"reason-1":3,"reason-10":1,"reason-11":1,"reason-12":1,"reason-13":1,"reason-14":2,"reason-15":1,"reason-16":1,"reason-17":1,"reason-18":1,"reason-19":4,"reason-20":6,"reason-21":1,"reason-25":16,"reason-26":6,"reason-27":1,"reason-3":7,"reason-4":1,"reason-5":5,"reason-6":3,"reason-7":9,"reason-8":3,"reason-9":1,"receipt":34,"split-stopped":2,"sync-concurrent-drain":1}
+PROPERTIES writer_bytes/corrupt/truncate P01-P20 violations=0
+FAULTS PASS allocation clock counter setting inventory barrier drain short partial flush sync directory close reopen FINAL maxima
+TRACE ids=14 killed=14 survived=0 invalid=0
+PRODUCT_MUTANTS killed=12 survived=0 invalid=0
+SCALE DATA-100000 total_work=25722711<=416386688 crc=12805534<=12812116 descriptor_calls=252<=912 bytes=6406026 write_calls=125 short_writes=0
+SCALE DATA-1000000 total_work=257167779<=4163481472 crc=128049494<=128108828 descriptor_calls=2450<=7952 bytes=64054382 write_calls=1224 short_writes=0
+SCALE idle-1000 total_work=1797608<=25835136 crc=392654<=793380 descriptor_calls=47009<=224184 bytes=396658 write_calls=1003 short_writes=0
+SCALE idle-10000 total_work=17916608<=257963136 crc=3920654<=7921380 descriptor_calls=470009<=2240616 bytes=3960658 write_calls=10003 short_writes=0
+SCALE inventory-1-1 total_work=12304<=125888 crc=1915<=3934 descriptor_calls=157<=648 bytes=1935 write_calls=7 short_writes=0
+SCALE inventory-256-4096 total_work=2688896<=26221568 crc=391240<=782584 descriptor_calls=25717<=590128 bytes=391260 write_calls=7 short_writes=0
+SCALE slow-drain-queue total_work=25721847<=416344896 crc=12804966<=12810796 descriptor_calls=380<=1136 bytes=6405366 write_calls=102 short_writes=0
+SCALE short-fragmentation total_work=75048<=1142720 crc=33944<=35216 descriptor_calls=327<=360 bytes=17576 write_calls=137 short_writes=131
+SCALE_COUNTERS PASS repeated-descriptor=CAUGHT buffer-shrink=CAUGHT CRC-repeat=CAUGHT
+SELF_TEST PASS survivor crash unrelated wrong-request controls=4
+HARNESS_CONTROLS corruptions=4 rejected=4
+LOADER_SYNTAX compiler=clang std=c11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+LOADER_SYNTAX compiler=clang std=gnu11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+LOADER_SYNTAX compiler=/opt/homebrew/bin/gcc-16 std=c11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+LOADER_SYNTAX compiler=/opt/homebrew/bin/gcc-16 std=gnu11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+LOADER_HASH_HELPER SHA256 vectors=9 differences=0 Linux-build=UNRUN
+LOADER_UUID cases=8 PASS
+LOADER_CPU_INVENTORY parser_cases=18 identity_cases=9 reader_errors=17 PASS Linux-build=UNRUN
+PERSISTENCE_MODEL PASS crash_prefixes=51438 late_delivery_controls=2
+C_READER command=<temporary>/c-reader/driver '<external-scratch>'
+C_READER prefixes=ALL differences=0 checked=319369 occurrences=1552480 unique_containers=228 schedules=1/7/64/4096/frames
+CLEAN_TRACE DATA -> W -> AUDIT_BEFORE -> BARRIER -> AUDIT_AFTER -> DRAIN_LOCK -> WAIT_WRITES -> PRODUCER(1) -> PRODUCER(2) -> DRAIN_TARGETS -> DRAIN_UNLOCK -> CHECKPOINT_CLEAN -> FLUSH -> SYNC_CHECKPOINT -> SYNC_CHECKPOINT.return=0 -> SYNC_DIRECTORY -> SYNC_DIRECTORY.return=0 -> SYNC_RECEIPT
+```
+
+The full commands also syntax-compile the loader under both compilers and
+both c11/gnu11 modes (the four `LOADER_SYNTAX` lines). They establish syntax and
+warnings only; native libbpf execution remains UNRUN. The loader delta removes
+only the misleading copied-wait instrumentation. The WAIT_WRITES callback and
+all writer operations remain in place and in their existing order.
+
+```sh
+PYENV_VERSION=3.11.7 python3 -B -u tests/pipeline_p8/qualify.py --self-test
+```
+
+Exit 0. Selected complete summary/control lines (each rule's mismatch or checked
+redundancy is also printed by the command):
+
+```text
+VALIDATOR_REVIEWER_FIXTURE counter_discontinuity_vs_last MALFORMED expected=CAUGHT replacement=counter_history
+VALIDATOR_M1 PASS exact_open_lifetime reference=(1,830,1226,20)
+VALIDATOR_BYPASS CAUGHT validator-equivalence selected-prefix
+VALIDATOR_BUDGET INCOMPLETE exhausted=CAUGHT
+VALIDATOR_WORK_BOUND INCOMPLETE exhausted=CAUGHT
+VALIDATOR_RULE_MUTANTS killed=27 survived=0 redundant=6
+VALIDATOR_EQUIVALENCE frozen=137 malformed_no_bytes=1 small_streams=12 byte_prefixes=14380 adversarial_histories=710 reviewer_witnesses=20 malformed_reviewer=1 rule_witnesses=9 witness_byte_prefixes=40235 differences=0 reference_k=4
+SMALL_STREAM_COST model=upper-envelope-checkpoints-times-bytes samples=2 coefficient=0.02 streams=12 max_attempts=8 projected_seconds=6624.000000 remaining_seconds=100000.000000 share=0.25 allowed_seconds=25000.000000 decision=START load_average=(7.1875, 9.9912109375, 11.97900390625)
+SMALL_STREAM_COST model=upper-envelope-checkpoints-times-bytes samples=2 coefficient=0.02 streams=12 max_attempts=8 projected_seconds=6624.000000 remaining_seconds=100.000000 share=0.25 allowed_seconds=25.000000 decision=PARTIAL load_average=(7.1875, 9.9912109375, 11.97900390625)
+SMALL_STREAM_COST_REFUSAL PARTIAL reference_calls=0 exhausted=CAUGHT
+SMALL_STREAM_CAP PARTIAL attempts=9 max=8 exhausted=CAUGHT
+SIGNAL_REGRESSION PASS launcher=setsid(2) nohup portable ignored=INT,QUIT blocked=INT,QUIT signal=SIGTERM stop=graceful cleanup=verified children=1
+SIGNAL_REGRESSION PASS launcher=setsid(2) nohup portable ignored=INT,QUIT blocked=INT,QUIT signal=SIGINT stop=graceful cleanup=verified children=1
+SMALL_STREAM_COST model=upper-envelope-checkpoints-times-bytes samples=1 coefficient=1.0699910559e-07 streams=12 max_attempts=8 projected_seconds=0.181597 remaining_seconds=-0.000408 share=0.25 allowed_seconds=0.000000 decision=PARTIAL load_average=(7.1875, 9.9912109375, 11.97900390625)
+SMALL_STREAM_PHASE_REFUSAL PARTIAL reference_workers=0 reference_calls=0 exhausted=CAUGHT
+SMALL_STREAM_COST model=upper-envelope-checkpoints-times-bytes samples=1 coefficient=1.0699910559e-07 streams=12 max_attempts=8 projected_seconds=0.181597 remaining_seconds=3599.999636 share=0.25 allowed_seconds=899.999909 decision=START load_average=(7.1875, 9.9912109375, 11.97900390625)
+SMALL_STREAM_PHASE PASS streams=12 receipts=96 validator=96 reference=96 final_validations=12
+RECEIPT_WORKER INCOMPLETE exhausted=CAUGHT mode=reserve
+RECEIPT_WORKER INCOMPLETE exhausted=CAUGHT mode=supervised
+SELF_TEST_CONTROL unconfirmed-receipt CAUGHT receipt-reader-confirmation
+SELF_TEST_CONTROL empty-A CAUGHT Test A: empty/insufficient process capture
+SELF_TEST_CONTROL empty-B CAUGHT Test B: empty/insufficient process capture
+SELF_TEST_CONTROL count-A CAUGHT fewer than 500 checkpoints/run
+SELF_TEST_CONTROL count-B CAUGHT fewer than 500 checkpoints/run
+SELF_TEST_CONTROL small-count CAUGHT small streams exceed eight attempts
+PERSISTENCE_MODEL PASS missing-file-sync=CAUGHT missing-directory-sync=CAUGHT
+SELF_TEST PASS strict/equal stamps matrix audit controls validation omission identity cost persistence empty-capture receipt-confirmation
+TIMING elapsed_seconds=52.695 load_average=(7.01220703125, 9.908203125, 11.93798828125)
+```
+
+The retained-container repeat command above, with the supplied external retained
+root and a 1,800-second worker deadline, exited 0. Receipt counts below come from
+actual CP_SYNCED log rows, separately from both validation result counts:
+
+```text
+RECEIPTS kernel=el8-4.18 run=retained-attempt1 receipts=369 validator=369 reference=4
+RECEIPT_WORK {"kernel": "el8-4.18", "receipts": 369, "validator": 369, "reference": 4, "reference_k": 4, "reference_samples": [{"ordinal": 1, "bytes": 808714, "seconds": 1.853387292008847, "load_average": [14.36181640625, 13.23681640625, 13.30029296875]}, {"ordinal": 2, "bytes": 1543121, "seconds": 5.359608166851103, "load_average": [14.4912109375, 13.29541015625, 13.31982421875]}, {"ordinal": 3, "bytes": 2322948, "seconds": 16.623699249699712, "load_average": [14.4423828125, 13.3447265625, 13.3369140625]}, {"ordinal": 4, "bytes": 3159651, "seconds": 27.662099999841303, "load_average": [14.02734375, 13.33203125, 13.3310546875]}], "byte_visits": 288521610, "record_visits": 8999330, "state_visits": 123896331, "validator_elapsed_seconds": 101.10377083299682, "reference_elapsed_seconds": 51.49905900005251, "elapsed_seconds": 152.60283008310944, "load_average": [14.02734375, 13.33203125, 13.3310546875]}
+TIMING elapsed_seconds=152.86490370798856 load_average=(14.02734375, 13.33203125, 13.3310546875)
+RECEIPTS kernel=ubuntu-6.8 run=retained-attempt1 receipts=550 validator=550 reference=4
+RECEIPT_WORK {"kernel": "ubuntu-6.8", "receipts": 550, "validator": 550, "reference": 4, "reference_k": 4, "reference_samples": [{"ordinal": 1, "bytes": 368918, "seconds": 0.9077684171497822, "load_average": [16.904296875, 14.7001953125, 13.86474609375]}, {"ordinal": 2, "bytes": 768083, "seconds": 1.3943339162506163, "load_average": [16.75146484375, 14.705078125, 13.87109375]}, {"ordinal": 3, "bytes": 1171920, "seconds": 7.034577958285809, "load_average": [16.45068359375, 14.6767578125, 13.86572265625]}, {"ordinal": 4, "bytes": 1591781, "seconds": 12.969069959130138, "load_average": [17.20166015625, 14.9482421875, 13.9775390625]}], "byte_visits": 221959991, "record_visits": 6914760, "state_visits": 93821887, "validator_elapsed_seconds": 74.2960381670855, "reference_elapsed_seconds": 22.30596112506464, "elapsed_seconds": 96.60199954221025, "load_average": [17.20166015625, 14.9482421875, 13.9775390625]}
+TIMING elapsed_seconds=96.80288150021806 load_average=(17.20166015625, 14.9482421875, 13.9775390625)
+```
+
+### Planning the Linux budget
+
+INFERRED, not Linux qualification: fit the same upper-envelope model to the
+retained Linux reference-call timings (receipts 1/2/4/8/16). This gives
+`c=1.54566385644e-6` for EL8 and `c=2.92747981936e-6` for Ubuntu, in
+seconds/(candidate × byte). The largest observed prefix bytes/attempt are
+808,714 and 403,131.5625. Current measured Mac validator rates on those containers
+are 3.50420097937e-7 and 3.34727163361e-7 seconds/visited byte respectively;
+these are planning inputs, not measured Linux validator performance.
+
+For each projection: 40 × 120-second matrix captures; validate 20 barrier arms
+at twice the retained 60-second cost; four reference prefixes per positive run;
+12 eight-attempt small streams plus their FINAL reads (no rate discount for eight
+rather than 32 sessions); 12 ten-second capture watchdogs; one 30-second audit;
+six 60-second cost captures. For the 1-Hz reference prefixes use ten times the
+100-ms prefix-byte estimate and still only four calls per run. Validator work
+scales with bytes. Include measured score scanning (1.6/1.0 seconds per retained
+60-second container). Add 7,500 seconds as an explicit allowance: 59 × 120 for
+setup/attachment, 120 for cleanup, 300 for preflight/reporting. This allowance is
+not a measurement. The live quarter-budget gate uses actual elapsed time and
+actual small-container sizes; this table cannot approve or override that gate.
+UEK has no retained capture and uses the maximum of the two projections for each
+phase; its rates and qualification remain UNRUN.
+
+All durations are seconds; projection load average was
+(11.24853515625, 13.66455078125, 13.56689453125).
+
+| kernel | matrix | small streams | audit | cost runs | score scans | setup/cleanup allowance | total / 28,800 | headroom |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| el8-4.18 | 9,594.151 | 4,290.606 | 118.052 | 3,216.623 | 138.884 | 7,500 | 24,858.316 / 28,800 | 3,941.684 |
+| ubuntu-6.8 | 8,479.938 | 4,043.266 | 102.553 | 2,930.063 | 86.696 | 7,500 | 23,142.516 / 28,800 | 5,657.484 |
+| uek-6.12 | 9,594.151 | 4,290.606 | 118.052 | 3,216.623 | 138.884 | 7,500 | 24,858.316 / 28,800 | 3,941.684 |
+
+The setup allowance and the UEK estimate are not promises about an unmeasured
+machine or load. A slower run, excess small attempts, model refusal, deadline
+exhaustion or cleanup failure retains evidence and exits PARTIAL, never PASS.
+
+These checks exited 0; the home-path search printed 0:
+
+```sh
+bash -n tests/pipeline_p8/build.sh
+git diff --check
+git diff --exit-code 42759f81 -- src/pure_capture_checkpoint.c src/pure_capture_checkpoint.h contracts src/core src/bpf tests/pure_recorder tests/test_pure_recorder_live.py Makefile scripts/check.sh tests/unit_tests.list tests/run_all.sh
+rg -l '/User[s]/' src/pure_capture_checkpoint.c src/pure_capture_checkpoint.h src/pure_capture_loader.c tests/pipeline_p8 tests/test_pipeline_p8.py | wc -l
+```
+
+SHA-256 plus byte equality against `git show 42759f81:PATH` was asserted for the
+writer/header and all four frozen recorder/live files; hashes equal the listed
+round-3 hashes below. SEARCHED: the scope paths in the exact diff command and
+the listed home-path search inputs. NOT SEARCHED: unrelated files and directories.
+The final diff stat/status are printed at hand-back. No registration change,
+local staging/commit, push, PR, kernel execution or software installation is owed
+by this implementation; the wrapper receives `.codex-commit-msg`.
 
 ## Round 3: qualification harness evidence (787f63ac)
 
@@ -687,8 +925,11 @@ sys.path.insert(0, 'tests/pipeline_p8')
 import qualify
 for kernel in ('el8-4.18', 'ubuntu-6.8'):
     folder = Path(os.environ['P8_RETAINED_ROOT']) / kernel / 'evidence-attempt1-launcher-sigign/widened-1-select1-0'
-    result = qualify.confirm_receipts(folder/'capture.container', (folder/'recorder.log').read_text(), None, deadline=time.monotonic()+1200)
-    print(qualify.receipt_line(kernel, 'retained-attempt1', result['validator'], result['validator'], result['reference']), flush=True)
+    log = (folder/'recorder.log').read_text()
+    receipts = len(qualify.RECEIPT.findall(log))
+    result = qualify.confirm_receipts(folder/'capture.container', log, None, deadline=time.monotonic()+1200)
+    assert result['receipts'] == receipts
+    print(qualify.receipt_line(kernel, 'retained-attempt1', receipts, result['validator'], result['reference']), flush=True)
     print('RECEIPT_WORK '+json.dumps(dict(kernel=kernel, **result)), flush=True)
 PYCODE
 ```

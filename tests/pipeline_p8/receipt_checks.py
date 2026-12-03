@@ -1,5 +1,6 @@
 """Frozen-reader equivalence and supervised receipt worker protocol."""
 import json
+import os
 from pathlib import Path
 import random
 import sys
@@ -7,6 +8,8 @@ import time
 
 import cases
 import receipt_validator as validator
+import reference_budget
+import receipt_witnesses
 
 # Fixed before qualification, from the retained reference measurements: receipt
 # 4 costs 14-16 s, receipt 8 costs 62-64 s, receipt 16 costs 249-259 s.
@@ -14,19 +17,25 @@ REFERENCE_K=4
 CLEAN_KEYS=('checkpoint','offset','end','W')
 
 
+class EquivalenceError(AssertionError):
+    pass
+
+
 def clean_tuple(answer):
     c=answer['last_clean']
     return None if c is None else tuple(c[k] for k in CLEAN_KEYS)
 
 
-def equivalent(raw,ends,ref,implementation=validator.validate):
+def equivalent(raw,ends,ref,implementation=validator.validate,expected=None):
     got,counts=implementation(raw,ends,ref,deadline=time.monotonic()+120)
     if len(got)!=len(ends):
-        raise AssertionError('validator-equivalence omitted prefix answers')
-    for end,actual in zip(ends,got):
-        expected=clean_tuple(ref.read_bytes(raw[:end]))
-        if actual!=expected:
-            raise AssertionError(f'validator-equivalence prefix={end} got={actual} reference={expected}')
+        raise EquivalenceError('validator-equivalence omitted prefix answers')
+    expected=expected if expected is not None else [clean_tuple(ref.read_bytes(raw[:end])) for end in ends]
+    if len(expected)!=len(ends):
+        raise AssertionError('incomplete frozen-reference prefix corpus')
+    for end,actual,wanted in zip(ends,got,expected):
+        if actual!=wanted:
+            raise EquivalenceError(f'validator-equivalence prefix={end} got={actual} reference={wanted}')
     return counts
 
 
@@ -85,6 +94,25 @@ def adversaries(ref):
 def self_test(ref):
     frozen=malformed=prefixes=histories=0
     small=[]
+    corpus=[]
+    def check(name,raw,ends):
+        expected=[clean_tuple(ref.read_bytes(raw[:end])) for end in ends]
+        equivalent(raw,ends,ref,expected=expected)
+        corpus.append((name,raw,ends,expected))
+    witnesses=list(receipt_witnesses.corpus(ref))
+    witness_prefixes=0
+    for name,raw in witnesses:
+        if raw is None:
+            print('VALIDATOR_REVIEWER_FIXTURE counter_discontinuity_vs_last MALFORMED expected=CAUGHT replacement=counter_history')
+            continue
+        ends=list(range(len(raw)+1))
+        check(name,raw,ends)
+        witness_prefixes+=len(ends)
+        if name=='exact_open_lifetime':
+            expected=clean_tuple(ref.read_bytes(raw))
+            if expected!=(1,830,1226,20):
+                raise AssertionError('M1 reproduction changed')
+            print('VALIDATOR_M1 PASS exact_open_lifetime reference=(1,830,1226,20)')
     for path in sorted((cases.REF.parent/'scenarios').glob('*.json')):
         _,raw,answer=ref.read_scenario(path)
         if raw is None:
@@ -96,20 +124,20 @@ def self_test(ref):
             frozen+=1
             malformed+=1
             continue
-        equivalent(raw,[len(raw)],ref)
+        check(path.stem,raw,[len(raw)])
         frozen+=1
         if len(small)<12 and len(raw)<4096:
             small.append(raw)
     for raw in small:
         ends=list(range(len(raw)+1))
-        equivalent(raw,ends,ref)
+        check('frozen-byte-prefixes',raw,ends)
         prefixes+=len(ends)
     for c in cases.fixed(ref)+list(cases.generated(ref,202612038,256)):
         raw=cases.expected(c,ref)
-        equivalent(raw,list(range(0,len(raw)+1,37))+[len(raw)],ref)
+        check(c['name'],raw,list(range(0,len(raw)+1,37))+[len(raw)])
         histories+=1
     for raw in adversaries(ref):
-        equivalent(raw,list(range(0,len(raw)+1,71))+[len(raw)],ref)
+        check('adversary',raw,list(range(0,len(raw)+1,71))+[len(raw)])
         histories+=1
     # Deliberately disable selected-prefix validation. The gate must reject the
     # existing receipt control for the intended oracle mismatch.
@@ -140,7 +168,9 @@ def self_test(ref):
         print('VALIDATOR_WORK_BOUND INCOMPLETE exhausted=CAUGHT')
     else:
         raise AssertionError('exhausted visit bound passed')
-    print(f'VALIDATOR_EQUIVALENCE frozen={frozen} malformed_no_bytes={malformed} small_streams={len(small)} byte_prefixes={prefixes} adversarial_histories={histories} differences=0 reference_k={REFERENCE_K}')
+    import validator_mutants
+    validator_mutants.gate(ref,corpus,equivalent,EquivalenceError)
+    print(f'VALIDATOR_EQUIVALENCE frozen={frozen} malformed_no_bytes={malformed} small_streams={len(small)} byte_prefixes={prefixes} adversarial_histories={histories} reviewer_witnesses=20 malformed_reviewer=1 rule_witnesses={len(witnesses)-21} witness_byte_prefixes={witness_prefixes} differences=0 reference_k={REFERENCE_K}')
 
 
 def worker(request):
@@ -161,6 +191,8 @@ def worker(request):
         raise AssertionError('receipt prefix range')
     if any(a[0]>=b[0] or a[2]>=b[2] for a,b in zip(receipts,receipts[1:])):
         raise AssertionError('receipt ordering')
+    if request.get('small'):
+        reference_budget.calls(receipts,size,len(receipts),request['reference_coefficient'])
     start=time.monotonic()
     with path.open('rb') as source:
         actual,counts=validator.validate(source,[r[2] for r in receipts],ref,deadline=deadline)
@@ -169,23 +201,33 @@ def worker(request):
     validator_elapsed=time.monotonic()-start
     validated=len(actual)
     reference=0
+    samples=[]
     k=len(receipts) if request.get('small') else min(REFERENCE_K,len(receipts))
     with path.open('rb') as source:
         for receipt in receipts[:k]:
             if time.monotonic()>=deadline:
                 raise validator.Incomplete('INCOMPLETE reference deadline exhausted')
+            projected=request.get('reference_coefficient',0)*receipt[0]*receipt[2]
+            if projected>deadline-time.monotonic():
+                raise validator.Incomplete('INCOMPLETE projected reference call exceeds remaining budget')
             source.seek(0)
+            call_start=time.monotonic()
             if clean_tuple(ref.read_bytes(source.read(receipt[2])))!=receipt:
                 raise AssertionError('receipt-reader-confirmation: frozen reference disagrees')
+            samples.append(dict(ordinal=receipt[0],bytes=receipt[2],seconds=time.monotonic()-call_start,
+                                load_average=os.getloadavg()))
             reference+=1
     if request.get('small'):
+        projected=request['reference_coefficient']*len(receipts)*size
+        if projected>deadline-time.monotonic():
+            raise validator.Incomplete('INCOMPLETE projected final reference call exceeds remaining budget')
         answer=ref.read_bytes(path.read_bytes())
         if not (answer['prefix']['stop']=='EOF' and answer['disposition']=='FINAL_EVIDENCE_PRESENT' and
                 answer['stream']==dict(status='VALID',reason=None) and answer['certificate']['status']=='CHECKED'):
             raise AssertionError('independent small-stream validation')
-    return dict(validator=validated,reference=reference,reference_k=REFERENCE_K,**counts,
+    return dict(receipts=len(receipts),validator=validated,reference=reference,reference_k=REFERENCE_K,reference_samples=samples,**counts,
                 validator_elapsed_seconds=validator_elapsed,reference_elapsed_seconds=time.monotonic()-start-validator_elapsed,
-                elapsed_seconds=time.monotonic()-start,load_average=__import__('os').getloadavg())
+                elapsed_seconds=time.monotonic()-start,load_average=os.getloadavg())
 
 
 if __name__=='__main__':

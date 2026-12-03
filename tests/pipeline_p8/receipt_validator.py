@@ -214,7 +214,7 @@ class Stream:
         # visited. Sequence summaries persist; closed lifetimes need no records.
         for pid,rows in batches.items():
             self.work.tick(n=len(rows))
-            old=self.groups.get(pid,dict(exit=-1,n=0,stamp=0,exact=None))
+            old=self.groups.get(pid,dict(exit=-1,n=0,stamp=0,exact=None,mixed=False))
             exits=sort_stamps([f['ts'] for f in rows if f['kind']==50],self.work)
             exit_set=set(exits)
             if len(exit_set)!=len(exits) or exits and exits[0]<=old['exit']:
@@ -238,7 +238,9 @@ class Stream:
                     if min(seqs)!=state['n']+1 or max(seqs)!=state['n']+len(batch):
                         return False
                     for seq in range(state['n']+1,state['n']+len(batch)+1):
-                        f=seqs[seq]
+                        f=seqs.get(seq)
+                        if f is None:
+                            return False
                         stamp=self.ref.S.observation_stamp(f)
                         if stamp<state['stamp']:
                             return False
@@ -247,15 +249,19 @@ class Stream:
                             return False
                         exact=(f['kind']==66 and f['flags']&1024 or f['kind'] in (61,68) and f['val']==2)
                         if exact:
-                            if state['exact'] is not None and state['exact']!=f['end']:
-                                return False
-                            state['exact']=f['end']
+                            # An open lifetime may have different exact ends.
+                            # Keep the first plus a mixed bit; only an existing
+                            # exit makes their agreement a validity condition.
+                            if state['exact'] is None:
+                                state['exact']=f['end']
+                            else:
+                                state['mixed'] |= state['exact']!=f['end']
                     state['n']+=len(batch)
                 if i<len(exits):
                     end=exits[i]
-                    if state['stamp']>end or state['exact'] is not None and state['exact']!=end:
+                    if state['stamp']>end or state['mixed'] or state['exact'] is not None and state['exact']!=end:
                         return False
-                    state=dict(exit=end,n=0,stamp=0,exact=None)
+                    state=dict(exit=end,n=0,stamp=0,exact=None,mixed=False)
             self.groups[pid]=state
             if len(self.groups)>self.work.pending_limit:
                 raise Incomplete('INCOMPLETE lifetime summary memory bound')

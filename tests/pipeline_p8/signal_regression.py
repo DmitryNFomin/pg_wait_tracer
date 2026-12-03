@@ -34,8 +34,8 @@ while True: time.sleep(.01)
         (directory/'ready').write_text(json.dumps(dict(harness=os.getpid(),child=child.pid)))
         while True:
             time.sleep(.01)
-    except KeyboardInterrupt:
-        pass
+    except KeyboardInterrupt as error:
+        (directory/'harness-stop').write_text(str(error))
     finally:
         stop(child)
     if child.returncode!=0 or not (directory/'graceful').exists():
@@ -51,6 +51,11 @@ while True: time.sleep(.01)
 
 
 def regression(launches,harness):
+    for stop_signal in (signal.SIGTERM,signal.SIGINT):
+        regression_signal(launches,harness,stop_signal)
+
+
+def regression_signal(launches,harness,stop_signal):
     import tempfile
     with tempfile.TemporaryDirectory(prefix='p8-signal-regression-') as tmp:
         root=Path(tmp)
@@ -75,14 +80,16 @@ def regression(launches,harness):
                     raise AssertionError('hostile-launch harness startup: '+(root/'probe.log').read_text())
                 time.sleep(.01)
             identity=json.loads((root/'ready').read_text())
-            os.kill(identity['harness'],signal.SIGTERM)
+            os.kill(identity['harness'],stop_signal)
             launcher.wait(timeout=15)
             if launcher.returncode or not (root/'clean').exists():
                 raise AssertionError('hostile-launch cleanup: '+(root/'probe.log').read_text())
+            if (root/'harness-stop').read_text()!='signal '+str(int(stop_signal)):
+                raise AssertionError('hostile-launch signal was not handled by harness')
             records=[json.loads(line) for line in (root/'processes.jsonl').read_text().splitlines()]
             if not records or any(int(r['SigBlk'],16) or int(r['SigIgn'],16)&6 for r in records):
                 raise AssertionError('hostile-launch child signal evidence')
-            print('SIGNAL_REGRESSION PASS launcher='+mode+' ignored=INT,QUIT blocked=INT,QUIT stop=graceful cleanup=verified children='+str(len(records)))
+            print('SIGNAL_REGRESSION PASS launcher='+mode+' ignored=INT,QUIT blocked=INT,QUIT signal='+stop_signal.name+' stop=graceful cleanup=verified children='+str(len(records)))
         finally:
             if launcher.poll() is None:
                 if identity:
