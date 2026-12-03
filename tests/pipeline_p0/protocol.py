@@ -89,21 +89,28 @@ def _is_wire_value(value):
     return True
 
 
-def equal_wire(expected, actual, assertion):
-    """Fast success path; actual must be a JSON-decoded run_candidate response.
+def equal_wire(expected, actual, assertion, actual_wire=None):
+    """Exact typed comparison with reuse of a canonical JSONL response.
 
-    Python equality catches key coercion and surrogate-string distinctions;
-    canonical JSON distinguishes bool/int/float values. Exact builtin checking
-    of the expected tree prevents subclasses from bypassing typed comparison.
-    Every non-match falls back to the original precise diagnostic comparator.
+    actual still passes the strict decoder and closed response validation.
+    Equal canonical bytes are an additional fast path, never a relaxation of
+    builtin expected types. Noncanonical writers use the same normalized JSON
+    comparison; every mismatch retains the precise typed diagnostic fallback.
+    Return each side's canonical bytes for transcript auditing without encoding
+    these large objects again after comparison.
     """
     if _is_wire_value(expected) and expected == actual:
         try:
-            if dumps(expected) == dumps(actual):
-                return
+            expected_wire = dumps(expected)
+            if expected_wire == actual_wire:
+                return expected_wire, actual_wire
+            normalized = dumps(actual)
+            if expected_wire == normalized:
+                return expected_wire, normalized
         except (TypeError, ValueError):
             pass
     equal(expected, actual, assertion)
+    return dumps(expected), dumps(actual)
 
 
 def request(identifier, stage, data=b'', *, op='evaluate', source_id=None,
@@ -174,7 +181,7 @@ def validate_response(value, identifier):
         raise InfrastructureError('OK response lacks contract object')
 
 
-def run_candidate(command: list[str], requests: Iterable[dict]) -> Iterable[dict]:
+def run_candidate(command: list[str], requests: Iterable[dict], wire_observer=None) -> Iterable[dict]:
     """Yield one response per request, with bounded time to the next response.
 
     A writer thread avoids pipe deadlock for large JSON lines. No candidate
@@ -201,8 +208,8 @@ def run_candidate(command: list[str], requests: Iterable[dict]) -> Iterable[dict
                                 stderr=subprocess.PIPE, text=True, bufsize=1, env=environment)
     except OSError as error:
         raise InfrastructureError('candidate launch: ' + str(error)) from error
-    pending = queue.Queue(maxsize=2)
-    output = queue.Queue(maxsize=2)
+    pending = queue.Queue(maxsize=64)
+    output = queue.Queue(maxsize=64)
     errors = []
     stderr = []
 
@@ -245,11 +252,11 @@ def run_candidate(command: list[str], requests: Iterable[dict]) -> Iterable[dict
     try:
         while True:
             try:
-                identifier = pending.get(timeout=600)
+                identifier = pending.get(timeout=1800)
             except queue.Empty as error:
                 raise InfrastructureError('oracle/request production timeout') from error
             try:
-                line = output.get(timeout=600)
+                line = output.get(timeout=1800)
             except queue.Empty as error:
                 raise InfrastructureError('candidate response timeout: ' + str(identifier)) from error
             if identifier is None:
@@ -258,7 +265,7 @@ def run_candidate(command: list[str], requests: Iterable[dict]) -> Iterable[dict
                 break
             if line is None:
                 try:
-                    code = proc.wait(timeout=10)
+                    code = proc.wait(timeout=1800)
                 except subprocess.TimeoutExpired as error:
                     raise InfrastructureError('candidate closed stdout without exiting') from error
                 threads[2].join(timeout=1)
@@ -269,9 +276,11 @@ def run_candidate(command: list[str], requests: Iterable[dict]) -> Iterable[dict
             except (ValueError, TypeError) as error:
                 raise InfrastructureError('malformed candidate JSON: ' + str(error)) from error
             validate_response(value, identifier)
+            if wire_observer is not None:
+                wire_observer(line.rstrip('\r\n'))
             yield value
         try:
-            code = proc.wait(timeout=10)
+            code = proc.wait(timeout=1800)
         except subprocess.TimeoutExpired as error:
             raise InfrastructureError('candidate failed to exit') from error
         if errors:

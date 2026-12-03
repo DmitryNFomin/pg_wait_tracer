@@ -246,20 +246,6 @@ run env CFLAGS="$core_cflags" python3 -B tests/test_pure_stream.py --self-test
 slow_step "pure-stream-v1 C11 validator, differential and mutants M01-M191 (check_slow_23)" 'src/core/pure_stream* tests/pure_stream/* tests/test_pure_stream.py contracts/pure-stream-v1/*' check_slow_23
 
 # Step 24 belongs to the sites enumerator. Steps 31-34 are reserved.
-# BEGIN pipeline rig tripwire
-check_slow_25() {
-    if [[ -d contracts/pure-asof-v1 ]]; then
-        echo "FAIL: STEP 25 pipeline rig must now be registered: contracts/pure-asof-v1 exists"
-        return 1
-    fi
-    echo "STEP 25 pipeline rig NOT REGISTERED: contracts/pure-asof-v1 not on master"
-}
-# Always run, including a fast check with no changed paths.
-step "pipeline rig registration tripwire (step 25)"
-run check_slow_25
-# END pipeline rig tripwire
-run python3 -B tests/test_pipeline_rig_tripwire.py
-
 # BEGIN pipeline qualification assertion
 pipeline_qualification() {
     local expected=$1 log rc final
@@ -279,6 +265,15 @@ pipeline_qualification() {
     fi
 }
 # END pipeline qualification assertion
+
+# BEGIN pipeline rig registration
+check_slow_25() {
+run pipeline_qualification 24/24 python3 -B tests/test_pipeline_p0.py --all --seed 202612020 --jobs 8
+}
+slow_step "pipeline r4 rig (check_slow_25)" 'tests/*pipeline*.py tests/pipeline_p0/* src/core/* contracts/pure-stream-v1/* contracts/pure-waits-v1/* contracts/pure-accounting-v1/* contracts/pure-checkpoint-v1/* contracts/pure-asof-v1/* scripts/check.sh tests/unit_tests.list' check_slow_25
+# END pipeline rig registration
+run python3 -B tests/test_pipeline_rig_registration.py
+
 step "pipeline mode dispatch and qualification bypass controls"
 run python3 -B tests/test_pipeline_modes.py
 

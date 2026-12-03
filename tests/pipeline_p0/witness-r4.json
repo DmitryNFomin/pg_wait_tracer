@@ -1,0 +1,72 @@
+[
+  {
+    "key": "0/1",
+    "scenario": "w1-kind61-at-h-over-closing-store",
+    "witness_record": null
+  },
+  {
+    "key": "0/2",
+    "scenario": "w1-kind61-at-h-over-closing-store",
+    "witness_record": null
+  },
+  {
+    "key": "0/1",
+    "scenario": "w15-anchor62-flip",
+    "witness_record": null
+  },
+  {
+    "key": "0/2",
+    "scenario": "w15-anchor62-flip",
+    "witness_record": null
+  },
+  {
+    "key": "0/1",
+    "scenario": "w16-anchor62-flip-three-cuts",
+    "witness_record": null
+  },
+  {
+    "key": "0/2",
+    "scenario": "w16-anchor62-flip-three-cuts",
+    "witness_record": null
+  },
+  {
+    "key": "0/3",
+    "scenario": "w16-anchor62-flip-three-cuts",
+    "witness_record": null
+  },
+  {
+    "key": "0/1",
+    "scenario": "w1d-other-pid-first",
+    "witness_record": null
+  },
+  {
+    "key": "0/2",
+    "scenario": "w1d-other-pid-first",
+    "witness_record": null
+  },
+  {
+    "key": "0/1",
+    "scenario": "w6-overlap-across-cuts",
+    "witness_record": 3
+  },
+  {
+    "key": "0/2",
+    "scenario": "w6-overlap-across-cuts",
+    "witness_record": 3
+  },
+  {
+    "key": "0/3",
+    "scenario": "w6-overlap-across-cuts",
+    "witness_record": 3
+  },
+  {
+    "key": "0/1",
+    "scenario": "w7-second-outcome-at-h",
+    "witness_record": null
+  },
+  {
+    "key": "0/2",
+    "scenario": "w7-second-outcome-at-h",
+    "witness_record": null
+  }
+]

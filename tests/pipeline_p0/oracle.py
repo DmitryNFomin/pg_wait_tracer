@@ -1,8 +1,10 @@
 """Frozen stateless references, anchor qualification, and import-tree isolation."""
 
 import hashlib
+from collections import OrderedDict
 import importlib
 import json
+import runpy
 from pathlib import Path
 import shutil
 import sys
@@ -19,12 +21,18 @@ HASHES = {
     'W': 'dfb6cc89da3b625f26a2bf96a3245e5dd786e08885d558c032a16de9d635772d',
     'A': 'c372f336920617f04c572d9babe99c631c43fd69673b9cef56538ef9364eb0fb',
     'K': 'a711f3a4272c6143622574783bd1800dce3369bf0381634fd7c108b2b0e2f06e',
-    'F': '8c1662534d50774f7b3c3eb1581c870d53783027017ae24f4e98f0374ddd7f48',
+    'F': '9bb4eba1e06e186ddb0243116abac859b90b4b272cf0f1e711bb0effd11cb672',
     'S-expected': '4ccb59f1bb88f0c0457f35e179d4f16579ade064391a8cf883ed27873dee5c53',
     'W-expected': '1f8291efff8c1dadee6f1d1d281371bc9c4b420ac1e493617b7f2ed7c5beca26',
     'A-expected': 'a40db10ee6d0277510f20789d79a262b32ca60f156a5b86e8e5f7f338333d820',
     'stream-shim': '5e1b2b04c09b744c44fb5977f99a2c42a732b7fc1f5b66505fe67f23365f957f',
     'waits-shim': '639cd44c0794d46d37a9a4d4d5816925fa97753a061944bfaedb8c9de119fc71',
+    'accounting-shim': 'e09c1e8af202e8fe709865dcd7632acae56249f1733da0a032bb33ca9192780c',
+    'checkpoint-shim': '511647f2e9b41e8a60b38e74c82f15e7d178d02426ac336c561584c90f21e109',
+    'F-expected': 'c9ddcad2f4b6d46a9273d75687817053d888f80652ca06e66e6288acef762478',
+    'F-runner': '8ccaf21fe433712c67ad42a3b0540010109610f80191ea131659d6c3a44aac38',
+    'F-witness': '6a8475adf200348374e905678b81df90b2ad83eb902bd877153430c7809f4375',
+    'F-extractor': '90f71aadc68ab2e0b867c9ab02217003e615352a2aa9315b6ac79a2f6a7f53bc',
     'sol-manifest': '628353ec395587dc26810770a9d8a8156e474cc0c0e38eca892ea84fc477cd85',
     'sonnet-manifest': 'cd17542fcae86142ed1542aaf219fe97417badcee3d5912bdaa6addab77d2999',
 }
@@ -82,8 +90,12 @@ class Frozen:
         self.pin(k / 'reader.py', 'K', '--checkpoint-reference')
         self.paths['K'] = k / 'reader.py'
         for stage, filename in MODULES.items():
-            self.pin(f / filename, stage, '--asof-reference')
+            key = stage if stage == 'F' else dict(S='stream-shim', W='waits-shim',
+                                                   A='accounting-shim', K='checkpoint-shim')[stage]
+            self.pin(f / filename, key, '--asof-reference')
         self.paths['F'] = f / 'asof.py'
+        self.pin(f / 'run_all.py', 'F-runner', '--asof-reference')
+        self.pin(f / 'witness_check.py', 'F-witness', '--asof-reference')
         scenario_root = Path(args.checkpoint_scenarios)
         self.fixtures['K'] = scenarios(scenario_root, '--checkpoint-scenarios')
         inventory = hashlib.sha256()
@@ -94,49 +106,27 @@ class Frozen:
         if inventory.hexdigest() != '3dde58588f1fc4e4cace7248a540c87e55bbaeaf77b380554238b43567cb6e8f':
             raise InfrastructureError('--checkpoint-scenarios: frozen hash mismatch: inventory')
         self.fixtures['F'] = scenarios(Path(args.asof_scenarios), '--asof-scenarios')
+        # r4's extractor independently validates both immutable base/overlay
+        # chains. It composes in memory; no implementation generates answers.
+        base = Path(args.asof_answers).resolve()
+        extractor = base / 'extract_expected.py'
+        self.pin(extractor, 'F-extractor', '--asof-answers')
+        expected = base.parent / 'expected.json'
+        self.pin(expected, 'F-expected', '--asof-answers')
+        extraction = runpy.run_path(str(extractor))
+        extraction['inventory']()
         self.answers = []
-        base = Path(args.asof_answers)
         for author in ('sol', 'sonnet'):
-            names = [base / ('answers-' + author), base / author]
-            choices = [p for p in names if p.is_dir()]
-            if len(choices) != 1:
-                raise InfrastructureError('--asof-answers: missing or ambiguous ' + author + ' answer set')
-            directory = choices[0]
-            manifest = directory / 'MANIFEST.tsv'
-            self.pin(manifest, author + '-manifest', '--asof-answers')
-            rows = manifest.read_text().splitlines()
-            columns = rows[0].split('\t')
-            if columns not in (['path', 'sha256', 'writer', 'revision', 'role'],
-                               ['kind', 'path', 'sha256', 'bytes', 'note']):
-                raise InfrastructureError('--asof-answers: malformed manifest')
-            answer_paths = set()
-            records = {}
-            seen = set()
-            for line in rows[1:]:
-                fields = line.split('\t')
-                if len(fields) != 5 or fields[0] in seen:
-                    raise InfrastructureError('--asof-answers: duplicate/malformed manifest row')
-                row = dict(zip(columns, fields))
-                name, digest = row['path'], row['sha256']
-                seen.add(name)
-                if name.startswith(('answers/', 'observations/')):
-                    path = directory / name
-                    self.pin_digest(path, digest, '--asof-answers')
-                    answer_paths.add(path)
-                    for item in path.read_text().splitlines():
-                        value = loads(item)
-                        token = (value['scenario'], value['key'])
-                        if token in records:
-                            raise InfrastructureError('--asof-answers: duplicate answer key')
-                        records[token] = value
-                elif name.startswith('scenarios/'):
-                    self.pin_digest(Path(args.asof_scenarios) / Path(name).name,
-                                    digest, '--asof-scenarios')
-            actual_paths = set(directory.glob('answers/*')) | set(directory.glob('observations/*'))
-            if actual_paths != answer_paths or len(answer_paths) != 166 or len(records) != 655:
-                raise InfrastructureError('--asof-answers: incomplete answer inventory')
-            self.answers.append(records)
+            composed, applied, changed = extraction['compose'](author)
+            equal([747, 19, 2], [len(composed), applied, changed], 'r4 composed inventory')
+            equal(json_file(expected), composed, 'r4 frozen composed ' + author)
+            self.answers.append({(v['scenario'], v['key']): v for v in composed.values()})
         equal(self.answers[0], self.answers[1], 'frozen F answer-set agreement')
+        equal(88, len(self.fixtures['F']), 'r4 scenario inventory')
+        # Preserve evidence bytes, including both complete layer inventories.
+        for path in base.parent.rglob('*'):
+            if path.is_file():
+                self.identities[path] = sha(path)
 
     def pin_digest(self, path, digest, argument):
         if not path.is_file():
@@ -168,7 +158,11 @@ class Frozen:
 
 class References:
     """One tree per interpreter; no candidate module is imported into the parent."""
-    def __init__(self, directory):
+    def __init__(self, directory, memoize_snapshots=False):
+        self.memoize_snapshots = memoize_snapshots
+        self.snapshot_cache = OrderedDict()
+        self.snapshot_hits = self.snapshot_misses = 0
+        self.answer_hits = self.answer_misses = 0
         directory = Path(directory).resolve()
         names = [Path(name).stem for name in MODULES.values()]
         if any(name in sys.modules for name in names):
@@ -181,13 +175,45 @@ class References:
             if Path(module.__file__).parent != directory:
                 raise InfrastructureError('reference escaped its import tree')
 
-    def clear(self):
-        # All reference caches memoize pure functions. Clear before each logical
-        # evaluation; no prior cut, model, assignment, answer or candidate enters.
+    def clear(self, force=False):
+        # K's three bounded lru_cache functions return immutable facts keyed by
+        # complete raw bytes (plus W for prefix_valid). Retain those pure memo
+        # entries only in warm mode. Cold qualification and every fault process
+        # clear them, preserving fresh execution and exact per-request reach.
         for module in (self.S, self.W, self.A, self.K, self.F):
+            if self.memoize_snapshots and module is self.K and not force:
+                continue
             for value in vars(module).values():
                 if callable(getattr(value, 'cache_clear', None)):
                     value.cache_clear()
+
+    def snapshot(self, raw):
+        """Memoize immutable F knowledge, after a fresh K read of EXACT bytes.
+
+        F.accepted consumes only K's accepted prefix. F's constructor/answers
+        otherwise use the complete K result. Both are in the key: a framing
+        stop/diagnostic change cannot borrow an older context, nor can equal K
+        summaries with different accepted record bytes. No request, selector,
+        source name, window or candidate answer decides this expected cache.
+        Cold mode and fault candidates construct every context afresh.
+        """
+        if not self.memoize_snapshots:
+            return self.F.Snapshot(raw)
+        k = self.K.read_bytes(raw)
+        key = (raw[:k['prefix']['end']], dumps(k))
+        context = self.snapshot_cache.get(key)
+        if context is not None:
+            self.snapshot_hits += 1
+            self.snapshot_cache.move_to_end(key)
+            return context
+        self.snapshot_misses += 1
+        context = self.F.Snapshot(raw, malformed=k)
+        context._p0_answers = OrderedDict()
+        context._p0_cache_owner = self
+        self.snapshot_cache[key] = context
+        if len(self.snapshot_cache) > 16:
+            self.snapshot_cache.popitem(last=False)
+        return context
 
     def stream_fixture(self, fixture):
         try:
@@ -293,12 +319,26 @@ class Evaluator:
             result = r.K.read_bytes(raw)
         else:
             fixture = dict(id=source, windows=req['windows'], source_disposition=req['disposition'])
-            context = r.F.Snapshot(raw)
+            context = r.snapshot(raw)
             result = asof_batch(r.F, context, fixture, req['selector'])
         assert incoming == original and source == req['source_id']
         return dict(id=req['id'], exec='OK', result=result,
                     checks=dict(input_unchanged=True, source_identity_preserved=True,
                                 refusal_has_no_payload=True))
+
+
+def selector_inventory(refs, data):
+    """R02 selector enumeration needs physical byte facts, no W/A/F figures.
+
+    This is asserted against Snapshot.selectors on every frozen snapshot.
+    It uses the same pinned accepted-frame decoder as the cold reference.
+    """
+    k = refs.K.read_bytes(data)
+    _, frames, records, final = refs.F.accepted(data, k)
+    selectors = [f['ordinal'] for f in frames if f['kind'] == 2]
+    if final is not None or any(r['fields']['kind'] == 78 and refs.K.locally_valid(r['raw']) for r in records):
+        selectors.append('finished')
+    return selectors or [None]
 
 
 def accounting_batch(refs, stream, waits, windows, source):
@@ -328,9 +368,39 @@ def accounting_batch(refs, stream, waits, windows, source):
 
 
 def asof_batch(module, context, fixture, selector):
+    """Project identical immutable F knowledge with its complete parameters.
+
+    Envelopes/request ids are built afresh by Evaluator. This cache contains
+    only F results, keyed by source, disposition, exact typed windows and the
+    concrete ordered selector(s). Cold anchors/fault candidates have no cache.
+    No result field is edited or dropped on either cache branch.
+    """
+    if type(selector) is list:
+        selector = [context.current() if s == 'current' else s for s in selector]
+    elif selector == 'current':
+        selector = context.current()
+    cache = getattr(context, '_p0_answers', None)
+    if cache is None:
+        return _asof_batch_uncached(module, context, fixture, selector)
+    key = (fixture['id'], fixture.get('source_disposition', 'unknown'),
+           dumps(fixture['windows']), dumps(selector))
+    owner = context._p0_cache_owner
+    if key in cache:
+        owner.answer_hits += 1
+        cache.move_to_end(key)
+        return cache[key]
+    owner.answer_misses += 1
+    result = _asof_batch_uncached(module, context, fixture, selector)
+    cache[key] = result
+    if len(cache) > 8:
+        cache.popitem(last=False)
+    return result
+
+
+def _asof_batch_uncached(module, context, fixture, selector):
     """The supplied F oracle projector consumes its already prepared model.
 
-    Both F projectors are qualified against both 655-object frozen answer sets.
+    Both F projectors are qualified against both 747-object frozen composed answer sets.
     This avoids repeatedly calling A.prepare inside the primary per-window
     projector. It neither changes a reference nor retains cross-request state.
     """
