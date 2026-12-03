@@ -1,0 +1,1 @@
+{"id":"22","description":"The reserved pointer counter sum contains a positive value.","blocks":[{"type":"FAILED","W":100,"reasons":["POINTER_ZERO_GUARD"],"set":{"/loss/4":1}}]}

@@ -1,0 +1,1 @@
+{"id":"65","description":"The first checkpoint has only three of its checksum bytes.","blocks":[{"type":"CLEAN","W":100}],"truncate":{"block":0,"at":"CRC","delta":3}}

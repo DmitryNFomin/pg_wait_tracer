@@ -1,0 +1,1 @@
+{"id":"26","description":"A program has an unchanged nonzero pre-coverage skip baseline.","descriptor":{"set":{"/programs/0/skip":5}},"blocks":[{"type":"CLEAN","W":100}]}

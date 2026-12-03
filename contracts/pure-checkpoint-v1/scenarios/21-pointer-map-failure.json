@@ -1,0 +1,1 @@
+{"id":"21","description":"The pointer-tracking failure sum increments.","blocks":[{"type":"FAILED","W":100,"reasons":["POINTER_TRACKING_FAILED"],"set":{"/loss/5":1}}]}

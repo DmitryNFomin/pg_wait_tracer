@@ -1,0 +1,1 @@
+{"id":"66","description":"A longer file is truncated exactly after its first checkpoint.","blocks":[{"type":"CLEAN","W":100},{"type":"DATA","records":[{"kind":1,"pid":7,"seq":1,"flags":24,"ts":150}]}],"truncate":{"block":0,"at":"END","delta":0}}

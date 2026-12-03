@@ -1,0 +1,1 @@
+{"id":"69","description":"FINAL has a complete payload and one checksum byte.","blocks":[{"type":"CLEAN","W":100},{"type":"DATA","records":[{"kind":78,"flags":16,"ts":200,"end":200,"pre1":201}]},{"type":"FINAL","close_status":"OK","write_errors":0}],"truncate":{"block":2,"at":"CRC","delta":1}}

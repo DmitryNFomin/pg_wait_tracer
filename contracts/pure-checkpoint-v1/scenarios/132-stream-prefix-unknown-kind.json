@@ -1,0 +1,1 @@
+{"id":"132","description":"A DATA frame containing kind 90 precedes a CLEAN claim, terminal and final receipt.","blocks":[{"type":"DATA","records":[{"kind":90}]},{"type":"CLEAN","W":100},{"type":"DATA","records":[{"kind":78,"flags":16,"ts":200,"end":200,"pre1":201}]},{"type":"FINAL","close_status":"OK","write_errors":0}]}

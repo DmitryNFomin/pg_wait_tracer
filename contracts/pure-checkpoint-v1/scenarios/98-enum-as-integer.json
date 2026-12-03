@@ -1,0 +1,1 @@
+{"id":"98","description":"A map-update error outcome is supplied using integer enum values.","blocks":[{"type":"FAILED","W":100,"class":"NOT_COMPLETED","reasons":["BARRIER_FAILED"],"set":{"/barrier":1,"/update":1,"/audit":2,"/audit_after":null}}]}

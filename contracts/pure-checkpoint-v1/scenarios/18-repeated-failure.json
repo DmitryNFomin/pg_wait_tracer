@@ -1,0 +1,1 @@
+{"id":"18","description":"Two failed attempts retain the same positive loss sum.","blocks":[{"type":"CLEAN","W":100},{"type":"FAILED","W":200,"reasons":["RECORD_LOSS"],"set":{"/loss/0":1}},{"type":"FAILED","W":300,"reasons":["RECORD_LOSS","PREVIOUS_FAILURE"],"set":{"/loss/0":1}}]}

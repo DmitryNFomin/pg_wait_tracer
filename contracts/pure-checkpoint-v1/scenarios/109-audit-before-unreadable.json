@@ -1,0 +1,1 @@
+{"id":"109","description":"The audit-before read fails and the map update is not invoked.","blocks":[{"type":"FAILED","W":100,"reasons":["BARRIER_FAILED","BARRIER_AUDIT_FAILED"],"set":{"/barrier":"ERROR","/update":"NOT_RUN","/audit":"ERROR","/audit_before":null,"/audit_after":null}}]}

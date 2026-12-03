@@ -1,0 +1,1 @@
+{"id":"37","description":"The writer reports changed inventory after losing a possible-CPU ring binding.","blocks":[{"type":"FAILED","W":100,"reasons":["INVENTORY_CHANGED"],"set":{"/inventory":"CHANGED"}}]}

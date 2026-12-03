@@ -1,0 +1,1 @@
+{"id":"09","description":"A call starting before the first W returns after it and precedes the second checkpoint.","blocks":[{"type":"CLEAN","W":100},{"type":"DATA","records":[{"kind":20,"pid":7,"seq":1,"flags":24,"ts":50,"end":150,"val":83886081}]},{"type":"CLEAN","W":200}]}

@@ -1,0 +1,1 @@
+{"id":"43","description":"A loss counter is already positive in the descriptor baseline.","descriptor":{"set":{"/cpus/0/counters/0":1}},"blocks":[{"type":"FAILED","W":100,"reasons":["BASELINE_INVALID"]}]}

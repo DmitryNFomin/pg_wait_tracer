@@ -1,0 +1,1 @@
+{"id":"126","description":"A CLEAN checkpoint labels its audit OK while its before and after counts are equal.","blocks":[{"type":"CLEAN","W":100,"set":{"/audit_after":0}}]}

@@ -1,0 +1,1 @@
+{"id":"27","description":"The current loss sum is unavailable.","blocks":[{"type":"FAILED","W":100,"class":"NOT_COMPLETED","reasons":["COUNTER_UNAVAILABLE"],"set":{"/loss/0":null}}]}

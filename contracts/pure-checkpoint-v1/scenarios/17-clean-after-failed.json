@@ -1,0 +1,1 @@
+{"id":"17","description":"A block labelled CLEAN follows a persistent FAILED checkpoint.","blocks":[{"type":"CLEAN","W":100},{"type":"FAILED","W":200,"reasons":["RECORD_LOSS"],"set":{"/loss/0":1}},{"type":"CLEAN","W":300}]}

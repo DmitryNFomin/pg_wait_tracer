@@ -1,0 +1,1 @@
+{"id":"127","description":"A raw unqualified descriptor is followed by a CLEAN claim.","descriptor":{"set":{"/qualified":0,"/mechanism":"NONE","/kernel":"0000000000000000000000000000000000000000000000000000000000000000","/qualification":"0000000000000000000000000000000000000000000000000000000000000000"}},"blocks":[{"type":"CLEAN","W":100}]}

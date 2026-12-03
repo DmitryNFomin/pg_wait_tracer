@@ -1,0 +1,1 @@
+{"id":"04","description":"Two ordered observations precede the first of two checkpoints.","blocks":[{"type":"DATA","records":[{"kind":1,"pid":7,"seq":1,"flags":24,"ts":10},{"kind":1,"pid":7,"seq":2,"flags":16,"ts":150}]},{"type":"CLEAN","W":100},{"type":"CLEAN","W":200}]}

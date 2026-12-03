@@ -1,0 +1,1 @@
+{"id":"118","description":"A program's baseline skip sample is unavailable while its current sample is zero.","descriptor":{"set":{"/programs/0/skip":null}},"blocks":[{"type":"FAILED","W":100,"reasons":["BASELINE_INVALID"],"set":{"/skips/0":0}}]}

@@ -1,0 +1,1 @@
+{"id":"47","description":"An attempt records an error syncing the preceding clean checkpoint.","blocks":[{"type":"CLEAN","W":100},{"type":"FAILED","W":200,"reasons":["WRITE_ERROR","SYNC_FAILED"],"set":{"/writer_errors":1,"/prior_sync/status":"ERROR"}}]}

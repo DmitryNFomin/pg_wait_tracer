@@ -1,0 +1,1 @@
+{"id":"97","description":"An address-loss extent precedes a CLEAN claim whose counter evidence equals baseline.","blocks":[{"type":"DATA","records":[{"kind":1,"pid":7,"seq":1,"flags":24,"ts":10},{"kind":68,"pid":7,"seq":2,"flags":16,"ts":20,"end":30,"val":1}]},{"type":"CLEAN","W":100}]}

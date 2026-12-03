@@ -1,0 +1,1 @@
+{"id":"89","description":"The writer reports changed inventory after observing a ring capacity of 5000 rather than the descriptor capacity.","blocks":[{"type":"FAILED","W":100,"reasons":["INVENTORY_CHANGED"],"set":{"/inventory":"CHANGED"}}]}

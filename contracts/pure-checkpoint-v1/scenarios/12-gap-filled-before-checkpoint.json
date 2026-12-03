@@ -1,0 +1,1 @@
+{"id":"12","description":"Two DATA blocks deliver sequence two and then sequence one before a checkpoint.","blocks":[{"type":"DATA","records":[{"kind":1,"pid":7,"seq":2,"flags":16,"ts":20}]},{"type":"DATA","records":[{"kind":1,"pid":7,"seq":1,"flags":24,"ts":10}]},{"type":"CLEAN","W":100}]}

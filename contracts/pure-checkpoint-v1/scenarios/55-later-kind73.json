@@ -1,0 +1,1 @@
+{"id":"55","description":"A positive missing-wake run record is appended after a clean checkpoint and before a success terminal.","blocks":[{"type":"CLEAN","W":100},{"type":"DATA","records":[{"kind":73,"flags":16,"end":1},{"kind":78,"flags":16,"ts":200,"end":200,"pre1":201}]},{"type":"FINAL","close_status":"OK","write_errors":0}]}

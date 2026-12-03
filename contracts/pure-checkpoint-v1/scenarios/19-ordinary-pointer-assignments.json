@@ -1,0 +1,1 @@
+{"id":"19","description":"The descriptor contains nonzero local and shared pointer-assignment baselines.","descriptor":{"set":{"/cpus/0/counters/5":12,"/cpus/1/counters/6":19}},"blocks":[{"type":"CLEAN","W":100}]}
