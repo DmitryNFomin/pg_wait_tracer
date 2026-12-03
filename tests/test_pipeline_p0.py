@@ -18,39 +18,41 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from pipeline_p0 import cases, mutants
-from pipeline_p0.oracle import Evaluator, Frozen, References, HASHES, MODULES, asof_batch
+from pipeline_p0.oracle import Evaluator, Frozen, References, HASHES, MODULES, asof_batch, selector_inventory
 from pipeline_p0.protocol import (Difference, InfrastructureError, dumps, equal,
                                   first_difference, loads, request, run_candidate, equal_wire)
 
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKER = ROOT / 'tests/pipeline_p0/candidate_reference.py'
+COLD_SNAPSHOTS = False
 
 
 def command(tree, reach=None, control=None):
     value = [sys.executable, '-I', '-B', str(WORKER), '--reference-tree', str(tree)]
     if reach is not None:
         value += ['--reach-file', str(reach)]
+    if COLD_SNAPSHOTS:
+        value.append('--cold-snapshots')
     if control is not None:
         value += ['--control', control]
     return value
 
 
-def pairs(candidate, jobs, observe=None, mask_unresolved=False):
+def pairs(candidate, jobs, observe=None, canonical_observe=None):
     """Stream bounded pairs; the oracle never receives candidate responses."""
-    expected_queue = queue.Queue(maxsize=3)
+    expected_queue = queue.Queue(maxsize=64)
     def requests():
         for req, expected, metadata in jobs:
             expected_queue.put((expected, metadata))
             yield req
     count = 0
-    for actual in run_candidate(candidate, requests()):
-        expected, metadata = expected_queue.get(timeout=10)
-        compared = actual
-        if mask_unresolved and metadata is not None and metadata[1] == 'unresolved-F':
-            from pipeline_p0.round2_runtime import without_unresolved
-            compared, _ = without_unresolved(actual)
-        equal_wire(expected, compared, 'complete.' + actual['id'])
+    actual_wire = [None]
+    for actual in run_candidate(candidate, requests(), lambda value: actual_wire.__setitem__(0, value)):
+        expected, metadata = expected_queue.get(timeout=1800)
+        expected_bytes, actual_bytes = equal_wire(expected, actual, 'complete.' + actual['id'], actual_wire[0])
+        if canonical_observe:
+            canonical_observe(metadata, expected_bytes, actual_bytes)
         if observe:
             observe(actual, metadata)
         count += 1
@@ -92,7 +94,7 @@ def anchor_jobs(frozen, refs):
     for stage in 'SWA':
         seen = set()
         for fixture in frozen.fixtures[stage]:
-            refs.clear()
+            refs.clear(force=True)
             raw, stream = refs.stream_fixture(fixture)
             waits = refs.W.reconstruct(stream)
             if stage == 'S':
@@ -124,7 +126,7 @@ def anchor_jobs(frozen, refs):
     f_seen = set()
     observations = figures = 0
     for fixture in frozen.fixtures['F']:
-        refs.clear()
+        refs.clear(force=True)
         answers, contexts = refs.F.evaluate_fixture(fixture)
         for key, answer in answers.items():
             token = (fixture['id'], key)
@@ -144,27 +146,28 @@ def anchor_jobs(frozen, refs):
                 # F R02 malformed fixtures have no byte representation. Their
                 # complete null-selector O/Q objects were checked above.
                 continue
+            equal(context.selectors(), selector_inventory(refs, context.data), 'physical selector inventory: ' + fixture['id'])
             for selector in context.selectors():
                 req = f_request(fixture, context.data, selector,
                                 'F:' + fixture['id'] + ':' + str(si) + ':' + str(selector))
                 result = f_result(context, fixture, selector)
                 yield req, expected_response(req, result), None
     equal(set(frozen.answers[0]), f_seen, 'F complete anchor inventory')
-    equal(dict(S=178, W=95, A=212, F=655), dict(counts), 'anchor denominators')
-    equal([201, 454], [observations, figures], 'F O/Q denominators')
-    print('ANCHORS S=178 W=95 A=212 F=655 differences=0', flush=True)
+    equal(dict(S=178, W=95, A=212, F=747), dict(counts), 'anchor denominators')
+    equal([230, 517], [observations, figures], 'F O/Q denominators')
+    print('ANCHORS S=178 W=95 A=212 F=747 differences=0', flush=True)
 
 
 def derived_suite(frozen, refs):
     count = 0
     for fixture in frozen.fixtures['F']:
-        refs.clear()
+        refs.clear(force=True)
         _, contexts = refs.F.evaluate_fixture(fixture)
         for si, context in enumerate(contexts):
             refs.derived_check(context.data, context, 'derived.' + fixture['id'] + '.' + str(si))
         count += 1
-    equal(83, count, 'derived scenario denominator')
-    print('DERIVED scenarios=83 differences=0', flush=True)
+    equal(88, count, 'derived scenario denominator')
+    print('DERIVED scenarios=88 differences=0', flush=True)
 
 
 def boundaries(data):
@@ -233,7 +236,7 @@ def generated_jobs(frozen, refs, seed, count, coverage, histories=None, long=Fal
                 old = end
                 continue
             refs.clear()
-            context = refs.F.Snapshot(prefix)
+            context = refs.snapshot(prefix)
             selections = ['current']
             if context.terminal or context.final is not None:
                 selections.append('finished')
@@ -438,6 +441,7 @@ def faults_suite(clean, scratch, frozen, refs, faults=None, injected=None):
     print(f'FAULTS killed={killed} survived={survived} invalid={invalid}', flush=True)
     if survived or killed != len(faults):
         raise Difference('planted fault survived')
+    return killed
 
 
 def self_tests(clean, scratch, frozen, refs):
@@ -452,7 +456,7 @@ def self_tests(clean, scratch, frozen, refs):
         path.write_text(dumps(job), encoding='utf-8')
         child = subprocess.run([sys.executable, '-I', '-B', str(Path(__file__).resolve()),
                                 '--control-job', str(path)], capture_output=True,
-                               text=True, timeout=30)
+                               text=True, timeout=1800)
         actual = child.returncode
         equal(outcome, actual, 'self-test prescribed outcome: ' + name)
         diagnostics = {
@@ -584,8 +588,25 @@ def self_tests(clean, scratch, frozen, refs):
     # There is a fourth pair after the exact stopping point. This checks the
     # production rule_met as well as report, including weakened early stops.
     prescribed('separation_rule_met', separation_job('rule-met', expected_counts=[3, 3]), 0)
-    equal(24, passed, 'self-test control denominator')
-    print('SELF_TEST controls=24 passed=24 separation_controls=7 intended_rejection=PASS', flush=True)
+    # First request reaches the inclusive cut without changing its answer.
+    # The second has no process records and cannot reach this mutation. A
+    # deliberately wrong expected cut there must never borrow the first hit.
+    first_fixture = corpus.fixture('sep-reach-first',
+        [corpus.data(corpus.store(1, 100)), corpus.cut(200)])
+    second_fixture = corpus.fixture('sep-reach-second', [corpus.cut(200)])
+    injected = []
+    for fixture in (first_fixture, second_fixture):
+        req = request(fixture['id'], 'K', refs.K.fixture_bytes(fixture['container']))
+        expected = Evaluator(refs).evaluate(req)
+        if fixture is second_fixture:
+            expected['result']['cut']['process_records'] = [999]
+        injected.append((req, expected, fixture['id'], corpus.CLASSES[0]))
+    job = separation_job('per-request-reach', histories=[])
+    job['injected'] = injected
+    prescribed('separation_per_request_reach', job, 2)
+    prescribed('snapshot_cache_state', dict(kind='snapshot-cache', tree=str(clean)), 0)
+    equal(26, passed, 'self-test control denominator')
+    print('SELF_TEST PASS controls=26 passed=26 separation_controls=8 snapshot_cache=PASS intended_rejection=PASS', flush=True)
 
 
 def control_child(path):
@@ -593,6 +614,52 @@ def control_child(path):
     job = loads(Path(path).read_text(encoding='utf-8'))
     from pipeline_p0 import protocol
     protocol.EXPECTED_ROOT = Path(job['expected_root']) if job.get('expected_root') else None
+    if job['kind'] == 'snapshot-cache':
+        from pipeline_p0 import round2_cases as corpus
+        refs = References(job['tree'], memoize_snapshots=True)
+        fixture = corpus.witness('w1')
+        raw = refs.K.fixture_bytes(fixture['container'])
+        ends = boundaries(raw)
+        modified = loads(dumps(fixture))
+        modified['container']['blocks'][0]['records'][0]['ts'] += 1
+        other = refs.K.fixture_bytes(modified['container'])
+        # Distinguish identical accepted bytes with EOF vs truncated-frame K
+        # stops, and identical K summaries with different accepted DATA bytes.
+        prefix = ends[2] + 1
+        equal(refs.K.read_bytes(raw[:prefix]), refs.K.read_bytes(other[:prefix]),
+              'snapshot control equal K summaries with different accepted bytes')
+        requests = [raw[:ends[0]], raw[:ends[0]+1], raw[:ends[0]+2],
+                    raw[:prefix], raw[:prefix+1], other[:prefix], raw, other]
+        results = []
+        for data in requests:
+            refs.clear()
+            cached = refs.snapshot(data)
+            refs.clear(force=True)
+            cold = refs.F.Snapshot(data)
+            left, right = f_result(cold, fixture, 'current'), f_result(cached, fixture, 'current')
+            equal(left, right, 'memoized F knowledge equals fresh whole-input reconstruction')
+            results.append(left)
+        equal(True, first_difference(results[0], results[1]) is not None, 'K stop affects F output')
+        equal(True, first_difference(results[3], results[5]) is not None, 'accepted bytes affect F output independently of K summary')
+        context = refs.snapshot(raw)
+        variants = [(fixture, 'current')]
+        for field, value in [('id', 'other-source'), ('source_disposition', 'live'),
+                             ('windows', [[0, 400], [100, 150]]),
+                             ('windows', [[100, 150], [0, 200]]),
+                             ('windows', [[0, 200.0], [100, 150]])]:
+            changed = loads(dumps(fixture))
+            changed[field] = value
+            variants.append((changed, 'current'))
+        variants += [(fixture, 2), (fixture, [1, 2]), (fixture, [2, 1])]
+        for variant, selector in variants + variants[:1]:
+            refs.clear(force=True)
+            cold = refs.F.Snapshot(raw)
+            expected = f_result(cold, variant, selector)
+            actual = f_result(context, variant, selector)
+            equal(expected, actual, 'complete projection cache parameter identity')
+        equal(True, refs.answer_hits >= 2 and refs.answer_misses >= 4, 'projection cache reaches hit/miss branches')
+        equal(True, refs.snapshot_hits >= 2 and refs.snapshot_misses >= 3, 'snapshot control reaches both cache branches')
+        return 0
     if job['kind'] == 'separation':
         from pipeline_p0 import round2_runtime as runtime, separation, round2_cases as corpus
         scratch = Path(job['scratch'])
@@ -602,7 +669,7 @@ def control_child(path):
         fault = mutants.Fault(**job['fault'])
         histories = [cases.History(**h) for h in job['histories']]
         result = separation.fault_shard((fault, histories, str(scratch / 'shard'),
-                                        str(scratch / 'cache'), False, True, False))
+                                        str(scratch / 'cache'), False, True, False), job.get('injected'))
         separation.report([result], [fault])
         if job['expected_counts'] is not None:
             equal(job['expected_counts'], [len(result[1].get(c, ())) for c in corpus.CLASSES[:2]],
@@ -635,6 +702,10 @@ def control_child(path):
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--all', action='store_true')
+    parser.add_argument('--cold-snapshots', action='store_true', help='disable immutable F-knowledge memoization for byte-identity qualification')
+    parser.add_argument('--test-mode-completeness', action='store_true')
+    parser.add_argument('--test-cohort-inventory', action='store_true')
+    parser.add_argument('--compare-jobs', help='complete sequential canonical comparison, e.g. 1,8')
     parser.add_argument('--long', action='store_true', help='stress as-of stages and exhaustive fault separation')
     parser.add_argument('--control-job', help=argparse.SUPPRESS)
     parser.add_argument('--seed', type=int, default=202612020)
@@ -642,11 +713,11 @@ def parse_args():
     parser.add_argument('--jobs', type=int, default=8)
     parser.add_argument('--sample-per-class', type=int, help='balanced generated-only subset for serial/sharded comparison')
     parser.add_argument('--separation-sample', action='store_true', help='development sample, never a full qualification')
-    parser.add_argument('--checkpoint-reference', default='contracts/pure-checkpoint-v1/reference')
-    parser.add_argument('--checkpoint-scenarios', default='contracts/pure-checkpoint-v1/scenarios')
-    parser.add_argument('--asof-reference', default='contracts/pure-asof-v1/reference')
-    parser.add_argument('--asof-answers', default='contracts/pure-asof-v1/oracle-v1')
-    parser.add_argument('--asof-scenarios', default='contracts/pure-asof-v1/scenarios')
+    parser.add_argument('--checkpoint-reference', default=str(ROOT / 'contracts/pure-checkpoint-v1/reference'))
+    parser.add_argument('--checkpoint-scenarios', default=str(ROOT / 'contracts/pure-checkpoint-v1/scenarios'))
+    parser.add_argument('--asof-reference', default=str(ROOT / 'contracts/pure-asof-v1/reference'))
+    parser.add_argument('--asof-answers', default=str(ROOT / 'contracts/pure-asof-v1/oracle-v1'))
+    parser.add_argument('--asof-scenarios', default=str(ROOT / 'contracts/pure-asof-v1/scenarios'))
     parser.add_argument('--recordings-list')
     parser.add_argument('--checkpoint-root')
     parser.add_argument('--section', choices=('anchors', 'derived', 'generated', 'faults', 'self-test', 'witnesses', 'separation'),
@@ -654,11 +725,214 @@ def parse_args():
     return parser.parse_args()
 
 
+def qualify_contract(args):
+    commands = [(Path(args.asof_answers) / 'extract_expected.py', ['--check']),
+                (Path(args.asof_reference) / 'run_all.py', [])]
+    for script, extra in commands:
+        argv = [sys.executable, '-I', '-B', str(script.resolve()), *extra]
+        print('CONTRACT_CHECK ' + str(script) + ' ' + ' '.join(extra), flush=True)
+        with tempfile.TemporaryDirectory(prefix='pgwt-p0-contract-') as cwd:
+            proc = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=1800)
+        print(proc.stdout, end='', flush=True)
+        if proc.returncode:
+            raise InfrastructureError(str(script) + ': exit=' + str(proc.returncode) + ' ' + proc.stderr)
+
+
+PRODUCT_NAMES = ('contract', 'anchors', 'derived', 'witnesses', 'point-equality', 'generated')
+
+
+def dispatch_products(stages, all_mode, invoke):
+    for name, check in stages:
+        invoke(name, check)
+
+
+def all_histories(args, frozen):
+    from pipeline_p0 import round2_cases as corpus
+    originals = cases.generate(frozen.fixtures, args.seed, args.generated)
+    return (originals + corpus.probe_variants(originals) + corpus.frontier() +
+            corpus.separation_extensions(frozen.fixtures) + corpus.chunk_histories() +
+            corpus.round4_histories())
+
+
+def cohort_inventory(args):
+    from pipeline_p0 import round2_runtime as runtime, round2_cases as corpus
+    frozen = Frozen(ROOT, args)
+    with tempfile.TemporaryDirectory(prefix='pgwt-p0-inventory-') as name:
+        refs = References(frozen.copy_tree(Path(name) / 'expected'))
+        histories = all_histories(args, frozen)
+        digest, hashes, sizes = input_manifest(histories, refs.K.fixture_bytes, 'inventory')
+        equal('ec71744e285a89aa19b48d58d1e73123acecd5d50e1a2758d81efd86d22de1ec', digest, 'cohort byte inventory')
+        runtime.assign_stream_modes(histories, sizes)
+        cohorts = runtime.class_cohorts(histories)
+        equal(3086, sum(map(len, cohorts)), 'required cohort history inventory')
+        equal(list(range(1, 23)) + [24, 26, 27], sorted({corpus.class_number(h.family) for c in cohorts for h in c}), 'required cohort classes')
+        equal(2094, sum(3 * len(getattr(h, 'stream_modes', ())) for c in cohorts for h in c), 'required stream cohorts')
+    print('COHORT_INVENTORY classes=25 histories=3086 streams=2094 PASS', flush=True)
+    return 0
+
+
+def compare_jobs(args):
+    counts = [int(n) for n in args.compare_jobs.split(',')]
+    equal([1, 8], counts, 'canonical comparison jobs')
+    canonical = []
+    for jobs in counts:
+        argv = [sys.executable, '-B', str(Path(__file__).resolve()), '--all',
+                '--seed', str(args.seed), '--jobs', str(jobs)]
+        if args.long:
+            argv.append('--long')
+        if args.cold_snapshots:
+            argv.append('--cold-snapshots')
+        for flag in ('checkpoint_reference', 'checkpoint_scenarios', 'asof_reference', 'asof_answers', 'asof_scenarios'):
+            argv.extend(['--' + flag.replace('_', '-'), getattr(args, flag)])
+        print('COMPARE_JOBS command=' + ' '.join(argv), flush=True)
+        now = time.monotonic()
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=1800)
+        print(proc.stdout, end='', flush=True)
+        print(f'COMPARE_TIMING jobs={jobs} seconds={time.monotonic()-now:.3f} load_average={os.getloadavg()[0]:.3f}', flush=True)
+        if proc.returncode:
+            raise InfrastructureError(f'canonical jobs={jobs} exit={proc.returncode}: ' + proc.stderr)
+        rows = [line for line in proc.stdout.splitlines() if line.startswith((
+            'ANCHORS ', 'DERIVED ', 'WITNESSES ', 'WITNESS_EXCLUSIONS ', 'CANONICAL ',
+            'SEPARATION ', 'SEPARATING_HISTORIES ', 'FAULTS ', 'CONTROL ', 'SELF_TEST PASS',
+            'COVERAGE ', 'CUT_STATUS ', 'STREAM sequences=', 'STREAM_APPENDS ', 'GENERATED histories='))]
+        if not any(row.startswith('CANONICAL histories=3086 ') for row in rows):
+            raise Difference('missing complete canonical response transcript')
+        canonical.append(hashlib.sha256(('\n'.join(rows) + '\n').encode()).hexdigest())
+    equal(canonical[0], canonical[1], 'jobs=1/jobs=8 complete canonical results')
+    print('SHARD_IDENTITY PASS jobs=1,8 histories=3086 canonical=' + canonical[0], flush=True)
+    return 0
+
+
+def verify_expected_cache(reports, histories, directory, long):
+    entries = {}
+    for report in reports:
+        for key, row in report['cache_entries'].items():
+            if key in entries:
+                equal(entries[key], row, 'shared expected cache entry identity')
+            entries[key] = row
+    final_ids = {row[1] for row in entries.values() if row[2] == 'F'}
+    required = {h.name + ':F:' + str(len(h.fixture['container']['blocks'])) + ':batch'
+                for h in histories if long or h.sources != 4096 and h.tie_records != 4096}
+    equal(required, final_ids, 'complete generated final-prefix cache inventory')
+    for key, (digest, identifier, stage) in entries.items():
+        equal(digest, hashlib.sha256((directory / key).read_bytes()).hexdigest(),
+              'expected cache bytes after worker exit: ' + identifier)
+    print(f'EXPECTED_CACHE entries={len(entries)} final_F={len(final_ids)} population=PASS verification=PASS', flush=True)
+
+
+def generated_suite(args, frozen, refs, candidate, clean):
+    from pipeline_p0 import round2_cases, round2_runtime
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+    originals = cases.generate(frozen.fixtures, args.seed, args.generated)
+    def old_hash():
+        digest = hashlib.sha256()
+        for _, data in cases.encoded_histories(cases.generate(frozen.fixtures, args.seed, args.generated), refs.K.fixture_bytes):
+            digest.update(data)
+        return digest.hexdigest()
+    before = old_hash()
+    equal('496c9338e818e72784ff1ca4172724240aae3d60d8e3aaf0ecdbd49e1b6ff5d9', before,
+          'unchanged round-one byte corpus')
+    print('ROUND1_BEFORE histories=1152 sha256=' + before, flush=True)
+    histories = all_histories(args, frozen)
+    equal(len(histories), len({h.name for h in histories}), 'distinct history names')
+    full_hash, class_hashes, sizes = input_manifest(histories, refs.K.fixture_bytes, 'before')
+    changed = [i + 1 for i, family in enumerate(round2_cases.CLASSES[:22])
+               if class_hashes[family] != round2_cases.ROUND2_CLASS_HASHES[family]]
+    equal([2, 3, 4, 6, 9, 12, 13, 17, 18], changed, 'only authorised class byte changes')
+    print('ROUND2_TO_ROUND3_CHANGED classes=' + ','.join(map(str, changed)), flush=True)
+    print(f'CORPUS_SHA256 histories={len(histories)} sha256={full_hash}', flush=True)
+    complete_histories = histories
+    round2_runtime.assign_stream_modes(histories, sizes)
+    print('ASOF_STRESS histories=4 mode=' + ('included' if args.long else 'long-only') + ' default_stages=S,W,A,K', flush=True)
+    if args.sample_per_class is not None:
+        selected_histories = []
+        for family in round2_cases.CLASSES:
+            members = [h for h in histories if h.family == family]
+            selected_histories += sorted(members, key=lambda h: (sizes[h.name], h.name))[:args.sample_per_class]
+        histories = selected_histories
+        print(f'SUBSET_SCOPE histories={len(histories)} per_class={args.sample_per_class}', flush=True)
+    shards = round2_runtime.class_cohorts(histories)
+    shard_count = len(shards)
+    def run_generated():
+        with ProcessPoolExecutor(max_workers=min(args.jobs, 2, shard_count, os.cpu_count() or 1), mp_context=multiprocessing.get_context('spawn'),
+                initializer=round2_runtime.initialize,
+                initargs=(str(ROOT), args, str(clean), str(candidate))) as pool:
+            reports = list(pool.map(round2_runtime.generated_shard, shards))
+        verify_expected_cache(reports, histories, Path(clean).parent / 'answer-cache', args.long)
+        return round2_runtime.merge_reports(reports, len(histories), full=args.sample_per_class is None)
+    now = time.monotonic()
+    _, corpus_hash = run_generated()
+    after_full, after_classes, _ = input_manifest(complete_histories, refs.K.fixture_bytes, 'after')
+    equal(full_hash, after_full, 'complete byte corpus before/after')
+    equal(class_hashes, after_classes, 'per-class byte corpus before/after')
+    print('CORPUS_EXISTING_UNCHANGED histories=2870 classes=22 PASS', flush=True)
+    after = old_hash()
+    equal(before, after, 'round-one byte corpus before/after')
+    print('ROUND1_AFTER histories=1152 sha256=' + after, flush=True)
+
+
+def separation_suite(args, frozen, refs, candidate, clean, scratch, oracle_name):
+    from pipeline_p0 import round2_cases, round2_runtime, separation
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+    originals = cases.generate(frozen.fixtures, args.seed, args.generated)
+    history_set = all_histories(args, frozen)
+    if args.separation_sample:
+        history_set = [h for h in history_set if h.raw_relation == h.stamp_relation == 0]
+        print(f'SEPARATION_SCOPE development_sample histories={len(history_set)}', flush=True)
+    else:
+        print(f'SEPARATION_SCOPE {"exhaustive" if args.long else "stop_at_rule"} histories={len(history_set)} F=final-prefix-all-windows', flush=True)
+    # A fault's default scan is deterministic and independent of --jobs.
+    # Parallelism is across faults; --long additionally shards histories.
+    shards_by_stage = {stage: round2_runtime.split_histories(history_set, args.jobs, stage)
+                       if args.long else None
+                       for stage in 'SWAKF'}
+    cache = Path(oracle_name) / 'answer-cache'
+    cache.mkdir(exist_ok=True)
+    tasks = [(fault, shard, str(scratch / ('separation-' + fault.name + '-' + str(i))),
+              str(cache), i == 0, not args.long, args.section is None)
+             for fault in mutants.FAULTS
+             for i, shard in enumerate(shards_by_stage[fault.stage] if args.long else
+                                       [separation.ordered_histories(history_set, fault)])]
+    def run_separation():
+        with ProcessPoolExecutor(max_workers=min(args.jobs, 2, len(tasks), os.cpu_count() or 1), mp_context=multiprocessing.get_context('spawn'),
+                initializer=round2_runtime.initialize,
+                initargs=(str(ROOT), args, str(clean), str(candidate))) as pool:
+            results = list(pool.map(separation.fault_shard, tasks))
+        separation.report(results)
+        if args.section is None:
+            print('SEPARATION_CACHE final_prefix=PASS expected_only=true', flush=True)
+    run_separation()
+
+
+def product_stages(args, frozen=None, refs=None, candidate=None, clean=None):
+    from pipeline_p0.round2_runtime import witness_suite
+    stages = [('contract', lambda: qualify_contract(args)),
+              ('anchors', lambda: pairs(command(candidate), anchor_jobs(frozen, refs))),
+              ('derived', lambda: derived_suite(frozen, refs)),
+              ('witnesses', lambda: witness_suite(candidate, frozen, refs)),
+              ('point-equality', lambda: pairs(command(candidate), point_equality_jobs(refs))),
+              ('generated', lambda: generated_suite(args, frozen, refs, candidate, clean))]
+    equal(list(PRODUCT_NAMES), [n for n, _ in stages], 'complete product stage manifest')
+    return stages
+
+
 def main():
+    global COLD_SNAPSHOTS
     start = time.monotonic()
     args = parse_args()
+    COLD_SNAPSHOTS = args.cold_snapshots
     if args.control_job:
         return control_child(args.control_job)
+    if args.compare_jobs:
+        return compare_jobs(args)
+    if args.test_cohort_inventory:
+        return cohort_inventory(args)
+    if args.test_mode_completeness:
+        from pipeline_modes import verify_modes
+        verify_modes(product_stages(args), dispatch_products)
+        return 0
     if args.all and (args.separation_sample or args.sample_per_class is not None):
         raise InfrastructureError('--all requires the complete corpus')
     if args.sample_per_class is not None and (args.sample_per_class < 1 or args.section != 'generated'):
@@ -687,107 +961,36 @@ def main():
         from pipeline_p0 import protocol
         protocol.EXPECTED_ROOT = Path(oracle_name).resolve()
         candidate = frozen.copy_tree(scratch / 'candidate')
-        refs = References(clean)
+        refs = References(clean, memoize_snapshots=not args.cold_snapshots)
         def part(name, function):
             now = time.monotonic()
-            function()
+            result = function()
             timings[name] = time.monotonic() - now
             print(f'TIMING {name} seconds={timings[name]:.3f} load_average={os.getloadavg()[0]:.3f}', flush=True)
-        # References are always qualified before generated inputs or mutations.
-        part('anchors', lambda: pairs(command(candidate), anchor_jobs(frozen, refs)))
+            return result
+        killed = 0
+        from pipeline_modes import verify_modes
+        stages = product_stages(args, frozen, refs, candidate, clean)
+        verify_modes(stages, dispatch_products)
+        if args.section is None:
+            completed = []
+            def invoke(label, check):
+                part(label, check)
+                completed.append(label)
+            dispatch_products(stages, args.all, invoke)
+            equal(list(PRODUCT_NAMES), completed, 'complete product execution')
+            print('PRODUCT_STAGES ' + ','.join(completed) + ' PASS', flush=True)
+        else:
+            # Even development subsets qualify both r4 chains and references.
+            for label, check in stages:
+                if label in ('contract', 'anchors', args.section) or args.section == 'generated' and label == 'point-equality':
+                    part(label, check)
         selected = args.section
-        if selected in (None, 'derived'):
-            part('derived', lambda: derived_suite(frozen, refs))
-        unresolved = 0
-        if selected in (None, 'witnesses'):
-            from pipeline_p0.round2_runtime import witness_suite
-            part('witnesses', lambda: witness_suite(candidate, frozen, refs))
-        if selected in (None, 'generated'):
-            from pipeline_p0 import round2_cases, round2_runtime
-            import multiprocessing
-            from concurrent.futures import ProcessPoolExecutor
-            part('point-equality', lambda: pairs(command(candidate), point_equality_jobs(refs)))
-            originals = cases.generate(frozen.fixtures, args.seed, args.generated)
-            def old_hash():
-                digest = hashlib.sha256()
-                for _, data in cases.encoded_histories(cases.generate(frozen.fixtures, args.seed, args.generated), refs.K.fixture_bytes):
-                    digest.update(data)
-                return digest.hexdigest()
-            before = old_hash()
-            equal('496c9338e818e72784ff1ca4172724240aae3d60d8e3aaf0ecdbd49e1b6ff5d9', before,
-                  'unchanged round-one byte corpus')
-            print('ROUND1_BEFORE histories=1152 sha256=' + before, flush=True)
-            histories = originals + round2_cases.probe_variants(originals) + round2_cases.frontier() + round2_cases.separation_extensions(frozen.fixtures) + round2_cases.chunk_histories()
-            histories += round2_cases.round4_histories()
-            equal(len(histories), len({h.name for h in histories}), 'distinct history names')
-            full_hash, class_hashes, sizes = input_manifest(histories, refs.K.fixture_bytes, 'before')
-            changed = [i + 1 for i, family in enumerate(round2_cases.CLASSES[:22])
-                       if class_hashes[family] != round2_cases.ROUND2_CLASS_HASHES[family]]
-            equal([2, 3, 4, 6, 9, 12, 13, 17, 18], changed, 'only authorised class byte changes')
-            print('ROUND2_TO_ROUND3_CHANGED classes=' + ','.join(map(str, changed)), flush=True)
-            print(f'CORPUS_SHA256 histories={len(histories)} sha256={full_hash}', flush=True)
-            complete_histories = histories
-            round2_runtime.assign_stream_modes(histories, sizes)
-            print('ASOF_STRESS histories=4 mode=' + ('included' if args.long else 'long-only') + ' default_stages=S,W,A,K', flush=True)
-            if args.sample_per_class is not None:
-                selected_histories = []
-                for family in round2_cases.CLASSES:
-                    members = [h for h in histories if h.family == family]
-                    selected_histories += sorted(members, key=lambda h: (sizes[h.name], h.name))[:args.sample_per_class]
-                histories = selected_histories
-                print(f'SUBSET_SCOPE histories={len(histories)} per_class={args.sample_per_class}', flush=True)
-            shards = round2_runtime.split_histories(histories, args.jobs, long=args.long)
-            shard_count = len(shards)
-            def run_generated():
-                with ProcessPoolExecutor(max_workers=min(args.jobs, shard_count, os.cpu_count() or 1), mp_context=multiprocessing.get_context('spawn'),
-                        initializer=round2_runtime.initialize,
-                        initargs=(str(ROOT), args, str(clean), str(candidate))) as pool:
-                    reports = list(pool.map(round2_runtime.generated_shard, shards))
-                return round2_runtime.merge_reports(reports, len(histories), full=args.sample_per_class is None)
-            now = time.monotonic()
-            unresolved, corpus_hash = run_generated()
-            timings['generated'] = time.monotonic() - now
-            print(f'TIMING generated seconds={timings["generated"]:.3f} load_average={os.getloadavg()[0]:.3f}', flush=True)
-            after_full, after_classes, _ = input_manifest(complete_histories, refs.K.fixture_bytes, 'after')
-            equal(full_hash, after_full, 'complete byte corpus before/after')
-            equal(class_hashes, after_classes, 'per-class byte corpus before/after')
-            print('CORPUS_EXISTING_UNCHANGED histories=2870 classes=22 PASS', flush=True)
-            after = old_hash()
-            equal(before, after, 'round-one byte corpus before/after')
-            print('ROUND1_AFTER histories=1152 sha256=' + after, flush=True)
-        if selected in (None, 'faults'):
-            part('faults', lambda: faults_suite(clean, scratch, frozen, refs))
-        if selected in (None, 'separation'):
-            from pipeline_p0 import round2_cases, round2_runtime, separation
-            import multiprocessing
-            from concurrent.futures import ProcessPoolExecutor
-            originals = cases.generate(frozen.fixtures, args.seed, args.generated)
-            history_set = originals + round2_cases.probe_variants(originals) + round2_cases.frontier() + round2_cases.separation_extensions(frozen.fixtures) + round2_cases.chunk_histories() + round2_cases.round4_histories()
-            if args.separation_sample:
-                history_set = [h for h in history_set if h.raw_relation == h.stamp_relation == 0]
-                print(f'SEPARATION_SCOPE development_sample histories={len(history_set)}', flush=True)
-            else:
-                print(f'SEPARATION_SCOPE {"exhaustive" if args.long else "stop_at_rule"} histories={len(history_set)} F=final-prefix-all-windows', flush=True)
-            # A fault's default scan is deterministic and independent of --jobs.
-            # Parallelism is across faults; --long additionally shards histories.
-            shards_by_stage = {stage: round2_runtime.split_histories(history_set, args.jobs, stage)
-                               if args.long else [separation.ordered_histories(history_set)]
-                               for stage in 'SWAKF'}
-            cache = Path(oracle_name) / 'answer-cache'
-            cache.mkdir(exist_ok=True)
-            tasks = [(fault, shard, str(scratch / ('separation-' + fault.name + '-' + str(i))),
-                      str(cache), i == 0, not args.long, selected is None)
-                     for fault in mutants.FAULTS for i, shard in enumerate(shards_by_stage[fault.stage])]
-            def run_separation():
-                with ProcessPoolExecutor(max_workers=min(args.jobs, len(tasks), os.cpu_count() or 1), mp_context=multiprocessing.get_context('spawn'),
-                        initializer=round2_runtime.initialize,
-                        initargs=(str(ROOT), args, str(clean), str(candidate))) as pool:
-                    results = list(pool.map(separation.fault_shard, tasks))
-                separation.report(results)
-                if selected is None:
-                    print('SEPARATION_CACHE final_prefix=PASS expected_only=true', flush=True)
-            part('separation', run_separation)
-        if selected in (None, 'self-test'):
+        if selected == 'faults' or selected is None and args.all:
+            killed = part('faults', lambda: faults_suite(clean, scratch, frozen, refs))
+        if selected == 'separation' or selected is None and args.all:
+            part('separation', lambda: separation_suite(args, frozen, refs, candidate, clean, scratch, oracle_name))
+        if selected == 'self-test' or selected is None and args.all:
             part('self-test', lambda: self_tests(candidate, scratch, frozen, refs))
         frozen.verify_unchanged()
         for stage, filename in MODULES.items():
@@ -795,6 +998,13 @@ def main():
                   'expected computational copy unchanged: ' + filename)
     elapsed = time.monotonic() - start
     print(f'ELAPSED seconds={elapsed:.3f} jobs={args.jobs} load_average={os.getloadavg()[0]:.3f}', flush=True)
+    if args.section is None:
+        required = {'contract', 'anchors', 'derived', 'witnesses', 'point-equality', 'generated'}
+        if args.all:
+            required.update(('faults', 'separation', 'self-test'))
+        equal(required, set(timings), 'complete mode dispatch')
+        from pipeline_modes import finish_mode
+        finish_mode(args.all, killed, len(mutants.FAULTS))
     return 0
 
 

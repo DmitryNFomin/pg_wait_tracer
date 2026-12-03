@@ -21,6 +21,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reference-tree', required=True)
     parser.add_argument('--reach-file')
+    parser.add_argument('--cold-snapshots', action='store_true')
     parser.add_argument('--buffer-records', type=int, default=32)
     parser.add_argument('--control', choices=('crash', 'hidden-payload', 'execution-status'))
     args = parser.parse_args()
@@ -40,7 +41,8 @@ def main():
         compile(path.read_text(encoding='utf-8'), str(path), 'exec')
     if args.buffer_records <= 0:
         raise ValueError('buffer-records must be positive')
-    evaluator = Evaluator(References(args.reference_tree), buffer_bytes=args.buffer_records * 64)
+    evaluator = Evaluator(References(args.reference_tree, memoize_snapshots=not args.cold_snapshots and not args.reach_file),
+                          buffer_bytes=args.buffer_records * 64)
     for line in sys.stdin:
         req = loads(line)
         current[0] = req['id']

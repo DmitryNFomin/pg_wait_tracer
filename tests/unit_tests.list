@@ -1146,3 +1146,6 @@ test_pipeline_p2.py
 test_pipeline_p3.py
 test_pipeline_p4.py
 test_pipeline_p5.py
+
+# The r4 pipeline rig runs all product cohorts here; step 25 adds qualification.
+test_pipeline_p0.py

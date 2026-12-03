@@ -47,10 +47,30 @@ def split_histories(histories, jobs, stage=None, long=False):
     return shards
 
 
+def class_cohorts(histories, width=24):
+    """Fixed class cohorts; jobs changes execution, never task membership."""
+    cohorts = []
+    for family in corpus.CLASSES:
+        members = sorted((h for h in histories if h.family == family), key=lambda h: h.name)
+        for start in range(0, len(members), width):
+            cohorts.append(members[start:start + width])
+    names = [h.name for cohort in cohorts for h in cohort]
+    equal(sorted(h.name for h in histories), sorted(names), 'cohort exact partition')
+    equal(len(names), len(set(names)), 'cohort distinct history assignment')
+    return cohorts
+
+
+def canonical_fold(reports):
+    rows = sorted(row for report in reports for row in report['canonical'])
+    return hashlib.sha256(''.join(n + ':' + digest + '\n' for n, digest in rows).encode()).hexdigest()
+
+
 def initialize(root, arguments, expected_tree, candidate_tree):
     global REFERENCE, FROZEN, CANDIDATE, LONG
     FROZEN = Frozen(Path(root), arguments)
-    REFERENCE = References(expected_tree)
+    REFERENCE = References(expected_tree, memoize_snapshots=not getattr(arguments, 'cold_snapshots', False))
+    import test_pipeline_p0 as rig
+    rig.COLD_SNAPSHOTS = getattr(arguments, 'cold_snapshots', False)
     from . import protocol
     protocol.EXPECTED_ROOT = Path(expected_tree).parent
     CANDIDATE = Path(candidate_tree)
@@ -81,7 +101,7 @@ def feature_result(refs, fixture, stage):
         return Evaluator(refs).evaluate(actual_request(refs, fixture, stage, 'feature-control'))['result']
     import test_pipeline_p0 as rig
     refs.clear()
-    context = refs.F.Snapshot(refs.K.fixture_bytes(fixture['container']))
+    context = refs.snapshot(refs.K.fixture_bytes(fixture['container']))
     return [rig.f_result(context, fixture, s) for s in context.selectors() if type(s) is int]
 
 
@@ -149,10 +169,8 @@ def negative_control(refs, history):
             if reason == 'STREAM_PREFIX_INVALID' and c not in (4, 5, 6):
                 break
             if stage == 'F':
-                context = refs.F.Snapshot(prefix)
+                context = refs.snapshot(prefix)
                 result = rig.f_result(context, f, 'current')
-                if c == 22:
-                    result = without_unresolved({'result': result})[0]['result']
             else:
                 records, checkpoints, writer = derived.walk(prefix, k, refs.K)
                 selected = derived.build(records, checkpoints[-1], writer)
@@ -178,7 +196,7 @@ def negative_control(refs, history):
         results = []
         for f, raw in zip(fixtures, raws):
             refs.clear()
-            context = refs.F.Snapshot(raw)
+            context = refs.snapshot(raw)
             result = rig.f_result(context, f, 'finished')
             equal('FINISHED_OK', result['observation']['status'], history.name + ': count-tail finish admitted')
             results.append(result['observation'].get('live_checkpoint_warning'))
@@ -193,7 +211,7 @@ def negative_control(refs, history):
         results = []
         for f, raw in zip(fixtures, raws):
             refs.clear()
-            context = refs.F.Snapshot(raw)
+            context = refs.snapshot(raw)
             observation = refs.F.oracle_answer(context, f, 0, 'finished')
             if observation['status'] not in ('OK', 'FINISHED_OK'):
                 break
@@ -275,13 +293,16 @@ def feature_cross(history):
 def generated_shard(histories):
     import test_pipeline_p0 as rig
     refs, frozen = REFERENCE, FROZEN
+    cohort_start = time.monotonic()
+    hit_start, miss_start = refs.snapshot_hits, refs.snapshot_misses
+    answer_hit_start, answer_miss_start = refs.answer_hits, refs.answer_misses
     cov = coverage()
     deep = Counter()
     negative_paths = {}
     cut_counts = Counter()
     timings = []
     hashes = []
-    unresolved = [0]
+    expected_hashes, actual_hashes = {}, {}
     streams = Counter()
     appends = defaultdict(list)
     stream_histories = defaultdict(set)
@@ -343,11 +364,6 @@ def generated_shard(histories):
                         for selector, result in zip(req['selector'], expected['result']['selections']):
                             if type(selector) is int:
                                 cut_counts[(group, selector, result['observation']['status'])] += 1
-                    if history.family == corpus.CLASSES[21]:
-                        expected, count = without_unresolved(expected)
-                        unresolved[0] += count
-                        # Pairs uses the same narrowly scoped mask on the actual.
-                        metadata = (history, 'unresolved-F')
                 yield req, expected, metadata
             stage, difference = negative_control(refs, history)
             joint_failures['cases'] += joint_failure_control(refs, history)
@@ -356,39 +372,42 @@ def generated_shard(histories):
                 path = stage + ':' + difference.split(':')[0]
                 negative_paths[history.family] = min(path, negative_paths.get(history.family, path))
             for mode in getattr(history, 'stream_modes', ()):
-                yield from stream_jobs(refs, history, mode, appends)
+                for req, expected, _ in stream_jobs(refs, history, mode, appends):
+                    yield req, expected, (history, 'stream-' + mode)
                 streams[mode] += 3
                 stream_histories[mode].add((history.family, history.name))
             timings.append((time.monotonic() - start, history.name, os.getloadavg()[0]))
 
-    def observe(response, metadata):
-        if metadata is not None and metadata[1] == 'unresolved-F':
-            metadata = (metadata[0], 'F')
+    def audited_jobs():
+        for req, expected, metadata in jobs():
+            yield req, expected, (metadata, req)
+
+    def observe(response, transport_metadata):
+        metadata, req = transport_metadata
         rig.observe_generated(cov, response, metadata)
 
-    rig.pairs(rig.command(CANDIDATE), jobs(), observe, mask_unresolved=True)
-    return dict(coverage=cov, deep=deep, negative_paths=negative_paths,
-                cuts=cut_counts, timings=timings, hashes=hashes, unresolved=unresolved[0], streams=streams, appends=dict(appends), stream_histories=dict(stream_histories), scheduler_hooks=scheduler_hooks, own_crosses=own_crosses, joint_failures=joint_failures['cases'])
+    def audit(transport_metadata, expected_wire, actual_wire):
+        metadata, req = transport_metadata
+        name = metadata[0].name
+        from .protocol import dumps
+        request_wire = dumps(req) + '\n'
+        expected_hashes.setdefault(name, hashlib.sha256()).update((request_wire + expected_wire + '\n').encode())
+        actual_hashes.setdefault(name, hashlib.sha256()).update((request_wire + actual_wire + '\n').encode())
 
+    rig.pairs(rig.command(CANDIDATE), audited_jobs(), observe, audit)
+    expected_rows = sorted((n, d.hexdigest()) for n, d in expected_hashes.items())
+    actual_rows = sorted((n, d.hexdigest()) for n, d in actual_hashes.items())
+    equal(expected_rows, actual_rows, 'complete canonical response transcripts')
+    print(f'COHORT_COMPLETE class={corpus.class_number(histories[0].family)} histories={len(histories)} seconds={time.monotonic()-cohort_start:.3f} load_average={os.getloadavg()[0]:.3f}', flush=True)
+    return dict(answer_hits=refs.answer_hits-answer_hit_start, answer_misses=refs.answer_misses-answer_miss_start, snapshot_hits=refs.snapshot_hits-hit_start, snapshot_misses=refs.snapshot_misses-miss_start, cache_entries=cache.written, coverage=cov, deep=deep, negative_paths=negative_paths,
+                cuts=cut_counts, timings=timings, hashes=hashes, canonical=actual_rows,
+                streams=streams, appends=dict(appends), stream_histories=dict(stream_histories), scheduler_hooks=scheduler_hooks, own_crosses=own_crosses, joint_failures=joint_failures['cases'])
 
-def without_unresolved(response):
-    """Only refused objects' witness_record; every other field stays compared."""
-    out = copy.deepcopy(response)
-    count = 0
-    result = out['result']
-    selections = result.get('selections', [result])
-    for selection in selections:
-        for obj in [selection['observation'], *selection['figures']]:
-            if obj['status'] == 'CERTIFICATE_INVALID' and 'witness_record' in obj:
-                obj.pop('witness_record')
-                count += 1
-    return out, count
 
 
 def merge_reports(reports, count, full=True):
     deep, cuts, histories = Counter(), Counter(), Counter()
     negative_paths, timings, hashes = {}, [], []
-    unresolved = 0
     streams = Counter()
     appends = defaultdict(list)
     stream_histories = defaultdict(set)
@@ -411,7 +430,6 @@ def merge_reports(reports, count, full=True):
             negative_paths[family] = min(path, negative_paths.get(family, path))
         timings += report['timings']
         hashes += report['hashes']
-        unresolved += report['unresolved']
         streams.update(report['streams'])
         for mode, counts in report['appends'].items():
             appends[mode].extend(counts)
@@ -421,6 +439,11 @@ def merge_reports(reports, count, full=True):
         own_crosses.update(report['own_crosses'])
         joint_failures += report['joint_failures']
     equal(count, sum(histories.values()), 'complete sharded history inventory')
+    canonical = canonical_fold(reports)
+    # The canonical fold uses serial identity order, independent of cohort
+    # completion order. This additionally checks a different aggregation order.
+    equal(canonical, canonical_fold(list(reversed(reports))), 'canonical shard aggregation order')
+    print(f'CANONICAL histories={count} sha256={canonical}', flush=True)
     equal(count, len({n for n, _ in hashes}), 'distinct sharded history names')
     equal(count, len({h for _, h in hashes}), 'distinct sharded byte histories')
     combined = hashlib.sha256(''.join(n + ':' + h + '\n' for n,h in sorted(hashes)).encode()).hexdigest()
@@ -428,9 +451,8 @@ def merge_reports(reports, count, full=True):
         for c in corpus.CLASSES:
             print(f'SUBSET_COVERAGE {c} histories={histories[c]} deep={deep[c]} negative={negative_paths.get(c, "none")}', flush=True)
         print(f'SUBSET_STREAM sequences={sum(streams.values())} differences=0', flush=True)
-        print(f'WITNESS_UNRESOLVED cases={unresolved} source=subset', flush=True)
         print(f'SUBSET histories={count} differences=0 sha256={combined}', flush=True)
-        return unresolved, combined
+        return 0, combined
     equal({31, 32, 33, 4096}, guards['text_lengths'], 'coverage text lengths')
     equal({1, 2, 4096}, guards['sources'], 'coverage provenance lengths')
     equal(4096, guards['tie_records'], 'coverage tie stress')
@@ -480,36 +502,32 @@ def merge_reports(reports, count, full=True):
             raise Difference('single-append chunked sequence: ' + mode)
         early_close = sum(n.endswith('-early-close') for _, n in stream_histories[mode])
         print(f'STREAM_APPENDS mode={mode} sequences={len(counts)} histories={len(stream_histories[mode])} classes={len({c for c, _ in stream_histories[mode]})} early_close={early_close} min={min(counts)} max={max(counts)} total={sum(counts)}', flush=True)
-    print(f'WITNESS_UNRESOLVED cases={unresolved} source=generated', flush=True)
     combined = hashlib.sha256(''.join(n + ':' + h + '\n' for n,h in sorted(hashes)).encode()).hexdigest()
+    equal(3086, count, 'full generated inventory')
+    equal('ec71744e285a89aa19b48d58d1e73123acecd5d50e1a2758d81efd86d22de1ec', combined, 'full byte corpus hash')
+    equal(2094, sum(streams.values()), 'full stream inventory')
     print(f'GENERATED histories={count} differences=0 sha256={combined}', flush=True)
+    print('ANSWER_CACHE hits=' + str(sum(r['answer_hits'] for r in reports)) + ' misses=' + str(sum(r['answer_misses'] for r in reports)), flush=True)
+    print('SNAPSHOT_CACHE hits=' + str(sum(r['snapshot_hits'] for r in reports)) + ' misses=' + str(sum(r['snapshot_misses'] for r in reports)) + ' exact_K_read_each_request=true', flush=True)
+    print('SHARD_IDENTITY PASS canonical_fold=' + canonical, flush=True)
     for seconds, name, load in sorted(timings, reverse=True)[:5]:
         print(f'SLOWEST history={name} seconds={seconds:.3f} load_average={load:.3f}', flush=True)
-    return unresolved, combined
+    return 0, combined
 
 
 def witness_suite(candidate, frozen, refs):
     import test_pipeline_p0 as rig
-    unresolved = [0]
     fixed = corpus.witnesses()
     equal(19, len(fixed), 'fixed witness inventory')
     def jobs():
         for fixture in fixed:
             from .protocol import loads
             pin = Path(__file__).parent / 'witnesses' / (fixture['id'] + '.answers.json')
-            kept = loads(pin.read_text())
+            from .witness_overlay import compose
+            kept = compose(fixture, loads(pin.read_text()))
             if 'container' in fixture:
-                refs.clear()
+                refs.clear(force=True)
                 today, _ = refs.F.evaluate_fixture(fixture)
-                if fixture['id'].split('-')[0] in ('w1', 'w1d'):
-                    def mask(value):
-                        if type(value) is dict:
-                            return {k: mask(v) for k, v in value.items() if not
-                                    (k == 'witness_record' and value.get('status') == 'CERTIFICATE_INVALID')}
-                        if type(value) is list:
-                            return [mask(v) for v in value]
-                        return value
-                    kept, today = mask(kept), mask(today)
             else:
                 req = rig.stream_request(refs, fixture, 'A', 'pinned:' + fixture['id'])
                 today = Evaluator(refs).evaluate(req)['result']
@@ -526,21 +544,16 @@ def witness_suite(candidate, frozen, refs):
                 prefix = raw[:end]
                 kreq = rig.request(f'fixed:{fixture["id"]}:K:{i}', 'K', prefix)
                 yield kreq, Evaluator(refs).evaluate(kreq), None
-                refs.clear()
-                context = refs.F.Snapshot(prefix)
+                refs.clear(force=True)
+                context = refs.snapshot(prefix)
                 for selector in context.selectors():
                     req = rig.f_request(fixture, prefix, selector, f'fixed:{fixture["id"]}:{i}:{selector}')
                     expected = rig.expected_response(req, rig.f_result(context, fixture, selector))
-                    metadata = None
-                    if fixture['id'].split('-')[0] in ('w1', 'w1d'):
-                        expected, count = without_unresolved(expected)
-                        unresolved[0] += count
-                        metadata = (None, 'unresolved-F')
-                    yield req, expected, metadata
-    rig.pairs(rig.command(candidate), jobs(), mask_unresolved=True)
+                    yield req, expected, None
+    rig.pairs(rig.command(candidate), jobs())
     print('WITNESSES fixed=19 pinned_answers=19 differences=0', flush=True)
-    print(f'WITNESS_UNRESOLVED cases={unresolved[0]} source=fixed', flush=True)
-    return unresolved[0]
+    print('WITNESS_EXCLUSIONS count=0', flush=True)
+    return 0
 
 
 def stream_jobs(refs, history, mode, appends):

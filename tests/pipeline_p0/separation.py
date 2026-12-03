@@ -5,9 +5,10 @@ import hashlib
 import fcntl
 from pathlib import Path
 import queue
+import time
 
 from . import cases, mutants, round2_cases as corpus
-from .oracle import Evaluator, HASHES
+from .oracle import Evaluator, HASHES, selector_inventory
 from .protocol import first_difference, dumps, loads, InfrastructureError, Difference, run_candidate
 from .round2_runtime import actual_request
 
@@ -81,7 +82,8 @@ class ExpectedCache:
         self.directory = Path(directory)
         self.directory.mkdir(exist_ok=True)
         self.refs = refs
-        self.salt = dumps(HASHES).encode()
+        self.salt = dumps({k: v for k, v in HASHES.items() if k not in ('F-runner', 'F-witness')}).encode()
+        self.written = {}
 
     def key(self, req):
         digest = hashlib.sha256(self.salt + b'\0' + dumps(req).encode()).hexdigest()
@@ -90,10 +92,12 @@ class ExpectedCache:
     def store(self, req, result):
         import os
         path = self.key(req)
+        payload = dumps(result).encode()
         if not path.exists():
             temporary = path.with_suffix('.' + str(os.getpid()))
-            temporary.write_text(dumps(result))
+            temporary.write_bytes(payload)
             temporary.replace(path)
+        self.written[path.name] = (hashlib.sha256(payload).hexdigest(), req['id'], req['stage'])
 
     def evaluate(self, req):
         path = self.key(req)
@@ -155,16 +159,14 @@ def frozen_requests(fault, frozen, refs):
                 continue
             yield rig.request('sep:frozen:K:' + fixture['id'], 'K', raw), fixture['id'], 'frozen'
         else:
-            # Fixture expansion determines only bytes and selector domain. The
-            # cached answer still runs stateless from this exact request.
-            refs.clear()
-            _, contexts = refs.F.evaluate_fixture(fixture)
-            for i, context in enumerate(contexts):
-                if context.data is not None:
-                    for selector in context.selectors():
-                        req = rig.f_request(fixture, context.data, selector,
-                                            f'sep:frozen:F:{fixture["id"]}:{i}:{selector}')
-                        yield req, fixture['id'], 'frozen'
+            # R02 enumeration is byte-only; anchor qualification independently
+            # checks this loader against all cold Snapshot selector inventories.
+            for i, (data, malformed) in enumerate(refs.F.fixture_snapshots(fixture)):
+                if data is not None:
+                    selectors = selector_inventory(refs, data)
+                    req = rig.f_request(fixture, data, selectors,
+                                        f'sep:frozen:F:{fixture["id"]}:{i}:batch')
+                    yield req, fixture['id'], 'frozen'
     for fixture in corpus.witnesses():
         if 'container' not in fixture:
             if stage in 'SWA':
@@ -176,16 +178,18 @@ def frozen_requests(fault, frozen, refs):
                 yield rig.request('sep:fixed:' + fixture['id'], 'K', raw), fixture['id'], 'fixed'
             else:
                 refs.clear()
-                context = refs.F.Snapshot(raw)
-                for selector in context.selectors():
-                    yield rig.f_request(fixture, raw, selector, 'sep:fixed:' + fixture['id'] + ':' + str(selector)), fixture['id'], 'fixed'
+                yield rig.f_request(fixture, raw, selector_inventory(refs, raw),
+                                    'sep:fixed:' + fixture['id'] + ':batch'), fixture['id'], 'fixed'
 
 
-def fault_shard(task):
+
+def fault_shard(task, injected=None):
     """One fault on one deterministic history shard, candidate process per task."""
     from . import round2_runtime as runtime
     import test_pipeline_p0 as rig
     fault, histories, scratch_name, cache_name, include_frozen, stop_at_rule, warm = task
+    started = time.monotonic()
+    requests_run = 0
     refs, frozen = runtime.REFERENCE, runtime.FROZEN
     scratch = Path(scratch_name)
     scratch.mkdir()
@@ -207,20 +211,23 @@ def fault_shard(task):
     def requests():
         import itertools
         inventory = frozen_requests(fault, frozen, refs) if include_frozen else ()
-        for req, case, family in itertools.chain(inventory, generated_requests(fault, histories, refs)):
-            if not ready.wait(600):
+        items = ((req, case, family) for req, expected, case, family in injected) if injected is not None else itertools.chain(inventory, generated_requests(fault, histories, refs))
+        expected_items = iter(injected) if injected is not None else None
+        for req, case, family in items:
+            if not ready.wait(1800):
                 raise InfrastructureError('separation handshake timeout')
             ready.clear()
             if done[0]:
                 return
             if warm and family in corpus.CLASSES and fault.stage == 'F' and not cache.key(req).is_file():
                 raise InfrastructureError(case + ': generated final-prefix expected cache miss')
-            expected = cache.evaluate(req)
+            expected = next(expected_items)[1] if expected_items is not None else cache.evaluate(req)
             pending.put((req, expected, case, family))
             yield req
     reached = set()
     for actual in run_candidate(rig.command(tree, reach), requests()):
-        req, expected, case, family = pending.get(timeout=10)
+        requests_run += 1
+        req, expected, case, family = pending.get(timeout=1800)
         if actual['exec'] != 'OK':
             raise InfrastructureError(fault.name + ': computation completed: ' + actual['exec'])
         if first_difference(expected['result'], actual['result']) is not None:
@@ -236,10 +243,12 @@ def fault_shard(task):
                 unrelated += 1
         done[0] = stop_at_rule and rule_met()
         ready.set()
+    import os
+    print(f'SEPARATION_TIMING fault={fault.name} requests={requests_run} seconds={time.monotonic()-started:.3f} load_average={os.getloadavg()[0]:.3f}', flush=True)
     return fault.name, counts, unrelated
 
 
-def ordered_histories(histories):
+def ordered_histories(histories, fault=None):
     """Visit cross-feature extensions first, then round-robin by class.
 
     Each fault owns this same order regardless of process count. Stop counts
@@ -251,6 +260,19 @@ def ordered_histories(histories):
     result = list(extensions)
     for i in range(max(map(len, families.values()))):
         result += [members[i] for members in families.values() if i < len(members)]
+    if fault is not None and fault.name == 'NF2_old_counts_ignored':
+        # The contract's final-count backstop has dedicated point/call cohorts.
+        # Prioritize their below-stop input relation, without looking at an
+        # expected/candidate answer. The same complete inventory remains here;
+        # default rule_met/report still decide the stop and distinct depth.
+        preferred = [h for h in result if corpus.class_number(h.family) in (24, 27)
+                     and h.raw_relation == -1]
+        names = {h.name for h in preferred}
+        by_class = {c: [h for h in preferred if corpus.class_number(h.family) == c] for c in (24, 27)}
+        front = [h for pair in zip(by_class[24], by_class[27]) for h in pair]
+        result = front + [h for h in result if h.name not in names]
+        if len(result) != len(histories) or {h.name for h in result} != {h.name for h in histories}:
+            raise InfrastructureError('count-tail priority changed the separation inventory')
     return result
 
 

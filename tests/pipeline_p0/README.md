@@ -1,63 +1,63 @@
-# Pipeline P0, round 4
+# Pipeline P0 against pure-asof-v1 r4
 
-This Python standard-library rig qualifies byte transport, stateless reference
-agreement, an independent derived-stream builder, hostile histories and fault
-sensitivity. The generated differential compares frozen references with candidate
-copies of themselves. It establishes transport/schema consistency, retention,
-projector agreement on frozen anchors and sensitivity to the planted faults.
-Generated answers are not an independent semantic oracle. The 19 audit witnesses
-add a separate regression gate: today's references must reproduce the complete
-kept audit answers. No incremental engine is implemented or qualified here.
+This standard-library rig qualifies byte transport, stateless reference agreement,
+an independent derived-stream builder, hostile histories and fault sensitivity.
+The candidate remains a private copy of the references. Generated comparisons
+establish transport/schema consistency and sensitivity to planted faults, with
+the shared-reference limitations listed below. No production F engine or
+incremental implementation is qualified by this registration.
 
-## Run and exit statuses
+The registration migration is **PARTIAL**: the complete Python 3.11.7 `--all`
+qualification passed but measured 601.684 seconds (end load 6.505). The required
+complete scheduled default below 300 seconds is not met. No cases were removed
+to meet sizing, and no elapsed-time assertion was introduced.
 
-From the repository root, supply all five locations (defaults remain under
-`contracts/`). A missing or empty location exits 2.
+## Run and modes
+
+Use Python 3.11 from the repository root; all five contract locations now default
+to the repository's reviewed contracts, including the composed r4 answers.
 
 ```sh
-p0_locations=(
-  --checkpoint-reference "$HOME/work/git/pg_wait_tracer/tests/results/pure-mvp/u1d/ckpt/reference-r4"
-  --checkpoint-scenarios "$HOME/work/git/pg_wait_tracer/tests/results/pure-mvp/u1d/ckpt/bundle-r4/scenarios"
-  --asof-reference "$HOME/pgwt-cache/oracle/pure-asof-v1-r3/reference"
-  --asof-answers "$HOME/work/git/pg_wait_tracer/tests/results/pure-mvp/u1d/asof/answers-r3"
-  --asof-scenarios "$HOME/work/git/pg_wait_tracer/tests/results/pure-mvp/u1d/asof/bundle-r3/scenarios"
-)
-PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p0.py --all --seed 202612020 --jobs 8 "${p0_locations[@]}"
-python3 -B tests/test_pipeline_p0.py --all --seed 202612020 --jobs 8 "${p0_locations[@]}"
-python3 -B tests/test_pipeline_p0.py --all --long --seed 202612020 --jobs 8 "${p0_locations[@]}"
-python3 -B tests/test_pipeline_p0.py --section generated --sample-per-class 1 --jobs 1 "${p0_locations[@]}"
-python3 -B tests/test_pipeline_p0.py --section generated --sample-per-class 1 --jobs 3 "${p0_locations[@]}"
+PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p0.py
+PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p0.py --all --seed 202612020 --jobs 8
+PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p0.py --compare-jobs 1,8 --seed 202612020
+PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p0.py --all --long --jobs 8
 ```
 
-Exit 0 means the selected checks passed; differences and surviving faults exit 1;
-build/import/crash/transport/mutation infrastructure failures exit 2. There is no
-clock assertion, at any job count. The runner reports `ELAPSED seconds=... jobs=...
-load_average=...`, stage timings and five slowest histories. The external gate
-owns its timeout. Timing snapshots do not establish that the machine was idle.
+Unit mode executes every product check: both contract checkers, anchors, derived
+streams, fixed witnesses, point equality and every generated/stream/depth cohort.
+`--all` adds the 24 planted faults, their separation and harness controls. The
+actual dispatcher is checked with spies in both modes. The last line is asserted
+by check step 25, using the integration unit's `pipeline_qualification` helper:
 
-The default keeps all 3,086 histories' S/W/A/K stages. Only the F stages of the
-4,096-source and 4,096-tie histories and their early-close duplicates move under
-`--long`. Default fault separation stops each fault immediately after at least
-three distinct generated histories separate in each of two classes. Its table
-contains deterministic lower bounds. `--long` evaluates every history and prints
-the exhaustive table, including stress F stages. This changes neither history
-bytes nor the combined input hash. Each default fault has its own fixed scan
-order; parallelism across faults cannot change its stopping point or results.
+```text
+MODE=unit MUTANTS=NOT_RUN SELF_TEST=NOT_RUN
+MODE=all MUTANTS=24/24 SELF_TEST=PASS
+```
 
-`--section` is a development subset after anchor qualification; it cannot accompany
-`--all`. `--sample-per-class` requires `--section generated`; subset reports do not
-claim the full stream/depth gates. `--all` rejects sampling. Optional recording and
-kept-checkpoint replay inputs remain explicitly unsupported; supplied inputs fail
-rather than silently skip. No registration files or other units are changed.
+Differences/survivors exit 1; input/build/import/crash/transport/mutation failures
+exit 2. Child/handshake timeouts are 1,800-second hang detectors. There is no
+elapsed-time assertion or retry. Every reported timing includes the load average.
+`--section` and balanced `--sample-per-class` are development subsets and cannot
+qualify `--all`. Optional kept-recording/replay inputs remain unsupported and
+fail explicitly when supplied.
 
 ## Frozen inputs and isolation
 
-`oracle.HASHES` pins S/W/A/K/F computational files, import shims, S/W/A expected
-answers and both F manifests. Manifest entries pin every F answer and scenario.
-The 137 checkpoint scenarios have combined filename/content SHA-256
+`oracle.HASHES` pins S/W/A/K/F computational files, all four r4 import shims and
+the r4 expected/extractor bytes. The four upstream computations are copied from
+their pinned contract modules, rather than copying path-dependent runpy shims.
+The extractor validates both immutable base-r3/overlay-r4 chains and composes
+both answer sets in memory. All 747 complete objects must equal expected.json.
+Every gate runs BOTH `oracle-v1/extract_expected.py --check` and
+`reference/run_all.py` under isolated Python, including the contract's independent
+witness/property checks. The 88 inputs, 230 O objects and 517 Q objects are
+mandatory. Reference projectors are qualified against both composed sets.
+
+The 137 checkpoint scenarios retain filename/content SHA-256
 `3dde58588f1fc4e4cace7248a540c87e55bbaeaf77b380554238b43567cb6e8f`.
-Pins and expected computational copies are verified again at exit. Reference
-identities are self-declared pins, not an independent contract ledger.
+Pins, complete F layer bytes and expected computational copies are verified again
+at exit. Reference identities are reviewed pins, not an independent contract ledger.
 
 Expected copies are read-only under a temporary root separate from candidate
 scratch, unrelated to candidate argument paths. Candidate arguments, environment
@@ -66,41 +66,65 @@ SYSTEMROOT are inherited. Each process imports its own computational tree.
 This is path/import isolation, not a filesystem security boundary against a
 malicious candidate with arbitrary filesystem access.
 
-Expected evaluation clears the reference caches for each logical request. The
-only cross-request answer sharing is an expected-side disk cache keyed by the
-frozen reference hashes and SHA-256 of the entire canonical request. Its per-key
-lock prevents duplicate cold computation; it does not bypass machine check locks.
-Candidates never receive its path or answers. Generated final-prefix F requests
-and separation F requests have identical bytes, including ids, selectors, windows
-and dispositions. Generated K append answers are cached only under stateless
-complete-prefix requests, never under chunk-only keys. All mutation trees, reach
-logs, cache files and control jobs are temporary and outside the checkout.
+Cold qualification and every fault process clear reference caches for each
+logical request. The default retains K's three bounded pure-function caches,
+keyed by complete raw bytes (plus W for prefix_valid); all return immutable
+facts. Every retained byte prefix still enters a fresh K.read_bytes call.
+An additional 16-entry immutable F-context cache is keyed by BOTH the exact
+accepted bytes and the complete K result. Different stop/diagnostic states or
+different accepted DATA cannot share a context. Selector/source/window metadata
+is projected afresh; no candidate result enters an expected computation.
+Each immutable context additionally holds at most eight complete projection
+results. Their key includes source id, disposition, exact typed windows and the
+ordered concrete selectors. Outer request ids/checks are built afresh, and every
+returned field remains compared. Equivalent current/concrete selections still
+appear separately in the wire response. All fault candidates disable these
+caches so a hit cannot borrow another request's reach marker.
+`--cold-snapshots` disables in-memory memoization for canonical qualification.
+Cold/warm controls distinguish K stops, accepted DATA bytes and every projection-parameter dimension.
+Anchors, derived streams and historical fixed answers always force cold checks.
 
-## Protocol and sharding
+The disk answer cache is expected-side only, keyed by frozen reference
+hashes and the complete canonical request. Its per-key lock is local to this
+cache; it never substitutes for the machine-wide check lock. Generated final-F
+requests populate it before separation uses identical requests. The temporary
+expected tree/cache lifecycle encloses both stages and all workers; cache misses
+on these warm separation requests are errors. Nothing candidate-produced enters
+an expected cache or expected computation.
 
-`protocol.run_candidate(command, requests)` uses JSONL without a shell. Requests
-have exactly `id,stage,op,source_id,input_hex,writer,selector,windows,disposition,
-allowance,chunk_sizes`. Stages are S/W/A/K/F; operations are evaluate/reset/append/
-project/close. Irrelevant fields are null. Responses have exactly
-`id,exec,result,checks`; execution is OK/LIMIT/OOM/IO/ARGUMENT/CANCELLED. Checks
-assert input nonmutation, source identity and no operational-refusal payload.
-Typed comparison distinguishes bool/int/float, null/absent, array order and exact
-reasons. Duplicate keys, NaN and Infinity are rejected. Extra/missing responses,
-unexpected exits and timeouts are infrastructure failures.
+## Protocol and scheduling
 
-F selector arrays return complete selections in supplied order from one fresh
-Snapshot for that exact logical request. No reference function is patched or
-memoized. Scalar anchors qualify both reference projectors against both complete
-655-object frozen answer sets. Generated inputs use the oracle projector.
+`protocol.run_candidate(command, requests)` uses bounded JSONL pipes without a
+shell. Requests have exactly `id,stage,op,source_id,input_hex,writer,selector,
+windows,disposition,allowance,chunk_sizes`. Stages are S/W/A/K/F; operations are
+evaluate/reset/append/project/close. Irrelevant fields are null. Responses have
+exactly `id,exec,result,checks`; execution is OK/LIMIT/OOM/IO/ARGUMENT/CANCELLED.
+Checks assert input nonmutation, source identity and no operational-refusal
+payload. Exact typed comparisons distinguish bool/int/float, null/absent, array
+order and every reason. Duplicate keys, NaN and Infinity are rejected.
+Extra/missing responses, unexpected exits and timeouts are infrastructure failures.
 
-`--jobs N` uses deterministic longest-work-first generated shards and one clean
-candidate process per populated shard. Workers are capped at the logical CPU
-count. Default separation parallelizes whole faults; long separation shards their
-histories as well. Hashes use canonical history-name-ordered lines
-`name:sha256(raw)\n`, independent of scheduling. Per-history times include expected
-evaluation, candidate backpressure and controls, not just candidate CPU.
-The reference adapter spills bytes and reconstructs whole inputs; this is not a
-working-memory test or an incremental implementation.
+Generated tasks are fixed cohorts of at most 24 name-sorted histories in one
+class. `--jobs` changes execution concurrency, never cohort membership, input
+bytes, stream assignments or the complete canonical transcript. At most two
+cohort workers run at once; each owns one candidate, so at most four children
+can be busy. Separation uses the same limit and retains its fixed per-fault scan
+order and exact three-histories-in-two-classes decision. NF2 prioritizes its
+contract-defined below-stop point/call cohorts before the remaining generated
+histories; the full separation inventory is retained, no answers choose that
+order, and `--long` remains exhaustive. The 4,096-source/tie F
+stress cases remain under `--long`; S/W/A/K retain every history in both modes.
+
+Aggregate guards verify the complete inventory, distinct names/bytes, all class
+hashes and depths, feature-removal controls and all 2,094 stream sequences.
+Canonical per-history transcripts hash every request and every response field,
+independently on expected and actual sides; sorting by history identity makes
+the fold independent of completion order. `--compare-jobs 1,8` executes complete
+qualifications sequentially and compares their canonical results and separation
+outcomes. Per-history and overall timings are measurements only.
+
+The reference adapter stages/spills bytes and recomputes whole inputs. This is
+not a working-memory or incremental-engine qualification.
 
 ## Corpus and depth
 
@@ -178,23 +202,24 @@ The 19 fixture JSON files are unchanged copies of w1/w1b/w1c/w1d/w2/w5–w16 and
 finished f1/f1c. Each has the complete reference answer kept at the audit beside
 it. W answers come from `frontier-audit-fable/out`; finished accounting answers
 come from `rulings-fable/wit/out-ref-f1*`. No kept answer is regenerated by this
-runner. Before candidate comparisons, today's F `evaluate_fixture` results (all
+runner. After the separately frozen r4 field overlay is composed, today's F `evaluate_fixture` results (all
 saved snapshots/selectors/windows) or complete finished A answers must equal
-those files in full. Additional candidate comparisons cover every original block
+the composed historical answers in full. Additional candidate comparisons cover every original block
 boundary and finished S/W/A. A changed kept value fails naming the witness.
 
-The sole exception in fixed answers is `witness_record` on CERTIFICATE_INVALID
-objects of w1 and w1d. The separate generated exception is only refused class-22
-objects. All other fields, OK objects and other witnesses compare exactly.
-`WITNESS_UNRESOLVED` counts the affected expected objects in differential
-comparisons; the kept-answer exceptions are the same two fixed cases. No replacement
-witness rule is invented; a diagnostic-only difference cannot separate a fault.
+The independently derived r4 witness-field overlay is documented in
+[WITNESS-r4.md](WITNESS-r4.md). Historical answers and all inputs are pinned and
+unchanged. The exact overlay is frozen before comparison, composed over those
+answers, and applied to every affected O selector, including earlier OK objects.
+Every field then compares exactly. `WITNESS_EXCLUSIONS count=0` is unconditional;
+there are no status-based masks or unresolved exemptions.
 
 ## Stream delivery
 
 Every sequence sends reset, the measured byte appends, project with empty input,
-and close. Every response compares against a fresh stateless evaluation of exactly
-that retained prefix, including partial records. W/A use actual DATA bytes; F uses
+and close. Every response compares against a stateless evaluation of exactly
+that retained prefix, including partial records. K always reads the exact bytes;
+immutable F knowledge may use the fully keyed cache described above. W/A use actual DATA bytes; F uses
 container bytes. The exact append count is asserted per sequence after delivery;
 all chunked modes must send more than one append.
 
@@ -237,17 +262,17 @@ latest-read anchor and first W; sequence-priority points cross W with coupled
 point stamps; exit-crossing spans cross the exit and first W. New exit-plus-one
 variants supplement these intersections. All extension variants remain additive.
 
-Twenty-four subprocess controls drive the production loader, comparator and fault
+Twenty-six subprocess controls drive the production loader, comparator and fault
 suite. Injected controls include no-op survival, unreachable mutation, unrelated
 object difference, bad syntax, a runtime-raising replacement, non-OK execution and
 two requests where only the first reaches the mutation. Parent checks both the
 prescribed exit and named diagnostic. Clean, wrong expected value, empty corpus,
 invalid anchors, typed comparisons, syntax/crash and hidden payload controls remain.
-Seven new separation controls invoke the real `fault_shard`, nested `rule_met`
+Eight separation controls invoke the real `fault_shard`, nested `rule_met`
 and `report`: two/three histories in one class, one/two histories per two
 classes, a non-intended difference, an unreached mutation, and a passing case
-that must stop at exactly three histories in each of two classes. An eighth
-new control requires exit 2 for rejection while traversing the intended
+that must stop at exactly three histories in each of two classes, plus the
+two-request reach control. Another control requires exit 2 for rejection while traversing the intended
 assertion path in `exercise_fault`. The damaged-decision experiments below
 invoke these same production functions.
 
@@ -343,7 +368,73 @@ The final-tail counterexample prevents extending the live-arrival argument to
 NF2. The count-only fault and two new classes test that distinction. No contract
 or expected answer was changed.
 
-## Measured evidence — round four, 2026-12-03
+## Registration-unit measurements (r4)
+
+The complete default command was:
+
+```sh
+PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p0.py --all --seed 202612020 --jobs 8
+```
+
+It exited 0 with all required numerical inventories: S=178, W=95, A=212,
+F=747, derived scenarios=88, fixed/pinned answers=19/19, witness exclusions=0,
+generated histories=3,086, stream sequences=2,094, faults=24/0/0 and all 26
+self-test controls passing. The explicit disk-cache audit verified 37,136
+entries, including every one of the 3,082 default final-F requests (four F
+stress histories remain under `--long`).
+
+The complete per-history canonical transcript SHA-256 is
+`e0b0a1e26d5038b236e1c71a1ba9f5326d957bb145872e533764266615c8e228`.
+It equals the cold expected-side baseline across the entire generated/stream
+corpus, including every field and every request. Frozen and historical answers
+were independently qualified on every full invocation.
+
+Measured timings, including host load at the end of each stage:
+
+| Stage | Seconds | Load |
+|---|---:|---:|
+| Contract extraction/reference checkers | 7.064 | 3.102 |
+| Generated/stream/depth/cache inventory | 492.051 | 6.393 |
+| Separation, all 24 faults | 88.145 | 6.636 |
+| Self-test | 4.432 | 6.505 |
+| Complete scheduled default | 601.684 | 6.505 |
+
+Initial load was 3.129/5.842/8.739; timings are measurements, not an idle-host
+claim or a default assertion. This misses the 300-second requirement and must
+not be reported as a completed sizing qualification.
+
+The separate sequential `--compare-jobs 1,8 --seed 202612020` command exited 0.
+It ran complete `--all` qualifications without changing implementation files
+between them, and compared coverage, cuts, stream inventories, fault outcomes,
+controls and complete canonical transcripts:
+
+| Jobs | Complete seconds | End load |
+|---|---:|---:|
+| 1 | 1,344.556 | 5.396 |
+| 8 | 926.612 | 12.745 |
+
+Both runs retained the per-history transcript hash above and ended with
+`MODE=all MUTANTS=24/24 SELF_TEST=PASS`. The aggregate result was
+`SHARD_IDENTITY PASS jobs=1,8 histories=3086`, canonical summary SHA-256
+`2580e75d092fa391607b5201e67afa6fc4a956ef54ee8e891b3eec578067c2fa`.
+The two jobs=8 measurements both miss sizing; no idle-machine qualification
+is claimed.
+
+Disposable-copy controls were red when the rig invocation was removed, when a
+cache key omitted K state/accepted bytes/source id, and when separation accepted
+another request's reach. The last edit changes the separation control's exit
+from its prescribed 2 to 1, so the real parent self-test rejects it. The exact
+registration helper also rejects a runner that quietly reports unit mode.
+The registration regression exercises default contract resolution from the
+unit tier's `tests/` working directory. Both registration guards and check.sh's
+syntax check passed. `make check-fast` and report/brief-gate script execution
+were excluded by this unit's brief; no check-fast stamp is claimed.
+
+## Historical evidence — P0 round four before r4 registration, 2026-12-03
+
+The remaining log excerpts describe the unchanged predecessor rig and r3 oracle.
+They are provenance only; their timings, 655-object counts, exclusion lines and
+unregistered status do not describe the r4 gate above.
 
 The commands below ran from the repository root with the five `p0_locations`
 arguments shown above. Python 3.11.7 is the qualification interpreter; the
