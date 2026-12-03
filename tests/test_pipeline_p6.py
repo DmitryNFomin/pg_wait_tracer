@@ -384,6 +384,9 @@ def a_append_scale(work, binary, compiler, controls, context=False):
     if result.returncode:
         raise P3.Infrastructure('comparison branches execution (not a kill)')
     samples = a_append_samples(binary, context)
+    if not context:
+        CASES.full_replay_assertion(samples)
+        CASES.full_audit_assertion(samples)
     CASES.a_append_scale_assertion(samples)
     if context:
         CASES.sc_scale_assertion(samples)
@@ -438,6 +441,38 @@ def a_append_scale(work, binary, compiler, controls, context=False):
             numerical_equal=all(PROTOCOL.first_difference(c[k], a[k]) is None
                 for c, a in zip(samples, changed) for k in ('cumulative', 'trailing')),
             expected_witness=(100000, 1000000), actual_witness=tuple(s['N'] for s in changed)), flush=True)
+
+
+def replay_audit(work, binary, compiler, controls):
+    result = subprocess.run([str(binary), '--p6-dictionary-check'], cwd=work, timeout=60)
+    if result.returncode:
+        raise P3.Infrastructure('packed dictionary-code guard check')
+    samples = a_append_samples(binary)
+    CASES.full_replay_assertion(samples)
+    CASES.full_audit_assertion(samples)
+    print('FULL_REPLAY PASS generations=base,COW bound=3Z+8P+64 complete_B_fingerprint=equal', flush=True)
+    print('FULL_AUDIT PASS bound=3Z+8P+64 comparison=equal', flush=True)
+    if not controls:
+        return
+    for definition, gate, intended, marker in (
+            (MUTANTS.FULL_REPLAY_RESCAN, CASES.full_replay_assertion, 'FULL_REPLAY', 'replay_reached'),
+            (MUTANTS.FULL_AUDIT_RESCAN, CASES.full_audit_assertion, 'FULL_AUDIT', 'audit_reached')):
+        source = (ROOT / 'src/core/pure_life.c').read_text()
+        if source.count(definition['before']) != 1:
+            raise P3.Infrastructure(definition['name'] + ' missing/ambiguous anchor')
+        directory = work / definition['name']
+        directory.mkdir()
+        path = directory / 'pure_life.c'
+        path.write_text(source.replace(definition['before'], definition['after']))
+        mutant = build(directory, compiler, life_source=path)
+        changed = a_append_samples(mutant)
+        print(MUTANTS.counter_decision(definition['name'], changed, gate, intended,
+            executed=True, reached=all(s[marker] for s in changed),
+            numerical_equal=all(PROTOCOL.first_difference(c[k], a[k]) is None
+                for c, a in zip(samples, changed)
+                for k in ('replay_hash', 'Z', 'P', 'cumulative', 'trailing', 'batch_cumulative', 'batch_trailing')),
+            expected_witness=(100000, 1000000), actual_witness=tuple(s['N'] for s in changed)) +
+            ' complete_representation_fingerprints_and_numerics=equal', flush=True)
 
 
 def sc_semantic_control(work, binary, compiler, samples):
@@ -559,6 +594,9 @@ def closure_samples(binary):
 
 def closure_scale(work,binary,compiler,controls):
     samples=closure_samples(binary)
+    CASES.full_replay_assertion(samples)
+    CASES.full_audit_assertion(samples)
+    print('CLOSURE_FULL_REPLAY_AUDIT PASS bound=3Z+8P+64 complete_B_fingerprint=equal',flush=True)
     CASES.closure_scale_assertion(samples)
     print('CLOSURE_APPEND PASS complete_batch_representation_and_live=equal independent_geometry=equal',flush=True)
     print('CLOSURE_RESIDENT PASS historical_sources=100k,1M fixed_boundaries_and_active_dependencies=true',flush=True)
@@ -700,6 +738,7 @@ def main():
     parser.add_argument('--append-diff', action='store_true')
     parser.add_argument('--old-new-append', action='store_true')
     parser.add_argument('--a-scale', action='store_true')
+    parser.add_argument('--replay-audit', action='store_true')
     parser.add_argument('--sc-scale', action='store_true')
     parser.add_argument('--closure-scale', action='store_true')
     parser.add_argument('--failure-scale', action='store_true')
@@ -719,7 +758,7 @@ def main():
     args = parser.parse_args()
     started = time.monotonic()
     load = os.getloadavg()
-    if not (args.step1 or args.step2 or args.compare or args.rig_rebuild or args.w_resume or args.live or args.life_context or args.resource_foundation or args.limit_diagnostic or args.w_scale or args.io_resources or args.append_diff or args.old_new_append or args.a_scale or args.sc_scale or args.closure_scale or args.failure_scale or args.rig_stream or args.range_evidence or args.self_test) or args.all or args.long:
+    if not (args.step1 or args.step2 or args.compare or args.rig_rebuild or args.w_resume or args.live or args.life_context or args.resource_foundation or args.limit_diagnostic or args.w_scale or args.io_resources or args.append_diff or args.old_new_append or args.a_scale or args.replay_audit or args.sc_scale or args.closure_scale or args.failure_scale or args.rig_stream or args.range_evidence or args.self_test) or args.all or args.long:
         print('PARTIAL: full round-1 qualification is not implemented; select the documented scoped checks.')
         print(f'TIMING elapsed_seconds={time.monotonic()-started:.3f} load_start={load} load_end={os.getloadavg()}', flush=True)
         return 1
@@ -732,6 +771,8 @@ def main():
         with tempfile.TemporaryDirectory(prefix='pgwt-p6-') as name:
             work = Path(name)
             binary = build(work, os.environ.get('CC') or 'clang')
+            if args.replay_audit:
+                replay_audit(work, binary, os.environ.get('CC') or 'clang', args.controls)
             if args.limit_diagnostic:
                 limit_diagnostic(binary)
             if args.range_evidence:

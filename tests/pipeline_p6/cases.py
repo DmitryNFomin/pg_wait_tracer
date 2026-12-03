@@ -499,6 +499,23 @@ def comparison_scale_assertion(samples):
             raise AssertionError('CHANGED_BLOCKS work=' + str(sum(sample['comparison'])) + ' bound=' + str(bound))
 
 
+def full_replay_assertion(samples):
+    for sample in samples:
+        for index, work in enumerate(sample['replay']):
+            bound = 3*sample['Z'][index]+8*sample['P'][index]+64
+            if not 0 < sum(work) <= bound:
+                raise AssertionError('FULL_REPLAY N=' + str(sample['N']) + ' generation=' + str(index) +
+                                     ' work=' + str(sum(work)) + ' bound=' + str(bound))
+
+
+def full_audit_assertion(samples):
+    for sample in samples:
+        bound = 3*sum(sample['Z'])+8*sum(sample['P'])+64
+        if not 0 < sum(sample['audit']) <= bound:
+            raise AssertionError('FULL_AUDIT N=' + str(sample['N']) + ' work=' + str(sum(sample['audit'])) +
+                                 ' bound=' + str(bound))
+
+
 def sc_scale_assertion(samples):
     for sample in samples:
         bound = 128*(0+1+1)*logarithm(sample['N']+3)+8*sample['sc_work'][2]

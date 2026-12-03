@@ -94,6 +94,31 @@ FULL_COMPARISON = {
     'after': '    if (false && !audit && shared_comparison_context(trusted,candidate)) {',
 }
 
+FULL_REPLAY_RESCAN = {
+    'name': 'CONTROL-full-replay-rescan',
+    'before': '''    tape_cursor state = {.tape = life_accounting(life)};
+    LTRY(tape_rewind(&state));''',
+    'after': '''    tape_cursor repeated = {.tape = life_accounting(life)};
+    LTRY(tape_rewind(&repeated));
+    for (;;) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        pgwt_a_item ignored;bool done;
+        LTRY(tape_next(&repeated, &ignored, &done));
+        if (done) break;
+    }
+    pgwt_a_mutant_reached();
+    tape_cursor state = {.tape = life_accounting(life)};
+    LTRY(tape_rewind(&state));''',
+}
+
+FULL_AUDIT_RESCAN = {
+    'name': 'CONTROL-full-audit-rescan',
+    'before': '    return life_compare_inner(trusted, candidate, out, true);',
+    'after': '''    LTRY(life_compare_inner(trusted, candidate, out, true));
+    pgwt_a_mutant_reached();
+    return life_compare_inner(trusted, candidate, out, true);''',
+}
+
 NEAREST_FAILURE = {
     'name': 'PRODUCT-nearest-failure-match',
     'before': '        if (rewrite && group->users==1) LTRY(invalidate_failure_call(m,group));',

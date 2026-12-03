@@ -2,6 +2,11 @@
 #include "adapter.c"
 int main(int argc, char **argv)
 {
+    if (argc == 2 && !strcmp(argv[1], "--p6-dictionary-check")) {
+        if (pgwt_life_dictionary_check()) return 2;
+        puts("METADATA_CODES values=256 lanes=32 invalid_rejected=PASS");
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--p6-fast")) {
         p6_fast = true;
         argc = 1;

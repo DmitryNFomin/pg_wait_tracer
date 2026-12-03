@@ -777,6 +777,7 @@ def append_suite(work, binary, args, p3, qualify=True):
     digest = hashlib.sha256()
     classes, routes = Counter(), Counter()
     measurements = []
+    full_measurements = []
     transitions = 0
     b_continuations = 0
     with tempfile.TemporaryDirectory(prefix='pgwt-p6-append-oracle-') as name:
@@ -833,6 +834,12 @@ def append_suite(work, binary, args, p3, qualify=True):
                         where = label + ':' + str(index)
                         equal(step['before'], step['trusted_again'], 'append trusted survival ' + where)
                         equal(step['batch'], step['actual'], 'append complete batch representation ' + where)
+                        representations = (step['before'], step['actual'])
+                        full_measurements.append(dict(N=where,
+                            Z=[len(items) for items in representations],
+                            P=[sum(len(i['value']['source_seqs']) for i in items if i['tag'] == 1)
+                               for items in representations],
+                            replay=step['full_replay_work'], audit=step['full_audit_work']))
                         check_local_prepared(p3, refs, model, key, step['actual'])
                         expected = [dict(scenario='append', window_index=w, status='OK', reason=None,
                                          missing_wake=model['wake'], lifetimes=[refs.A.query_lifetime(
@@ -878,6 +885,18 @@ def append_suite(work, binary, args, p3, qualify=True):
           f' hash={digest.hexdigest()} routes={dict(routes)} scope=private_generations_with_B', flush=True)
     print('APPEND_CLASSES ' + json.dumps(dict(sorted(classes.items())), sort_keys=True), flush=True)
     if qualify:
+        replay_worst = max((dict(sample, generation=i, work=sum(work),
+            bound=3*sample['Z'][i]+8*sample['P'][i]+64)
+            for sample in full_measurements for i, work in enumerate(sample['replay'])),
+            key=lambda sample: sample['work']/sample['bound'])
+        audit_worst = max((dict(sample, work=sum(sample['audit']),
+            bound=3*sum(sample['Z'])+8*sum(sample['P'])+64) for sample in full_measurements),
+            key=lambda sample: sample['work']/sample['bound'])
+        for label, sample in (('REPLAY', replay_worst), ('AUDIT', audit_worst)):
+            print('APPEND_FULL_' + label + '_WORST ' + json.dumps(sample, sort_keys=True), flush=True)
+        own.full_replay_assertion(full_measurements)
+        own.full_audit_assertion(full_measurements)
+        print('APPEND_FULL_REPLAY_AUDIT PASS transitions=' + str(transitions) + ' bound=3Z+8P+64', flush=True)
         if not b_continuations:
             raise AssertionError('B_REPLACE_RESUME no incrementally served continuation after B')
         print('B_REPLACE_RESUME PASS transitions=' + str(b_continuations) + ' complete_objects_and_live=equal', flush=True)

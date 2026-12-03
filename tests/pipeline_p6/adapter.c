@@ -6,6 +6,7 @@
 #undef main
 extern int pgwt_life_compare_audit(const pgwt_life *, const pgwt_life *, pgwt_life_comparison *);
 extern int pgwt_life_sparse_check(const pgwt_life_config *, uint64_t *);
+extern int pgwt_life_dictionary_check(void);
 
 static uint64_t life_work[7], life_rows, life_batch_work;
 void pgwt_life_test_batch_work(uint64_t n) { life_batch_work += n; }
@@ -1158,7 +1159,10 @@ static int p6_life_history(bool append_windows)
                 sinks[i] = (pgwt_a_sink){&copies[i], session_emit};
                 if (!rc) rc = session_open(&copies[i], memory, &token);
             }
+            uint64_t full_replay[2][7]={{0}},full_audit[7]={0};
+            p6_work_reset();
             if (!rc) rc = pgwt_life_replay(trusted, &sinks[0]);
+            p6_work_snapshot(full_replay[0]);
             p6_origin_cursor delta;
             memset(&delta, 0, sizeof(delta));
             pgwt_stream_record *delta_records = NULL;
@@ -1202,12 +1206,16 @@ static int p6_life_history(bool append_windows)
             life_rows = candidate_rows;
             pgwt_life_comparison checked, audited;
             if (!rc) { phase = "compare";rc = pgwt_life_compare(trusted, candidate, &checked); }
+            p6_work_reset();
             if (!rc) { phase = "audit compare";rc = pgwt_life_compare_audit(trusted, candidate, &audited); }
+            p6_work_snapshot(full_audit);
             if (!rc && (checked.identity_equal != audited.identity_equal || checked.preserved != audited.preserved ||
                 checked.first_direct_ordinal.present != audited.first_direct_ordinal.present ||
                 (checked.first_direct_ordinal.present && checked.first_direct_ordinal.value != audited.first_direct_ordinal.value))) rc = -4;
             if (!rc) rc = pgwt_life_replay(trusted, &sinks[1]);
+            p6_work_reset();
             if (!rc) { phase = "candidate replay";rc = pgwt_life_replay(candidate, &sinks[2]); }
+            p6_work_snapshot(full_replay[1]);
             if (!rc) rc = pgwt_life_replay(batch, &sinks[3]);
             if (!rc) {
                 if (state > 1) fputc(',', stdout);
@@ -1215,6 +1223,8 @@ static int p6_life_history(bool append_windows)
                        step == PGWT_LIFE_READY ? "READY" : "NEEDS_BATCH", retained, peak);
                 p6_print_counters(work);
                 fputs(",\"refresh_work\":", stdout);p6_print_counters(refresh_work);
+                fputs(",\"full_replay_work\":[",stdout);p6_print_counters(full_replay[0]);fputc(',',stdout);
+                p6_print_counters(full_replay[1]);fputs("],\"full_audit_work\":",stdout);p6_print_counters(full_audit);
                 printf(",\"mutant_reached\":%s",candidate_reached ? "true":"false");
                 printf(",\"comparison\":{\"identity_equal\":%s,\"preserved\":%s,\"first_direct_ordinal\":",
                        checked.identity_equal ? "true" : "false", checked.preserved ? "true" : "false");
@@ -1706,10 +1716,80 @@ static int p6_scale_source_next(void *ctx,pgwt_stream_record *record,uint64_t *o
     if (!rc && !*eof && source->raw.pos==source->raw.n) *ordinal=source->last_ordinal;
     return rc;
 }
-typedef struct { uint64_t objects,sources; } p6_replay_size;
+typedef struct { uint64_t objects,sources,hash; } p6_replay_size;
+static void p6_hash_number(p6_replay_size *size,uint64_t value)
+{
+    unsigned char bytes[8];
+    for (unsigned i=0;i<8;++i) bytes[i]=(unsigned char)(value>>(8*i));
+    size->hash=hash_bytes(size->hash,bytes,sizeof(bytes));
+}
+static void p6_hash_option(p6_replay_size *size,pgwt_waits_optional value)
+{
+    p6_hash_number(size,value.present);
+    if (value.present) p6_hash_number(size,value.value);
+}
+static void p6_hash_string(p6_replay_size *size,const char *value)
+{
+    p6_hash_number(size,value!=NULL);
+    if (value) size->hash=hash_bytes(size->hash,(const unsigned char *)value,strlen(value)+1);
+}
+static void p6_hash_row(p6_replay_size *size,pgwt_a_row row)
+{
+    p6_hash_string(size,row.class_name);p6_hash_string(size,row.cause);
+    p6_hash_number(size,row.word.known);
+    if (row.word.known) p6_hash_number(size,row.word.value);
+}
+/* Test-sink work is outside candidate counters. Fingerprint every typed
+ * representation field, without pointers, native padding or borrowed state. */
 static int p6_measured_replay(void *ctx,const pgwt_a_item *item)
 {
     p6_replay_size *size=ctx;++size->objects;
+    p6_hash_number(size,item->tag);p6_hash_number(size,item->id);
+    p6_hash_option(size,item->observation_id);p6_hash_option(size,item->raw_ordinal);
+    switch (item->tag) {
+    case PGWT_A_LIFE:
+        p6_hash_number(size,item->value.life.input.upstream);
+        p6_hash_number(size,item->value.life.input.has_lifetime);
+        p6_hash_number(size,item->value.life.input.pid);
+        p6_hash_number(size,item->value.life.input.lifetime_index);
+        p6_hash_number(size,item->value.life.input.stop);
+        p6_hash_option(size,item->value.life.input.exit_stamp);
+        p6_hash_option(size,item->value.life.a);p6_hash_number(size,item->value.life.b);
+        p6_hash_number(size,item->value.life.ends_at_exit);break;
+    case PGWT_A_OBSERVATION: {
+        const pgwt_waits_observation *o=&item->value.observation;
+        uint64_t numbers[]={o->id,o->observed_at,o->episode,o->word,o->word_unknown,o->no_kernel_wait,o->note_count,o->source_seqs.count};
+        for (size_t i=0;i<sizeof(numbers)/sizeof(*numbers);++i) p6_hash_number(size,numbers[i]);
+        const char *strings[]={o->kind,o->word_status,o->timing_source,o->call_family,o->start_status,o->end_status,o->ownership};
+        for (size_t i=0;i<sizeof(strings)/sizeof(*strings);++i) p6_hash_string(size,strings[i]);
+        pgwt_waits_optional options[]={o->syscall,o->start,o->end,o->end_upper,o->duration_ns,o->call_seq};
+        for (size_t i=0;i<sizeof(options)/sizeof(*options);++i) p6_hash_option(size,options[i]);
+        for (size_t i=0;i<o->note_count;++i) p6_hash_string(size,o->notes[i]);
+        break;
+    }
+    case PGWT_A_SUPPORT:
+        p6_hash_number(size,item->value.support.s);p6_hash_number(size,item->value.support.e);
+        p6_hash_number(size,item->value.support.word.known);p6_hash_number(size,item->value.support.word.value);
+        p6_hash_string(size,item->value.support.cause);p6_hash_number(size,item->value.support.named);
+        p6_hash_number(size,item->value.support.uncertain);p6_hash_number(size,item->value.support.unclassified);break;
+    case PGWT_A_MASK:
+        p6_hash_number(size,item->value.mask.s);p6_hash_number(size,item->value.mask.e);break;
+    case PGWT_A_BOUNDARY:
+        p6_hash_number(size,item->value.boundary.stamp);p6_hash_number(size,item->value.boundary.roles);break;
+    case PGWT_A_SNAPSHOT:
+        p6_hash_number(size,item->value.snapshot.stamp);p6_hash_number(size,item->value.snapshot.p);
+        p6_hash_number(size,item->value.snapshot.s);break;
+    case PGWT_A_SEGMENT:
+        p6_hash_number(size,item->value.segment.s);p6_hash_number(size,item->value.segment.e);
+        p6_hash_row(size,item->value.segment.row);p6_hash_number(size,item->value.segment.reasons);
+        p6_hash_number(size,item->value.segment.cpu);p6_hash_number(size,item->value.segment.rq);
+        p6_hash_number(size,item->value.segment.asleep);break;
+    case PGWT_A_COUNT:
+        p6_hash_number(size,item->value.count.stamp);p6_hash_string(size,item->value.count.category);
+        p6_hash_number(size,item->value.count.word.known);p6_hash_number(size,item->value.count.word.value);break;
+    case PGWT_A_ROW:p6_hash_row(size,item->value.row);break;
+    case PGWT_A_QUALIFICATION:p6_hash_string(size,item->value.qualification);break;
+    }
     if (item->tag==PGWT_A_OBSERVATION) {
         const pgwt_waits_sources *sources=&item->value.observation.source_seqs;
         uint32_t values[256];
@@ -1717,6 +1797,7 @@ static int p6_measured_replay(void *ctx,const pgwt_a_item *item)
             size_t got=0;int rc=sources->read(sources->ctx,at,values,256,&got);
             if (rc) return rc;
             if (!got || got>256 || got>sources->count-at) return -4;
+            for (size_t i=0;i<got;++i) p6_hash_number(size,values[i]);
             size->sources+=got;at+=got;
         }
     }
@@ -1762,14 +1843,17 @@ static int p6_a_scale_run(pgwt_life *trusted,raw_cursor *raw,pgwt_stream_record 
         if (!rc && (!comparison.identity_equal || !comparison.preserved || comparison.first_direct_ordinal.present)) rc=-4;
     }
     p6_replay_size sizes[2]={{0},{0}};uint64_t replay[2][7]={{0}},audit[7]={0};
+    reached=false;
     for (unsigned i=0;i<2 && !rc;++i) {
         pgwt_a_sink sink={&sizes[i],p6_measured_replay};p6_work_reset();phase="complete replay";
         rc=pgwt_life_replay(i ? candidate:trusted,&sink);p6_work_snapshot(replay[i]);
     }
+    bool replay_reached=reached,audit_reached=false;
     if (!rc) {
-        phase="full comparison audit";p6_work_reset();
+        phase="full comparison audit";p6_work_reset();reached=false;
         pgwt_life_comparison checked;rc=pgwt_life_compare_audit(trusted,candidate,&checked);
         p6_work_snapshot(audit);
+        audit_reached=reached;
         if (!rc && (!checked.identity_equal || !checked.preserved || checked.first_direct_ordinal.present)) rc=-4;
     }
     buffer summary[2],wanted[2];memset(summary,0,sizeof(summary));memset(wanted,0,sizeof(wanted));
@@ -1788,6 +1872,11 @@ static int p6_a_scale_run(pgwt_life *trusted,raw_cursor *raw,pgwt_stream_record 
     p6_scale_source complete={*raw,one.ordinal};complete.raw.n=n+1;
     pgwt_waits_cursor cursor={&complete,p6_scale_source_rewind,p6_scale_source_next};
     if (!rc) { phase="fresh B";rc=pgwt_life_rebuild(trusted,&cursor,&after,&batch); }
+    if (!rc) {
+        p6_replay_size checked={0};pgwt_a_sink sink={&checked,p6_measured_replay};
+        phase="complete replay fingerprint versus B";rc=pgwt_life_replay(batch,&sink);
+        if (!rc && (checked.objects!=sizes[1].objects || checked.sources!=sizes[1].sources || checked.hash!=sizes[1].hash)) rc=-4;
+    }
     for (unsigned i=0;i<2 && !rc;++i) {
         pgwt_life_query q={{true,i ? after.W-UINT64_C(60000000000):0,after.W},
             {"zero",{true,0},false},"append-scale",0};
@@ -1834,6 +1923,8 @@ static int p6_a_scale_run(pgwt_life *trusted,raw_cursor *raw,pgwt_stream_record 
         fputs(",\"project\":",stdout);p6_print_counters(project);
         fputs(",\"range\":",stdout);p6_print_counters(range);fputs(",\"warm\":",stdout);p6_print_counters(warm);
         printf(",\"Z\":[%" PRIu64 ",%" PRIu64 "],\"P\":[%" PRIu64 ",%" PRIu64 "]",sizes[0].objects,sizes[1].objects,sizes[0].sources,sizes[1].sources);
+        printf(",\"replay_hash\":[%" PRIu64 ",%" PRIu64 "]",sizes[0].hash,sizes[1].hash);
+        printf(",\"replay_reached\":%s,\"audit_reached\":%s",replay_reached ? "true":"false",audit_reached ? "true":"false");
         fputs(",\"replay\":[",stdout);p6_print_counters(replay[0]);fputc(',',stdout);p6_print_counters(replay[1]);fputc(']',stdout);
         fputs(",\"audit\":",stdout);p6_print_counters(audit);
 
@@ -1962,6 +2053,18 @@ static int p6_closure_scale(const char *text)
         pgwt_a_sink sink={&states[i],session_emit};rc=pgwt_life_replay(i==0 ? trusted:i==1 ? candidate:batch,&sink);
     }
     if (!rc) rc=p6_same_files(states[1].file,states[2].file);
+    p6_replay_size sizes[3]={{0}};uint64_t replay[2][7]={{0}},audit[7]={0};
+    for (unsigned i=0;i<3 && !rc;++i) {
+        pgwt_a_sink sink={&sizes[i],p6_measured_replay};p6_work_reset();
+        rc=pgwt_life_replay(i==0 ? trusted:i==1 ? candidate:batch,&sink);
+        if (i<2) p6_work_snapshot(replay[i]);
+    }
+    if (!rc && sizes[1].hash!=sizes[2].hash) rc=-4;
+    if (!rc) {
+        pgwt_life_comparison checked;p6_work_reset();
+        rc=pgwt_life_compare_audit(trusted,candidate,&checked);p6_work_snapshot(audit);
+        if (!rc && (!checked.identity_equal || !checked.preserved || checked.first_direct_ordinal.present)) rc=-4;
+    }
     buffer summary[2],wanted[2],segments[2],wanted_segments[2];
     memset(summary,0,sizeof(summary));memset(wanted,0,sizeof(wanted));
     memset(segments,0,sizeof(segments));memset(wanted_segments,0,sizeof(wanted_segments));
@@ -1977,6 +2080,9 @@ static int p6_closure_scale(const char *text)
     }
     if (!rc) {
         printf("{\"N\":%zu,\"before\":%zu,\"retained\":%zu,\"peak\":%zu,\"work\":",n,before,retained,peak);p6_print_counters(work);
+        printf(",\"Z\":[%" PRIu64 ",%" PRIu64 "],\"P\":[%" PRIu64 ",%" PRIu64 "]",sizes[0].objects,sizes[1].objects,sizes[0].sources,sizes[1].sources);
+        fputs(",\"replay\":[",stdout);p6_print_counters(replay[0]);fputc(',',stdout);p6_print_counters(replay[1]);
+        fputs("],\"audit\":",stdout);p6_print_counters(audit);
         fputs(",\"old\":",stdout);rc=inspect(&states[0]);
         if (!rc) { fputs(",\"actual\":",stdout);rc=inspect(&states[1]); }
         if (!rc) { fputs(",\"cumulative\":",stdout);fputs((const char *)summary[0].p,stdout);
