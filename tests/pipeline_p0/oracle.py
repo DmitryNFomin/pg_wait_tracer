@@ -84,7 +84,15 @@ class Frozen:
         for stage, filename in MODULES.items():
             self.pin(f / filename, stage, '--asof-reference')
         self.paths['F'] = f / 'asof.py'
-        self.fixtures['K'] = scenarios(Path(args.checkpoint_scenarios), '--checkpoint-scenarios')
+        scenario_root = Path(args.checkpoint_scenarios)
+        self.fixtures['K'] = scenarios(scenario_root, '--checkpoint-scenarios')
+        inventory = hashlib.sha256()
+        for path in sorted(scenario_root.glob('*.json')):
+            inventory.update(path.name.encode() + b'\0' + path.read_bytes())
+            self.identities[path] = sha(path)
+        self.checkpoint_inventory = (scenario_root, inventory.hexdigest())
+        if inventory.hexdigest() != '3dde58588f1fc4e4cace7248a540c87e55bbaeaf77b380554238b43567cb6e8f':
+            raise InfrastructureError('--checkpoint-scenarios: frozen hash mismatch: inventory')
         self.fixtures['F'] = scenarios(Path(args.asof_scenarios), '--asof-scenarios')
         self.answers = []
         base = Path(args.asof_answers)
@@ -141,6 +149,11 @@ class Frozen:
         self.pin_digest(path, HASHES[key], argument)
 
     def verify_unchanged(self):
+        directory, expected = self.checkpoint_inventory
+        inventory = hashlib.sha256()
+        for path in sorted(directory.glob('*.json')):
+            inventory.update(path.name.encode() + b'\0' + path.read_bytes())
+        equal(expected, inventory.hexdigest(), 'checkpoint scenario inventory after execution')
         for path, digest in self.identities.items():
             self.pin_digest(path, digest, 'input identity after execution')
 
@@ -321,6 +334,8 @@ def asof_batch(module, context, fixture, selector):
     This avoids repeatedly calling A.prepare inside the primary per-window
     projector. It neither changes a reference nor retains cross-request state.
     """
+    if type(selector) is list:
+        return dict(selections=[asof_batch(module, context, fixture, s) for s in selector])
     if selector == 'current':
         selector = context.current()
     return dict(observation=module.oracle_answer(context, fixture, 0, selector),

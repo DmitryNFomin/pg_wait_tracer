@@ -173,3 +173,54 @@ def apply(fault, clean_tree, destination):
     path.chmod(0o644)
     path.write_text(changed, encoding='utf-8')
     return destination
+
+# Frontier audit faults. These only change temporary candidate computations.
+FAULTS += [
+    Fault('N1_final_end_inclusive', 'F', 'w1', 'asof.py',
+          "final = value is not None and value < entry['h']",
+          "final = value is not None and (__p0_hit__('N1_final_end_inclusive') or value <= entry['h'])",
+          'complete.F.endpoint_at_h_is_pending'),
+    Fault('N1b_duration_inclusive', 'F', 'w1', 'asof.py',
+          "final = o['start'] is not None and o['end'] is not None and max(o['start'], o['end']) < entry['h']",
+          "final = o['start'] is not None and o['end'] is not None and (__p0_hit__('N1b_duration_inclusive') or max(o['start'], o['end']) <= entry['h'])",
+          'complete.F.duration_at_h_is_pending'),
+    Fault('N2_permanent_old_h', 'F', 'w2', 'asof.py',
+          "            model['boundary'] = cp['W']",
+          "            model['boundary'] = cp['W']\n"
+          "            if self.last is not None:\n"
+          "                for key, entry in model['prepared'].items():\n"
+          "                    old = self.last['prepared'].get(key)\n"
+          "                    if old is not None and old['h'] is not None:\n"
+          "                        __p0_hit__('N2_permanent_old_h')\n"
+          "                        retained = sorted(set(old.get('__p0_boundaries', []) + [old['h']]))\n"
+          "                        entry['__p0_boundaries'] = retained\n"
+          "                        pieces = []\n"
+          "                        for segment in entry['base']['segments']:\n"
+          "                            left, right = segment['interval']\n"
+          "                            edges = [left] + [t for t in retained if left < t < right] + [right]\n"
+          "                            pieces += [dict(segment, interval=(a, b)) for a, b in zip(edges, edges[1:])]\n"
+          "                        entry['base']['segments'] = pieces",
+          'complete.F.old_h_is_not_an_evidence_boundary'),
+    Fault('N3_excluded_first_store_anchor', 'A', 'f1', 'waits.py',
+          'sources.update(anchor)', "__p0_hit__('N3_excluded_first_store_anchor')",
+          'complete.A.raw_first_store_anchor_conflict_membership'),
+    Fault('N4_kind61_equal_store_skipped', 'F', 'w1', 'waits.py',
+          "        label = 'address_coverage_lost' if kind == 68 else 'store_coverage_lost'",
+          "        if kind == 61 and any(r['kind'] == 1 and r['ts'] == record['ts'] for r in records):\n"
+          "            __p0_hit__('N4_kind61_equal_store_skipped')\n"
+          "            continue\n"
+          "        label = 'address_coverage_lost' if kind == 68 else 'store_coverage_lost'",
+          'complete.F.equal_h_loss_reopens_closed_fragment'),
+    Fault('N5_preservation_ignored_direct_passes', 'F', 'w1', 'asof.py',
+          'if not preservation(previous, current):',
+          "if (__p0_hit__('N5_preservation_ignored_direct_passes') or failures) and not preservation(previous, current):",
+          'complete.F.preservation_is_independent_of_direct_failure'),
+]
+ASSERTION_PATHS.update({
+    'N1_final_end_inclusive': ('observation', 'lifetimes', 0, 'observations'),
+    'N1b_duration_inclusive': ('observation', 'lifetimes', 0, 'observations'),
+    'N2_permanent_old_h': ('figures', 0, 'lifetimes', 0),
+    'N3_excluded_first_store_anchor': ('0', 'lifetimes', 0, 'classes'),
+    'N4_kind61_equal_store_skipped': ('observation', 'status'),
+    'N5_preservation_ignored_direct_passes': ('observation', 'status'),
+})

@@ -25,9 +25,11 @@ def main():
     parser.add_argument('--control', choices=('crash', 'hidden-payload'))
     args = parser.parse_args()
     current = [None]
+    reached = set()
 
     def hit(name):
-        if args.reach_file:
+        if args.reach_file and name not in reached:
+            reached.add(name)
             with open(args.reach_file, 'a', encoding='utf-8') as file:
                 file.write(dumps(dict(id=current[0], fault=name)) + '\n')
         return False
@@ -42,6 +44,7 @@ def main():
     for line in sys.stdin:
         req = loads(line)
         current[0] = req['id']
+        reached.clear()
         if args.control == 'crash':
             raise RuntimeError('deliberate child crash')
         result = evaluator.evaluate(req)

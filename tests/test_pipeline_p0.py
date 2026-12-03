@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent executable differential rig for pipeline P0 round 1."""
+"""Stateless differential pipeline rig, feature controls and fault separation (P0 round 2)."""
 
 import argparse
 from collections import Counter, defaultdict
@@ -19,7 +19,7 @@ if __package__ in (None, ''):
 from pipeline_p0 import cases, mutants
 from pipeline_p0.oracle import Evaluator, Frozen, References, HASHES, MODULES, asof_batch
 from pipeline_p0.protocol import (Difference, InfrastructureError, dumps, equal,
-                                  first_difference, loads, request, run_candidate)
+                                  first_difference, loads, request, run_candidate, equal_wire)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,7 +35,7 @@ def command(tree, reach=None, control=None):
     return value
 
 
-def pairs(candidate, jobs, observe=None):
+def pairs(candidate, jobs, observe=None, mask_unresolved=False):
     """Stream bounded pairs; the oracle never receives candidate responses."""
     expected_queue = queue.Queue(maxsize=3)
     def requests():
@@ -45,7 +45,11 @@ def pairs(candidate, jobs, observe=None):
     count = 0
     for actual in run_candidate(candidate, requests()):
         expected, metadata = expected_queue.get(timeout=10)
-        equal(expected, actual, 'complete.' + actual['id'])
+        compared = actual
+        if mask_unresolved and metadata is not None and metadata[1] == 'unresolved-F':
+            from pipeline_p0.round2_runtime import without_unresolved
+            compared, _ = without_unresolved(actual)
+        equal_wire(expected, compared, 'complete.' + actual['id'])
         if observe:
             observe(actual, metadata)
         count += 1
@@ -176,8 +180,9 @@ def chunks(length, size=97):
     return [size] * (length // size) + ([length % size] if length % size else [])
 
 
-def generated_jobs(frozen, refs, seed, count, coverage):
-    histories = cases.generate(frozen.fixtures, seed, count)
+def generated_jobs(frozen, refs, seed, count, coverage, histories=None):
+    one_corpus = histories is None
+    histories = cases.generate(frozen.fixtures, seed, count) if one_corpus else histories
     for history, data in cases.encoded_histories(histories, refs.K.fixture_bytes):
         fixture, source = history.fixture, history.name
         if history.sources == 4096 or history.tie_records == 4096:
@@ -208,9 +213,8 @@ def generated_jobs(frozen, refs, seed, count, coverage):
                 selections.append('finished')
             if si == len(ends) - 1:
                 selections += [s for s in context.selectors() if type(s) is int]
-            for selector in selections:
-                req = f_request(fixture, prefix, selector, source + ':F:' + str(si) + ':' + str(selector))
-                yield req, expected_response(req, f_result(context, fixture, selector)), (history, 'F')
+            req = f_request(fixture, prefix, selections, source + ':F:' + str(si) + ':batch')
+            yield req, expected_response(req, f_result(context, fixture, selections)), (history, 'F')
             old = end
         # Actual accepted DATA plus actual FINAL evidence, separately from any
         # selected checkpoint. These exercise W/A even on deliberate K refusals.
@@ -230,6 +234,12 @@ def generated_jobs(frozen, refs, seed, count, coverage):
         refs.clear()
         yield req, expected_response(req, refs.K.read_bytes(b'')), (history, 'K')
     # Independent point equality, rather than impossible ts != end point probes.
+    if not one_corpus:
+        return
+    yield from point_equality_jobs(refs)
+
+
+def point_equality_jobs(refs):
     for fixture in cases.equality_witnesses():
         data = refs.K.fixture_bytes(fixture)
         req = request(fixture['id'], 'K', data)
@@ -244,6 +254,10 @@ def observe_generated(coverage, response, metadata):
         return
     history, stage = metadata
     result = response['result']
+    if stage == 'F' and 'selections' in result:
+        for selection in result['selections']:
+            observe_generated(coverage, dict(response, result=selection), metadata)
+        return
     if stage == 'F':
         objects = [result['observation'], *result['figures']]
         for obj in objects:
@@ -253,9 +267,6 @@ def observe_generated(coverage, response, metadata):
             coverage['warnings'] += 1
             if history.family == cases.CLASSES[15]:
                 coverage['class16_warnings'] += 1
-        if (history.family == cases.CLASSES[8]
-                and observation['certificate_reason'] == 'RETROACTIVE_EVIDENCE'):
-            coverage['closures'].add(bool(history.variant & 1))
         if history.family == cases.CLASSES[15] and observation['certificate_reason'] == 'LATE_RECORD':
             coverage['retractions'] += 1
         if (history.family == cases.CLASSES[15] and observation['status'] == 'OK'
@@ -278,17 +289,16 @@ def observe_generated(coverage, response, metadata):
             coverage['actual'][history.name]['W'] = result
         if stage == 'actual-W' and result['status'] == 'VALID':
             if history.sources:
-                sources = [len(o['source_seqs']) for lt in result['lifetimes']
-                           for o in lt['observations'] if o['timing_source'] == 'store_probe']
-                if history.sources not in sources:
-                    raise Difference(history.name + ': long provenance source count')
+                for timing in ('store_probe', 'kernel_call'):
+                    sources = [len(o['source_seqs']) for lt in result['lifetimes']
+                               for o in lt['observations'] if o['timing_source'] == timing]
+                    if history.sources not in sources:
+                        raise Difference(history.name + ': long provenance source count: ' + timing)
                 coverage['deep_sources'].add(history.sources)
             if history.text_length:
                 coverage['deep_text'].add(history.text_length)
         if stage == 'actual-A':
-            retained = coverage['actual'].pop(history.name)
-            if semantic_witness(history, retained['S'], retained['W'], result):
-                coverage['deep'][history.family] += 1
+            coverage['actual'].pop(history.name)
     elif stage == 'K' and response['id'].endswith(':close'):
         coverage['completed'] += 1
         if coverage['completed'] % 72 == 0:
@@ -300,96 +310,6 @@ def observe_generated(coverage, response, metadata):
             coverage['latch_stops'] += 1
 
 
-def semantic_witness(history, stream, waits, accounting):
-    """Require a successful relevant semantic path, rather than a class label.
-
-    Probe pids start at 4000; they cannot satisfy a class's main-evidence check.
-    K necessarily refuses historical address gaps, so those classes additionally
-    exercise the admitted actual S/W/A path, without dropping K/F refusals.
-    """
-    if stream['status'] != 'VALID' or waits['status'] != 'VALID':
-        return False
-    raw_lives = [lt for lt in stream['lifetimes'] if lt['pid'] < 1000]
-    raw = [r for lt in raw_lives for r in lt['observations']]
-    observations = [o for lt in waits['lifetimes'] if lt['pid'] < 1000 for o in lt['observations']]
-    successful = [a for a in accounting.values() if a['status'] == 'OK']
-    qualifications = {q for a in successful for lt in a['lifetimes'] if lt['pid'] < 1000
-                      for q in lt['qualifications']}
-    family = cases.CLASSES.index(history.family)
-    if family == 0:
-        return (any(o['kind'] == 'point' for o in observations)
-                and any(o['timing_source'] == 'kernel_call' for o in observations))
-    if family == 1:
-        return any('store_call_overlap' in o['notes'] and o['ownership'] == 'unknown'
-                   for o in observations)
-    if family == 2:
-        return any(lt['lifetime_index'] > 0 for lt in raw_lives)
-    if family == 3:
-        stamps = Counter(r['end'] if r['kind'] in {20, 22, 53, 54, 61, 62, 63, 66, 68}
-                         else r['ts'] for r in raw)
-        if history.tie_records:
-            equal(4096, sum(r['pid'] == 777 for r in raw), 'all tied records retained')
-        return max(stamps.values(), default=0) > 1
-    if family == 4:
-        return bool(observations)  # admitted control; refusals checked separately
-    if family == 5:
-        return any(r['kind'] == 71 for r in stream['run']['records'])
-    if family == 6:
-        return any('ambiguous_entry_failure' in o['notes'] for o in observations)
-    if family == 7:
-        return (any(o['timing_source'] == 'store_probe' and len(o['source_seqs']) == history.sources
-                    for o in observations)
-                and any(o['timing_source'] == 'kernel_call' and len(o['source_seqs']) == history.sources
-                        for o in observations))
-    if family == 8:
-        return (any(r['kind'] == 60 and r['val'] & 255 == 4 for r in raw)
-                and any(r['kind'] == 61 for r in raw))
-    if family == 9:
-        return any(r['kind'] == 68 and any(s['kind'] == 1 and s['flags'] & 64
-                   and r['ts'] <= s['ts'] < r['end'] for s in raw) for r in raw)
-    if family == 10:
-        return ('CALL_OVERLAP' in qualifications and any(r['kind'] == 62 for r in raw)
-                and any(r['kind'] == 63 for r in raw) and not observations)
-    if family == 11:
-        return any(o['duration_ns'] == 0 and o['ownership'] == 'kernel' for o in observations)
-    if family == 12:
-        return ('SNAPSHOT_CONFLICT' in qualifications or any(
-            x is not y and x['ts'] == y['ts'] and x['pre0'] == y['pre0']
-            for x in raw for y in raw))
-    if family == 13:
-        return 'OFFCPU_EXCEEDS_SEGMENT' in qualifications and any(r['pre1'] == cases.U64 for r in raw)
-    if family == 14:
-        return any(o['timing_source'] == 'store_probe' and o['start'] is None for o in observations)
-    return len(raw_lives) >= 3 and not observations
-
-
-def coverage_report(coverage):
-    equal(1152, len(coverage['grid']), 'coverage Cartesian histories')
-    equal({31, 32, 33, 4096}, coverage['text_lengths'], 'coverage text lengths')
-    equal({1, 2, 4096}, coverage['sources'], 'coverage provenance lengths')
-    equal(4096, coverage['tie_records'], 'coverage tie stress')
-    equal({31, 32, 33, 4096}, coverage['deep_text'], 'successful long-text paths')
-    equal({1, 2, 4096}, coverage['deep_sources'], 'successful long-provenance paths')
-    equal({False, True}, coverage['closures'], 'anchored/unanchored old kind-61 closure paths')
-    if not all(coverage[key] for key in ('warnings', 'class16_warnings', 'retractions',
-                                       'silent_advances', 'latch_stops')):
-        raise Difference('zero warning, silent-boundary or split-latch coverage')
-    for family, reason in [(cases.CLASSES[3], 'LIFETIME_AMBIGUOUS'),
-                           (cases.CLASSES[4], 'SEQUENCE_DUPLICATE')]:
-        if not coverage['refusals'][(family, reason)]:
-            raise Difference('missing deliberate refusal: ' + family + '/' + reason)
-    statuses = sorted({s for counts in coverage['statuses'].values() for s in counts})
-    print('COVERAGE class histories deep ' + ' '.join(statuses), flush=True)
-    for family in cases.CLASSES:
-        equal(72, coverage['histories'][family], 'history class count: ' + family)
-        if not coverage['deep'][family]:
-            raise Difference('zero successful deep-path coverage: ' + family)
-        values = [str(coverage['statuses'][family][s]) for s in statuses]
-        print('COVERAGE ' + family + ' 72 ' + str(coverage['deep'][family]) + ' ' + ' '.join(values), flush=True)
-    print('COVERAGE text_lengths=31,32,33,4096 sources=1,2,4096 tie_records=4096 chunk_bytes=97 candidate_buffer_records=32', flush=True)
-    print('GENERATED histories=1152 differences=0', flush=True)
-
-
 def fault_request(fault, frozen, refs):
     if fault.witness == 'span-crossing-exit':
         fixture = dict(id='span-crossing-exit', description='A span crosses its raw-ts lifetime exit',
@@ -398,6 +318,13 @@ def fault_request(fault, frozen, refs):
                            cases.point(50, 20, 3), cases.point(32, 40, 1),
                            dict(kind=78, flags=16, ts=100, end=100, pre1=100)])
         return stream_request(refs, fixture, 'S', fault.name)
+    if fault.witness.startswith(('w', 'f')):
+        from pipeline_p0.round2_cases import witness
+        fixture = witness(fault.witness)
+        if fault.stage == 'A':
+            return stream_request(refs, fixture, 'A', fault.name)
+        raw = refs.K.fixture_bytes(fixture['container'])
+        return f_request(fixture, raw, 1 if fault.name.startswith(('N1_', 'N1b_')) else 2, fault.name)
     fixture = cases.find(frozen.fixtures, fault.stage, fault.witness)
     if fault.stage in 'SWA':
         return stream_request(refs, fixture, fault.stage, fault.name)
@@ -410,11 +337,12 @@ def fault_request(fault, frozen, refs):
     return f_request(fixture, raw, selector, fault.name)
 
 
-def exercise_fault(fault, clean, scratch, frozen, refs):
+def exercise_fault(fault, clean, scratch, frozen, refs, injected=None):
     tree = mutants.apply(fault, clean, scratch / fault.name)
     reach = scratch / (fault.name + '.reached')
-    req = fault_request(fault, frozen, refs)
-    expected = Evaluator(refs).evaluate(req)
+    req, expected, override_path = injected if injected else (fault_request(fault, frozen, refs), None, None)
+    if expected is None:
+        expected = Evaluator(refs).evaluate(req)
     responses = list(run_candidate(command(tree, reach), [req]))
     if not reach.is_file():
         raise InfrastructureError(fault.name + ': unreachable mutation')
@@ -426,7 +354,7 @@ def exercise_fault(fault, clean, scratch, frozen, refs):
     detail = first_difference(expected['result'], actual['result'])
     if detail is None:
         return False, 'survived'
-    path = mutants.ASSERTION_PATHS[fault.name]
+    path = override_path if override_path is not None else mutants.ASSERTION_PATHS[fault.name]
     def at(value):
         for field in path:
             if type(value) is dict and field not in value:
@@ -447,14 +375,17 @@ def exercise_fault(fault, clean, scratch, frozen, refs):
     return True, detail
 
 
-def faults_suite(clean, scratch, frozen, refs):
+def faults_suite(clean, scratch, frozen, refs, faults=None, injected=None):
     killed = survived = 0
-    for fault in mutants.FAULTS:
-        caught, _ = exercise_fault(fault, clean, scratch, frozen, refs)
+    if faults is None:
+        equal(22, len(mutants.FAULTS), 'planted fault inventory')
+    faults = mutants.FAULTS if faults is None else faults
+    for fault in faults:
+        caught, _ = exercise_fault(fault, clean, scratch, frozen, refs, injected)
         killed += caught
         survived += not caught
     print(f'FAULTS killed={killed} survived={survived} invalid=0', flush=True)
-    if survived or killed != 16:
+    if survived or killed != len(faults):
         raise Difference('planted fault survived')
 
 
@@ -465,6 +396,8 @@ def self_tests(clean, scratch, frozen, refs):
     def prescribed(name, job, outcome):
         nonlocal passed
         path = scratch / ('self-control-' + name + '.json')
+        from pipeline_p0 import protocol
+        job['expected_root'] = str(protocol.EXPECTED_ROOT) if protocol.EXPECTED_ROOT is not None else None
         path.write_text(dumps(job), encoding='utf-8')
         child = subprocess.run([sys.executable, '-I', '-B', str(Path(__file__).resolve()),
                                 '--control-job', str(path)], capture_output=True,
@@ -472,13 +405,17 @@ def self_tests(clean, scratch, frozen, refs):
         actual = child.returncode
         equal(outcome, actual, 'self-test prescribed outcome: ' + name)
         diagnostics = {
-            'noop_survives': 'no-op mutation survived its complete-object assertion',
+            'noop_survives': 'planted fault survived',
             'wrong_expected_field': 'WRONG_EXPECTED_FIELD',
+            'int_bool_comparison': 'type int != bool',
+            'float_int_comparison': 'type float != int',
             'empty_corpus': 'empty differential corpus',
             'missing_duplicate_anchors': 'missing and duplicate anchors both rejected',
             'syntax_build_failure': 'SyntaxError',
             'crash': 'deliberate child crash',
-            'unreachable_mutation': 'mutation did not reach its named case',
+            'unreachable_mutation': 'unreachable mutation',
+            'unrelated_difference': 'unrelated object difference',
+            'broken_fault': 'mutation syntax failure',
             'hidden_refusal_payload': 'refusal_has_no_payload',
         }
         if name in diagnostics and diagnostics[name] not in child.stderr:
@@ -489,13 +426,29 @@ def self_tests(clean, scratch, frozen, refs):
         return dict(kind='compare', command=command(tree, control=control),
                     requests=[req], expected=[expected_value])
     prescribed('clean_candidate', compare_job(), 0)
+    typed = loads(dumps(expected))
+    typed['checks']['input_unchanged'] = 1
+    prescribed('int_bool_comparison', compare_job(expected_value=typed), 1)
+    typed_req = stream_request(refs, cases.find(frozen.fixtures, 'W', '08'), 'W', 'typed-protocol')
+    typed_expected = Evaluator(refs).evaluate(typed_req)
+    typed_expected['result']['lifetimes'][0]['pid'] = float(typed_expected['result']['lifetimes'][0]['pid'])
+    prescribed('float_int_comparison', dict(kind='compare', command=command(clean),
+               requests=[typed_req], expected=[typed_expected]), 1)
+    def fault_job(fault, path=('reason',)):
+        return dict(kind='fault-suite', tree=str(clean), scratch=str(scratch / ('injected-' + fault.name)),
+                    fault=dict(vars(fault)), request=req, expected=expected, assertion_path=list(path))
     noop = replace(mutants.FAULTS[0], name='noop', anchor="return invalid(reason)",
-                   replacement="return invalid(reason)  # deliberate no-op")
-    noop_tree = mutants.apply(noop, clean, scratch / 'control-noop')
-    # A semantic no-op survives, so the child mutation check must exit 1.
-    noop_job = compare_job(noop_tree)
-    noop_job['kind'] = 'survival'
-    prescribed('noop_survives', noop_job, 1)
+                   replacement="return invalid((__p0_hit__('noop') or reason))")
+    prescribed('noop_survives', fault_job(noop), 1)
+    unreachable = replace(noop, name='unreachable', anchor="if kind == 65:",
+                          replacement="if kind == 65 and (__p0_hit__('unreachable') or True):")
+    prescribed('unreachable_mutation', fault_job(unreachable), 2)
+    unrelated = replace(noop, name='unrelated',
+                        anchor="return {'status': 'INVALID', 'reason': reason}",
+                        replacement="return {'status': 'INVALID', 'reason': reason, 'unrelated': __p0_hit__('unrelated')}")
+    prescribed('unrelated_difference', fault_job(unrelated), 2)
+    broken = replace(noop, name='broken', replacement='def broken(:')
+    prescribed('broken_fault', fault_job(broken), 2)
     bad = loads(dumps(expected))
     bad['result']['reason'] = 'WRONG_EXPECTED_FIELD'
     prescribed('wrong_expected_field', compare_job(expected_value=bad), 1)
@@ -511,21 +464,23 @@ def self_tests(clean, scratch, frozen, refs):
     path.write_text('def broken(:\n')
     prescribed('syntax_build_failure', compare_job(tree), 2)
     prescribed('crash', compare_job(control='crash'), 2)
-    fault = replace(mutants.FAULTS[0], name='unreachable', anchor="if kind == 65:",
-                    replacement="if kind == 65 and (__p0_hit__('unreachable') or True):")
-    tree = mutants.apply(fault, clean, scratch / 'unreachable')
-    reach = scratch / 'unreachable.reached'
-    job = compare_job(tree)
-    job.update(kind='unreachable', command=command(tree, reach), reach=str(reach))
-    prescribed('unreachable_mutation', job, 2)
     prescribed('hidden_refusal_payload', compare_job(control='hidden-payload'), 1)
-    equal(9, passed, 'self-test control denominator')
-    print('SELF_TEST controls=9 passed=9', flush=True)
+    equal(13, passed, 'self-test control denominator')
+    print('SELF_TEST controls=13 passed=13 injected_exits=1,2,2,2', flush=True)
 
 
 def control_child(path):
     """An actual subprocess exit is checked by the parent for every control."""
     job = loads(Path(path).read_text(encoding='utf-8'))
+    from pipeline_p0 import protocol
+    protocol.EXPECTED_ROOT = Path(job['expected_root']) if job.get('expected_root') else None
+    if job['kind'] == 'fault-suite':
+        scratch = Path(job['scratch'])
+        scratch.mkdir()
+        faults_suite(Path(job['tree']), scratch, None, None,
+                     [mutants.Fault(**job['fault'])],
+                     (job['request'], job['expected'], tuple(job['assertion_path'])))
+        return 0
     if job['kind'] == 'bad-anchors':
         noop = replace(mutants.FAULTS[0], name='control', replacement='pass')
         for suffix, anchor in [('missing', 'THIS_ANCHOR_IS_ABSENT'), ('duplicate', 'import ')]:
@@ -540,12 +495,6 @@ def control_child(path):
         raise InfrastructureError('missing and duplicate anchors both rejected')
     jobs = [(req, expected, None) for req, expected in zip(job['requests'], job['expected'])]
     pairs(job['command'], jobs)
-    if job['kind'] == 'survival':
-        raise Difference('no-op mutation survived its complete-object assertion')
-    if job['kind'] == 'unreachable':
-        if not Path(job['reach']).exists():
-            raise InfrastructureError('mutation did not reach its named case')
-        raise Difference('unreachable control unexpectedly reached')
     return 0
 
 
@@ -555,6 +504,9 @@ def parse_args():
     parser.add_argument('--control-job', help=argparse.SUPPRESS)
     parser.add_argument('--seed', type=int, default=202612020)
     parser.add_argument('--generated', type=int, default=1152)
+    parser.add_argument('--jobs', type=int, default=8)
+    parser.add_argument('--sample-per-class', type=int, help='balanced generated-only subset for serial/sharded comparison')
+    parser.add_argument('--separation-sample', action='store_true', help='development sample, never a full qualification')
     parser.add_argument('--checkpoint-reference', default='contracts/pure-checkpoint-v1/reference')
     parser.add_argument('--checkpoint-scenarios', default='contracts/pure-checkpoint-v1/scenarios')
     parser.add_argument('--asof-reference', default='contracts/pure-asof-v1/reference')
@@ -562,7 +514,7 @@ def parse_args():
     parser.add_argument('--asof-scenarios', default='contracts/pure-asof-v1/scenarios')
     parser.add_argument('--recordings-list')
     parser.add_argument('--checkpoint-root')
-    parser.add_argument('--section', choices=('anchors', 'derived', 'generated', 'faults', 'self-test'),
+    parser.add_argument('--section', choices=('anchors', 'derived', 'generated', 'faults', 'self-test', 'witnesses', 'separation'),
                         help='development subset; never prints unexecuted Done lines')
     return parser.parse_args()
 
@@ -572,6 +524,10 @@ def main():
     args = parse_args()
     if args.control_job:
         return control_child(args.control_job)
+    if args.all and (args.separation_sample or args.sample_per_class is not None):
+        raise InfrastructureError('--all requires the complete corpus and exhaustive separation')
+    if args.sample_per_class is not None and (args.sample_per_class < 1 or args.section != 'generated'):
+        raise InfrastructureError('--sample-per-class requires a positive count and --section generated')
     if args.all and args.section:
         raise InfrastructureError('--all and --section are mutually exclusive')
     # Validate all external locations before creating scratch or printing success.
@@ -580,13 +536,21 @@ def main():
         for name, value in [('--recordings-list', args.recordings_list), ('--checkpoint-root', args.checkpoint_root)]:
             if value and not Path(value).exists():
                 raise InfrastructureError(name + ': supplied path is missing')
-        raise InfrastructureError('optional replay is outside P0 round 1; no replay was run')
+        raise InfrastructureError('optional replay is outside P0; no replay was run')
+    import os
+    print(f'RUNTIME_LOAD jobs={args.jobs} cpus={os.cpu_count()} averages={os.getloadavg()}', flush=True)
     print('SKIP recordings replay: --recordings-list not supplied', flush=True)
     print('SKIP kept checkpoint replay: --checkpoint-root not supplied', flush=True)
     timings = {}
-    with tempfile.TemporaryDirectory(prefix='pgwt-pipeline-p0-') as name:
+    if args.jobs < 1:
+        raise InfrastructureError('--jobs must be positive')
+    with tempfile.TemporaryDirectory(prefix='pgwt-p0-oracle-holder-') as holder, \
+         tempfile.TemporaryDirectory(prefix='pgwt-p0-oracle-', dir=holder) as oracle_name, \
+         tempfile.TemporaryDirectory(prefix='pgwt-p0-candidate-') as name:
         scratch = Path(name)
-        clean = frozen.copy_tree(scratch / 'expected', readonly=True)
+        clean = frozen.copy_tree(Path(oracle_name) / 'expected', readonly=True)
+        from pipeline_p0 import protocol
+        protocol.EXPECTED_ROOT = Path(oracle_name).resolve()
         candidate = frozen.copy_tree(scratch / 'candidate')
         refs = References(clean)
         def part(name, function):
@@ -599,27 +563,104 @@ def main():
         selected = args.section
         if selected in (None, 'derived'):
             part('derived', lambda: derived_suite(frozen, refs))
+        unresolved = 0
+        if selected in (None, 'witnesses'):
+            from pipeline_p0.round2_runtime import witness_suite
+            part('witnesses', lambda: witness_suite(candidate, frozen, refs))
         if selected in (None, 'generated'):
-            coverage = dict(histories=Counter(), statuses=defaultdict(Counter), deep=Counter(),
-                            grid=set(), text_lengths=set(), sources=set(), tie_records=0, completed=0,
-                            actual={}, refusals=Counter(), deep_sources=set(), deep_text=set(),
-                            warnings=0, class16_warnings=0, retractions=0, closures=set(),
-                            silent_advances=0, latch_stops=0)
-            part('generated', lambda: pairs(command(candidate),
-                generated_jobs(frozen, refs, args.seed, args.generated, coverage),
-                lambda response, metadata: observe_generated(coverage, response, metadata)))
-            coverage_report(coverage)
+            from pipeline_p0 import round2_cases, round2_runtime
+            import multiprocessing
+            from concurrent.futures import ProcessPoolExecutor
+            part('point-equality', lambda: pairs(command(candidate), point_equality_jobs(refs)))
+            originals = cases.generate(frozen.fixtures, args.seed, args.generated)
+            def old_hash():
+                digest = hashlib.sha256()
+                for _, data in cases.encoded_histories(cases.generate(frozen.fixtures, args.seed, args.generated), refs.K.fixture_bytes):
+                    digest.update(data)
+                return digest.hexdigest()
+            before = old_hash()
+            equal('496c9338e818e72784ff1ca4172724240aae3d60d8e3aaf0ecdbd49e1b6ff5d9', before,
+                  'unchanged round-one byte corpus')
+            print('ROUND1_BEFORE histories=1152 sha256=' + before, flush=True)
+            histories = originals + round2_cases.probe_variants(originals) + round2_cases.frontier() + round2_cases.separation_extensions(frozen.fixtures)
+            equal(len(histories), len({h.name for h in histories}), 'distinct history names')
+            sizes, input_hashes = {}, []
+            for h, data in cases.encoded_histories(histories, refs.K.fixture_bytes):
+                sizes[h.name] = len(data)
+                input_hashes.append((h.name, hashlib.sha256(data).hexdigest()))
+            full_hash = hashlib.sha256(''.join(n + ':' + digest + '\n' for n, digest in sorted(input_hashes)).encode()).hexdigest()
+            print(f'CORPUS_SHA256 histories={len(histories)} sha256={full_hash}', flush=True)
+            streamable = [h for h in originals if h.sources <= 2 and not h.tie_records and h.text_length <= 33]
+            for i, history in enumerate(sorted(streamable, key=lambda h: (sizes[h.name], h.name))[:672]):
+                history.stream_mode = ('1', '7', '64')[i] if i < 3 else ('4096' if i % 2 else 'blocks')
+            if args.sample_per_class is not None:
+                selected_histories = []
+                for family in round2_cases.CLASSES:
+                    members = [h for h in histories if h.family == family]
+                    selected_histories += sorted(members, key=lambda h: (sizes[h.name], h.name))[:args.sample_per_class]
+                histories = selected_histories
+                print(f'SUBSET_SCOPE histories={len(histories)} per_class={args.sample_per_class}', flush=True)
+            shards = round2_runtime.split_histories(histories, args.jobs)
+            shard_count = len(shards)
+            def run_generated():
+                with ProcessPoolExecutor(max_workers=min(args.jobs, shard_count, os.cpu_count() or 1), mp_context=multiprocessing.get_context('spawn'),
+                        initializer=round2_runtime.initialize,
+                        initargs=(str(ROOT), args, str(clean), str(candidate))) as pool:
+                    reports = list(pool.map(round2_runtime.generated_shard, shards))
+                return round2_runtime.merge_reports(reports, len(histories), full=args.sample_per_class is None)
+            now = time.monotonic()
+            unresolved, corpus_hash = run_generated()
+            timings['generated'] = time.monotonic() - now
+            print(f'TIMING generated seconds={timings["generated"]:.3f}', flush=True)
+            after = old_hash()
+            equal(before, after, 'round-one byte corpus before/after')
+            print('ROUND1_AFTER histories=1152 sha256=' + after, flush=True)
         if selected in (None, 'faults'):
             part('faults', lambda: faults_suite(clean, scratch, frozen, refs))
+        if selected in (None, 'separation'):
+            from pipeline_p0 import round2_cases, round2_runtime, separation
+            import multiprocessing
+            from concurrent.futures import ProcessPoolExecutor
+            originals = cases.generate(frozen.fixtures, args.seed, args.generated)
+            history_set = originals + round2_cases.probe_variants(originals) + round2_cases.frontier() + round2_cases.separation_extensions(frozen.fixtures)
+            if args.separation_sample:
+                history_set = [h for h in history_set if h.raw_relation == h.stamp_relation == 0]
+                print(f'SEPARATION_SCOPE development_sample histories={len(history_set)}', flush=True)
+            else:
+                print(f'SEPARATION_SCOPE exhaustive histories={len(history_set)} F=observations+global-window A=all-windows', flush=True)
+            stage_shards = {stage: round2_runtime.split_histories(history_set, args.jobs, stage)
+                            for stage in 'SWAKF'}
+            shard_count = len(stage_shards['F'])
+            cache = Path(oracle_name) / 'answer-cache'
+            cache.mkdir(exist_ok=True)
+            tasks = [(fault, shard, str(scratch / ('separation-' + fault.name + '-' + str(i))), str(cache), i == 0)
+                     for fault in mutants.FAULTS for i, shard in enumerate(stage_shards[fault.stage])]
+            def run_separation():
+                with ProcessPoolExecutor(max_workers=min(args.jobs, shard_count, os.cpu_count() or 1), mp_context=multiprocessing.get_context('spawn'),
+                        initializer=round2_runtime.initialize,
+                        initargs=(str(ROOT), args, str(clean), str(candidate))) as pool:
+                    from concurrent.futures import as_completed
+                    futures = [pool.submit(separation.fault_shard, task) for task in tasks]
+                    results, completed = [], Counter()
+                    for future in as_completed(futures):
+                        result = future.result()
+                        results.append(result)
+                        completed[result[0]] += 1
+                        if completed[result[0]] == shard_count:
+                            print('SEPARATION_PROGRESS fault=' + result[0] + ' complete', flush=True)
+                separation.report(results)
+            part('separation', run_separation)
         if selected in (None, 'self-test'):
-            part('self-test', lambda: self_tests(clean, scratch, frozen, refs))
+            part('self-test', lambda: self_tests(candidate, scratch, frozen, refs))
         frozen.verify_unchanged()
         for stage, filename in MODULES.items():
             equal(HASHES[stage], hashlib.sha256((clean / filename).read_bytes()).hexdigest(),
                   'expected computational copy unchanged: ' + filename)
     elapsed = time.monotonic() - start
     dominant = max(timings, key=timings.get)
-    print(f'WALL_CLOCK seconds={elapsed:.3f} exceeds_300={str(elapsed > 300).lower()} dominant={dominant}', flush=True)
+    print(f'WALL_CLOCK seconds={elapsed:.3f} exceeds_180={str(elapsed > 180).lower()} dominant={dominant}', flush=True)
+    if args.section is None and args.jobs == 8 and elapsed > 180:
+        raise Difference(f'runtime requirement: full --jobs 8 took {elapsed:.3f}s; limit=180s')
     return 0
 
 
