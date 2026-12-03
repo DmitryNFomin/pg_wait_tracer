@@ -1136,3 +1136,9 @@ test_coverage_drain.py
 # Compile/link-only capability guard: no BPF on the host.
 test_libbpf_positions.py
 test_pure_stream.py
+# Pure pipeline units: default invocation includes their complete qualification.
+test_pipeline_p1.py
+test_pipeline_p2.py
+test_pipeline_p3.py
+test_pipeline_p4.py
+test_pipeline_p5.py

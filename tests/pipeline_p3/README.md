@@ -709,3 +709,15 @@ actual elapsed minutes: **227.183**, within the 300-minute limit.
 The earlier full-run failure and subsequent test-control refinements are recorded
 above. Scratch scripts and binaries were removed; temporary evidence logs are
 removed after these receipts are saved. No PR or push was performed.
+
+
+## Integration scheduling
+
+The default full command retains every existing check. Its scale-only and
+self-test commands run in separate subprocess arms alongside the semantic,
+mutation and fault checks. Each arm has its own build, reference state and
+scratch, inherits CC/CFLAGS, and must return success; output is printed in
+fixed arm order. Explicit long qualification keeps its original sequential
+orchestration. The registered step also runs the standalone self-test.
+The oracle pool explicitly uses spawn so Linux does not fork a parent with
+active subprocess-launch threads. No accounting rule or gate bound changed.

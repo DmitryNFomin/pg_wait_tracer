@@ -207,6 +207,17 @@ def differential(binary, seed, total, oracle):
 
 
 
+def loaded_blocks(binary, oracle):
+    fixtures=list(CASES.loaded_block_cases())
+    for buffer,fan in ((224,2),(4096,3),(8388608,16)):
+        for fixture,actual in zip(fixtures,run(binary,fixtures,buffer=buffer,fan_in=fan)):
+            expected=reference(fixture,oracle)
+            compare(actual,expected,'LOADED_BLOCK '+fixture['id'])
+            require(expected.get('reason')=='SEQUENCE_DUPLICATE','loaded-block witness admission')
+            print('LOADED_BLOCK case='+fixture['id']+' buffer='+str(buffer)+' reason='+expected['reason']+' PASS',flush=True)
+    print(f'LOADED_BLOCK cases={len(fixtures)} configurations=3 differences=0',flush=True)
+
+
 def round2_coverage(binary, oracle, seed):
     counters=dict(prefix_category_1=0,prefix_category_3=0,wide_valid=0,wide_exits=0,wide_exceptional=0)
     prefixes=list(CASES.prefix_settings(seed))
@@ -469,11 +480,12 @@ def checkpoint_prefixes(binary, reader, seed, total=8192):
                         key='excluded_field';fixed['end']=fixed['ts']
                 if key:
                     repaired=CASES.WIRE.pack(*(fixed[f] for f in CASES.FIELDS))
-                    repairs.append(repaired);metadata.append((key,reader.locally_valid(repaired)))
-        for (key,trusted),mask in zip(metadata,local_masks(binary,repairs)):
+                    repairs.append(repaired);metadata.append((key,reader.locally_valid(repaired),name.startswith('random-prefix-')))
+        for (key,trusted,random_case),mask in zip(metadata,local_masks(binary,repairs)):
             # Coverage requires the product mask to separate the feature from
             # its removal, and the checkpoint reference to trust that removal.
-            counters[key]+=trusted and mask==0
+            if random_case:
+                counters[key]+=trusted and mask==0
     require(total>=8192 and all(counters.values()),'PREFIX_REFERENCE missing coverage '+canonical(counters))
     offset=total
     named={}
@@ -699,6 +711,7 @@ def resources(binary):
 def product_fixtures():
     end=CASES.terminal()
     return {
+        **{f['id']: f for f in CASES.loaded_block_cases()},
         'excluded-first-flag':CASES.fixture([dict(kind=50,pid=7,seq=4,flags=24,ts=181,end=181)]),
         'setting-prefix':next(CASES.prefix_settings(202612024))[1],
         'wide-stamp':next(CASES.wide_stamps(202612024)),
@@ -727,8 +740,38 @@ def mutation_definitions():
     required.update(M32=2,M38=3,M56=7,M70=5,M131=4,M139=2,M145=5,M147=2,M160=3)
     for key,count in required.items():
         require(sum(n.split('.')[0]==key for n in names)==count,'missing mutation alternative '+key)
-    require(len(definitions.PRODUCT)==13,'product mutant count')
+    require(len(definitions.PRODUCT)==15 and
+            {m['name'].split('.')[0] for m in definitions.PRODUCT}=={f'P{i:02}' for i in range(1,16)},
+            'product mutant count')
     return definitions
+
+
+def statement_lines(source):
+    """Keep generated C statements on separate lines, including mutant bodies.
+
+    This is lexical whitespace only; strings/comments/macros and for headers
+    are preserved. GCC checks every temporary computational copy with the same warning flags.
+    """
+    import re
+    tokens = re.findall(r"""^[ \t]*\#(?:[^\n]*\\\n)*[^\n]*|/\*[\s\S]*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|.""",
+                        source, re.MULTILINE | re.DOTALL)
+    depth = 0
+    out = []
+    line_start = True
+    for token in tokens:
+        if line_start and token in (' ', '\t'):
+            continue
+        if token == '(':
+            depth += 1
+        elif token == ')':
+            depth -= 1
+        out.append(token)
+        line_start = token.endswith('\n')
+        if token == ';' and depth == 0:
+            out.append('\n')
+            line_start = True
+    return ''.join(out)
+
 
 
 def mutate(directory, definition):
@@ -743,7 +786,7 @@ def mutate(directory, definition):
         if text.count(anchor)!=1:
             raise Infrastructure(definition['name']+f' BAD_ANCHOR count={text.count(anchor)}')
         text=text.replace(anchor,replacement,1)
-    path.write_text(text)
+    path.write_text(statement_lines(text) if path.suffix=='.c' else text)
     return build(directory,sanitize=False)
 
 
@@ -827,7 +870,7 @@ def mutants(work, binary, fixtures, expected, baseline, oracle, reader):
         compare(actual[name],wanted[name],'PRODUCT baseline '+name,secondary=actual[name]['secondary'] is not None)
     mutant_run(work,definitions.PRODUCT,supplemental,wanted,actual)
     print(f'MUTATION_VARIANTS contract={len(definitions.MUTANTS)} product={len(definitions.PRODUCT)}',flush=True)
-    print('MUTANTS ids=191 alternatives=ALL product=13 survived=0 invalid=0',flush=True)
+    print('MUTANTS ids=191 alternatives=ALL product=15 survived=0 invalid=0',flush=True)
 
 
 def control(work, name, fixtures, expected, baseline, oracle, binary):
@@ -835,6 +878,19 @@ def control(work, name, fixtures, expected, baseline, oracle, binary):
     base=copy.deepcopy(next(m for m in definitions.MUTANTS if m['name']=='M14'))
     base['name']='CONTROL'
     base['after']='pgwt_p4_mutant_reached();'+base['before']
+    if name=='random-prefix-coverage':
+        reader=checkpoint_reference(None)
+        # Keep every named pair while removing the random generator's faults.
+        CASES.checkpoint_prefixes=lambda seed,total: (
+            (f'random-prefix-{i}',b'','OK',0,0) for i in range(total))
+        checkpoint_prefixes(binary,reader,202612024)
+        raise Infrastructure('random prefix coverage control escaped')
+    if name in ('skip-position','skip-loaded-bound'):
+        prefix='P14.' if name=='skip-position' else 'P15.'
+        definition=next(m for m in definitions.PRODUCT if m['name'].startswith(prefix))
+        candidate=mutate(work/name,definition)
+        loaded_blocks(candidate,oracle)
+        raise Infrastructure(name+' control escaped')
     if name=='clean':
         return
     if name=='wrong-expected':
@@ -882,19 +938,41 @@ def control(work, name, fixtures, expected, baseline, oracle, binary):
 
 
 def self_test():
-    controls=[('clean',0,'NORMALIZE expected=178/178'),('noop',1,'SURVIVED'),
+    controls=[('random-prefix-coverage',1,'PREFIX_REFERENCE missing coverage'),
+              ('skip-position',1,'LOADED_BLOCK loaded-skip-3-5-400-10'),
+              ('skip-loaded-bound',1,'LOADED_BLOCK loaded-skip-600-10-400-10'),
+              ('clean',0,'NORMALIZE expected=178/178'),('noop',1,'SURVIVED'),
               ('wrong-expected',1,'NORMALIZE 01-'),('empty',1,'empty corpus rejected'),
               ('bad-anchor',2,'BAD_ANCHOR'),('duplicate-anchor',2,'BAD_ANCHOR'),
               ('build',2,'BUILD_ERROR'),('crash',2,'CRASH/PROTOCOL'),
               ('unreachable',2,'UNREACHED'),('unrelated',2,'UNRELATED'),
               ('charging',1,'RESOURCE cleanup/accounting'),('partial-output',1,'partial output on failure'),
               ('block-size',1,'SCALE_COUNTERS descriptor-call bound')]
-    for name,wanted,marker in controls:
+    def evaluate_control(item):
+        name,wanted,marker=item
         proc=subprocess.run([sys.executable,'-B',str(Path(__file__).resolve()),'--control',name],
                             capture_output=True,text=True,timeout=120,cwd=ROOT)
         require(proc.returncode==wanted and marker in proc.stdout and ' KILLED ' not in proc.stdout,
                 f'SELF_TEST {name} wanted={wanted} actual={proc.returncode}: '+proc.stdout+proc.stderr)
-        print(f'CONTROL {name} exit={proc.returncode} PASS',flush=True)
+        lines=[]
+        if name in ('random-prefix-coverage','skip-position','skip-loaded-bound'):
+            for line in proc.stdout.splitlines():
+                if line.startswith('FAIL '):
+                    if ' actual=' not in line:
+                        lines.append('CONTROL '+name+' '+line)
+                        continue
+                    label,actual=line.split(' actual=',1)
+                    answer=json.loads(actual)
+                    lines.append('CONTROL '+name+' '+label+' actual='+canonical(answer['result'])+
+                                 ' exec='+answer['exec']+' reached='+str(answer['mutant_reached']))
+        lines.append(f'CONTROL {name} exit={proc.returncode} PASS')
+        return lines
+    # Each control owns its compiler inputs and scratch. Decisions and output
+    # stay in manifest order while independent child builds use four workers.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        for lines in pool.map(evaluate_control,controls):
+            for line in lines:
+                print(line,flush=True)
     print('SELF_TEST PASS',flush=True)
 
 
@@ -1052,6 +1130,51 @@ def old_against_new(work, binary, fixtures, seed, total, oracle, reader):
           ' without_first_flag=0 fault_sets='+canonical(fault_counts),flush=True)
 
 
+def full_qualification(work,binary,fixtures,expected,baseline,oracle,reader,args):
+    if args.long:
+        differential(binary,args.seed,args.generated,oracle)
+        loaded_blocks(binary,oracle)
+        round2_coverage(binary,oracle,args.seed)
+        protocol_check(fixtures,expected)
+        prefixes(binary,fixtures,oracle)
+        checkpoint_prefixes(binary,reader,args.seed)
+        coverage(binary,fixtures,baseline,oracle)
+        priorities(binary,oracle)
+        text_exit_coverage(binary,oracle,args.seed)
+        resources(binary)
+        mutants(work,binary,fixtures,expected,baseline,oracle,reader)
+        scales(binary,long=args.long)
+        self_test()
+        return
+    def arm(flag):
+        command=[sys.executable,'-B',str(Path(__file__).resolve()),flag,
+                 '--round',str(args.round),'--seed',str(args.seed),'--generated',str(args.generated)]
+        if args.checkpoint_reference is not None:
+            command += ['--checkpoint-reference',str(args.checkpoint_reference)]
+        return flag,subprocess.run(command,capture_output=True,text=True,cwd=ROOT)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        pending=[pool.submit(arm,flag) for flag in ('--scales-only','--self-test')]
+        differential(binary,args.seed,args.generated,oracle)
+        loaded_blocks(binary,oracle)
+        round2_coverage(binary,oracle,args.seed)
+        protocol_check(fixtures,expected)
+        prefixes(binary,fixtures,oracle)
+        checkpoint_prefixes(binary,reader,args.seed)
+        coverage(binary,fixtures,baseline,oracle)
+        priorities(binary,oracle)
+        text_exit_coverage(binary,oracle,args.seed)
+        resources(binary)
+        mutants(work,binary,fixtures,expected,baseline,oracle,reader)
+        for future in pending:
+            flag,proc=future.result()
+            print('SHARD '+flag+' BEGIN',flush=True)
+            print(proc.stdout,end='',flush=True)
+            if proc.stderr: sys.stderr.write(proc.stderr)
+            if proc.returncode==1: raise AssertionError('SHARD '+flag+' exit=1')
+            if proc.returncode: raise Infrastructure('SHARD '+flag+' exit='+str(proc.returncode))
+            print('SHARD '+flag+' exit=0 PASS',flush=True)
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--checkpoint-reference',type=Path,metavar='DIR')
@@ -1065,6 +1188,7 @@ def main(argv=None):
     parser.add_argument('--self-test',action='store_true')
     parser.add_argument('--fixtures',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--mutants-only',action='store_true',help=argparse.SUPPRESS)
+    parser.add_argument('--scales-only',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--control',help=argparse.SUPPRESS)
     parser.add_argument('--candidate',action='store_true',help=argparse.SUPPRESS)
     args=parser.parse_args(argv);started=time.monotonic()
@@ -1094,22 +1218,13 @@ def main(argv=None):
                 control(work,args.control,fixtures,expected,baseline,oracle,binary)
             elif args.self_test:
                 self_test()
+            elif args.scales_only:
+                scales(binary,long=args.long)
             elif args.mutants_only:
                 mutants(work,binary,fixtures,expected,baseline,oracle,reader)
             elif not args.fixtures:
                 require(args.generated==(65536 if args.long else 4096),'generated count must match the qualification mode')
-                differential(binary,args.seed,args.generated,oracle)
-                round2_coverage(binary,oracle,args.seed)
-                protocol_check(fixtures,expected)
-                prefixes(binary,fixtures,oracle)
-                checkpoint_prefixes(binary,reader,args.seed)
-                coverage(binary,fixtures,baseline,oracle)
-                priorities(binary,oracle)
-                text_exit_coverage(binary,oracle,args.seed)
-                resources(binary)
-                mutants(work,binary,fixtures,expected,baseline,oracle,reader)
-                scales(binary,long=args.long)
-                self_test()
+                full_qualification(work,binary,fixtures,expected,baseline,oracle,reader,args)
             print(f'WALL_CLOCK seconds={time.monotonic()-started:.3f} load_average={os.getloadavg()[0]:.6f}',flush=True)
             if print_load:
                 print(f'LOAD_AVERAGE end={os.getloadavg()[0]:.6f}',flush=True)

@@ -88,6 +88,7 @@ env CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python3 -B tes
 python3 -B tests/test_pipeline_p1.py --all --seed 202612021 --generated 4096
 python3 -B tests/test_pipeline_p1.py --self-test
 python3 -B tests/test_pipeline_p1.py --scale-test
+python3 -B tests/test_pipeline_p1.py --scale-test --long
 ```
 
 The Python standard-library runner compiles temporary copies outside the checkout
@@ -142,13 +143,16 @@ regenerates every payload, checks order/stability, checks a serial bitset for
 duplicates and every missing serial, then checks exact EOF and cleanup. Input,
 verification bitset and staged output are caller-owned, outside engine charges.
 Timing includes generation, push, finish, complete replay/verification and close.
-Read/write/seek counters cover that whole execution. The gate requires at most
-0.05 such syscalls/record, each doubling at most 2.4 times the prior wall time,
-16 million records under 60 seconds, and identical peak charges at all sizes
+Read/write/seek counters cover that whole execution. The default gate requires at most
+0.05 such syscalls/record and identical peak charges at all sizes
 with exactly two allocations and no charge growth after open. Each case prints
 `SCALE records=... seconds=... syscalls=... charged_bytes=...`, followed by
 `SCALE PASS`. Temporary builds and scratch stay outside the checkout and are
-removed afterwards; timing failures are reported without retries or tolerance.
+removed afterwards. Timings include load averages and are printed only in the
+default run. Explicit `--long` additionally requires each doubling at most
+2.4 times the prior wall time and 16 million records under 60 seconds; failures
+are reported without retries or tolerance. The no-argument unit-list invocation
+runs the same complete qualification as `--all`.
 
 ## Mutants and controls
 

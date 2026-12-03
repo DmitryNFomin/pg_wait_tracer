@@ -387,6 +387,19 @@ class RandomizedLifetimes:
 
 
 def scale_fixture(shape, count):
+    if shape == 'indexed_conflicts':
+        if count % 8:
+            raise ValueError('indexed_conflicts needs groups of eight')
+        rows = []
+        for group in range(count // 8):
+            t = group*16
+            rows += [record(1,t+1,4096), failure(t+2),
+                     record(1,t+3,4096,0x05000001), record(20,t+2,t+6,0,272),
+                     record(1,t+7,4096), record(61,t+8,t+9,1), failure(t+10),
+                     record(32,t+11,val=0x05000001)]
+        result = fixture(rows, stop=count*3+10)
+        result['records'][-1]['pre1'] = count*3+10
+        return dict(result, id=f'scale-{shape}-{count}')
     rows = []
     seq = 0
     for i in range(count):

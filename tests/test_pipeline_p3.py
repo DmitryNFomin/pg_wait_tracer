@@ -10,6 +10,7 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import hashlib
 import importlib.util
 import json
+import multiprocessing
 import os
 from pathlib import Path
 import shlex
@@ -618,7 +619,8 @@ def differential(binary, seed, total, refs, *, sample=None, remove_class=None, f
         return group
     # Independent reference evaluations run in deterministic shards. Neither
     # oracle workers nor their inputs receive candidate output or state.
-    with ProcessPoolExecutor(max_workers=4, initializer=oracle_worker_init) as pool:
+    with ProcessPoolExecutor(max_workers=4, mp_context=multiprocessing.get_context('spawn'),
+                             initializer=oracle_worker_init) as pool:
         pending = deque()
         for _ in range(8):
             group = batch()
@@ -911,7 +913,7 @@ def scale_case(binary, shape, size):
     print(f'SCALE shape={shape} N={n} O={o} P={p} R={r} Z={z} comparisons={stats["comparisons"]}/{comparison_bound} '
           f'tight={tight_bound} provenance={stats["provenance"]}/{provenance_bound} '
           f'query={stats["query_visits"]}/{query_bound} peak={stats["peak"]} '
-          f'seconds={time.monotonic()-started:.3f}', flush=True)
+          f'seconds={time.monotonic()-started:.3f} load_average={os.getloadavg()}', flush=True)
     return stats
 
 
@@ -942,7 +944,7 @@ def scale_test(binary, refs, long=False):
                 raise Infrastructure('large candidate execution failure: ' + result.stderr)
             equal(expected[0], json.loads(result.stdout), 'large complete-object reference')
             print(f'LARGE_REFERENCE shape=same_store N={size} complete_objects=1 differences=0 '
-                  f'seconds={time.monotonic()-started:.3f}', flush=True)
+                  f'seconds={time.monotonic()-started:.3f} load_average={os.getloadavg()}', flush=True)
         print('LARGE_REFERENCE complete_objects=2 differences=0', flush=True)
 
 
@@ -1089,7 +1091,39 @@ def migration_evidence(work, refs, fixtures, seed, total):
     compare_group(list(CASES.hostile_relations(seed)))
     print(f'OLD_NEW streams={streams} evaluations={evaluations} prepared_items={prepared_items} '
           f'generated={total} hostile=64 complete_object_differences=0 representation_differences=0 compiler=clang '
-          f'seconds={time.monotonic()-started:.3f}', flush=True)
+          f'seconds={time.monotonic()-started:.3f} load_average={os.getloadavg()}', flush=True)
+
+
+def full_qualification(work, binary, fixtures, expected, refs, args):
+    if args.long:
+        differential(binary, args.seed, args.generated, refs)
+        mutants(work, binary, fixtures, refs)
+        hostile_relations(binary, refs, args.seed)
+        resources(binary, fixtures)
+        scale_test(binary, refs, long=True)
+        self_test(work, binary, fixtures, expected, refs)
+        return
+    def arm(flag):
+        command = [sys.executable, '-B', str(Path(__file__).resolve()), flag,
+                   '--round', str(args.round), '--seed', str(args.seed), '--generated', str(args.generated)]
+        return flag, subprocess.run(command, capture_output=True, text=True, cwd=ROOT)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = [pool.submit(arm, flag) for flag in ('--scale-only', '--self-test')]
+        differential(binary, args.seed, args.generated, refs)
+        mutants(work, binary, fixtures, refs)
+        hostile_relations(binary, refs, args.seed)
+        resources(binary, fixtures)
+        for future in pending:
+            flag, result = future.result()
+            print('SHARD ' + flag + ' BEGIN', flush=True)
+            print(result.stdout, end='', flush=True)
+            if result.stderr:
+                sys.stderr.write(result.stderr)
+            if result.returncode == 1:
+                raise AssertionError('SHARD ' + flag + ' exit=1')
+            if result.returncode:
+                raise Infrastructure('SHARD ' + flag + ' exit=' + str(result.returncode))
+            print('SHARD ' + flag + ' exit=0 PASS', flush=True)
 
 
 def main(argv=None):
@@ -1136,7 +1170,9 @@ def main(argv=None):
             print('COMPILER ' + version + ' CFLAGS=' + os.environ.get('CFLAGS',''), flush=True)
             binary = build(directory)
             frozen(binary, fixtures, expected, refs)
-            if args.self_test:
+            if not any((args.self_test, args.fixtures, args.generated_only, args.mutants_only, args.scale_only, args.resources_only)):
+                full_qualification(work, binary, fixtures, expected, refs, args)
+            elif args.self_test:
                 self_test(work, binary, fixtures, expected, refs)
             elif args.mutants_only:
                 mutants(work, binary, fixtures, refs)
@@ -1144,14 +1180,8 @@ def main(argv=None):
                 scale_test(binary, refs)
             elif args.resources_only:
                 resources(binary, fixtures)
-            elif not args.fixtures:
+            elif args.generated_only and not args.fixtures:
                 differential(binary, args.seed, args.generated, refs)
-            if not any((args.self_test, args.fixtures, args.generated_only, args.mutants_only, args.scale_only, args.resources_only)):
-                mutants(work, binary, fixtures, refs)
-                hostile_relations(binary, refs, args.seed)
-                resources(binary, fixtures)
-                scale_test(binary, refs, long=args.long)
-                self_test(work, binary, fixtures, expected, refs)
         print(f'WALL_CLOCK seconds={time.monotonic()-started:.3f} load_average=' + ' '.join(f'{v:.2f}' for v in os.getloadavg()), flush=True)
         return 0
     except AssertionError as error:
