@@ -1,0 +1,1 @@
+{"key":"0/null/0","observation_key":"0/null","scenario":"19-data-without-checkpoint","snapshot_index":0,"checkpoint":null,"window_index":0,"window":[0,200],"status":"NO_CHECKPOINT","reason":"NO_USABLE_CHECKPOINT","refusal_checkpoint":null,"boundary_ns":null,"split_checked_ns":null,"checked_window_ns":null,"unchecked_window_ns":null,"labels":[],"lifetimes":[],"totals":null}

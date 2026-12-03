@@ -1,0 +1,268 @@
+kind	path	sha256	bytes	note
+supplied	CONTRACT.md	b387748946bb4d4309685957231ea68ca28c1de19d9856b75739c3193b737667	66001	supplied input
+supplied	STREAM-CONTRACT.md	4bc4760064aef3165b0eb8ab608f3eed0b661573b860d72c91387f78d5f5bfbd	33040	supplied input
+supplied	WAITS-CONTRACT.md	08c1e72c49e7e53fcee1725ee179d501382ef1e80d5502de68e8953b090b570f	31253	supplied input
+supplied	ACCOUNTING-CONTRACT.md	8e1a9c29fc80834b10885e1acd21f1a8c1bde961720a42e79c6e786b60b476b8	36682	supplied input
+supplied	CHECKPOINT-CONTRACT.md	293a145191797733cd4c8115b898c5ae3ccaf93bbfdc5d0d4ef9cbc3f3105865	64855	supplied input
+supplied	TASK.md	9d4e45fe0f1ac96abeadccee08115f122e41a960a7c0740abe015b8c5776ceb4	7139	supplied input
+supplied	scenarios/01-stop-bound-call.json	55d121045a167966cc842b4ca0f5176dad95d8ba344179ec8e8599a353f36f40	379	supplied input
+supplied	scenarios/02-finalization-record.json	d71e1b811d278737c30d5e37c5b848d0dfb94e6e5f9a684c2146dd89a88722b1	357	supplied input
+supplied	scenarios/03-wake-sample-one.json	8afe9736b05acb0239f53f3ff5f7ac7bf88ddf22bb9de2106cd75ecf618d3ca9	322	supplied input
+supplied	scenarios/04-wake-sample-two.json	8a9b636f24f6e296195d9a040b02e03dae602a26a74cd7ddd3ba3446ef4c8f74	322	supplied input
+supplied	scenarios/05-finished-tail-word-a.json	31133edca0d7e101b13569fe63dd66243fd1089c25feafa9b60e5ee782282f38	632	supplied input
+supplied	scenarios/06-finished-tail-word-b.json	9a295c9ef364f8fd28e271509030a6bd2f1c6dc34a81e9f850c81d97bee79d8c	637	supplied input
+supplied	scenarios/07-earlier-checkpoint-140.json	e3998081c03b6975bf70b6d848f3939f2378fb3d254745d0b6d940296483c572	635	supplied input
+supplied	scenarios/08-earlier-checkpoint-200.json	8ee378c770a4a250e6fcfd8621a7879df6111b400ac784a18d482ee6e915fc7e	635	supplied input
+supplied	scenarios/09-d2-call-across-w.json	e96243cebc7831d615d60a29fb7533cdd526ed7f92eb247cfabfb0152bd0e276	650	supplied input
+supplied	scenarios/10-d2-call-over-store.json	005fac1d237394a418dc08174a93bb1b8e44f23aa41b896014f12684bd9d6a9b	576	supplied input
+supplied	scenarios/11-d2-late-kind66.json	9aa746fba87f4ec8dcb783eb6a6c1c97181192a8d0ae762d9fd6f1be30baa184	507	supplied input
+supplied	scenarios/12-d2-late-kind61.json	d1b93124ffa7fff3860093b8b7ddabcae368f7da1666f529c8819c1914c3f57d	823	supplied input
+supplied	scenarios/13-d2-late-kind68.json	d3616024f1e1b399ffbcf8767338dbe9be1de44487b4a63e8f47d9043f210532	603	supplied input
+supplied	scenarios/14-d2-first-store-anchor.json	b22381768f5c033897bd8fb59c3530b5c138d143b369afb520e7023397e691ec	624	supplied input
+supplied	scenarios/15-d2-new-lifetime.json	783a6b2c462656a263ee06cc8e00f0563c66e585aa06b6d80acc99da0cd7cf38	513	supplied input
+supplied	scenarios/16-d2-equal-stamp-snapshot.json	98554316065b7bb74a0b0b1db33c22ddcb5b3c3b23dbffe8b7cdf9da58928eab	644	supplied input
+supplied	scenarios/17-d2-store-across-w.json	67cdf12b6132423e5c43e964eaee47fb4822e3f3aa8077e650439e0a9d307764	533	supplied input
+supplied	scenarios/18-header-only.json	687815a388f00e33678f7803ca6701837102d05884d94e819e7b6026746703c7	170	supplied input
+supplied	scenarios/19-data-without-checkpoint.json	37d81077d2d0689a3ae266aec7fc8d270d1e799ed29555bb03c35d433b0ae382	281	supplied input
+supplied	scenarios/20-empty-checkpoints.json	41ed138b32ba9a7ea25d9f0daa8a2c5ce6bacff2b9ec3575ce9f48b53c70edb1	272	supplied input
+supplied	scenarios/21-equality-before-frame.json	1fc4100890c96eced3a624a3697c0649cbb63ac8b6254ae3d4095ca753732666	414	supplied input
+supplied	scenarios/22-equality-after-frame.json	6dda5a68ab97ecec83692a5674d37dbc22d95e60d56b1e94687b998d7c1dd961	412	supplied input
+supplied	scenarios/23-late-record.json	869e2e1ab96c0a631a90b19b9629b079449cbcdf844675439aaa20cf7c7c5a68	396	supplied input
+supplied	scenarios/24-sequence-gap.json	1d5f8b511196c74075b45b31646f278a703db9c6d72128e1abd96b27186c8b56	341	supplied input
+supplied	scenarios/25-physical-reordering.json	1d9ba561042eaef5d21ef99eee20aebe4f6023c69b2296567f5cf07b23b4db04	404	supplied input
+supplied	scenarios/26-unsequenced-tail.json	f5a33aa52ff4d2ff73c2357b405f228fada261fd59c824adb543b0d260f32453	465	supplied input
+supplied	scenarios/27-diagnostic-lifetime.json	cd27dd8778c5776ec047c8a31283a335a8ee7dbe5029f090b9e8955530cad853	364	supplied input
+supplied	scenarios/28-first-store-open.json	9e5a4501e53c1bf1bed53a7a6faa2d1bf37f348c7649086bf1320762ee1207ec	344	supplied input
+supplied	scenarios/29-store-closed.json	b2c3ee000b4a6a078bfeed3668cfca88fca71f8d212c33d3b1af029d143d8a97	507	supplied input
+supplied	scenarios/30-redundant-open-store.json	cdaa45568dee66d2ad0299ef13462b10808e4076e016ecf78a1b881aa6ecc95e	501	supplied input
+supplied	scenarios/31-later-markers.json	3e493d11b05b626339d4b9eb5f98504a213e06128c99c99e9e66b61428764bb5	617	supplied input
+supplied	scenarios/32-zero-duration-call.json	35b6a46e831c041e9fc143551d1e7f08aa038042323e732cffe2c6d8b515335c	471	supplied input
+supplied	scenarios/33-exit-boundary.json	0c503eda47d1d201987fe8827aa08193fa556555847d6538242bedbbf27754f1	636	supplied input
+supplied	scenarios/34-pid-reuse.json	2b667385dbe73f0cd0e456922a528937c96ab917b0f2bf9018c885e2dd4c01c1	491	supplied input
+supplied	scenarios/35-zero-snapshots.json	128feaf1ddb1201998d098214d3fc3efa69d722bb8edd2434b6847957a6794f5	438	supplied input
+supplied	scenarios/36-snapshot-conflict.json	e8aa3f68944cb0f1ec546ce86f9794d37f90428640c4597b3a1c3c2b693457b5	558	supplied input
+supplied	scenarios/37-total-regression.json	d25fe050f52f43166967ca27be21782adf65a06ac00001fc3ae7865793807c71	470	supplied input
+supplied	scenarios/38-offcpu-over-segment.json	821b141d61fcdc3f062202ccc30375663f21fe0c9e32734540399520fe909fd9	516	supplied input
+supplied	scenarios/39-window-cuts.json	988d7241fe7623782af70f97433b4e0cfe9aad0aa3963639d97822c30e3fe155	594	supplied input
+supplied	scenarios/40-nonzero-wake-baseline.json	95ecb8fd02f2bf6c408a9f3f94324ea735c6e4b27001fb6719bf89c95f852374	518	supplied input
+supplied	scenarios/41-unavailable-wake-sample.json	a04262af2db9963e30005110be078e8a9491d686b97ee3c8fbe78bc9a11263bb	629	supplied input
+supplied	scenarios/42-unavailable-wake-baseline.json	e6c88684bdd96be905585758e4de6d1d7ffa1d11d6dce36ad54a532dd4675bbb	530	supplied input
+supplied	scenarios/43-restored-wake-sample.json	e6a3846a8b0486324e4f3cc3869f8fd6d6fa84cea59845fe194aba4dff098772	531	supplied input
+supplied	scenarios/44-positive-run-counter.json	e93e59bbe22c27548f26f66524413a11d42bd098405a074191d4ecbd493da42f	627	supplied input
+supplied	scenarios/45-persistent-record-loss.json	050f3f154c2f794af85d5c9117acfd99cbf3898f03be4a08bbeb98c92500c2c4	536	supplied input
+supplied	scenarios/46-incomplete-then-clean.json	abd4c619b81f33deafa2d3aadbdcca4873befd3a956f5a237fe583a93d06c798	551	supplied input
+supplied	scenarios/47-failed-barrier-audit.json	5019c73b2e8b993a29fa92a1935bddf4c4ff1358c33c471cff42b6075502bec9	429	supplied input
+supplied	scenarios/48-final-close-error.json	085cf936685297fd9122f95626d5caa3cf2dbd78f87ed374af792f76c2101723	496	supplied input
+supplied	scenarios/49-terminal-without-final.json	97282d645702279bb41fbcc26ea8b460a109e4790a9fda9c8e9ea3b3170c9f85	394	supplied input
+supplied	scenarios/50-unknown-final-writer.json	fd2969b2540bdeb2da1b7988c87f0898ed1491237a1a91249e9c49c20dd9278d	405	supplied input
+supplied	scenarios/51-unqualified-finished.json	3865d324f4cfce4c791b0e211065777977193802898a0b635c784ea4592b661c	708	supplied input
+supplied	scenarios/52-open-call-at-actual-stop.json	40baf4a4e223bae1b749cb594714a623af75a9dd035153b25297d0d2c144ca1f	593	supplied input
+supplied	scenarios/53-open-store-at-actual-stop.json	d9ec68d16ea82f6564b9b5f4038a2835036554316a46c4d8341c1d3fe5618ccc	535	supplied input
+supplied	scenarios/54-source-closed.json	6a2b693c6acfeaa78afb6b2cdaf92eb477486ce5100103592a6e3630c182e6ea	365	supplied input
+supplied	scenarios/55-source-live.json	b02bb0ff155a2ca08a2ea133c289d7e214f0269c53ccb1498120bbf874281f87	349	supplied input
+supplied	scenarios/56-source-unspecified.json	6ce306d873d961a2893c4ed18dbe48837ad64d40154de8d579ab38434d6bbebc	342	supplied input
+supplied	scenarios/57-torn-tail.json	f67290aef58ed2304d7d1b4b471e11666e76513353d1049a3f21cb1abc040228	464	supplied input
+supplied	scenarios/58-corrupt-tail.json	ce6d2d3f9acc6dc7abac34b0187bfe9ea6542cba8b0a89d7179a8707c7ba308f	496	supplied input
+supplied	scenarios/59-hook4-pending-mask.json	78864d42294fb1a7d29ce2dbf9e11753393ac15113fdc47d2205b5e1eeefeab1	534	supplied input
+supplied	scenarios/60-unknown-and-bounded-calls.json	6b504b6a1f6269d2a95e0f503caf0c643b9880a043bd926b91461a658c2b1429	869	supplied input
+supplied	scenarios/61-invalid-windows.json	82c0247499be9e61559b9eb402f28692912040ca114724b7941d2169ba55fede	336	supplied input
+supplied	scenarios/62-large-integers.json	92ae424bab9cd7f4d2bcfe41a8bba574b27e7c890c3b2e8fdc5f6ed36bfd4b8e	662	supplied input
+supplied	scenarios/63-three-silent-lifetimes.json	4b0746af35ec496ece4ec0ce809505b021673470888089054f45e47f3eeb3c04	489	supplied input
+supplied	scenarios/64-positive-counter-at-finish.json	b506d85b2686477a0199c153017f0a141e2d8df05e206951a97887640a28a061	856	supplied input
+supplied	scenarios/65-unanchored-late-kind61.json	e9d92ffb09f4aaaffe468fdd3d802a4d756db7f63b2ef6b82bda193ae9c3f3f9	619	supplied input
+supplied	scenarios/66-pointer-loss-counter.json	2565490e67ff20a8890326ce385178130495f6a60fa66536d1ae2c95891272b0	322	supplied input
+supplied	scenarios/67-clean-after-persistent-failure.json	3509716d0a65a3487a1b6c3ca9d01b6bdb17cec9f52a3c5489d16486ea7769bc	522	supplied input
+supplied	scenarios/68-final-without-terminal-live.json	a15bd7358f20cdf5ee86d758dd97ea51bf84decdf9d4b37c347094c4a89a68b5	425	supplied input
+supplied	scenarios/69-anchored-extent-over-final-wait.json	8cf786952f424769b9337c973d4ad85e490585076ed9de46d96982c1e02c6425	965	supplied input
+supplied	scenarios/70-identical-pair-at-horizon.json	57069fe3633f14f5039b5fdb0be5fc1b839ffb333c2d7da0778749ae6344776d	846	supplied input
+supplied	scenarios/71-pid-reuse-across-checkpoint.json	52836739be0857abbe2f667cc91d26338b6a44752580b7beaac17d8b22fec893	618	supplied input
+supplied	scenarios/72-open-store-closed-by-other-word.json	cc7fc835471a1c0f8e96814f0f615fde0127f4d4cbd5e4e298bf5acdf88afa57	740	supplied input
+supplied	scenarios/73-horizon-inside-segment.json	a6fb20d4c7a4e8066a30351dccb87b1e8fc5429613476de84f2940061e5cb74c	600	supplied input
+supplied	scenarios/74-exited-lifetime-two-checkpoints.json	ad1f7b7eb9dca7e7c9b3ccd38a5937f078211a52b9c817e26626aec1a77368ec	590	supplied input
+supplied	scenarios/75-stopped-latch-zero-counter-at-finish.json	53880939346e7f47c24874626af5598d9da13aa78951e5f4b39419100951c2ff	938	supplied input
+supplied	scenarios/76-invalid-window-on-ineligible.json	afe3e3afc16b525c262388d5dbc7ca99d0a60e0a70be9642854f667fbeb8042f	386	supplied input
+supplied	scenarios/77-new-pair-at-conflicting-horizon.json	89a12ac42763adc72013144048edea8e7b2a03c5e7ac249385cff5fda852cdbe	810	supplied input
+supplied	scenarios/78-finished-after-retrospective-evidence.json	eebbc7e90d640e764bf916ad196d6b122792708b2663749a361c3b58597807ae	910	supplied input
+supplied	scenarios/79-malformed-container.json	8f10595e71b29d17456623100164eb55e231ae1c385b0b254915657fd74683af	385	supplied input
+supplied	scenarios/80-terminal-before-checkpoint.json	eacd526499d812d64ce712b51ea39966c11d323db76bd46b53a5d6a05a4bf106	488	supplied input
+supplied	scenarios/81-finished-after-late-record.json	733b0b33e603bea378070daff2d1a11253d6bca73ddd45af61d43e71c9568c5c	1002	supplied input
+supplied	scenarios/82-finished-after-tail-only-retrospective.json	9e38173a6fc1893d5871411ca64ebdf55c91e24c1dd09dd457ce4d7bb604bd6c	1155	supplied input
+supplied	scenarios/83-finished-after-checkpoint-schema-fault.json	b9b814aab03f252aedb3097799bd5328a3c7a8565b2cce6a18d3cdb656800d82	997	supplied input
+evaluator	stream.py	d54212932eee3dc44761db1f62a4e53c18b5a1b5200d1b0651b0a4e11c8a5d68	16336	authored by writer B; Claude Sonnet 5.5 (claude-sonnet-5-5); unchanged since r2 evaluator
+evaluator	waits.py	37821683bfb1780ae0a5354f945e33ee90e26fe8f72b6879e3b031c3ce6d5ffc	16819	authored by writer B; Claude Sonnet 5.5 (claude-sonnet-5-5); unchanged since r2 evaluator
+evaluator	fixture.py	328460ab6efa72c07b3597109d9ade8215e61f6257ca9b2faeff9d1e22a2e915	17083	authored by writer B; Claude Sonnet 5.5 (claude-sonnet-5-5); unchanged since r2 evaluator
+evaluator	ckpt.py	e4ecbd5c702aef5df5c260416c6e038f7f732b4a07db18dc1016808ab3db3221	24967	authored by writer B; Claude Sonnet 5.5 (claude-sonnet-5-5); revised for r3 (r2 sha256 33e73c50db9c134c0571651543f26045553fa7044d21b58c7a10811af6982711)
+evaluator	acct.py	804b5423848ce7b878101b5aec6ea36983f366378e732f95c32191938e4587be	14612	authored by writer B; Claude Sonnet 5.5 (claude-sonnet-5-5); revised for r3 (r2 sha256 1440144c57abae295d6681056f4bd0e24cb9135cebe24c517ac8db248646d599)
+evaluator	asof.py	5aa1a4f08246d5c378f114a17a529c3b3a60afb3d47ca0859694bf8e8eb6e665	29365	authored by writer B; Claude Sonnet 5.5 (claude-sonnet-5-5); revised for r3 (r2 sha256 0cd8bd58de1441907f4ff6952d58a1ba1d9fba01b9d2c564f685f674291aacaa)
+evaluator	run.py	9686e04f39646291e18e6c38af5e2907ff818900b60c8a80163eb13e1b967878	863	authored by writer B; Claude Sonnet 5.5 (claude-sonnet-5-5); unchanged since r2 evaluator
+evaluator	check_outputs.py	6fc9d6b446e065034e409ce2860176a20d0ddf106f5eb3688232529d068c1eee	7465	authored by writer B; Claude Sonnet 5.5 (claude-sonnet-5-5); revised for r3 (r2 sha256 04803808a7d50d11bfba588595052768a8ea40baa3eda6f1bc055ddc05831a3d)
+evaluator	check_props.py	7309c9803a228b61590e51e54aa5d01085b5b5446e1429af1fe2074e3edd5675	6131	authored by writer B; Claude Sonnet 5.5 (claude-sonnet-5-5); revised for r3 (r2 sha256 fcff23cb5fd15216502e5a61795f4f3cde5d8cb653494f5ef2c655fcee001be6)
+observation	observations/01-stop-bound-call.jsonl	ac4e77a2589988d2751fb0fe8a1b7a208f30132d1e9e167a5503f420ab1cf3fa	669	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/02-finalization-record.jsonl	2087b606d5cda605a1992d9a1d1293e66ff1539d873c6c6db5aea05dbb55b446	673	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/03-wake-sample-one.jsonl	74aa5a7fa8629ef111351f67a0f2c7184fd3363b7d1693efa07271a8b9ab5980	661	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/04-wake-sample-two.jsonl	9a08da808aef7ea7055e0011ac3a1307f209b8b1288d1d0f3cc670747ebeffed	661	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/05-finished-tail-word-a.jsonl	eafd7199192825c3420c84388a86816ac8d6349339213908626828f09d78cf76	2733	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/06-finished-tail-word-b.jsonl	0317b5dfdb24e06f78b5a3926a0b2ce3c1afe91d47a9d9eaf18f92e9561d582b	2734	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/07-earlier-checkpoint-140.jsonl	53e84c1ee4560c4770012d805e0d959ee9fc84ce02022ea6a85230b9d85f3dc3	4346	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/08-earlier-checkpoint-200.jsonl	2fac3c128aed1963e9d6d40c6f4bc3db9fc6a25da6876f91de6b6d515610f89e	3202	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/09-d2-call-across-w.jsonl	eac21383507f4f3f3d194dfe9add4dc7eb5f268db5010b26dcca8936a2041242	2765	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/10-d2-call-over-store.jsonl	3cd685cb2d72727629c9f9d111aa78c0ead5352e862063302e324275510f838d	3190	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/11-d2-late-kind66.jsonl	edb366978d87cd8b523149c95e45c621a79ceb32c745054aecfc1f4c2125bab9	2773	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/12-d2-late-kind61.jsonl	19118b60e5940772d03274484ed1746bb9e344792d45a9aec0f9e953e09a8bc7	5248	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/13-d2-late-kind68.jsonl	e7858fa0b51f4addd1ff7fb7a157b1c8a93474d9bf360ad090b5f822fa7b8372	2620	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/14-d2-first-store-anchor.jsonl	57d4c6d199c545f10a9d7aa679f9a431d16ad850d8024bc333e9e1938d63595f	4123	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/15-d2-new-lifetime.jsonl	73b366b25b79a369d755546b829257e25a57fc02a85d8442c5e8e5939055c5ad	2892	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/16-d2-equal-stamp-snapshot.jsonl	48ac2880e20510c9cc72c02293564e7af1cf6f2a88831b88854dfb6555b0913f	2297	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/17-d2-store-across-w.jsonl	9ad620fbe2daa4508ddccf9530f21611c2d3e862ad29e5c6db8806b54bae8b55	3792	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/18-header-only.jsonl	56a0be1eb8b5a2d063f5efc19b9cfbbc2eea9a0da452b0e2b138099bceca22a3	673	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/19-data-without-checkpoint.jsonl	1838f7c382958e75452b62b6e490312e073088e5d4f92a4a2a7a9c8bcff14f2a	685	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/20-empty-checkpoints.jsonl	4613313609ac291cb9d68f6481576ae10de80b1ac14d6d8fa656f2653ccf02eb	1926	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/21-equality-before-frame.jsonl	054c11173afbdc9ec78d1e2192cc9bbdcb110b32c3472890265ce864dac66272	2513	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/22-equality-after-frame.jsonl	2edd81c2bb70cdef1860735440e276437863873f06e1769a4340e0ffd2aefcbd	2510	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/23-late-record.jsonl	f0832c649f8b77b52f40dd8a26a93d5a3e783f81b3235d21253f4a1eb34fb0fa	3291	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/24-sequence-gap.jsonl	e6d19d1eda6cc105152f3ee375af407d20f3d5e92ac328108c0f2e7b3d0be444	718	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/25-physical-reordering.jsonl	ab3891e3668cbecea234345d75f4b8b7cacb3b155401fedacc909469a18c84d1	771	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/26-unsequenced-tail.jsonl	77261ba4022831a7de47055836f4d70c426d333148d32f34451f747eba011f04	768	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/27-diagnostic-lifetime.jsonl	d9c967df5b898b0f00b74c968e70581a5b42ef96675b18c2c9844aac3598d8a1	772	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/28-first-store-open.jsonl	2bed8f4045316bc087ed9c103f982fac7c2f80d20074d5fc5fe64073d9187fc8	1336	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/29-store-closed.jsonl	591cc317f1db72757aacad5cfcc471f6661460c9f18c78a3a414f007e76cbaac	1214	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/30-redundant-open-store.jsonl	e4ce7874da4d6ff456a3f2dae7cb0b8433a9de81c11b0967d02d1a1546d1f00f	1287	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/31-later-markers.jsonl	f6ce1c7627fdc1ee5cb39b85abd3b080dfb1bdd7543361bf3b92909a4c03e0dd	3713	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/32-zero-duration-call.jsonl	292aec75d1629b3498fd09bf7fcd08ef984831c79f576d593e1044fe17b71b5c	3699	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/33-exit-boundary.jsonl	6a3cc6988ee5e99f2a8c9902afdd9e482f27841c845fca559d02c1ef58bbfdc4	3716	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/34-pid-reuse.jsonl	2ea1aeba22642f4668cc25826c43ce6514f0902cc1652bc5e2954c18dcc73e4e	1403	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/35-zero-snapshots.jsonl	6d7b2521a6d67e2b7ccf28fccb7c66ccbd1fcd62bfd10179e9e1e04abe202b9d	766	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/36-snapshot-conflict.jsonl	a2df9ef21b235b1dae591f90d360e0dc2f85d95a869e2acafb0423898a481ae9	788	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/37-total-regression.jsonl	a2da0e979d3333ca73f18f1493ba6265b6fdc230bb359dacb362289a827f290a	786	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/38-offcpu-over-segment.jsonl	3f88744034c6d0dbf842f0f527410ffdbe88028936bea4a25f09ae2eca132ae1	795	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/39-window-cuts.jsonl	be3eb32003271534ce31ce97716841576af86f99b0405a46664bf9b9a8b738be	763	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/40-nonzero-wake-baseline.jsonl	e26b94c6ec5cde4543c62e06e07f1a376eaf1d06994a6f443d1db55406e9f614	773	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/41-unavailable-wake-sample.jsonl	ca97bdb0297131602530e1999ef2f5608d412bbf85cc383e6ab55cd18e758892	2345	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/42-unavailable-wake-baseline.jsonl	c3093eb1cb4ed82e15827f424c32cd49216ca3dcb7374ce21d22db0536625066	798	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/43-restored-wake-sample.jsonl	667542ce00a16788e92ea196ac5de0ebd683061c65570f50f15cc0c6c966251e	4057	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/44-positive-run-counter.jsonl	f6020f5692cdcbcc76d5c037b9e2e75bbb9c34d4fdca00fec763ed44b4354d77	2336	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/45-persistent-record-loss.jsonl	066d2358d1bbf8cf848416acdcddc845b7c1a852aba7d7cd37058e9bb79637ee	1587	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/46-incomplete-then-clean.jsonl	581d71eb7ddfc80b79d72764aa1056fd4d7e2c7cc81d3938c0aa2109236aad8b	2751	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/47-failed-barrier-audit.jsonl	3194f1c21df5cb4dc6ad9df2f513e76c617a3dbe147dce113f2889c65b743815	1343	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/48-final-close-error.jsonl	a9981063c0655280f82d1f1d93a99331592dcc21f583c352dd4b1e4d7f113173	2198	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/49-terminal-without-final.jsonl	567ffefc20e0b4be8f039f6943eb7acb344491e75a15d89625af290f65d9c85f	1991	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/50-unknown-final-writer.jsonl	cfbcc9d6f60c4cd9b44c765a533d2b01c103478ef77fa7e5228c676cbb1a9c6a	1314	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/51-unqualified-finished.jsonl	3d75290736bfa1cfc8aeaba1496d464ac68d268ec866fc61c95bc760344dd4cc	1219	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/52-open-call-at-actual-stop.jsonl	eb8b38cdcd7d7483de9336bc8cb289b4aeffc2e204c72930240562c85f609fc4	2802	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/53-open-store-at-actual-stop.jsonl	f96989d44b823351b46a867d95b864d2db2bcd83a3a78b8159e4c042bb065961	3998	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/54-source-closed.jsonl	c5f2fbe0635751572c3b6a327001345656707bb2ffab55ea1a74a5a11bb07853	757	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/55-source-live.jsonl	b9c40da2e4583ac3326d6a63a874ff0826b2799e896273ffb6882c44683c54d5	743	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/56-source-unspecified.jsonl	c2bbd534877ca7cc507a0f3c20969195261d8f45ee1ec08e2318e97585725d17	770	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/57-torn-tail.jsonl	c301d88f2d9bb2b11851781549c02bbcb5b63510cce3a8ba1f9f23787873975f	1518	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/58-corrupt-tail.jsonl	e8f324ce2e0b21d555f01705b3ea96b188b8a6cf5e088f361f84e6e6c853d744	1534	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/59-hook4-pending-mask.jsonl	28044d00fcc4da74f8ece08d9ac99aa548b3baa1a75599943955102147250097	1260	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/60-unknown-and-bounded-calls.jsonl	ea876846f81d01a17c1a4865421a0c84b21f6ce2036a0c25f60269a4756daa3b	1766	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/61-invalid-windows.jsonl	44240853debe984d33b64be3294fa4a019370eda227c4093dd7969249c51fb25	640	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/62-large-integers.jsonl	2bc6b4ae815f8878f34e28825c3a6f5d00eaf4d5889eb47ecad2c0f9506ce4dd	805	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/63-three-silent-lifetimes.jsonl	2e344d79029e060ce6823f0db3b486d150e4ed0dca9491b37460ee44e4a1a6a8	3090	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/64-positive-counter-at-finish.jsonl	04018edeae56f72f9c85b36f6286e27fd13c320bfdb32ca8b18ce64f475e46c3	2310	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/65-unanchored-late-kind61.jsonl	847f78d40c83cfc1de4cfd772e1257d5afc69d68307bfc0fa06d44ef4b6b23b1	2294	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/66-pointer-loss-counter.jsonl	e5fdf1a9ae1513a9ad6ae9486dd31b09228f3dab6ea17aa9cef83948b470f825	2107	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/67-clean-after-persistent-failure.jsonl	59e0ec9f5f863a601ec6e1fee0a4b12780d1e4dab4d0e4aa21522e2060cc756c	1616	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/68-final-without-terminal-live.jsonl	15ca53d2d91d6f5be9a396de862589eb3c540765d68b4605b64525bea94dc7c9	1418	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/69-anchored-extent-over-final-wait.jsonl	72fd1cacf04ccd815b34d48f9bf4188e1d6e11627cb1ce65179403fc04af5371	3351	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/70-identical-pair-at-horizon.jsonl	558ebc4272df1dee200026551e82d7b202a028a43031b9385576bf8f31308995	2792	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/71-pid-reuse-across-checkpoint.jsonl	f11c9510747ed18cdbe37dda716025d9eb3da89609cbd63e12fad662b0c5f5b8	2460	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/72-open-store-closed-by-other-word.jsonl	a18a163a955d5ef6b2b5a0115086178f59fead89aca5e0817eaedbaa2e096a68	9095	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/73-horizon-inside-segment.jsonl	8c16ad0a3ff5a9b6962cd9a9ec2e9fa080254400cc7ae15f053b25e2a70637e6	774	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/74-exited-lifetime-two-checkpoints.jsonl	7aeb99bb664a319460763c23188fce254b0118b1fd4ec2762980021ed5e6a4a4	3630	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/75-stopped-latch-zero-counter-at-finish.jsonl	3a3d181eb68957842fc97df9f85bb00a0f84f8bf6a91825b128566201f5ed3cb	4730	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/76-invalid-window-on-ineligible.jsonl	7bc47fecc726b7ece9e15d2bd13d77f3b6160afd44050ae2fdb42a24633f9709	682	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/77-new-pair-at-conflicting-horizon.jsonl	65b659f0f003f673450606aff62ebf52d79c4c850d721cb34c093a134805d4d0	2871	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/78-finished-after-retrospective-evidence.jsonl	45a4b8b465e8370a4782be9c3f419902ae066444bce67a5086e0f92dbacfce48	7106	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/79-malformed-container.jsonl	724f80c49b1fec5e60e93bed252a06a616dcf21e64a2476ea14a87ca784c3d71	1364	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/80-terminal-before-checkpoint.jsonl	76d9b66b89edf5cc842638028552b51d76a9e202ca8d502948ca890a04c0f846	2828	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/81-finished-after-late-record.jsonl	6beec8bfc623bec64e070be558458cd39d71a80159fe86ae7f967b5d6a7398f3	4302	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/82-finished-after-tail-only-retrospective.jsonl	6b2c4e90414e17b1f3be4fb395134f2fcf407fc978611842ad94213f4c2270bd	6388	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+observation	observations/83-finished-after-checkpoint-schema-fault.jsonl	3e1aff51e649923c5a2a120a33347e23f8be560006af99357d9973b7d22e5373	4101	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/01-stop-bound-call.jsonl	1ca4ec7e9f3e9d3197c744c4ff5630332b20d7d061e2712e9ffd1b15b2d32ca6	355	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/02-finalization-record.jsonl	3d45e2e0e4d37c23ed2edf31d8998129737b1a23ecde87258b05060c8877f0da	359	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/03-wake-sample-one.jsonl	e44dc4b19ab2979103b03232b8e746d5ae3c29921b6da2c3655c136fd4140d6d	1860	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/04-wake-sample-two.jsonl	76d099866692750da9869c9a3dad680c10b76078443d9b3062b875481e458eff	1860	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/05-finished-tail-word-a.jsonl	f675e534e09579b53fa020e670eb30e4f8a4952bd2a1295a0b8404b5ea646752	25841	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/06-finished-tail-word-b.jsonl	89daaa36679b34aa30a638bbbb55af0ee26008c3f4e03c49300177da379a285e	25847	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/07-earlier-checkpoint-140.jsonl	a763f7ea88e44dd2469cd964e83f6701c05147ca0750b2197db6bb04169ae14a	16089	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/08-earlier-checkpoint-200.jsonl	66e63021c18c1a1d14129b9ae540c090f1b0a9a0df3461950226252d9e1324dc	10689	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/09-d2-call-across-w.jsonl	09b2fde059f388da6a8b41832a39229724322e0b2ffd5a3cad53eedf7bf66e03	62806	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/10-d2-call-over-store.jsonl	27d9ba7a527a9dcd2ee6504f6b2998c0e78618f32dc9fe531e03e1b7bb4856cf	20006	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/11-d2-late-kind66.jsonl	01769e971a114575aef18f573bd4b66ccb7996f2a75fbe8bb217cc39ea201acf	37453	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/12-d2-late-kind61.jsonl	6f752073dbd8083392d941c04dc97a4cf566575f7355b856fd0db1c63ebb0794	66441	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/13-d2-late-kind68.jsonl	3ef1dbe389a41d304290819ff9d712ef8b62b108347f07103fe11ad828c0b8ab	11268	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/14-d2-first-store-anchor.jsonl	15eaa0657dbd9fab3f2368ee599a4943f38443797677d5f08574fa031b249d82	23176	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/15-d2-new-lifetime.jsonl	2f8f3a144a6f8376a845c619531eb0865274ef9b453454c429205c5cfccb905c	42729	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/16-d2-equal-stamp-snapshot.jsonl	6e69a67d4f93e191b08b103470ff68b1fae54a7a6a1e5d71a6ed0b8c25d54e9f	16902	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/17-d2-store-across-w.jsonl	9e3943fd067c84b0c8563e33064a122907c93255ea005f482bd11c678bfacbc4	42095	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/18-header-only.jsonl	27cf3e1dbc25aeedab246230730302a53be011aa420fa52600b53836f0ad5266	364	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/19-data-without-checkpoint.jsonl	87cc90fb1e7df55d46db247484580ee26bb9a9fb0efaa8fe0eced9e6309170cc	376	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/20-empty-checkpoints.jsonl	1f6d4b64575f04ab8a16908478e24ff892533ea54181a6ef25387016c7255992	22475	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/21-equality-before-frame.jsonl	aaf52c1804c1feb8a06b575e5fe5c543dafa161d23862fff922ebe0efd3c892a	24932	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/22-equality-after-frame.jsonl	bf654a79b7e748b68721dfae482ba8d0beaa814a8aaa95b9ecc8b5eb046e900b	24923	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/23-late-record.jsonl	d1b83d311a7604f0f0184935a6c2e2202ba07885735df1efc65b3df55e6db5fe	6323	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/24-sequence-gap.jsonl	ff5039c319e5381ce69a1ae6186119378f5a9c7e6b3610f6a6fe1df3da40792f	360	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/25-physical-reordering.jsonl	7f9c6fbd86340733c06df8d90c7c081be165ec4d442b97fb637f116f3189a784	8072	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/26-unsequenced-tail.jsonl	4ecbc4f9681dfa49c03042e9005e9f210d7ab6519fc9511e09ca9ed9f8e23f5d	8063	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/27-diagnostic-lifetime.jsonl	d4fb94c3e552f82fe75e6ccb720d02517aa30908ac64bf34eb9eaec6c2020661	3578	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/28-first-store-open.jsonl	630f6f9e4ba3c2ca7c2787c14ae7b3cd27e99c473a1ba363252efd11eeeb9376	9595	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/29-store-closed.jsonl	cc216ae5f623a10622f7a365931f2d642de9b459d8f3b3a09229a96d5cfc84bc	14294	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/30-redundant-open-store.jsonl	12cb19d297b2499cc17cc5e6e07f27906a5f57c24c9f55786629f7c53c378be2	14666	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/31-later-markers.jsonl	95d82fe1469d4d1c2f3e42854a8894d0ef6b37eab47e4532a281ac55e97b76c2	27815	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/32-zero-duration-call.jsonl	c601ddbb9cf3be4547d9ff558062f628efbe870b88c8997158ecd0299a3a790f	40887	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/33-exit-boundary.jsonl	98593545bc3c4f76cbd91b471dcfa04db03537f067579b1c588001641b19943d	39090	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/34-pid-reuse.jsonl	0c85b7101e123dff37ae97bd079f507fa439c55adae4f179d19d38be372fc21f	19124	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/35-zero-snapshots.jsonl	f1c8b468dd7cd5d762fe67cb28911c3e8b928af74433dccbac8af4365fc5aec6	12029	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/36-snapshot-conflict.jsonl	3ca8a9ceb9d35ee82ab20e8bf1f7ecfb32fac45e477d974a4f0a76ecc9d078c8	12194	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/37-total-regression.jsonl	7d668e69a6e921ee29c034dede7a0bf75b28c10c605770d55c86503c20e518eb	8301	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/38-offcpu-over-segment.jsonl	c68f7319fb8d223902b0dbef55aedac651a4923827753e1d426d05ca1e997f75	8343	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/39-window-cuts.jsonl	b806286b4788e624ff9a45f82ed88d7181c2e68327cc251654928aaaa82b8b43	22268	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/40-nonzero-wake-baseline.jsonl	5b586a8c9cf36f84ea8ad4958b3a582f3fa9bb6fe8b7e589a6f54f61215ed5c0	8241	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/41-unavailable-wake-sample.jsonl	9d8553c34c3193c77adadacb210f4be93c247dd0232879f573a7ef7da84c7a80	48214	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/42-unavailable-wake-baseline.jsonl	825a55ad378833f5d9f4c1f15ff26b0fc5e93d65644fba55c2e8d4c7de49fdf4	8382	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/43-restored-wake-sample.jsonl	d085ea8d2ad3cb102d44b968d449dd3a633ed0eb6950941db8f7c5ebe1f2344d	27204	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/44-positive-run-counter.jsonl	21f170114c2a96537ee45a2b8f72c47b529ee439cb2d8e5a769f773a7577ccaa	37143	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/45-persistent-record-loss.jsonl	e15e7f6d2c218d6a4e1b8d3cba15f8bb262e80e6e5fc36b6342d4f83efcd5aee	16194	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/46-incomplete-then-clean.jsonl	db1f2a2e6eda36c00be03707fa146538ae50a25f5fd66e2442e6de7662110548	19382	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/47-failed-barrier-audit.jsonl	7a518cc9dd7f80d0a4f98c48482436202efc26c54751a3f335f0252e7b2354e0	3768	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/48-final-close-error.jsonl	e871b0effc95cc808999ad914356c5b8170e9b2197f29d65edf102cddfed2109	8458	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/49-terminal-without-final.jsonl	7dbcc13c49c6721f72ba0e2d8a24d2e35e7488bde9c159eae08b83ade33a64a4	4165	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/50-unknown-final-writer.jsonl	33f0f4d5511a7780a7bcd66c955a6a0ac2a6f1e5d0bda7f8e636907f6824cada	2275	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/51-unqualified-finished.jsonl	01d0cebcab196edb8f8b6fcba66b88551c4f4adc4955740e8f3f056b2f09ef78	13830	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/52-open-call-at-actual-stop.jsonl	4b27b06a08eb769d6015a56dd270196f7c9844053ec216dc9ae854ea72d16fb6	24352	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/53-open-store-at-actual-stop.jsonl	d907a7ea2d6e47e55b104aa7a33d5116ca17a6b83dd29d281f853e68010956e4	41351	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/54-source-closed.jsonl	fcb8346ffc51c8d761d0ac9c53c7543b88446aab8daa2b4d5bce0a32fbb90546	4032	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/55-source-live.jsonl	ef82bca1a901f6d740cc5e7e0b20f01157ed8100813e25a7baeaf8ea51f27be3	4030	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/56-source-unspecified.jsonl	4b56a71ac56d9bf1b9ac8b96a02e5233f15db24eb4d77b79f8bbc05f5af3eb3b	4037	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/57-torn-tail.jsonl	29dbfa3e499ac75900251a05e7dc5beac1dc9f258fb0634e213065b6bef41486	8056	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/58-corrupt-tail.jsonl	e8d09402c9daa38c18f31db955498aa88f1881af3db19db704dded9fbbf94152	8062	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/59-hook4-pending-mask.jsonl	f20c479e96745d814dde301e9bd7e2f3d52114eac0344d5b5c7289896c99d140	14575	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/60-unknown-and-bounded-calls.jsonl	d865a215b87ecd2d7d49c5c9040dac6dbbd685b671b724756df7f32d74902928	24417	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/61-invalid-windows.jsonl	3e14c8b543fa0df1a289908e2da370dc41a3cf77d19e8ee8ac23a027675aa82e	4720	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/62-large-integers.jsonl	6768662795cd80bdc277480c8c0487f18996bb22c7985e7ce3b68d3b7387bd27	8577	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/63-three-silent-lifetimes.jsonl	55e845ff3d97d75ceb70a3c033a743b0bef61563d426acb88ab0f9fe0357312a	49117	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/64-positive-counter-at-finish.jsonl	f2025b9e8a4660632126da05823ce26734f6776fa3f233081619e79a7b1a450a	48543	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/65-unanchored-late-kind61.jsonl	85f4decb1641f49ffd40848d24f85db52507fda115185fdf97762f5829daf884	16936	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/66-pointer-loss-counter.jsonl	505af527528be98a0ad3fe87d723a1b7af91c16317e16a62db9f8bc36b07dc31	4134	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/67-clean-after-persistent-failure.jsonl	67b682be73a33596aa2b8c6e88afd6574ed985c96f0271ab2fb2ffabe4230229	4417	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/68-final-without-terminal-live.jsonl	ef506ce73f1c78e5821f830759f199b4b77423bcc31c91bd93f9cd2819d8012f	4433	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/69-anchored-extent-over-final-wait.jsonl	09fc1bf8b39a2cdbc3672e5b505cd5ad84015e341d4de587e34820b3a6d38518	21444	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/70-identical-pair-at-horizon.jsonl	854d00e0b42068a2e1a8d1a2fc6e1a7d5e29e0996150a9fa7e52e0b085523ae9	25339	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/71-pid-reuse-across-checkpoint.jsonl	d034732f00c0093ee0a60e10198476ce9c231fcfe80b743bb46e63aba3326145	27814	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/72-open-store-closed-by-other-word.jsonl	40a8d07014bda77e25a79109aae4fa6bd367c95e487ebdc465762d7965e7b779	90319	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/73-horizon-inside-segment.jsonl	26cbe46977e4cfbea41ff940bab44a593bd771b5f420cc5d5adfade6bd5fefee	12098	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/74-exited-lifetime-two-checkpoints.jsonl	3ad5ab2930b42ba88af1474a81369bacc6c1725584fdbf099e74a4a03fc308b5	27400	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/75-stopped-latch-zero-counter-at-finish.jsonl	a2bd8f4b5d970b5490a9d6d3fe865a4c20c10c7916bce65307800836382acf62	73649	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/76-invalid-window-on-ineligible.jsonl	2cb93fa8e27ef99fec7783559647e0daafb88a7f2c91d53073906306d16c22a2	738	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/77-new-pair-at-conflicting-horizon.jsonl	33597a4c82de294d38436c0276c457a5af6ecc7e858e861b772ece25959bce73	25922	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/78-finished-after-retrospective-evidence.jsonl	36dc79d678a298cb2824d1db95d20c5560965ef11182f6e45a8b9d48fb0fad37	42129	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/79-malformed-container.jsonl	8d4df16d09d140785a6d440c83e31f9f55cb64b7b5ba606c0b4e5addd3ce0287	1492	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/80-terminal-before-checkpoint.jsonl	322e2558840c605e2442fd1b54a176b06f29e62c95ea582a83bfd8698e1aeaa1	5015	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/81-finished-after-late-record.jsonl	a4695ac96b088d4a8f8ad12e77dbea0b698033c3755ba5a152f54f0240f58a6f	21612	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/82-finished-after-tail-only-retrospective.jsonl	439b9c42c28ab78026f495261da58fa3741134463070ba9a7699b1c4a41b36bc	41686	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+answer	answers/83-finished-after-checkpoint-schema-fault.jsonl	fb3f5018ab07998fe8b5df2e2893ec3c6901d2f993b59db25e1fd4bc0a0717df	11301	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+deliverable	DERIVATIONS.md	1d803a56b92c3c5017482dcc1c10dafe554a9cc911c07d3f52c740b605b84207	15191	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+deliverable	QUESTIONS.md	fa24b6fd8c0601d3648fb59cbf48c46fbc958ec70ad7d120ece2fc3413af7a17	4196	writer B; Claude Sonnet 5.5 (claude-sonnet-5-5)
+writer	identity			writer B; Claude Sonnet 5.5 (claude-sonnet-5-5); evaluator revision: r2 evaluator revised for pure-asof-v1 r3; run.py -> check_outputs.py (0 errors) -> check_props.py (0 failures); hashes are provenance, not pass status

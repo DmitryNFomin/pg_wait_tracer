@@ -1,0 +1,30 @@
+{
+  "id": "83-finished-after-checkpoint-schema-fault",
+  "description": "The checkpoint payload's W is replaced by zero while subsequent DATA and FINAL remain present.",
+  "container": {
+    "id": "83",
+    "description": "A checkpoint with a modified W between process DATA and finishing evidence.",
+    "blocks": [
+      {
+        "type": "DATA",
+        "records": [
+          {"kind": 1, "pid": 7, "seq": 1, "flags": 24, "ts": 100},
+          {"kind": 1, "pid": 7, "seq": 2, "flags": 16, "ts": 150},
+          {"kind": 1, "pid": 7, "seq": 3, "flags": 16, "ts": 180}
+        ]
+      },
+      {"type": "CLEAN", "W": 200, "set": {"/W": 0}},
+      {
+        "type": "DATA",
+        "records": [
+          {"kind": 73, "flags": 16},
+          {"kind": 78, "flags": 16, "ts": 300, "end": 300, "pre1": 300}
+        ]
+      },
+      {"type": "FINAL", "close_status": "OK", "write_errors": 0}
+    ]
+  },
+  "snapshots": [2, 3, 4],
+  "windows": [[0, 300], [100, 150]],
+  "source_disposition": "closed"
+}

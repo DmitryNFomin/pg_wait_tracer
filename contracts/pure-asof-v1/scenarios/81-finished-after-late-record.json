@@ -1,0 +1,29 @@
+{
+  "id": "81-finished-after-late-record",
+  "description": "A point stamped below the checkpoint W is delivered after that checkpoint; snapshots end at the checkpoint, after terminal DATA, and after FINAL.",
+  "container": {
+    "id": "81",
+    "description": "One checkpoint followed by a process point, terminal DATA and final writer evidence.",
+    "blocks": [
+      {
+        "type": "DATA",
+        "records": [
+          {"kind": 1, "pid": 7, "seq": 1, "flags": 24, "ts": 100}
+        ]
+      },
+      {"type": "CLEAN", "W": 200},
+      {
+        "type": "DATA",
+        "records": [
+          {"kind": 32, "pid": 7, "seq": 2, "flags": 16, "ts": 150, "end": 150, "val": 83886081},
+          {"kind": 73, "flags": 16},
+          {"kind": 78, "flags": 16, "ts": 300, "end": 300, "pre1": 300}
+        ]
+      },
+      {"type": "FINAL", "close_status": "OK", "write_errors": 0}
+    ]
+  },
+  "snapshots": [2, 3, 4],
+  "windows": [[0, 300], [150, 151], [200, 100]],
+  "source_disposition": "closed"
+}

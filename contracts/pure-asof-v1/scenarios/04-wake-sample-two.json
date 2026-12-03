@@ -1,0 +1,1 @@
+{"id":"04-wake-sample-two","description":"A checkpoint contains a missing-wake sample of two on the first CPU.","container":{"id":"04-wake-sample-two","description":"One checkpoint with supplied missing-wake samples.","blocks":[{"type":"CLEAN","W":200,"set":{"/missing_wake":[2,0]}}]},"snapshots":[1],"windows":[[0,200]]}

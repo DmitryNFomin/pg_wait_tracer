@@ -1,0 +1,1 @@
+{"id":"66-pointer-loss-counter","description":"A CLEAN claim contains a positive unknown-pointer assignment loss sum.","container":{"id":"66","description":"Counter evidence without an extent record.","blocks":[{"type":"CLEAN","W":100},{"type":"CLEAN","W":200,"set":{"/loss/3":1}}]},"snapshots":[1,2],"windows":[[0,300]]}
