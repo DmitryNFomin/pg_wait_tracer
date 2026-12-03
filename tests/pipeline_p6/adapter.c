@@ -1085,7 +1085,7 @@ static int p6_live_fields(pgwt_life *life, const pgwt_life_cut *cut, pgwt_waits_
     return 0;
 }
 static int p6_append_queries(pgwt_life *life, session *batch, pgwt_waits_memory memory,
-                              const pgwt_a_window *windows, size_t count)
+                              const pgwt_a_wake *wake, const pgwt_a_window *windows, size_t count)
 {
     size_t differences = 0;
     fputs(",\"accounting\":[", stdout);
@@ -1093,7 +1093,7 @@ static int p6_append_queries(pgwt_life *life, session *batch, pgwt_waits_memory 
         buffer actual = {0}, oracle = {0};
         actual.memory = oracle.memory = memory;
         pgwt_a_json aj = {&actual, json_write}, bj = {&oracle, json_write};
-        pgwt_life_query q = {windows[w], {"zero", {true, 0}, false}, "append", w};
+        pgwt_life_query q = {windows[w], *wake, "append", w};
         pgwt_a_cursor cursor = {batch, session_rewind, session_next};
         uint64_t before = life_work[3];
         int rc = pgwt_life_project(life, &q, NULL, &aj);
@@ -1195,7 +1195,12 @@ static int p6_life_history(bool append_windows)
             free(delta_records);
             full.ctx = &next.source;
             reached=false;
-            if (!rc && step == PGWT_LIFE_NEEDS_BATCH) rc = pgwt_life_rebuild(trusted, &full, &next.cut, &candidate);
+            uint64_t rebuild_work[7] = {0};
+            if (!rc && step == PGWT_LIFE_NEEDS_BATCH) {
+                p6_work_reset();
+                rc = pgwt_life_rebuild(trusted, &full, &next.cut, &candidate);
+                p6_work_snapshot(rebuild_work);
+            }
             bool fallback_reached=reached;
             uint64_t candidate_rows = life_rows;
             const char *candidate_reason = life_route_reason;
@@ -1235,6 +1240,7 @@ static int p6_life_history(bool append_windows)
                 printf("{\"route\":\"%s\",\"retained\":%zu,\"peak\":%zu,\"work\":",
                        step == PGWT_LIFE_READY ? "READY" : "NEEDS_BATCH", retained, peak);
                 p6_print_counters(work);
+                fputs(",\"rebuild_work\":", stdout);p6_print_counters(rebuild_work);
                 fputs(",\"refresh_work\":", stdout);p6_print_counters(refresh_work);
                 fputs(",\"full_replay_work\":[",stdout);p6_print_counters(full_replay[0]);fputc(',',stdout);
                 p6_print_counters(full_replay[1]);printf("],\"full_replay_output\":[%" PRIu64 ",%" PRIu64 "]",full_output[0],full_output[1]);fputs(",\"full_audit_work\":",stdout);p6_print_counters(full_audit);
@@ -1256,7 +1262,14 @@ static int p6_life_history(bool append_windows)
                 phase="live figures";
                 if (!rc && !next.cut.finished) rc = p6_live_fields(candidate, &next.cut, memory);
                 phase="window objects";
-                if (!rc && append_windows) rc = p6_append_queries(candidate, &copies[3], memory, windows, (size_t)window_count);
+                if (!rc && append_windows) {
+                    raw_cursor run_raw = {0};run_raw.memory = memory;
+                    run_raw.records = next.stream.run_records;run_raw.n = next.stream.run_record_count;
+                    pgwt_waits_cursor run_cursor = {&run_raw, raw_rewind, raw_next};
+                    pgwt_a_wake wake;
+                    rc = pgwt_accounting_wake(&run_cursor, &memory, &wake);
+                    if (!rc) rc = p6_append_queries(candidate, &copies[3], memory, &wake, windows, (size_t)window_count);
+                }
                 phase="range closure";
                 if (!rc && append_windows) rc = p6_append_ranges(candidate, batch, memory, &token, windows, (size_t)window_count);
                 printf(",\"query_mutant_reached\":%s",reached ? "true":"false");

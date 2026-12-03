@@ -205,3 +205,9 @@ APPEND_FRAGMENT_LOOP = {
         pgwt_a_mutant_reached();'''),
     ],
 }
+
+RAW_AUDIT_RESCAN = {
+    'name': 'CONTROL-horizon-raw-audit-rescan',
+    'before': '        out->identity_equal = out->identity_equal && now->raw_check.identity_equal;\n        out->preserved = out->preserved && now->raw_check.preserved;\n        out->first_direct_ordinal = now->raw_check.first_direct_ordinal;\n        return 0;',
+    'after': '        pgwt_a_mutant_reached();\n        return compare_raw_complete(trusted, candidate, out);',
+}

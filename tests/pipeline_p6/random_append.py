@@ -129,7 +129,7 @@ def models_for(refs, records, label, rng):
 def regression_models(refs, fixture):
     records = fixture['records']
     last = fixture['states'][-1]['W']
-    raw, _, _ = refs.S.fixture_bytes(dict(id=fixture['id'], description='Review regression input', windows=[[0, MAX]], records=records + [dict(kind=73, flags=16),
+    raw, _, _ = refs.S.fixture_bytes(dict(id=fixture['id'], description='Review regression input', windows=[[0, MAX]], records=records + fixture.get('run_records', [dict(kind=73, flags=16)]) + [
         dict(kind=78, flags=16, ts=last, end=last, pre1=last)],
         inputs=dict(writer_close_status='OK', writer_write_errors=0)))
     physical = [dict(raw=raw[at:at+64], ordinal=at//64, position=at,
@@ -149,8 +149,8 @@ def regression_models(refs, fixture):
     return (fixture['pid'], fixture['lifetime']), models
 
 
-def packet_for(key, models, base):
-    windows = rig.append_windows(models, key)
+def packet_for(key, models, base, windows=None):
+    windows = rig.append_windows(models, key) if windows is None else windows
     packet = struct.pack('<4Q', *key, len(models), len(windows))
     packet += b''.join(struct.pack('<2Q', *w) for w in windows)
     packet += b''.join(rig.state_packet(m, key, base) for m in models)

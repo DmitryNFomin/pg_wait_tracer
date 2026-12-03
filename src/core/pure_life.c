@@ -8,6 +8,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <limits.h>
+#include <stdatomic.h>
 
 #ifndef PGWT_LIFE_WORK
 #define PGWT_LIFE_WORK(kind, n) ((void)0)
@@ -1163,6 +1164,22 @@ static int tape_next(void *ctx, pgwt_a_item *item, bool *eof)
     return tape_item(c->tape, c->tag, c->index++, item);
 }
 
+/* Tokens identify immutable raw selections, including independently rebuilt
+ * selections. They never hold predecessor handles or depend on allocator address
+ * reuse. Exhaustion refuses a generation instead of reusing an identity. */
+static _Atomic uint64_t raw_identity_next = 1;
+static int raw_identity_new(uint64_t *identity)
+{
+    uint64_t next = atomic_load(&raw_identity_next);
+    for (;;) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        if (next == UINT64_MAX) return -4;
+        if (atomic_compare_exchange_weak(&raw_identity_next, &next, next + 1)) {
+            *identity = next;
+            return 0;
+        }
+    }
+}
 typedef struct { pgwt_stream_record record; uint64_t ordinal; } life_raw;
 static int raw_by_sequence(pgwt_waits_machine *, uint32_t, life_raw *);
 static int raw_by_ordinal(pgwt_waits_machine *, uint64_t, life_raw *, bool *);
@@ -1193,6 +1210,9 @@ struct pgwt_waits_machine {
     uint64_t observation_root, raw_root, sequence_root, change_root, ordinal_root, hook4_root;
     uint64_t observation_count, observation_ranks, qid_ranks, generation_offset;
     uint64_t raw_count, raw_index, positive_count;
+    uint64_t raw_identity, raw_check_identity;
+    pgwt_waits_optional raw_check_h;
+    pgwt_life_comparison raw_check;
     uint64_t hook4_count;
     pgwt_waits_optional open_store_start;
     pgwt_a_word open_store_word;
@@ -1239,6 +1259,9 @@ static int machine_manifest(pgwt_waits_machine *m)
     pgwt_waits_machine *origin = m->origin ? m->origin : m;
     struct {
         uint64_t magic, raw_count, positive_count, observation_count;
+        uint64_t raw_identity, raw_check_identity;
+        pgwt_waits_optional raw_check_h;
+        pgwt_life_comparison raw_check;
         uint64_t observations, raw, sequence, ranks, qids, changed, ordinals, hook4, interruptions;
         pgwt_waits_input input;
         pgwt_life_cut cut;
@@ -1248,6 +1271,10 @@ static int machine_manifest(pgwt_waits_machine *m)
     memset(&manifest, 0, sizeof(manifest));
     manifest.magic = UINT64_C(0x5047575447454e31);
     manifest.raw_count = m->raw_count;
+    manifest.raw_identity = m->raw_identity;
+    manifest.raw_check_identity = m->raw_check_identity;
+    manifest.raw_check_h = m->raw_check_h;
+    manifest.raw_check = m->raw_check;
     manifest.positive_count = m->positive_count;
     manifest.observation_count = m->observation_count;
     manifest.observations = m->observation_root;
@@ -1335,6 +1362,7 @@ int pgwt_waits_machine_open(const pgwt_life_config *c, const pgwt_waits_input *i
         m->config.scratch_dir = m->scratch_path;
         rc = file_open(&m->raw, &m->config);
     }
+    if (!rc) rc = raw_identity_new(&m->raw_identity);
     if (!rc) rc = file_open(&m->sequence, &m->config);
     if (!rc) rc = file_open(&m->ordinals, &m->config);
     if (!rc) rc = file_open(&m->hook4, &m->config);
@@ -2062,6 +2090,7 @@ int pgwt_life_open(const pgwt_life_config *c, const pgwt_waits_input *in, pgwt_l
     LTRY(pgwt_waits_machine_open(c, in, &m));
     return life_wrap(m, out);
 }
+static int compare_raw_complete(pgwt_life *, pgwt_life *, pgwt_life_comparison *);
 int pgwt_life_rebuild(const pgwt_life *trusted, pgwt_waits_cursor *complete,
                       const pgwt_life_cut *cut, pgwt_life **out)
 {
@@ -2071,7 +2100,23 @@ int pgwt_life_rebuild(const pgwt_life *trusted, pgwt_waits_cursor *complete,
     pgwt_waits_machine *m = NULL;
     LTRY(pgwt_waits_machine_rebuild(&trusted->waits->config, &trusted->waits->input,
                                    complete, cut, &m));
-    return life_wrap(m, out);
+    pgwt_life *candidate = NULL;
+    LTRY(life_wrap(m, &candidate));
+    /* Raw records need not produce A items or W provenance (e.g. hook-3
+     * failures). Pay their exact merge during B's complete-input work, and
+     * retain only this pair's raw identity/direct diagnostics. Numerical
+     * preservation is always evaluated later from the two representations. */
+    pgwt_life_comparison checked = {true, true, {false, 0}};
+    int rc = compare_raw_complete((pgwt_life *)trusted, candidate, &checked);
+    if (!rc) {
+        m->raw_check_identity = trusted->waits->raw_identity;
+        m->raw_check_h = trusted->waits->cut.h;
+        m->raw_check = checked;
+        rc = machine_manifest(m);
+    }
+    if (rc) { (void)pgwt_life_close(candidate);return rc; }
+    *out = candidate;
+    return 0;
 }
 int pgwt_life_replay(const pgwt_life *life, const pgwt_a_sink *sink)
 {
@@ -3578,7 +3623,7 @@ static int raw_order_next(raw_order_cursor *c,life_raw *raw,bool *eof)
     } else { *raw=c->changed;c->have_changed=false; }
     return 0;
 }
-static int compare_raw(pgwt_life *trusted, pgwt_life *candidate, pgwt_life_comparison *out)
+static int compare_raw_complete(pgwt_life *trusted, pgwt_life *candidate, pgwt_life_comparison *out)
 {
     pgwt_waits_machine *old=trusted->waits,*now=candidate->waits;
     uint64_t hb=0,he=0;
@@ -3608,6 +3653,20 @@ static int compare_raw(pgwt_life *trusted, pgwt_life *candidate, pgwt_life_compa
     }
     if (!ae) out->identity_equal=out->preserved=false;
     return 0;
+}
+
+static int compare_raw(pgwt_life *trusted, pgwt_life *candidate, pgwt_life_comparison *out)
+{
+    const pgwt_waits_machine *old = trusted->waits, *now = candidate->waits;
+    PGWT_LIFE_WORK(L_CONTROL, 1);
+    if (old->raw_identity == now->raw_identity) return 0;
+    if (now->raw_check_identity == old->raw_identity && option_equal(now->raw_check_h, old->cut.h)) {
+        out->identity_equal = out->identity_equal && now->raw_check.identity_equal;
+        out->preserved = out->preserved && now->raw_check.preserved;
+        out->first_direct_ordinal = now->raw_check.first_direct_ordinal;
+        return 0;
+    }
+    return compare_raw_complete(trusted, candidate, out);
 }
 
 typedef struct {
@@ -5389,6 +5448,10 @@ int pgwt_waits_machine_resume(const pgwt_waits_machine *trusted, pgwt_waits_curs
             candidate->leases = 0;
             candidate->change_root = 0;
             ++origin->leases;
+            if (count) {
+                rc = raw_identity_new(&candidate->raw_identity);
+                candidate->raw_check_identity = 0;
+            }
             candidate->cut = *cut;
             candidate->input.stop = cut->W;
             candidate->input.exit_stamp = cut->exit_stamp;

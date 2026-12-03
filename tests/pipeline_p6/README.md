@@ -1,14 +1,33 @@
-# P6 retained lifetimes — PARTIAL, third continuation of round 1
+# P6 retained lifetimes — PARTIAL, fourth continuation of round 1
 
-The third continuation fixes the two reviewed wrong-number defects, adds a
-randomly composed append differential, serves ordinary exits incrementally,
-and meets the unchanged append work bound on its default corpus. The full
-`--all` and `--long` gates remain red. Both compilers now kill all 35
-frontier edits and all 18 product edits. Replay/audit work passes on the random
-and ordinary-call corpora, but a reduced O1-only-h shape now exposes an audit
-overrun (323 versus 118). The full frontier normal/exception/removal matrix,
-remaining scale/failure shapes and `OLD_NEW union=ALL` are unfinished. Earlier evidence is labelled
-historical; it does not qualify subsequent changes.
+The fourth continuation repairs the reduced O1-only-h comparison-audit overrun.
+The exact raw merge previously cost O(raw records), although hook-3 failures can
+produce neither public representation items Z nor provenance P. B now computes
+and retains that exact pair's raw identity/direct diagnostics while already
+consuming the complete input. Generation tokens cannot alias reused addresses;
+no predecessor handle chain is retained. Empty-delta views preserve the raw
+selection token and memo; any actual raw append invalidates it. The memo is
+keyed by both the trusted raw selection and old h. Full numerical preservation
+still walks the complete representations. Unrelated generation pairs retain
+the exact raw-merge fallback. No preservation witness or numerical comparison
+result is cached.
+
+The 102-record shape has Z=9 and P=0 per generation. Its audit now costs 11/118,
+including all seven representation-work counters. The text edit that restores
+the raw merge costs 324/118 and 327/118 with identical complete independent W/A/F/B
+objects; the detecting gate kills it. The two B traversals explicitly include
+the raw comparison: 4,880/184,720 and 4,652/184,720 work, with 407 and 408 raw
+visits. This is measured under clang with the strict sanitizer flags below.
+
+Current command: `--horizon-work --controls RIG_ARGS`, clang, exit 0,
+17.156 seconds, load 8.0625/7.5532/7.1831 → 7.8384/7.5264/7.1787.
+All five live issue comments plus the two newer scope comments were fetched and
+pasted in this execution transcript. The controlling scope remains Refs #1007,
+comment 7245366437: "Unseen PostgreSQL builds: ship pre-verified build-id tables".
+
+The full row coverage matrix, remaining qualification and `--all`/`--long`
+remain unfinished. The following third-continuation account and measurements
+are historical; they do not qualify the current tree.
 
 ## Third continuation implementation and current evidence
 

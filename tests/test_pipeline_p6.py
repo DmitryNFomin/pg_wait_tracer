@@ -870,6 +870,7 @@ def main():
     parser.add_argument('--frontier-edits', action='store_true')
     parser.add_argument('--product-edits', action='store_true')
     parser.add_argument('--audit-coverage', action='store_true')
+    parser.add_argument('--frontier-coverage', action='store_true')
     parser.add_argument('--random-histories', type=int, default=600)
     parser.add_argument('--old-new-append', action='store_true')
     parser.add_argument('--a-scale', action='store_true')
@@ -895,7 +896,7 @@ def main():
     args = parser.parse_args()
     started = time.monotonic()
     load = os.getloadavg()
-    if not (args.step1 or args.step2 or args.compare or args.rig_rebuild or args.w_resume or args.live or args.life_context or args.resource_foundation or args.limit_diagnostic or args.w_scale or args.io_resources or args.append_diff or args.random_append or args.frontier_edits or args.product_edits or args.audit_coverage or args.old_new_append or args.a_scale or args.replay_audit or args.sc_scale or args.closure_scale or args.failure_scale or args.exit_scale or args.horizon_work or args.rig_stream or args.range_evidence or args.self_test) or args.all or args.long:
+    if not (args.step1 or args.step2 or args.compare or args.rig_rebuild or args.w_resume or args.live or args.life_context or args.resource_foundation or args.limit_diagnostic or args.w_scale or args.io_resources or args.append_diff or args.random_append or args.frontier_edits or args.product_edits or args.audit_coverage or args.frontier_coverage or args.old_new_append or args.a_scale or args.replay_audit or args.sc_scale or args.closure_scale or args.failure_scale or args.exit_scale or args.horizon_work or args.rig_stream or args.range_evidence or args.self_test) or args.all or args.long:
         print('PARTIAL: full round-1 qualification is not implemented; select the documented scoped checks.')
         print(f'TIMING elapsed_seconds={time.monotonic()-started:.3f} load_start={load} load_end={os.getloadavg()}', flush=True)
         return 1
@@ -962,7 +963,7 @@ def main():
                 random_append.suite(work, binary, args, P3, count=args.random_histories, controls=control)
             if args.horizon_work:
                 from pipeline_p6 import qualification_shapes
-                qualification_shapes.horizon_audit(work, binary, args, P3)
+                qualification_shapes.horizon_audit(work, binary, args, P3, build)
             if args.replay_audit:
                 replay_audit(work, binary, os.environ.get('CC') or 'clang', args.controls)
             if args.limit_diagnostic:
@@ -1033,6 +1034,9 @@ def main():
                 P3.require(len(product_outcomes)==18,'product inventory must contain eighteen distinct faults')
                 print('PRODUCT_INVENTORY '+json.dumps(sorted(product_outcomes)),flush=True)
                 print('PRODUCT_MUTANTS killed=18 survived=0 invalid=0',flush=True)
+            if args.frontier_coverage:
+                from pipeline_p6 import frontier_coverage
+                frontier_coverage.suite(work,binary,args,P3)
             if args.audit_coverage:
                 from pipeline_p6 import audited_coverage
                 audited_coverage.suite(work,binary,args,P3)
