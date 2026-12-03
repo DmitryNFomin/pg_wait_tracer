@@ -45,8 +45,9 @@ DIAGNOSTIC_WIDTH = 512
 # max observed 1 per run in 20 runs on master bc554a73 (Ubuntu 6.8 PG18,
 # tests/results/session-20261117/i933-churn-cap); cap 2 = observed max + 1;
 # regression tripwire, not a rate bound.
-# The K3 (exiting, resolve_errno=5) pair was observed on kernel 4.18 in the
-# 2026-12-03 box-check (#959 comment 7376357979). On EL8 the shared cap of 2
+# The K3 (exiting, resolve_errno=5) pair is accepted on kernel 4.18 only,
+# where it was observed in the 2026-12-03 box-check (#959 comment 7376357979).
+# On EL8 the shared cap of 2
 # rests on one occurrence in seven kept runs: the owner's cap, not a measured bound.
 KNOWN_CLASS_CAP = 2
 KNOWN_CLASS_EXIT = 93
@@ -172,7 +173,14 @@ def check_cohort(text, pids, short_lived, before, after):
     return attached, no_init, race, before_attach
 
 
-def classify_churn(text, deltas, pids, short_lived):
+def kernel_major_minor():
+    # Match the uname -r source and rule in run_all.sh's platform detection.
+    release = subprocess.check_output(["uname", "-r"], text=True).rstrip("\n")
+    match = re.match(r"^([0-9]+[.][0-9]+)([.-]|$)", release)
+    return match[1] if match else "unknown"
+
+
+def classify_churn(text, deltas, pids, short_lived, kernel):
     """Pure, fail-closed classification; validate every remaining cohort check.
 
     Only the three complete measured signatures may be removed from the strict
@@ -252,8 +260,10 @@ def classify_churn(text, deltas, pids, short_lived):
                 raise CohortFailure("K3 attach failure lacks exact exit proof", {pid})
             valid = valid and exact(wp[0], {
                 "site": "bootstrap_watchpoint_open/backend_wait_addr_resolve", "errno": "3"})
-            valid = valid and (wp[0].get("liveness"), wp[0].get("resolve_errno")) in (
-                ("exiting", "3"), ("gone", "2"), ("exiting", "5"))
+            k3_pairs = (("exiting", "3"), ("gone", "2"))
+            if kernel == "4.18":
+                k3_pairs += (("exiting", "5"),)
+            valid = valid and (wp[0].get("liveness"), wp[0].get("resolve_errno")) in k3_pairs
         if not valid:
             raise CohortFailure("K3 signature mismatch" if pid in k3 else
                                 "missing, partial or duplicate known-class diagnostic", {pid})
@@ -471,7 +481,8 @@ def run_arm(pm_pid, skip_store, churn=False):
                 if not skip_store:
                     try:
                         known = classify_churn(text, {key: after[key] - before[key] for key in before
-                                                      if type(before[key]) is int}, pids, short_lived)
+                                                      if type(before[key]) is int}, pids, short_lived,
+                                               kernel_major_minor())
                     except AssertionError as rejection:
                         # Rejected exceptions use the original assertion order,
                         # exception arguments and failing-PID diagnostics below.

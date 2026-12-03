@@ -183,7 +183,8 @@ KNOWN_FAILING=(
     # Owner decision: #933 comment 6984201938; remove in the PR that fixes #959.
     'test_init_hint_recovery|959|ubuntu@6.8|exit=93'
     # EL8 / 4.18: same accepted signatures as Ubuntu plus the K3
-    # (exiting, resolve_errno=5) pair, within the shared cap of 2 (exit 93).
+    # (exiting, resolve_errno=5) pair on kernel 4.18 only, within the shared
+    # cap of 2 (exit 93).
     # Any other exit stays red.
     # Owner decision: #959 comment 7377007745; remove in the PR that fixes #959.
     'test_init_hint_recovery|959|el8@4.18|exit=93'
