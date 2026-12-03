@@ -182,6 +182,63 @@ KNOWN_FAILING=(
     # Any other exit stays red.
     # Owner decision: #933 comment 6984201938; remove in the PR that fixes #959.
     'test_init_hint_recovery|959|ubuntu@6.8|exit=93'
+    # EL8 / 4.18, issues 871 and 998: only Mode B's row count fails, exactly
+    # one of three rows is missing, every row has positive waits, and that
+    # tracer's metrics reports ringbuf_wait_transition_drops_total >= 1 (81).
+    # The drop counter is corroborating evidence from the same tracer process,
+    # not proof that the dropped record is the absent row (issue 998 diagnosis).
+    # Evidence: two EL8 runs on 2026-12-02 (PG17, two rows/pass) and 9 of 50
+    # repetitions alone on an idle box (PG17/18), also kept in the lead's results directory.
+    # PG scope: every major because CI's EL8 cell runs PostgreSQL 18 and the
+    # owner requires all CI cells green; test_query_event.py has no PG pin.
+    # Owner decision: #871 comment 7356433900.
+    # Owner, 2026-12-02: "Use scoped known-failing entries on EL8 4.18 + PG 17
+    # pinned to the exact test, platform/PG version, and issue number [...]
+    # matched to the known failure symptom where practical so unrelated
+    # regressions still fail red."
+    # this entry does not close or excuse the defect and grants no release exclusion
+    # Remove this entry and status 81 with the legacy ring-drop fix (871/998).
+    'test_query_event|871|el8@4.18|exit=81'
+    # EL8 / 4.18, issue 1014: the startup and skip-wait-seed trace readers both
+    # exit status 2 with no reader message in either arm; red controls A/C/D
+    # must all run and pass, with no other failures (test exit 82).
+    # Evidence: 2026-12-02 runs, both gate boxes, PostgreSQL 17, final tree.
+    # PG pin: 17, enforced by test_preseed_startup_live.py's main version
+    # guard and failure_exit; other arms, errors and reader statuses stay red.
+    # Owner decision: #1014 comment 7356429557.
+    # Owner, 2026-12-02: "Use scoped known-failing entries on EL8 4.18 + PG 17
+    # pinned to the exact test, platform/PG version, and issue number [...]
+    # matched to the known failure symptom where practical so unrelated
+    # regressions still fail red."
+    # this entry does not close or excuse the defect and grants no release exclusion
+    # Remove this entry and status 82 with the issue-1014 startup trace fix.
+    'test_preseed_startup_live|1014|el8@4.18|exit=82'
+    # Ubuntu / 6.8, issue 1014: the startup and skip-wait-seed trace readers both
+    # exit status 2 with no reader message in either arm; red controls A/C/D
+    # must all run and pass, with no other failures (test exit 82).
+    # Evidence: 2026-12-02 runs, both gate boxes, PostgreSQL 17, final tree.
+    # PG pin: 17, enforced by test_preseed_startup_live.py's main version
+    # guard and failure_exit; other arms, errors and reader statuses stay red.
+    # Owner decision: #1014 comment 7357526011, 2026-12-02:
+    # "Approved: add the #1014 known-failing entry for Ubuntu 6.8 + PG 17
+    # as well (same test, same narrow symptom/exit status, pinned to PG 17)."
+    # this entry does not close or excuse the defect and grants no release exclusion
+    # Remove this entry and status 82 with the issue-1014 startup trace fix.
+    'test_preseed_startup_live|1014|ubuntu@6.8|exit=82'
+    # EL8 / 4.18, issue 1015: only catalog-name checks fail, all for the one
+    # event IPC:BufferIO on PostgreSQL 17 (test exit 83).
+    # Evidence: two EL8 runs on 2026-12-02 (PG17, missing IPC:BufferIO/pass),
+    # also kept in the lead's results directory.
+    # PG pin: 17, enforced by test_cross_validate.py's failure_exit using
+    # SHOW server_version_num from the same server as its catalog query.
+    # Owner decision: #1015 comment 7356433069.
+    # Owner, 2026-12-02: "Use scoped known-failing entries on EL8 4.18 + PG 17
+    # pinned to the exact test, platform/PG version, and issue number [...]
+    # matched to the known failure symptom where practical so unrelated
+    # regressions still fail red."
+    # this entry does not close or excuse the defect and grants no release exclusion
+    # Remove this entry and status 83 with the issue-1015 event-name fix.
+    'test_cross_validate|1015|el8@4.18|exit=83'
 )
 
 # Read the runner's host, never a caller's OS/identity environment variables.
