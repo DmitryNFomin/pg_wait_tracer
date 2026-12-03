@@ -175,7 +175,9 @@ def check_cohort(text, pids, short_lived, before, after):
 
 def kernel_major_minor():
     # Match the uname -r source and rule in run_all.sh's platform detection.
-    release = subprocess.check_output(["uname", "-r"], text=True).rstrip("\n")
+    # os.uname() is the same uname(2) call without a child process, so tests
+    # that replace subprocess.Popen (test_backend_attach_race) are unaffected.
+    release = os.uname().release
     match = re.match(r"^([0-9]+[.][0-9]+)([.-]|$)", release)
     return match[1] if match else "unknown"
 
