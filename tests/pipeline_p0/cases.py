@@ -94,9 +94,10 @@ def find(fixtures, stage, prefix):
     return copy.deepcopy(matches[0])
 
 
-def evidence_windows(records, stop):
+def evidence_windows(records, stop, extra_boundaries=()):
     """All evidence edges +/-1, plus large, exterior and pending windows."""
     boundaries = {0, 150, 200, 400, 600, stop}
+    boundaries.update(extra_boundaries)
     spans = {20, 22, 53, 54, 61, 62, 63, 66, 68}
     for r in records:
         if r['kind'] in {1, 20, 22, 30, 31, 32, 50, 53, 54, 61, 62, 63, 66, 67, 68}:

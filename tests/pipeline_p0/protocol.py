@@ -1,6 +1,8 @@
 """Byte-only JSONL candidate boundary and exact, typed object comparisons."""
 
 import json
+import os
+from pathlib import Path
 import subprocess
 import threading
 import queue
@@ -19,6 +21,7 @@ REQUEST_FIELDS = set('id stage op source_id input_hex writer selector windows '
                      'disposition allowance chunk_sizes'.split())
 RESPONSE_FIELDS = {'id', 'exec', 'result', 'checks'}
 CHECKS = {'input_unchanged', 'source_identity_preserved', 'refusal_has_no_payload'}
+EXPECTED_ROOT = None
 EXECUTIONS = {'OK', 'LIMIT', 'OOM', 'IO', 'ARGUMENT', 'CANCELLED'}
 
 
@@ -67,6 +70,42 @@ def equal(expected, actual, assertion):
         raise Difference(assertion + ' ' + detail)
 
 
+def _is_wire_value(value):
+    pending = [value]
+    scalars = {str, int, float, bool, type(None)}
+    while pending:
+        item = pending.pop()
+        kind = type(item)
+        if kind in scalars:
+            continue
+        if kind is dict:
+            if any(type(key) is not str for key in item):
+                return False
+            pending.extend(item.values())
+        elif kind is list:
+            pending.extend(item)
+        else:
+            return False
+    return True
+
+
+def equal_wire(expected, actual, assertion):
+    """Fast success path; actual must be a JSON-decoded run_candidate response.
+
+    Python equality catches key coercion and surrogate-string distinctions;
+    canonical JSON distinguishes bool/int/float values. Exact builtin checking
+    of the expected tree prevents subclasses from bypassing typed comparison.
+    Every non-match falls back to the original precise diagnostic comparator.
+    """
+    if _is_wire_value(expected) and expected == actual:
+        try:
+            if dumps(expected) == dumps(actual):
+                return
+        except (TypeError, ValueError):
+            pass
+    equal(expected, actual, assertion)
+
+
 def request(identifier, stage, data=b'', *, op='evaluate', source_id=None,
             writer=None, selector=None, windows=None, disposition=None,
             allowance=None, chunk_sizes=None):
@@ -100,11 +139,15 @@ def validate_request(value):
         raise InfrastructureError('missing writer evidence')
     if stage in {'A', 'F'} and (type(value['windows']) is not list or not value['windows']):
         raise InfrastructureError('windows must be a nonempty array')
-    if stage == 'F' and (not (value['selector'] is None
-            or type(value['selector']) is int and value['selector'] > 0
-            or value['selector'] in ('current', 'finished'))
-            or value['disposition'] not in ('live', 'closed', 'unknown')):
-        raise InfrastructureError('invalid selector/disposition')
+    if stage == 'F':
+        def valid_selector(selector):
+            return (selector is None or type(selector) is int and selector > 0
+                    or type(selector) is str and selector in ('current', 'finished'))
+        selector = value['selector']
+        valid = (bool(selector) and all(valid_selector(s) for s in selector)
+                 if type(selector) is list else valid_selector(selector))
+        if not valid or value['disposition'] not in ('live', 'closed', 'unknown'):
+            raise InfrastructureError('invalid selector/disposition')
     if value['allowance'] is not None and (type(value['allowance']) is not int or value['allowance'] <= 0):
         raise InfrastructureError('invalid allowance')
     sizes = value['chunk_sizes']
@@ -138,9 +181,24 @@ def run_candidate(command: list[str], requests: Iterable[dict]) -> Iterable[dict
     stdout is accepted as diagnostics. Every unexpected exit, extra/missing
     response, invalid JSON, crash or timeout is infrastructure failure.
     """
+    environment = {k: v for k, v in os.environ.items()
+                   if k in ('LANG', 'LC_ALL', 'SYSTEMROOT')}
+    environment['PATH'] = os.defpath
+    if EXPECTED_ROOT is not None:
+        root = Path(EXPECTED_ROOT).resolve()
+        for value in [*command, *environment.values(), os.getcwd()]:
+            if str(root) in value:
+                raise InfrastructureError('candidate arguments/environment name expected root')
+        path_values = [*command, os.getcwd(), *environment['PATH'].split(os.pathsep)]
+        path_values += [v for k, v in environment.items() if k != 'PATH']
+        for value in path_values:
+            if value.startswith('/'):
+                path = Path(value).resolve()
+                if path == root or path in root.parents or root in path.parents or path.parent == root.parent:
+                    raise InfrastructureError('expected root is related to candidate path')
     try:
         proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, bufsize=1)
+                                stderr=subprocess.PIPE, text=True, bufsize=1, env=environment)
     except OSError as error:
         raise InfrastructureError('candidate launch: ' + str(error)) from error
     pending = queue.Queue(maxsize=2)
@@ -219,7 +277,7 @@ def run_candidate(command: list[str], requests: Iterable[dict]) -> Iterable[dict
         if errors:
             if isinstance(errors[0], (Difference, InfrastructureError)):
                 raise errors[0]
-            raise InfrastructureError('candidate request transport: ' + str(errors[0]))
+            raise InfrastructureError('candidate request transport: ' + type(errors[0]).__name__ + ': ' + str(errors[0]))
         if code:
             raise InfrastructureError(f'candidate exit {code}: ' + ''.join(stderr)[-2048:])
     finally:
