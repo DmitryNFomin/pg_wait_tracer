@@ -1,0 +1,1 @@
+{"id":"41","description":"The map-update call returns an error after the initial audit read.","blocks":[{"type":"FAILED","W":100,"class":"NOT_COMPLETED","reasons":["BARRIER_FAILED"],"set":{"/barrier":"ERROR","/update":"ERROR","/audit":"NOT_RUN","/audit_after":null}}]}

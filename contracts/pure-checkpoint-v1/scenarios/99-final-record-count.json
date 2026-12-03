@@ -1,0 +1,1 @@
+{"id":"99","description":"FINAL records a count different from the preceding DATA records.","blocks":[{"type":"DATA","records":[{"kind":78,"flags":16,"ts":200,"end":200,"pre1":201}]},{"type":"FINAL","close_status":"OK","write_errors":0,"set":{"/record_count":5}}]}

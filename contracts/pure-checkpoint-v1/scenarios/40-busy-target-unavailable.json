@@ -1,0 +1,1 @@
+{"id":"40","description":"A target is recorded while its final reached position is unavailable.","blocks":[{"type":"FAILED","W":100,"class":"NOT_COMPLETED","reasons":["DRAIN_INCOMPLETE"],"set":{"/rings/0/target":72,"/rings/0/reached":null}}]}

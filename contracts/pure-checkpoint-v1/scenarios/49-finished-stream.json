@@ -1,0 +1,1 @@
+{"id":"49","description":"A process observation, a checkpoint, a success terminal and a final writer receipt are present.","blocks":[{"type":"DATA","records":[{"kind":1,"pid":7,"seq":1,"flags":24,"ts":10}]},{"type":"CLEAN","W":100},{"type":"DATA","records":[{"kind":78,"flags":16,"ts":200,"end":200,"pre1":201}]},{"type":"FINAL","close_status":"OK","write_errors":0}]}

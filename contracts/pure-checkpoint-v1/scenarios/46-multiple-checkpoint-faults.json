@@ -1,0 +1,1 @@
+{"id":"46","description":"Loss, an unavailable setting and a writer error coexist.","blocks":[{"type":"FAILED","W":100,"reasons":["RECORD_LOSS","SETTINGS_UNAVAILABLE","WRITE_ERROR"],"set":{"/loss/0":1,"/settings/0":null,"/writer_errors":1}}]}

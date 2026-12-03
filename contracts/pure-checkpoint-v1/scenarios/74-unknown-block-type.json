@@ -1,0 +1,1 @@
+{"id":"74","description":"The second block has an unlisted type and a repaired checksum.","blocks":[{"type":"CLEAN","W":100},{"type":"CLEAN","W":200}],"corrupt":{"target":{"block":1,"at":"START","delta":4},"bytes":"ffff","repair":"SELF"}}

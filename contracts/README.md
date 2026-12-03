@@ -11,6 +11,7 @@ Current: `wait_time-v1/` — wait time and completed waits, 48 cases.
 `sites-v1/` — wait-store sites, placement rule and table grammar, 46 graphs and 105 evaluations.
 `pure-waits-v1/` — ordered wait observations per process lifetime from a valid stream, 95 cases.
 `pure-accounting-v1/` — time classes, measured scheduler split and counts per lifetime and window, 90 scenarios and 212 evaluations.
+`pure-checkpoint-v1/` — the recording container, delivery checkpoints and what any byte prefix certifies, 137 scenarios.
 
 The expected answers were written by an oracle author that had only the contract and the inputs,
 never the product code, and were checked by a deliberately naive reference evaluator

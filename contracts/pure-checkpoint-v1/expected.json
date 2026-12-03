@@ -1,0 +1,5450 @@
+{
+  "01-header-only": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 0,
+      "end": 658,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "02-empty-checkpoint": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "03-data-without-checkpoint": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 766,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "04-two-checkpoints": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 2,
+      "process_records": [
+        0,
+        1
+      ],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 200,
+      "block": 3,
+      "checkpoint": 2,
+      "end": 1622,
+      "offset": 1226
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1622,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 200,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "05-equal-stamp-before": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 2,
+      "checkpoint": 1,
+      "end": 1162,
+      "offset": 766
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1162,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "06-equal-stamp-after": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 2,
+      "process_records": [
+        0
+      ],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 200,
+      "block": 3,
+      "checkpoint": 2,
+      "end": 1558,
+      "offset": 1162
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1558,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 200,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "07-earlier-stamp-after": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        1
+      ],
+      "reason": "LATE_RECORD",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": 0
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1162,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "08-earlier-checkpoint-remains": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        2
+      ],
+      "reason": "LATE_RECORD",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": 0
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1558,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "09-span-end-stamp": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 2,
+      "process_records": [
+        0
+      ],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 200,
+      "block": 3,
+      "checkpoint": 2,
+      "end": 1558,
+      "offset": 1162
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1558,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 200,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "10-store-address": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [
+        0
+      ],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 2,
+      "checkpoint": 1,
+      "end": 1162,
+      "offset": 766
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1162,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "100-descriptor-mechanism": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 0,
+      "end": 0,
+      "error_offset": 0,
+      "stop": "HEADER_SCHEMA"
+    },
+    "split_checked_through": null,
+    "stream": null
+  },
+  "101-header-magic": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 0,
+      "end": 0,
+      "error_offset": 0,
+      "stop": "HEADER_MAGIC"
+    },
+    "split_checked_through": null,
+    "stream": null
+  },
+  "102-one-byte-inside-length": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": 1054,
+      "stop": "BLOCK_TRUNCATED"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "103-tracing-inapplicable-with-sample": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        1
+      ],
+      "reason": "CHECKPOINT_SCHEMA",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": null,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_SCHEMA"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "104-inventory-unavailable": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 2,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 200,
+      "block": 2,
+      "checkpoint": 2,
+      "end": 1452,
+      "offset": 1056
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1452,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 200,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "105-barrier-not-run": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 1,
+      "reason": "BARRIER_FAILED",
+      "since": 100
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "106-tracing-inapplicable": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "107-audit-does-not-rise": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        3
+      ],
+      "reason": "CHECKPOINT_EVIDENCE",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 200,
+      "checkpoint": 2,
+      "class": "PERSISTENT",
+      "reasons": [
+        "BARRIER_FAILED",
+        "BARRIER_AUDIT_FAILED"
+      ]
+    },
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1850,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "108-audit-after-unreadable": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "BARRIER_FAILED",
+        "BARRIER_AUDIT_FAILED"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1058,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "109-audit-before-unreadable": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "BARRIER_FAILED",
+        "BARRIER_AUDIT_FAILED"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1058,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "11-physical-sequence-order": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [
+        0,
+        1
+      ],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 2,
+      "checkpoint": 1,
+      "end": 1226,
+      "offset": 830
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1226,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "110-consecutive-not-completed": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 2,
+      "reason": "SETTINGS_UNAVAILABLE",
+      "since": 200
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1850,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "111-drain-recovery": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 3,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 300,
+      "block": 3,
+      "checkpoint": 3,
+      "end": 1850,
+      "offset": 1454
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1850,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 300,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "112-loss-after-incomplete-check": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 200,
+      "checkpoint": 2,
+      "class": "PERSISTENT",
+      "reasons": [
+        "RECORD_LOSS"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1854,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "113-semantic-schema-before-final": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        1
+      ],
+      "reason": "CHECKPOINT_SCHEMA",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "FINAL_EVIDENCE_PRESENT",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": null,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_SCHEMA"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1254,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": null,
+      "status": "VALID"
+    }
+  },
+  "114-inconsistent-failure-class": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": "CHECKPOINT_EVIDENCE",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_EVIDENCE"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "115-self-offset": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": 1054,
+      "stop": "BLOCK_LINK"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "116-predecessor-crc": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": 1054,
+      "stop": "BLOCK_LINK"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "117-unknown-reason-code": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": "CHECKPOINT_SCHEMA",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": null,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_SCHEMA"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "118-unavailable-skip-baseline": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "BASELINE_INVALID"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "119-initial-unsafe-setting": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "BASELINE_INVALID",
+        "SETTING_UNSAFE"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1058,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "12-gap-filled-before-checkpoint": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [
+        0,
+        1
+      ],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 3,
+      "checkpoint": 1,
+      "end": 1270,
+      "offset": 874
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1270,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "120-wide-counter-sum": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "RECORD_LOSS"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "121-missing-wake-component-cancellation": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 2,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 200,
+      "block": 2,
+      "checkpoint": 2,
+      "end": 1450,
+      "offset": 1054
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1450,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "122-error-evidence-unavailable": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 2,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 200,
+      "block": 2,
+      "checkpoint": 2,
+      "end": 1454,
+      "offset": 1058
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1454,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 200,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "123-ring-position-regression": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [
+        0
+      ],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 200,
+      "checkpoint": 2,
+      "class": "PERSISTENT",
+      "reasons": [
+        "COUNTER_DISCONTINUITY"
+      ]
+    },
+    "last_clean": {
+      "W": 100,
+      "block": 2,
+      "checkpoint": 1,
+      "end": 1162,
+      "offset": 766
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1560,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "124-checkpoint-ordinal": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        1
+      ],
+      "reason": "CHECKPOINT_SCHEMA",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "FINAL_EVIDENCE_PRESENT",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": null,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_SCHEMA"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1254,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": null,
+      "status": "VALID"
+    }
+  },
+  "125-prior-sync-reference": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        2
+      ],
+      "reason": "CHECKPOINT_SCHEMA",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": null,
+      "checkpoint": 2,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_SCHEMA"
+      ]
+    },
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1450,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "126-audit-labelled-ok-without-rise": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        1
+      ],
+      "reason": "CHECKPOINT_EVIDENCE",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_EVIDENCE"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "127-clean-on-unqualified-descriptor": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        1
+      ],
+      "reason": "CHECKPOINT_EVIDENCE",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_EVIDENCE"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "128-duplicate-reason": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": "CHECKPOINT_SCHEMA",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": null,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_SCHEMA"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1058,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "129-zero-capture-identity": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 0,
+      "end": 0,
+      "error_offset": 0,
+      "stop": "HEADER_SCHEMA"
+    },
+    "split_checked_through": null,
+    "stream": null
+  },
+  "13-gap-at-checkpoint": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        1
+      ],
+      "reason": "LATE_RECORD",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": 1
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1270,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "130-final-stream-crc": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 766,
+      "error_offset": 766,
+      "stop": "FINAL_SCHEMA"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "WRITER_STATUS_UNKNOWN",
+      "status": "INVALID"
+    }
+  },
+  "131-final-data-end": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 766,
+      "error_offset": 766,
+      "stop": "FINAL_SCHEMA"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "WRITER_STATUS_UNKNOWN",
+      "status": "INVALID"
+    }
+  },
+  "132-stream-prefix-unknown-kind": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        1
+      ],
+      "reason": "STREAM_PREFIX_INVALID",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "FINAL_EVIDENCE_PRESENT",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 4,
+      "end": 1362,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNKNOWN_KIND",
+      "status": "INVALID"
+    }
+  },
+  "133-late-address-gap-witness": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        1
+      ],
+      "reason": "LATE_RECORD",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": 0
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1162,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "134-idle-one-second-checkpoints": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 3,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 3000000000,
+      "block": 3,
+      "checkpoint": 3,
+      "end": 1846,
+      "offset": 1450
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1846,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 3000000000,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "135-identical-setting-observations": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 2,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 200,
+      "block": 2,
+      "checkpoint": 2,
+      "end": 1450,
+      "offset": 1054
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1450,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 200,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "136-barrier-call-recovery": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 2,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 200,
+      "block": 2,
+      "checkpoint": 2,
+      "end": 1452,
+      "offset": 1056
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1452,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 200,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "137-unqualified-header-only": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 0,
+      "end": 658,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "14-delayed-pid-exit": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [
+        0,
+        1,
+        2
+      ],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 200,
+      "block": 2,
+      "checkpoint": 1,
+      "end": 1290,
+      "offset": 894
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1290,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 200,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "15-loss-after-clean": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 200,
+      "checkpoint": 2,
+      "class": "PERSISTENT",
+      "reasons": [
+        "RECORD_LOSS"
+      ]
+    },
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1452,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "16-first-attempt-failed": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "RECORD_LOSS"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "17-clean-after-failed": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        3
+      ],
+      "reason": "CHECKPOINT_EVIDENCE",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 200,
+      "checkpoint": 2,
+      "class": "PERSISTENT",
+      "reasons": [
+        "RECORD_LOSS"
+      ]
+    },
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1848,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "18-repeated-failure": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 200,
+      "checkpoint": 2,
+      "class": "PERSISTENT",
+      "reasons": [
+        "RECORD_LOSS"
+      ]
+    },
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1852,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "19-ordinary-pointer-assignments": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "20-unknown-pointer": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 200,
+      "checkpoint": 2,
+      "class": "PERSISTENT",
+      "reasons": [
+        "POINTER_COVERAGE_UNKNOWN"
+      ]
+    },
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1452,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "21-pointer-map-failure": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "POINTER_TRACKING_FAILED"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "22-pointer-zero-guard": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "POINTER_ZERO_GUARD"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "23-admission-counter": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "ADMISSION_REFUSED"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "24-store-site-counter": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "STORE_SITE_MISSING"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "25-program-skip": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "PROGRAM_SKIPPED"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "26-nonzero-skip-baseline": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "27-counter-unavailable": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 1,
+      "reason": "COUNTER_UNAVAILABLE",
+      "since": 100
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "28-program-counter-reset": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "COUNTER_DISCONTINUITY"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "29-counter-sum-cancellation": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "COUNTER_DISCONTINUITY",
+        "PROGRAM_SKIPPED"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1058,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "30-missing-wake-increment": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 2,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 200,
+      "block": 2,
+      "checkpoint": 2,
+      "end": 1450,
+      "offset": 1054
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1450,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "31-missing-wake-unavailable": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 2,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 200,
+      "block": 2,
+      "checkpoint": 2,
+      "end": 1450,
+      "offset": 1054
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1450,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "32-missing-wake-returns-zero": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 3,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 300,
+      "block": 3,
+      "checkpoint": 3,
+      "end": 1846,
+      "offset": 1450
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1846,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "33-missing-wake-baseline": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "34-setting-changed-unsafe": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 200,
+      "checkpoint": 2,
+      "class": "PERSISTENT",
+      "reasons": [
+        "SETTINGS_CHANGED",
+        "SETTING_UNSAFE"
+      ]
+    },
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1454,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "35-setting-unavailable": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 1,
+      "reason": "SETTINGS_UNAVAILABLE",
+      "since": 100
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "36-cpu-online-change": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [
+        0
+      ],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 2,
+      "checkpoint": 1,
+      "end": 1162,
+      "offset": 766
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1162,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "37-missing-cpu-and-ring": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "INVENTORY_CHANGED"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "38-program-inventory-change": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "INVENTORY_CHANGED"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "39-target-not-reached": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 1,
+      "reason": "DRAIN_INCOMPLETE",
+      "since": 100
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "40-busy-target-unavailable": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 1,
+      "reason": "DRAIN_INCOMPLETE",
+      "since": 100
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "41-barrier-error": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 1,
+      "reason": "BARRIER_FAILED",
+      "since": 100
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "42-unqualified-configuration": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "FINAL_EVIDENCE_PRESENT",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 858,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": null,
+      "status": "VALID"
+    }
+  },
+  "43-nonzero-loss-baseline": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "BASELINE_INVALID"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "44-reader-error": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "READER_ERROR"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "45-writer-error": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "WRITE_ERROR"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "46-multiple-checkpoint-faults": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "RECORD_LOSS",
+        "SETTINGS_UNAVAILABLE",
+        "WRITE_ERROR"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1060,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "47-checkpoint-sync-error": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 200,
+      "checkpoint": 2,
+      "class": "PERSISTENT",
+      "reasons": [
+        "WRITE_ERROR",
+        "SYNC_FAILED"
+      ]
+    },
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1454,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "48-second-checkpoint-torn": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": 1054,
+      "stop": "BLOCK_TRUNCATED"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "49-finished-stream": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [
+        0
+      ],
+      "run_records": []
+    },
+    "disposition": "FINAL_EVIDENCE_PRESENT",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 2,
+      "checkpoint": 1,
+      "end": 1162,
+      "offset": 766
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 4,
+      "end": 1362,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": null,
+      "status": "VALID"
+    }
+  },
+  "50-later-failed-terminal": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "FINAL_EVIDENCE_PRESENT",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1254,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "TERMINAL_FAILED",
+      "status": "INVALID"
+    }
+  },
+  "51-stream-close-error": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "FINAL_EVIDENCE_PRESENT",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1254,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "WRITER_CLOSE_FAILED",
+      "status": "INVALID"
+    }
+  },
+  "52-error-after-terminal": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "FINAL_EVIDENCE_PRESENT",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1254,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "WRITE_ERROR",
+      "status": "INVALID"
+    }
+  },
+  "53-unknown-final-writer": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "FINAL_EVIDENCE_PRESENT",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 858,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "WRITER_STATUS_UNKNOWN",
+      "status": "INVALID"
+    }
+  },
+  "54-terminal-without-final": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1162,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "WRITER_STATUS_UNKNOWN",
+      "status": "INVALID"
+    }
+  },
+  "55-later-kind73": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "FINAL_EVIDENCE_PRESENT",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1318,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": null,
+      "status": "VALID"
+    }
+  },
+  "56-later-kind72": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "FINAL_EVIDENCE_PRESENT",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1318,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "RUN_INVALID_RECORD",
+      "status": "INVALID"
+    }
+  },
+  "57-delayed-address-gap": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        1
+      ],
+      "reason": "ADDRESS_GAP",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": 1
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1270,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "58-torn-file-header": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 0,
+      "end": 0,
+      "error_offset": 0,
+      "stop": "HEADER_TRUNCATED"
+    },
+    "split_checked_through": null,
+    "stream": null
+  },
+  "59-header-checksum": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 0,
+      "end": 0,
+      "error_offset": 0,
+      "stop": "HEADER_CRC"
+    },
+    "split_checked_through": null,
+    "stream": null
+  },
+  "60-torn-data-header": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": 1054,
+      "stop": "BLOCK_TRUNCATED"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "61-torn-data-payload": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": 1054,
+      "stop": "BLOCK_TRUNCATED"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "62-torn-data-checksum": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": 1054,
+      "stop": "BLOCK_TRUNCATED"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "63-torn-checkpoint-header": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 0,
+      "end": 658,
+      "error_offset": 658,
+      "stop": "BLOCK_TRUNCATED"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "64-torn-checkpoint-payload": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 0,
+      "end": 658,
+      "error_offset": 658,
+      "stop": "BLOCK_TRUNCATED"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "65-torn-checkpoint-checksum": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 0,
+      "end": 658,
+      "error_offset": 658,
+      "stop": "BLOCK_TRUNCATED"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "66-exact-checkpoint-end": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "67-torn-final-header": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1162,
+      "error_offset": 1162,
+      "stop": "BLOCK_TRUNCATED"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "WRITER_STATUS_UNKNOWN",
+      "status": "INVALID"
+    }
+  },
+  "68-torn-final-payload": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1162,
+      "error_offset": 1162,
+      "stop": "BLOCK_TRUNCATED"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "WRITER_STATUS_UNKNOWN",
+      "status": "INVALID"
+    }
+  },
+  "69-torn-final-checksum": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1162,
+      "error_offset": 1162,
+      "stop": "BLOCK_TRUNCATED"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "WRITER_STATUS_UNKNOWN",
+      "status": "INVALID"
+    }
+  },
+  "70-bad-length-before-checkpoint": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": 1054,
+      "stop": "BLOCK_LENGTH"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "71-bad-checksum-before-checkpoint": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": 1054,
+      "stop": "BLOCK_CRC"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "72-predecessor-link": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": 1054,
+      "stop": "BLOCK_LINK"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "73-block-sequence": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": 1054,
+      "stop": "BLOCK_SEQUENCE"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "74-unknown-block-type": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": 1054,
+      "stop": "BLOCK_SCHEMA"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "75-header-version": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 0,
+      "end": 0,
+      "error_offset": 0,
+      "stop": "HEADER_VERSION"
+    },
+    "split_checked_through": null,
+    "stream": null
+  },
+  "76-boolean-record-integer": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 0,
+      "end": 0,
+      "error_offset": 0,
+      "stop": "MALFORMED_FIXTURE"
+    },
+    "split_checked_through": null,
+    "stream": null
+  },
+  "77-empty-data-block": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 0,
+      "end": 658,
+      "error_offset": 658,
+      "stop": "BLOCK_SCHEMA"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "78-rebatched-observations": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 2,
+      "process_records": [
+        0,
+        1
+      ],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 200,
+      "block": 4,
+      "checkpoint": 2,
+      "end": 1666,
+      "offset": 1270
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 4,
+      "end": 1666,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 200,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "79-prior-sync-receipt": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 2,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 200,
+      "block": 2,
+      "checkpoint": 2,
+      "end": 1450,
+      "offset": 1054
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1450,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 200,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "80-bytes-after-final": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "FINAL_EVIDENCE_PRESENT",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 858,
+      "error_offset": 858,
+      "stop": "TRAILING_BYTES"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": null,
+      "status": "VALID"
+    }
+  },
+  "81-failed-reasons-not-derivable": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": "CHECKPOINT_EVIDENCE",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_EVIDENCE"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "82-clean-with-zero-address-count": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        1
+      ],
+      "reason": "CHECKPOINT_EVIDENCE",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_EVIDENCE"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "83-clean-with-pointer-map-failure": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        1
+      ],
+      "reason": "CHECKPOINT_EVIDENCE",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_EVIDENCE"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "84-clean-with-loss": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        1
+      ],
+      "reason": "CHECKPOINT_EVIDENCE",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_EVIDENCE"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "85-failed-missing-wake-reason": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": "CHECKPOINT_EVIDENCE",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_EVIDENCE"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "86-intact-finished-file-inconsistent-claim": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        1
+      ],
+      "reason": "CHECKPOINT_EVIDENCE",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "FINAL_EVIDENCE_PRESENT",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_EVIDENCE"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 4,
+      "end": 1362,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": null,
+      "status": "VALID"
+    }
+  },
+  "87-w-equal-to-predecessor": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        2
+      ],
+      "reason": "CHECKPOINT_SCHEMA",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": null,
+      "checkpoint": 2,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_SCHEMA"
+      ]
+    },
+    "last_clean": {
+      "W": 200,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1450,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 200,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "88-w-below-predecessor": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        2
+      ],
+      "reason": "CHECKPOINT_SCHEMA",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": null,
+      "checkpoint": 2,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_SCHEMA"
+      ]
+    },
+    "last_clean": {
+      "W": 200,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1450,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 200,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "89-checkpoint-ring-capacity": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "INVENTORY_CHANGED"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "90-checkpoint-ring-unlisted-cpu": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": 100,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "INVENTORY_CHANGED"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "91-two-candidates-two-witnesses": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        1,
+        2
+      ],
+      "reason": "LATE_RECORD",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": 1
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1622,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "92-clean-after-contradiction": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        1,
+        2
+      ],
+      "reason": "LATE_RECORD",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": 0
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 3,
+      "end": 1558,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "93-second-header-bytes": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": 1054,
+      "stop": "BLOCK_LENGTH"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "94-duplicated-block": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 1,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 100,
+      "block": 1,
+      "checkpoint": 1,
+      "end": 1054,
+      "offset": 658
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1054,
+      "error_offset": 1054,
+      "stop": "BLOCK_SEQUENCE"
+    },
+    "split_checked_through": 100,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "95-reasons-out-of-numeric-order": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": "CHECKPOINT_SCHEMA",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": {
+      "W_attempt": null,
+      "checkpoint": 1,
+      "class": "PERSISTENT",
+      "reasons": [
+        "CHECKPOINT_SCHEMA"
+      ]
+    },
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1058,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "96-unreadable-counter-then-all-baseline": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": 2,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": {
+      "W": 200,
+      "block": 2,
+      "checkpoint": 2,
+      "end": 1452,
+      "offset": 1056
+    },
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1452,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": 200,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "97-closed-address-gap-before-checkpoint": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [
+        1
+      ],
+      "reason": "ADDRESS_GAP",
+      "status": "CERTIFICATE_INVALID",
+      "witness_record": 1
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 2,
+      "end": 1226,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "98-enum-as-integer": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 1,
+      "reason": "BARRIER_FAILED",
+      "since": 100
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 1056,
+      "error_offset": null,
+      "stop": "EOF"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "UNFINISHED",
+      "status": "INVALID"
+    }
+  },
+  "99-final-record-count": {
+    "activity": "UNKNOWN",
+    "certificate": {
+      "invalidated_checkpoints": [],
+      "reason": null,
+      "status": "NOT_CHECKED",
+      "witness_record": null
+    },
+    "cut": {
+      "checkpoint": null,
+      "process_records": [],
+      "run_records": []
+    },
+    "disposition": "NO_FINAL_EVIDENCE",
+    "durability": "UNOBSERVABLE",
+    "failure": null,
+    "last_clean": null,
+    "not_completed": {
+      "count": 0,
+      "reason": null,
+      "since": null
+    },
+    "prefix": {
+      "blocks": 1,
+      "end": 766,
+      "error_offset": 766,
+      "stop": "FINAL_SCHEMA"
+    },
+    "split_checked_through": null,
+    "stream": {
+      "reason": "WRITER_STATUS_UNKNOWN",
+      "status": "INVALID"
+    }
+  }
+}

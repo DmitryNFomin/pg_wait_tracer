@@ -1,0 +1,1 @@
+{"id":"23","description":"The admission-refusal sum increments without a delivered refusal record.","blocks":[{"type":"FAILED","W":100,"reasons":["ADMISSION_REFUSED"],"set":{"/loss/1":1}}]}

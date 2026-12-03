@@ -1,0 +1,1 @@
+{"id":"36","description":"A CPU initially marked offline has an allocated ring, and process data precedes the checkpoint.","descriptor":{"set":{"/cpus/0/online":0}},"blocks":[{"type":"DATA","records":[{"kind":1,"pid":7,"seq":1,"flags":24,"ts":10}]},{"type":"CLEAN","W":100}]}

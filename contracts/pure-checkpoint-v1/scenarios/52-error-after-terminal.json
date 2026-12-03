@@ -1,0 +1,1 @@
+{"id":"52","description":"The terminal records zero errors, while final evidence records one writer error.","blocks":[{"type":"CLEAN","W":100},{"type":"DATA","records":[{"kind":78,"flags":16,"ts":200,"end":200,"pre1":201}]},{"type":"FINAL","close_status":"OK","write_errors":1}]}

@@ -1,0 +1,1 @@
+{"id":"20","description":"A zero-address assignment is counted without a closing kind-68 record.","blocks":[{"type":"CLEAN","W":100},{"type":"FAILED","W":200,"reasons":["POINTER_COVERAGE_UNKNOWN"],"set":{"/loss/3":1}}]}

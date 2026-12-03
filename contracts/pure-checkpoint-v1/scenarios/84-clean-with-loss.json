@@ -1,0 +1,1 @@
+{"id":"84","description":"A CLEAN block records a positive record-loss sum.","blocks":[{"type":"CLEAN","W":100,"set":{"/loss/0":1}}]}

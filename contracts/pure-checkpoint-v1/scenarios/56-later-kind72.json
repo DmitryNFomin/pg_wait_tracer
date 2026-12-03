@@ -1,0 +1,1 @@
+{"id":"56","description":"An explicit invalidation record is appended after a clean checkpoint.","blocks":[{"type":"CLEAN","W":100},{"type":"DATA","records":[{"kind":72,"flags":18,"text":"reader failure"},{"kind":78,"flags":48,"ts":200,"end":200,"pre1":201,"val":1}]},{"type":"FINAL","close_status":"OK","write_errors":0}]}

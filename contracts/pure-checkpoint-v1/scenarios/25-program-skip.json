@@ -1,0 +1,1 @@
+{"id":"25","description":"One inventoried program's skip count rises.","blocks":[{"type":"FAILED","W":100,"reasons":["PROGRAM_SKIPPED"],"set":{"/skips/0":1}}]}

@@ -1,0 +1,1 @@
+{"id":"77","description":"An empty DATA payload precedes a checkpoint.","blocks":[{"type":"DATA","records":[]},{"type":"CLEAN","W":100}]}

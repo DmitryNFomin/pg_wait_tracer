@@ -1,0 +1,34 @@
+{
+ "prefix": {
+  "end": 658,
+  "blocks": 0,
+  "stop": "BLOCK_SCHEMA",
+  "error_offset": 658
+ },
+ "last_clean": null,
+ "split_checked_through": null,
+ "certificate": {
+  "status": "NOT_CHECKED",
+  "reason": null,
+  "witness_record": null,
+  "invalidated_checkpoints": []
+ },
+ "failure": null,
+ "not_completed": {
+  "count": 0,
+  "since": null,
+  "reason": null
+ },
+ "cut": {
+  "checkpoint": null,
+  "process_records": [],
+  "run_records": []
+ },
+ "disposition": "NO_FINAL_EVIDENCE",
+ "activity": "UNKNOWN",
+ "durability": "UNOBSERVABLE",
+ "stream": {
+  "status": "INVALID",
+  "reason": "UNFINISHED"
+ }
+}

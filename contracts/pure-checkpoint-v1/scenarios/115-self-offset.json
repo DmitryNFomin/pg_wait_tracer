@@ -1,0 +1,1 @@
+{"id":"115","description":"The second block's self offset is zeroed and its checksum repaired.","blocks":[{"type":"CLEAN","W":100},{"type":"CLEAN","W":200}],"corrupt":{"target":{"block":1,"at":"START","delta":16},"bytes":"0000000000000000","repair":"SELF"}}

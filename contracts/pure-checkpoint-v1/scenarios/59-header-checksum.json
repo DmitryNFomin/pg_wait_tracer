@@ -1,0 +1,1 @@
+{"id":"59","description":"A descriptor identity byte is overwritten without repairing the header checksum.","blocks":[{"type":"CLEAN","W":100}],"corrupt":{"target":{"header":true,"at":"PAYLOAD","delta":0},"bytes":"02","repair":"NONE"}}

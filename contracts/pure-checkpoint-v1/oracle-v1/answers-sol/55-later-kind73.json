@@ -1,0 +1,40 @@
+{
+  "prefix": {
+    "end": 1318,
+    "blocks": 3,
+    "stop": "EOF",
+    "error_offset": null
+  },
+  "last_clean": {
+    "checkpoint": 1,
+    "block": 1,
+    "offset": 658,
+    "end": 1054,
+    "W": 100
+  },
+  "split_checked_through": 100,
+  "certificate": {
+    "status": "CHECKED",
+    "reason": null,
+    "witness_record": null,
+    "invalidated_checkpoints": []
+  },
+  "failure": null,
+  "not_completed": {
+    "count": 0,
+    "since": null,
+    "reason": null
+  },
+  "cut": {
+    "checkpoint": 1,
+    "process_records": [],
+    "run_records": []
+  },
+  "disposition": "FINAL_EVIDENCE_PRESENT",
+  "activity": "UNKNOWN",
+  "durability": "UNOBSERVABLE",
+  "stream": {
+    "status": "VALID",
+    "reason": null
+  }
+}

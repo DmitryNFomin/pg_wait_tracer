@@ -1,0 +1,1 @@
+{"id":"105","description":"The entire barrier operation is recorded as not run.","blocks":[{"type":"FAILED","W":100,"class":"NOT_COMPLETED","reasons":["BARRIER_FAILED"],"set":{"/barrier":"NOT_RUN","/update":"NOT_RUN","/audit":"NOT_RUN","/audit_before":null,"/audit_after":null}}]}

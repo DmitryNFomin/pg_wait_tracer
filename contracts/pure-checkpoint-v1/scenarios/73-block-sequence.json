@@ -1,0 +1,1 @@
+{"id":"73","description":"The second block carries sequence nine with its own checksum repaired.","blocks":[{"type":"CLEAN","W":100},{"type":"CLEAN","W":200}],"corrupt":{"target":{"block":1,"at":"START","delta":8},"bytes":"0900000000000000","repair":"SELF"}}

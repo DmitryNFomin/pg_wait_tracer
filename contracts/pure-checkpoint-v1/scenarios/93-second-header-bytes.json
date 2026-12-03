@@ -1,0 +1,1 @@
+{"id":"93","description":"The second block's first eight bytes are replaced by the file magic.","blocks":[{"type":"CLEAN","W":100},{"type":"CLEAN","W":200}],"corrupt":{"target":{"block":1,"at":"START","delta":0},"bytes":"504757544350310a","repair":"NONE"}}

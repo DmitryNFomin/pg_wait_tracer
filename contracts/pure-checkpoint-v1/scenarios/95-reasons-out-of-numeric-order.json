@@ -1,0 +1,1 @@
+{"id":"95","description":"A FAILED block lists two derivable reasons in descending code order.","blocks":[{"type":"FAILED","W":100,"reasons":["WRITE_ERROR","RECORD_LOSS"],"set":{"/loss/0":1,"/writer_errors":1}}]}

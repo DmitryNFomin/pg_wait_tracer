@@ -1,0 +1,1 @@
+{"id":"10","description":"A store record has a small observation stamp and a large address in end.","blocks":[{"type":"DATA","records":[{"kind":1,"pid":7,"seq":1,"flags":24,"ts":50,"end":4096}]},{"type":"CLEAN","W":100}]}

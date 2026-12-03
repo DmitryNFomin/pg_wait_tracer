@@ -1,0 +1,1 @@
+{"id":"70","description":"An oversized DATA length is followed physically by another checkpoint.","blocks":[{"type":"CLEAN","W":100},{"type":"DATA","records":[{"kind":1,"pid":7,"seq":1,"flags":24,"ts":150}]},{"type":"CLEAN","W":200}],"corrupt":{"target":{"block":1,"at":"START","delta":0},"bytes":"01000001","repair":"NONE"}}

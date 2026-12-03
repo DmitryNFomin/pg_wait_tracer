@@ -1,0 +1,1 @@
+{"id":"104","description":"An inventory observation is unavailable and a later attempt records it available.","blocks":[{"type":"FAILED","W":100,"class":"NOT_COMPLETED","reasons":["INVENTORY_UNAVAILABLE"],"set":{"/inventory":"UNAVAILABLE"}},{"type":"CLEAN","W":200}]}

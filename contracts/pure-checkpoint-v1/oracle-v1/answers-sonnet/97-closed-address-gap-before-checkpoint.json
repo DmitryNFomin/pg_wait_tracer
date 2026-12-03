@@ -1,0 +1,36 @@
+{
+ "prefix": {
+  "end": 1226,
+  "blocks": 2,
+  "stop": "EOF",
+  "error_offset": null
+ },
+ "last_clean": null,
+ "split_checked_through": null,
+ "certificate": {
+  "status": "CERTIFICATE_INVALID",
+  "reason": "ADDRESS_GAP",
+  "witness_record": 1,
+  "invalidated_checkpoints": [
+   1
+  ]
+ },
+ "failure": null,
+ "not_completed": {
+  "count": 0,
+  "since": null,
+  "reason": null
+ },
+ "cut": {
+  "checkpoint": null,
+  "process_records": [],
+  "run_records": []
+ },
+ "disposition": "NO_FINAL_EVIDENCE",
+ "activity": "UNKNOWN",
+ "durability": "UNOBSERVABLE",
+ "stream": {
+  "status": "INVALID",
+  "reason": "UNFINISHED"
+ }
+}

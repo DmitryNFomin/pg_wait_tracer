@@ -1,0 +1,1 @@
+{"id":"78","description":"The observations of scenario 04 occupy separate DATA blocks on the same side of both checkpoints.","blocks":[{"type":"DATA","records":[{"kind":1,"pid":7,"seq":1,"flags":24,"ts":10}]},{"type":"DATA","records":[{"kind":1,"pid":7,"seq":2,"flags":16,"ts":150}]},{"type":"CLEAN","W":100},{"type":"CLEAN","W":200}]}

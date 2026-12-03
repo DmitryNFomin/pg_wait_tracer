@@ -1,0 +1,1 @@
+{"id":"15","description":"A loss sum increments between a clean checkpoint and a failed checkpoint.","blocks":[{"type":"CLEAN","W":100},{"type":"FAILED","W":200,"reasons":["RECORD_LOSS"],"set":{"/loss/0":1}}]}

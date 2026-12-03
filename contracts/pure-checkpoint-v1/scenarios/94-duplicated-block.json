@@ -1,0 +1,1 @@
+{"id":"94","description":"The second block's bytes are replaced by an exact copy of the first block's bytes.","blocks":[{"type":"CLEAN","W":100},{"type":"CLEAN","W":200}],"duplicate":{"source":0,"target":1}}

@@ -1,0 +1,1 @@
+{"id":"123","description":"A later attempt records ring positions below those of the preceding checkpoint.","blocks":[{"type":"DATA","records":[{"kind":1,"pid":7,"seq":1,"flags":24,"ts":10}]},{"type":"CLEAN","W":100},{"type":"FAILED","W":200,"reasons":["COUNTER_DISCONTINUITY"],"set":{"/rings/0/target":0,"/rings/0/reached":0}}]}

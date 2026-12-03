@@ -1,0 +1,1 @@
+{"id":"119","description":"The descriptor and current checkpoint both record FULL preemption.","descriptor":{"set":{"/settings/1":2}},"blocks":[{"type":"FAILED","W":100,"reasons":["BASELINE_INVALID","SETTING_UNSAFE"]}]}

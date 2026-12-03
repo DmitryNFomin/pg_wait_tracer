@@ -1,0 +1,1 @@
+{"id":"134","description":"Three checkpoints one second apart contain no DATA frames.","blocks":[{"type":"CLEAN","W":1000000000},{"type":"CLEAN","W":2000000000},{"type":"CLEAN","W":3000000000}]}

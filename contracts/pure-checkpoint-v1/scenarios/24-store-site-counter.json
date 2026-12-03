@@ -1,0 +1,1 @@
+{"id":"24","description":"The missing-store-site sum increments.","blocks":[{"type":"FAILED","W":100,"reasons":["STORE_SITE_MISSING"],"set":{"/loss/2":1}}]}

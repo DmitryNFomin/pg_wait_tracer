@@ -1,0 +1,1 @@
+{"id":"90","description":"The writer reports changed inventory after observing a CPU/ring mapping inconsistent with the descriptor.","blocks":[{"type":"FAILED","W":100,"reasons":["INVENTORY_CHANGED"],"set":{"/inventory":"CHANGED"}}]}

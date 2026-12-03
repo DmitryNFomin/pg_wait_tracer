@@ -1,0 +1,1 @@
+{"id":"116","description":"The second block's predecessor CRC is zeroed and its own checksum repaired.","blocks":[{"type":"CLEAN","W":100},{"type":"CLEAN","W":200}],"corrupt":{"target":{"block":1,"at":"START","delta":32},"bytes":"00000000","repair":"SELF"}}
