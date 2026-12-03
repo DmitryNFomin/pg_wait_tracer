@@ -769,14 +769,16 @@ def check_local_prepared(p3, refs, model, key, prepared):
     p3.check_prepared(fixture, prepared, (selection, refs.W, refs.A))
 
 
-def append_suite(work, binary, args, p3):
+def append_suite(work, binary, args, p3, qualify=True):
     import itertools
     from collections import Counter
     from pipeline_p6 import cases as own
     frozen = Frozen(ROOT, args)
     digest = hashlib.sha256()
     classes, routes = Counter(), Counter()
+    measurements = []
     transitions = 0
+    b_continuations = 0
     with tempfile.TemporaryDirectory(prefix='pgwt-p6-append-oracle-') as name:
         tree = frozen.copy_tree(Path(name) / 'expected', readonly=True)
         refs = References(tree)
@@ -822,7 +824,11 @@ def append_suite(work, binary, args, p3):
                 equal(len(jobs), len(answers), 'append history count')
                 for (family, label, _, key, models, windows, base), answer in zip(jobs, answers):
                     equal(len(models)-1, len(answer['steps']), 'append step count ' + label)
+                    previous_route = None
                     for index, step in enumerate(answer['steps']):
+                        if previous_route == 'NEEDS_BATCH' and step['route'] == 'READY':
+                            b_continuations += 1
+                        previous_route = step['route']
                         before, model = models[index:index+2]
                         where = label + ':' + str(index)
                         equal(step['before'], step['trusted_again'], 'append trusted survival ' + where)
@@ -846,6 +852,18 @@ def append_suite(work, binary, args, p3):
                                 segments = target.pop('segments')
                                 equal(target, step[field], 'append independent live summary ' + where)
                                 equal(segments, step[field+'_segments'], 'append independent live segments ' + where)
+                        if model['checkpoint'] is not None:
+                            own.append_refresh_assertion(step['refresh_work'], len(model['prepared'][key]['raw']['observations']))
+                        selected = [ordinal for ordinal in model['process'] - before['process'] if model['assignments'][ordinal] == key]
+                        d = len(selected)
+                        n = len(model['prepared'][key]['raw']['observations'])
+                        t = own.append_changed_pending(step['before'], step['actual'],
+                            dict(h=before['prepared'][key]['h'], Sc=before['cursor'], W=before['stop']),
+                            dict(h=model['prepared'][key]['h'], Sc=model['cursor'], W=model['stop']))
+                        measurements.append(dict(label=where, family=family, route=step['route'], reason=step['route_reason'],
+                            rows=step['frontier_rows'], departures=sorted(own.append_departures(before, model, key)),
+                            work=step['work'], d=d, t=t, n=n,
+                            bound=128*(d+t+1)*own.logarithm(n+2)+8*step['work'][2]))
                         routes[step['route']] += 1
                         transitions += 1
                         digest.update(json.dumps(dict(prepared=step['actual'], accounting=step['accounting']),
@@ -859,6 +877,33 @@ def append_suite(work, binary, args, p3):
     print(f'APPEND_BATCH histories={sum(classes.values())} transitions={transitions} differences=0'
           f' hash={digest.hexdigest()} routes={dict(routes)} scope=private_generations_with_B', flush=True)
     print('APPEND_CLASSES ' + json.dumps(dict(sorted(classes.items())), sort_keys=True), flush=True)
+    if qualify:
+        if not b_continuations:
+            raise AssertionError('B_REPLACE_RESUME no incrementally served continuation after B')
+        print('B_REPLACE_RESUME PASS transitions=' + str(b_continuations) + ' complete_objects_and_live=equal', flush=True)
+    for family in own.APPEND_CLASSES:
+        selected = [m for m in measurements if m['family'] == family]
+        reasons = Counter(m['reason'] for m in selected if m['route'] == 'NEEDS_BATCH')
+        ordinary_B = sum(m['route'] == 'NEEDS_BATCH' and not m['departures'] for m in selected)
+        print('APPEND_CLASS family=' + family + ' incremental=' + str(sum(m['route'] == 'READY' for m in selected)) +
+              ' B=' + str(sum(reasons.values())) + ' ordinary_B=' + str(ordinary_B) +
+              ' reasons=' + json.dumps(dict(sorted(reasons.items())), sort_keys=True), flush=True)
+    for bit, row in enumerate(own.FRONTIER_ROWS):
+        selected = [m for m in measurements if m['rows'] & (1 << bit)]
+        reasons = Counter(m['reason'] for m in selected if m['route'] == 'NEEDS_BATCH')
+        print('APPEND_ROW row="' + row + '" incremental=' + str(sum(m['route'] == 'READY' for m in selected)) +
+              ' B=' + str(sum(reasons.values())) + ' reasons=' + json.dumps(dict(sorted(reasons.items())), sort_keys=True), flush=True)
+    ready = [m for m in measurements if m['route'] == 'READY']
+    if ready:
+        worst = max(ready, key=lambda m: sum(m['work']) / m['bound'])
+        print('APPEND_WORK_WORST ' + json.dumps(worst, sort_keys=True), flush=True)
+    if qualify:
+        own.append_route_assertion(measurements)
+        print('APPEND_ROUTE PASS ordinary_B=0 mandatory_B=retained', flush=True)
+        own.append_work_assertion(measurements)
+        print('APPEND_WORK PASS bound=128(d+t+1)ceil(log2(n+2))+8p r=0', flush=True)
+    return measurements
+
 
 
 def stream_suite(work, binary, args, p3):
@@ -1053,6 +1098,179 @@ def isolated_references(function):
     return invoke
 
 
+def isolated_reference_iterator(function):
+    # Keep imports isolated for the lifetime of a lazy migration iterator.
+    # The ordinary wrapper above returns before its generator starts running.
+    from functools import wraps
+    @wraps(function)
+    def invoke(*args, **kwargs):
+        missing = object()
+        names = [Path(name).stem for name in MODULES.values()]
+        saved = {name: sys.modules.pop(name, missing) for name in names}
+        try:
+            yield from function(*args, **kwargs)
+        finally:
+            for name in names:
+                sys.modules.pop(name, None)
+                if saved[name] is not missing:
+                    sys.modules[name] = saved[name]
+    return invoke
+
+
 for _suite in ('comparison_suite', 'rebuild_suite', 'w_resume_suite', 'live_suite',
                'life_context_suite', 'append_suite', 'stream_suite', 'range_evidence_suite'):
     globals()[_suite] = isolated_references(globals()[_suite])
+
+
+def matching_control_suite(work, binary, mutant, args, p3):
+    """A second outcome must invalidate the old unique failure association."""
+    from pipeline_p6 import cases as own, mutants as mutations
+    frozen = Frozen(ROOT, args)
+    witness = 'failure_multiplicities:1:0'
+    with tempfile.TemporaryDirectory(prefix='pgwt-p6-matching-oracle-') as name:
+        refs = References(frozen.copy_tree(Path(name) / 'expected', readonly=True))
+        _, _, records, preferred = next(v for v in own.append_inputs(
+            frozen.fixtures['W'], frozen.fixtures['A'], args.seed, 32)
+            if v[:2] == ('failure_multiplicities', 1))
+        key, models = append_models(refs, records, preferred, witness)
+        models = models[:2]
+        windows = append_windows(models, key)
+        packet = struct.pack('<4Q', *key, 2, len(windows))
+        packet += b''.join(struct.pack('<2Q', *w) for w in windows)
+        packet += b''.join(state_packet(m, key, 1 << 40) for m in models)
+        answers = []
+        for candidate in (binary, mutant):
+            result = subprocess.run([str(candidate), '--p6-append-history'], input=packet,
+                                    capture_output=True, cwd=candidate.parent, timeout=120)
+            if result.returncode:
+                raise InfrastructureError('matching control execution (not a kill): ' + result.stderr.decode())
+            response = json.loads(result.stdout)
+            equal(0, response['used'], 'matching control cleanup')
+            equal(1, len(response['steps']), 'matching control request identity')
+            answers.append(response['steps'][0])
+        clean, changed = answers
+        equal('READY', clean['route'], 'matching clean incremental reach')
+        equal('READY', changed['route'], 'matching mutant incremental reach')
+        equal(False, clean['mutant_reached'], 'matching clean marker')
+        equal(True, changed['mutant_reached'], 'matching changed marker')
+        check_local_prepared(p3, refs, models[1], key, clean['actual'])
+        equal(clean['actual'], clean['batch'], 'matching clean complete B')
+        for field in ('before', 'trusted_again', 'batch', 'accounting', 'cumulative', 'trailing',
+                      'cumulative_segments', 'trailing_segments', 'comparison'):
+            equal(clean[field], changed[field], 'matching unchanged complete numerical/batch object ' + field)
+        expected = next(i['value'] for i in clean['actual'] if i['tag'] == 1 and i['value']['id'] == 2)
+        actual = next(i['value'] for i in changed['actual'] if i['tag'] == 1 and i['value']['id'] == 2)
+        equal([2], expected['source_seqs'], 'independent two-user rejection')
+        equal([1, 2], actual['source_seqs'], 'nearest-failure fault reached old association')
+        permitted = copy.deepcopy(clean['actual'])
+        item = next(i['value'] for i in permitted if i['tag'] == 1 and i['value']['id'] == 2)
+        for field in ('source_seqs', 'syscall', 'call_family', 'notes'):
+            item[field] = copy.deepcopy(actual[field])
+        equal(permitted, changed['actual'], 'matching intended complete-object difference only')
+        def gate(values):
+            for value in values:
+                if value['wanted'] != value['actual']:
+                    raise AssertionError('MATCH_MULTIPLICITY old association retained')
+        decision = mutations.counter_decision('PRODUCT-nearest-failure-match',
+            [dict(wanted=expected['source_seqs'], actual=actual['source_seqs'])], gate,
+            'MATCH_MULTIPLICITY', executed=True, reached=changed['mutant_reached'], numerical_equal=True,
+            expected_witness=witness, actual_witness=witness)
+        print(decision + ' complete_batch_and_numeric=equal old_call_sources=[2]->[1,2]', flush=True)
+        frozen.verify_unchanged()
+
+
+@isolated_reference_iterator
+def append_migration_inputs(args):
+    """All canonical prefix bytes/windows of the append corpus, for old/new APIs."""
+    from pipeline_p6 import cases as own
+    frozen=Frozen(ROOT,args)
+    with tempfile.TemporaryDirectory(prefix='pgwt-p6-migration-oracle-') as name:
+        refs=References(frozen.copy_tree(Path(name)/'expected',readonly=True))
+        for family,variant,records,preferred in own.append_inputs(
+                frozen.fixtures['W'],frozen.fixtures['A'],args.seed,args.generated):
+            refs.clear()
+            label=family+':'+str(variant)
+            key,models=append_models(refs,records,preferred,label)
+            windows=[list(w) for w in append_windows(models,key)]
+            for i,model in enumerate(models):
+                raw=model['raw']
+                rows=[dict(zip(derived.FIELDS,derived.WIRE.unpack(raw[at:at+64]))) for at in range(0,len(raw),64)]
+                fixture=dict(id='migration:'+label+':'+str(i),description='Complete canonical append-prefix migration',
+                    records=rows,inputs=dict(writer_close_status=model['writer'][0],writer_write_errors=model['writer'][1]),
+                    windows=windows)
+                encoded,close,errors=refs.S.fixture_bytes(fixture)
+                equal(raw,encoded,'migration byte-preserving logical adapter')
+                equal(model['writer'],(close,errors),'migration writer outcome')
+                yield fixture
+        frozen.verify_unchanged()
+
+
+@isolated_references
+def count_finality_control_suite(work, binary, mutant, args, p3):
+    """Strict t<h applies to F counts, including point events exactly at h."""
+    from pipeline_p6 import cases as own, mutants as mutations
+    frozen=Frozen(ROOT,args)
+    witness='points:0:0'
+    with tempfile.TemporaryDirectory(prefix='pgwt-p6-count-oracle-') as name:
+        refs=References(frozen.copy_tree(Path(name)/'expected',readonly=True))
+        _,_,original,preferred=next(v for v in own.append_inputs(
+            frozen.fixtures['W'],frozen.fixtures['A'],args.seed,16) if v[0]=='points')
+        for remove in (False,True):
+            records=copy.deepcopy(original)
+            if remove:
+                for record in records:
+                    record['kind']=62
+                    record['val']=0
+                    record['end']=record['ts']+1
+            refs.clear()
+            key,models=append_models(refs,records,preferred,witness)
+            models=models[:2]
+            windows=append_windows(models,key)
+            packet=struct.pack('<4Q',*key,2,len(windows))
+            packet+=b''.join(struct.pack('<2Q',*w) for w in windows)
+            packet+=b''.join(state_packet(m,key,1<<40) for m in models)
+            answers=[]
+            for candidate in (binary,mutant):
+                result=subprocess.run([str(candidate),'--p6-append-history'],input=packet,
+                    capture_output=True,cwd=candidate.parent,timeout=120)
+                if result.returncode:
+                    raise InfrastructureError('count finality execution (not a kill): '+result.stderr.decode())
+                response=json.loads(result.stdout)
+                equal(0,response['used'],'count finality cleanup')
+                equal(1,len(response['steps']),'count finality request')
+                answers.append(response['steps'][0])
+            clean,changed=answers
+            equal('READY',clean['route'],'count finality clean route')
+            equal('READY',changed['route'],'count finality changed route')
+            equal(False,clean['mutant_reached'],'count finality clean marker')
+            equal(not remove,changed['mutant_reached'],'count finality feature reach')
+            check_local_prepared(p3,refs,models[1],key,clean['actual'])
+            for field in ('before','trusted_again','actual','batch','accounting','comparison',
+                          'cumulative_segments','trailing_segments'):
+                equal(clean[field],changed[field],'count finality unchanged complete object '+field)
+            for field in ('cumulative','trailing'):
+                window=[0,models[1]['boundary']]
+                targets,_=refs.F.project(models[1],window,'count-control',0)
+                expected=next(dict(v) for v in targets if (v['pid'],v['lifetime_index'])==key)
+                expected.pop('segments')
+                equal(expected,clean[field],'count finality independent complete live '+field)
+                permitted=copy.deepcopy(clean[field])
+                if not remove:
+                    permitted['counts']['final']['point_events']+=1
+                    row=next(r for r in permitted['rows'] if r['class']=='named_wait' and
+                             r['word']==records[1]['val'])
+                    row['counts']['final']['point_events']+=1
+                equal(permitted,changed[field],'count finality intended F count only '+field)
+            if remove:
+                print('COUNT_FINALITY_FEATURE_REMOVAL PASS point_at_h=removed reach=false complete_figures=equal',flush=True)
+            else:
+                def gate(values):
+                    for value in values:
+                        if value['wanted']!=value['actual']:
+                            raise AssertionError('COUNT_FINALITY t=h point counted as final')
+                print(mutations.counter_decision('PRODUCT-wrong-F-count-finality',
+                    [dict(wanted=clean['cumulative'],actual=changed['cumulative'])],gate,
+                    'COUNT_FINALITY',executed=True,reached=changed['mutant_reached'],numerical_equal=True,
+                    expected_witness=witness,actual_witness=witness)+
+                    ' complete_batch_and_observed=equal only_F_point_events=changed',flush=True)
+        frozen.verify_unchanged()

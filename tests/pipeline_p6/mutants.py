@@ -23,7 +23,7 @@ FULL_SCAN_RANGE = {
     state.window = q->window;
     state.b = life->waits->cut.b;
     pgwt_a_cursor cursor = {&state, range_rewind, range_next};''',
-    'after': '''    tape_cursor state = {life_accounting(life), 0, 0, true};
+    'after': '''    tape_cursor state = {.tape = life_accounting(life), .numerical = true};
     pgwt_a_cursor cursor = {&state, tape_rewind, tape_next};''',
 }
 
@@ -79,4 +79,53 @@ LOST_ANCHOR = {
     'name': 'PRODUCT-lost-anchor-link',
     'before': '    return linked_supports(t, false, raw.ordinal, refs);',
     'after': '    pgwt_a_mutant_reached();\n    return 0;',
+}
+
+FORCED_ORDINARY_B = {
+    'name': 'PRODUCT-forced-ordinary-B',
+    'before': '    bool accounting_changed = !eof || trusted->accounting.cow_active || horizon_moving;',
+    'after': '''    if (!eof && record.kind == 20 && record.seq == 2) return life_batch("CONTROL_forced_ordinary_B");
+    bool accounting_changed = !eof || trusted->accounting.cow_active || horizon_moving;''',
+}
+
+FULL_COMPARISON = {
+    'name': 'PRODUCT-full-history-append-comparison',
+    'before': '    if (!audit && shared_comparison_context(trusted,candidate)) {',
+    'after': '    if (false && !audit && shared_comparison_context(trusted,candidate)) {',
+}
+
+NEAREST_FAILURE = {
+    'name': 'PRODUCT-nearest-failure-match',
+    'before': '        if (rewrite && group->users==1) LTRY(invalidate_failure_call(m,group));',
+    'after': '        if (rewrite && group->users==1) { pgwt_a_mutant_reached();if (false) LTRY(invalidate_failure_call(m,group)); }',
+}
+
+LOST_SC = {
+    'name': 'PRODUCT-lost-Sc-advance',
+    'before': '    LTRY(life_advance_split(life, &trusted->waits->cut, UINT64_MAX));',
+    'after': '    pgwt_a_mutant_reached();if (false) LTRY(life_advance_split(life, &trusted->waits->cut, UINT64_MAX));',
+}
+
+
+NULL_WAITS_SINK = {
+    'name': 'PRODUCT-observation-traversal-null-waits-sink',
+    'edits': [
+        ('#define LIFE_NOTES 25u', '''#define LIFE_NOTES 25u
+static int discarded_observation(void *ctx,pgwt_waits_action action,const pgwt_waits_observation *o)
+{ (void)ctx;(void)action;(void)o;return 0; }'''),
+        ('''    /* Logical state is immutable; only bounded file caches/cursor scratch move. */''',
+         '''    if (!sink) {
+        pgwt_waits_sink discarded={NULL,discarded_observation};
+        return pgwt_waits_machine_project(machine,&discarded,result);
+    }
+    /* Logical state is immutable; only bounded file caches/cursor scratch move. */'''),
+    ],
+}
+
+
+WRONG_F_COUNT = {
+    'name': 'PRODUCT-wrong-F-count-finality',
+    'before': '        item->raw_ordinal.present = closed || (cut->h.present && item->value.count.stamp < cut->h.value);',
+    'after': '''        item->raw_ordinal.present = closed || (cut->h.present && item->value.count.stamp <= cut->h.value);
+        if (!closed && cut->h.present && item->value.count.stamp==cut->h.value) pgwt_a_mutant_reached();''',
 }

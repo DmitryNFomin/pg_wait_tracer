@@ -615,6 +615,27 @@ static void store_observation(work *w, size_t i, pgwt_waits_observation *o)
         note(w,"stop_precedes_observation");break;
     }
 }
+/* Private retained descriptors use the same call reducer as batch. Relation
+ * ownership has already been qualified by the append frontier. */
+bool pgwt_waits_retained_candidate(const pgwt_stream_record *f, const pgwt_stream_record *o)
+{ return candidate(f,o); }
+int pgwt_waits_retained_call(const pgwt_stream_record *r, const pgwt_stream_record *failure,
+                             uint64_t degree, pgwt_waits_observation *out,
+                             const char **notes, size_t capacity)
+{
+    if (!r || !out || !notes || capacity<20 || !call(r) || degree>SIZE_MAX) return -4;
+    work w={0};entry entries[2];unsigned char selected[2]={0};size_t touched[2]={0};
+    memset(entries,0,sizeof(entries));
+    w.entries=entries;w.count=failure ? 2:1;w.selected=selected;w.touched=touched;
+    entries[0].r=*r;entries[0].episode=r->seq;entries[0].failure=failure ? 1:NONE;
+    entries[0].candidate_count=(size_t)degree;entries[0].first_owned=NONE;
+    /* flags 512 is a word/ownership qualifier, not a relation traversal. */
+    entries[0].conflict=(r->flags&512)!=0;
+    if (failure) entries[1].r=*failure;
+    *out=initial(&entries[0]);call_observation(&w,0,out);
+    memcpy(notes,w.notes,w.note_count*sizeof(*notes));out->notes=notes;out->note_count=w.note_count;
+    return 0;
+}
 static int emit(work *w, const pgwt_waits_sink *sink)
 {
     /* R04/R05/R24: numeric IDs, no equal-stamp deduplication. */

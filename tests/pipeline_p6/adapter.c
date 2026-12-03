@@ -7,8 +7,18 @@
 extern int pgwt_life_compare_audit(const pgwt_life *, const pgwt_life *, pgwt_life_comparison *);
 extern int pgwt_life_sparse_check(const pgwt_life_config *, uint64_t *);
 
-static uint64_t life_work[7];
-static bool p6_fast;
+static uint64_t life_work[7], life_rows, life_batch_work;
+void pgwt_life_test_batch_work(uint64_t n) { life_batch_work += n; }
+static const char *life_route_reason;
+void pgwt_life_test_route(const char *reason)
+{
+    if (!life_route_reason) life_route_reason = reason;
+}
+void pgwt_life_test_row(unsigned row)
+{
+    if (row < 35) life_rows |= UINT64_C(1) << row;
+}
+static bool p6_fast, p6_context_scale, p6_semantic_fault, p6_failure_scale;
 static bool p6_range_evidence;
 static size_t p6_limit_used;
 static int p6_accounted_alloc(void *ctx, size_t n, void **out)
@@ -332,19 +342,31 @@ static int p6_evaluate(adapter *a, const pgwt_stream_result *stream,
     return rc;
 }
 
+/* Sum retained work and the reused numerical/batch reducers. Independent
+ * batch oracle work in the W replay sink is excluded from that measurement. */
+static void p6_work_reset(void)
+{
+    memset(life_work,0,sizeof(life_work));memset(visits,0,sizeof(visits));life_batch_work=0;
+}
+static void p6_work_snapshot(uint64_t out[7])
+{
+    memcpy(out,life_work,sizeof(life_work));out[0]+=visits[0]+life_batch_work;
+    out[2]+=visits[1];out[1]+=visits[2];
+}
 static void p6_print_counters(const uint64_t *values)
 {
     fputc('[', stdout);
     for (unsigned i = 0; i < 7; ++i) printf("%s%" PRIu64, i ? "," : "", values[i]);
     fputc(']', stdout);
 }
-static int p6_scale(const char *text)
+static int p6_a_scale_run(pgwt_life *, raw_cursor *, pgwt_stream_record *, size_t, pgwt_life_cut, pgwt_life_config);
+static int p6_scale(const char *text, bool append)
 {
     char *end = NULL;
     unsigned long long parsed = strtoull(text, &end, 10);
     if (!end || *end || parsed < 100 || parsed > 1000000) return 2;
     size_t n = (size_t)parsed;
-    pgwt_stream_record *records = calloc(n, sizeof(*records));
+    pgwt_stream_record *records = calloc(n + 1, sizeof(*records));
     if (!records) return 2;
     for (size_t i = 0; i < n; ++i) {
         records[i].kind = 20;
@@ -354,6 +376,17 @@ static int p6_scale(const char *text)
         records[i].ts = 3 * i + 2;
         records[i].end = records[i].ts + 1;
         records[i].val = UINT32_C(0x05000001);
+    }
+    if (p6_failure_scale) {
+        if (n%2) { free(records);return 2; }
+        for (size_t i=0;i<n;++i) {
+            pgwt_stream_record *r=&records[i];memset(r,0,sizeof(*r));
+            r->pid=7;r->seq=(uint32_t)(i+1);r->ts=6*(i/2)+2;r->flags=i ? 16:24;
+            if (!(i%2)) {
+                r->kind=60;r->end=4096;r->val=1 | (2u<<8);r->pre0=UINT64_MAX-13;
+                r->pre1=1;r->slp0=232u<<8;r->slp1=4096;
+            } else { r->kind=20;r->flags=144;r->end=r->ts+(i+1==n ? 0:1);r->val=UINT32_C(0x05000001); }
+        }
     }
     pgwt_stream_lifetime sl = {7, 0, false, 0, records, n};
     pgwt_stream_record run[2] = {{0}, {0}};
@@ -376,6 +409,8 @@ static int p6_scale(const char *text)
     pgwt_life_config config = {memory, ".", 65536, 8};
     pgwt_waits_input in = {PGWT_STREAM_VALID, &stream, true, 7, 0, run[1].ts, {false, 0}};
     pgwt_life_cut cut = {run[1].ts, run[1].ts, {true, 3 * n}, {true, run[1].ts}, {false, 0}, false};
+    if (p6_failure_scale) cut.h.value=records[n-1].end;
+    if (p6_context_scale) cut.Sc=(pgwt_waits_optional){true,100};
     raw_cursor raw = {0};
     raw.memory = memory;
     raw.records = records;
@@ -383,43 +418,47 @@ static int p6_scale(const char *text)
     raw.input = in;
     pgwt_waits_cursor cursor = {&raw, raw_rewind, raw_next};
     pgwt_life *empty = NULL, *built = NULL;
-    memset(life_work, 0, sizeof(life_work));
+    p6_work_reset();
     int rc = pgwt_life_open(&config, &in, &empty);
     if (!rc) rc = pgwt_life_rebuild(empty, &cursor, &cut, &built);
     uint64_t rebuild_work[7];
-    memcpy(rebuild_work, life_work, sizeof(life_work));
+    p6_work_snapshot(rebuild_work);
     int closed = pgwt_life_close(empty);
     if (!rc) rc = closed;
+    if (append) {
+        if (rc) { (void)pgwt_life_close(built);free(records);return 2; }
+        int result = p6_a_scale_run(built, &raw, records, n, cut, config);free(records);return result;
+    }
     size_t retained = account.used;
     size_t rebuild_peak = account.peak;
     account.peak = account.used;
     pgwt_life *shared = NULL;
     pgwt_waits_cursor no_delta = {NULL, p6_empty_rewind, p6_empty_next};
     pgwt_life_step resume_step = PGWT_LIFE_NEEDS_BATCH;
-    memset(life_work, 0, sizeof(life_work));
+    p6_work_reset();
     if (!rc) rc = pgwt_life_resume(built, &no_delta, &cut, &shared, &resume_step);
     if (!rc && (resume_step != PGWT_LIFE_READY || !shared)) rc = -4;
     uint64_t resume_work[7];
-    memcpy(resume_work, life_work, sizeof(resume_work));
+    p6_work_snapshot(resume_work);
     size_t resume_retained = account.used, resume_peak = account.peak;
     buffer cumulative = {0}, trailing = {0};
     cumulative.memory = trailing.memory = memory;
     pgwt_a_json cj = {&cumulative, json_write}, tj = {&trailing, json_write};
     pgwt_life_query live_q = {{true, 0, cut.W}, {"zero", {true, 0}, false}, "scale-live", 0};
-    memset(life_work, 0, sizeof(life_work));
+    p6_work_reset();
     if (!rc) rc = pgwt_life_live_project(shared, &live_q, &cj, NULL);
     uint64_t cumulative_work[7];
-    memcpy(cumulative_work, life_work, sizeof(cumulative_work));
+    p6_work_snapshot(cumulative_work);
     live_q.window.l = cut.W - UINT64_C(60000000000);
-    memset(life_work, 0, sizeof(life_work));
+    p6_work_reset();
     if (!rc) rc = pgwt_life_live_project(shared, &live_q, &tj, NULL);
     uint64_t trailing_work[7];
-    memcpy(trailing_work, life_work, sizeof(trailing_work));
+    p6_work_snapshot(trailing_work);
     pgwt_life *advanced = NULL;
     pgwt_life_cut advanced_cut = cut;
     ++advanced_cut.W;
     ++advanced_cut.b;
-    memset(life_work, 0, sizeof(life_work));
+    p6_work_reset();
     account.peak = account.used;
     if (!rc) rc = pgwt_life_resume(shared, &no_delta, &advanced_cut, &advanced, &resume_step);
     if (!rc && (resume_step != PGWT_LIFE_READY || !advanced)) rc = -4;
@@ -427,7 +466,7 @@ static int p6_scale(const char *text)
     if (!rc) rc = pgwt_life_compare(shared, advanced, &comparison);
     if (!rc && (!comparison.identity_equal || !comparison.preserved || comparison.first_direct_ordinal.present)) rc = -4;
     uint64_t advance_work[7];
-    memcpy(advance_work, life_work, sizeof(advance_work));
+    p6_work_snapshot(advance_work);
     size_t advance_retained = account.used, advance_peak = account.peak;
     buffer advanced_cumulative = {0}, advanced_trailing = {0};
     advanced_cumulative.memory = advanced_trailing.memory = memory;
@@ -441,10 +480,10 @@ static int p6_scale(const char *text)
     pgwt_a_window window = {true, n * 3 - 20, n * 3 - 10};
     pgwt_life_query q = {window, {"zero", {true, 0}, false}, "scale", 0};
     pgwt_a_json pj = {&projected, json_write};
-    memset(life_work, 0, sizeof(life_work));
+    p6_work_reset();
     if (!rc) rc = pgwt_life_project(built, &q, NULL, &pj);
     uint64_t projection_work[7];
-    memcpy(projection_work, life_work, sizeof(life_work));
+    p6_work_snapshot(projection_work);
     session range_session;
     memset(&range_session, 0, sizeof(range_session));
     if (!rc) rc = session_open(&range_session, memory, &stream);
@@ -454,10 +493,10 @@ static int p6_scale(const char *text)
     rs.window = window;
     rs.b = cut.b;
     pgwt_a_sink range_sink = {&rs, p6_range_emit};
-    memset(life_work, 0, sizeof(life_work));
+    p6_work_reset();
     if (!rc) rc = pgwt_life_replay_range(built, window, &range_sink);
     uint64_t range_work[7];
-    memcpy(range_work, life_work, sizeof(life_work));
+    p6_work_snapshot(range_work);
     pgwt_a_cursor range_cursor = {&range_session, session_rewind, session_next};
     pgwt_a_json rj = {&ranged, json_write};
     if (!rc) rc = pgwt_accounting_query(PGWT_STREAM_VALID, &q.wake, &range_cursor, window,
@@ -1097,16 +1136,19 @@ static int p6_life_history(bool append_windows)
         pgwt_waits_memory memory = {&account, accounted_alloc, accounted_release};
         pgwt_life_config config = {memory, ".", 65536, 8};
         int token = 0;
+        const char *phase = "read";
+        uint64_t active_state = 0;
         p6_w_fixture old;
         int rc = p6_w_fixture_read(&old, (uint32_t)get64(header), get64(header + 8), &token);
         pgwt_waits_cursor full = {&old.source, p6_origin_rewind, p6_origin_next};
         pgwt_life *empty = NULL, *trusted = NULL;
-        if (!rc) rc = pgwt_life_open(&config, &old.input, &empty);
-        if (!rc) rc = pgwt_life_rebuild(empty, &full, &old.cut, &trusted);
+        if (!rc) { phase = "open";rc = pgwt_life_open(&config, &old.input, &empty); }
+        if (!rc) { phase = "initial B";rc = pgwt_life_rebuild(empty, &full, &old.cut, &trusted); }
         int closed = pgwt_life_close(empty);
         if (!rc) rc = closed;
         fputs("{\"steps\":[", stdout);
         for (uint64_t state = 1; state < states && !rc; ++state) {
+            active_state = state;
             p6_w_fixture next;
             rc = p6_w_fixture_read(&next, (uint32_t)get64(header), get64(header + 8), &token);
             session copies[4];
@@ -1125,31 +1167,55 @@ static int p6_life_history(bool append_windows)
             pgwt_life *candidate = NULL, *batch = NULL;
             pgwt_life_step step = PGWT_LIFE_NEEDS_BATCH;
             memset(life_work, 0, sizeof(life_work));
+            memset(visits, 0, sizeof(visits));
+            life_route_reason = NULL;life_rows = 0;life_batch_work = 0;
             size_t baseline = account.used;
             account.peak = account.used;
-            if (!rc) rc = pgwt_life_resume(trusted, &cursor, &next.cut, &candidate, &step);
+            reached=false;
+            if (!rc) { phase = "resume";rc = pgwt_life_resume(trusted, &cursor, &next.cut, &candidate, &step); }
+            bool candidate_reached=reached;
             uint64_t work[7];
             memcpy(work, life_work, sizeof(work));
+            work[0] += visits[0] + life_batch_work;work[2] += visits[1];work[1] += visits[2];
             size_t retained = account.used - baseline, peak = account.peak - baseline;
             if (!rc && ((step == PGWT_LIFE_READY) != (candidate != NULL))) rc = -4;
             free(delta_records);
             full.ctx = &next.source;
             if (!rc && step == PGWT_LIFE_NEEDS_BATCH) rc = pgwt_life_rebuild(trusted, &full, &next.cut, &candidate);
-            if (!rc) rc = pgwt_life_rebuild(trusted, &full, &next.cut, &batch);
+            uint64_t candidate_rows = life_rows;
+            const char *candidate_reason = life_route_reason;
+            uint64_t refresh_work[7] = {0};
+            if (!rc && !next.cut.finished) {
+                phase = "unchanged refresh";
+                pgwt_waits_cursor empty_delta = {NULL, p6_empty_rewind, p6_empty_next};
+                pgwt_life *refreshed = NULL;pgwt_life_step refresh_step;
+                memset(life_work, 0, sizeof(life_work));
+                rc = pgwt_life_resume(candidate, &empty_delta, &next.cut, &refreshed, &refresh_step);
+                memcpy(refresh_work, life_work, sizeof(refresh_work));
+                if (!rc && (refresh_step != PGWT_LIFE_READY || !refreshed || refresh_work[1] || refresh_work[2] ||
+                    refresh_work[3] || refresh_work[6])) rc = -4;
+                if (!rc) { rc = pgwt_life_close(candidate);candidate = refreshed; }
+                else (void)pgwt_life_close(refreshed);
+            }
+            life_route_reason = candidate_reason;
+            if (!rc) { phase = "oracle B";rc = pgwt_life_rebuild(trusted, &full, &next.cut, &batch); }
+            life_rows = candidate_rows;
             pgwt_life_comparison checked, audited;
-            if (!rc) rc = pgwt_life_compare(trusted, candidate, &checked);
-            if (!rc) rc = pgwt_life_compare_audit(trusted, candidate, &audited);
+            if (!rc) { phase = "compare";rc = pgwt_life_compare(trusted, candidate, &checked); }
+            if (!rc) { phase = "audit compare";rc = pgwt_life_compare_audit(trusted, candidate, &audited); }
             if (!rc && (checked.identity_equal != audited.identity_equal || checked.preserved != audited.preserved ||
                 checked.first_direct_ordinal.present != audited.first_direct_ordinal.present ||
                 (checked.first_direct_ordinal.present && checked.first_direct_ordinal.value != audited.first_direct_ordinal.value))) rc = -4;
             if (!rc) rc = pgwt_life_replay(trusted, &sinks[1]);
-            if (!rc) rc = pgwt_life_replay(candidate, &sinks[2]);
+            if (!rc) { phase = "candidate replay";rc = pgwt_life_replay(candidate, &sinks[2]); }
             if (!rc) rc = pgwt_life_replay(batch, &sinks[3]);
             if (!rc) {
                 if (state > 1) fputc(',', stdout);
                 printf("{\"route\":\"%s\",\"retained\":%zu,\"peak\":%zu,\"work\":",
                        step == PGWT_LIFE_READY ? "READY" : "NEEDS_BATCH", retained, peak);
                 p6_print_counters(work);
+                fputs(",\"refresh_work\":", stdout);p6_print_counters(refresh_work);
+                printf(",\"mutant_reached\":%s",candidate_reached ? "true":"false");
                 printf(",\"comparison\":{\"identity_equal\":%s,\"preserved\":%s,\"first_direct_ordinal\":",
                        checked.identity_equal ? "true" : "false", checked.preserved ? "true" : "false");
                 if (checked.first_direct_ordinal.present) printf("%" PRIu64, checked.first_direct_ordinal.value);
@@ -1162,6 +1228,8 @@ static int p6_life_history(bool append_windows)
                 }
                 if (!rc && !next.cut.finished) rc = p6_live_fields(candidate, &next.cut, memory);
                 if (!rc && append_windows) rc = p6_append_queries(candidate, &copies[3], memory, windows, (size_t)window_count);
+                printf(",\"route_reason\":\"%s\",\"frontier_rows\":%" PRIu64,
+                    step == PGWT_LIFE_READY ? "incremental" : life_route_reason ? life_route_reason : "UNREPORTED", life_rows);
                 fputc('}', stdout);
             }
             for (unsigned i = 0; i < 4; ++i) {
@@ -1181,7 +1249,7 @@ static int p6_life_history(bool append_windows)
         p6_w_fixture_free(&old);
         free(windows);
         if (rc || account.used || account.bad_release) {
-            fprintf(stderr, "LIFE_HISTORY execution=%s used=%zu\n", execution(rc), account.used);
+            fprintf(stderr, "LIFE_HISTORY execution=%s used=%zu state=%" PRIu64 " phase=%s\n", execution(rc), account.used, active_state, phase);
             return 2;
         }
         printf("],\"used\":%zu}\n", account.used);
@@ -1315,15 +1383,21 @@ static int p6_w_scale(const char *text)
     cut.h.value = records[n].ts;
     pgwt_life_step step = PGWT_LIFE_NEEDS_BATCH;
     account.peak = account.used;
-    memset(life_work, 0, sizeof(life_work));
+    p6_work_reset();
     phase = "resume";
     if (!rc) rc = pgwt_waits_machine_resume(trusted, &delta, &cut, &candidate, &step);
     if (!rc && (step != PGWT_LIFE_READY || !candidate)) rc = -4;
     size_t retained = account.used, peak = account.peak;
     uint64_t work[7];
-    memcpy(work, life_work, sizeof(work));
+    p6_work_snapshot(work);
     pgwt_waits_result result;
-    if (!rc) rc = pgwt_waits_machine_project(trusted, NULL, &result);
+    uint64_t null_work[2][7] = {{0}};
+    for (unsigned i=0;i<2 && !rc;++i) {
+        p6_work_reset();
+        rc=pgwt_waits_machine_project(i ? candidate:trusted,NULL,&result);
+        p6_work_snapshot(null_work[i]);
+        if (!rc && (result.verdict!=input.upstream || result.source_token!=input.source_token)) rc=-4;
+    }
     int closed = pgwt_waits_machine_close(trusted);
     if (!rc) rc = closed;
     p6_w_comparison comparison;
@@ -1352,6 +1426,8 @@ static int p6_w_scale(const char *text)
     p6_print_counters(work);
     fputs(",\"replay\":", stdout);
     p6_print_counters(replay);
+    fputs(",\"null_waits\":[",stdout);p6_print_counters(null_work[0]);fputc(',',stdout);
+    p6_print_counters(null_work[1]);fputc(']',stdout);
     puts("}");
     return 0;
 }
@@ -1368,8 +1444,20 @@ static int p6_same_files(FILE *a, FILE *b)
     }
     return 0;
 }
+typedef struct { p6_one_record one;accountant *account; } p6_io_delta;
+static int p6_io_delta_rewind(void *ctx)
+{
+    p6_io_delta *d=ctx;int rc=fault(d->account,RAW);
+    return rc ? rc:p6_one_rewind(&d->one);
+}
+static int p6_io_delta_next(void *ctx,pgwt_stream_record *record,uint64_t *ordinal,bool *eof)
+{
+    p6_io_delta *d=ctx;int rc=fault(d->account,RAW);
+    return rc ? rc:p6_one_next(&d->one,record,ordinal,eof);
+}
 static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint64_t *counts)
 {
+    bool wphase = phase == 6 || phase == 7;
     accountant account = {0};
     account.limit = 1073741824;
     account.alloc_at = SIZE_MAX;
@@ -1393,6 +1481,13 @@ static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint
     int token = 0;
     pgwt_waits_input input = {PGWT_STREAM_VALID, &token, true, 7, 0, 20, {false, 0}};
     pgwt_life_cut cut = {20, 20, {true, 9}, {true, 10}, {false, 0}, false};
+    if (phase==12 || phase==13) {
+        cut.h.value=2;
+        for (unsigned i=0;i<3;++i) { records[i].kind=1;records[i].ts=2;records[i].end=4096; }
+        records[3].kind=60;records[3].end=4096;records[3].val=4 | (4u<<8);
+        records[3].pre0=UINT64_MAX-13;records[3].pre1=1;records[3].slp1=4096;
+    }
+
     raw_cursor raw = {0};
     raw.memory = memory;
     raw.input = input;
@@ -1406,7 +1501,7 @@ static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint
     if (!rc) rc = pgwt_life_rebuild(empty, &full, &cut, &trusted);
     int closed = pgwt_life_close(empty);
     if (!rc) rc = closed;
-    if (!rc && phase >= 6) rc = pgwt_waits_machine_rebuild(&config, &input, &full, &cut, &wtrusted);
+    if (!rc && wphase) rc = pgwt_waits_machine_rebuild(&config, &input, &full, &cut, &wtrusted);
     session before, after, ranged;
     memset(&before, 0, sizeof(before));
     memset(&after, 0, sizeof(after));
@@ -1415,7 +1510,7 @@ static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint
     if (!rc) rc = session_open(&after, memory, &token);
     if (!rc) rc = session_open(&ranged, memory, &token);
     pgwt_a_sink bs = {&before, session_emit}, as = {&after, session_emit};
-    if (!rc) rc = phase >= 6 ? p6_w_projection(wtrusted, &before, &token) : pgwt_life_replay(trusted, &bs);
+    if (!rc) rc = wphase ? p6_w_projection(wtrusted, &before, &token) : pgwt_life_replay(trusted, &bs);
     buffer original = {0}, repeated = {0}, output = {0};
     original.memory = repeated.memory = output.memory = memory;
     pgwt_a_json oj = {&original, json_write}, rj = {&repeated, json_write}, out = {&output, json_write};
@@ -1423,8 +1518,9 @@ static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint
     if (!rc) rc = pgwt_life_live_project(trusted, &q, &oj, NULL);
     size_t baseline = account.used;
     pgwt_life_cut next = {30, 30, {true, 23}, {true, 30}, {false, 0}, false};
-    p6_one_record one = {records[3], UINT64_C(0x10000000003), false};
-    pgwt_waits_cursor delta = {&one, p6_one_rewind, p6_one_next};
+    if (phase==12 || phase==13) next.h.value=22;
+    p6_io_delta one = {{records[3], UINT64_C(0x10000000003), false},&account};
+    pgwt_waits_cursor delta = {&one, p6_io_delta_rewind, p6_io_delta_next};
     raw.n = 4;
     if (!rc && phase == 4) rc = pgwt_life_rebuild(trusted, &full, &next, &candidate);
     if (!rc && phase == 5) {
@@ -1432,6 +1528,11 @@ static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint
         pgwt_waits_cursor no_delta = {NULL, p6_empty_rewind, p6_empty_next};
         pgwt_life_step step;
         rc = pgwt_life_resume(trusted, &no_delta, &next, &candidate, &step);
+        if (!rc && (step != PGWT_LIFE_READY || !candidate)) rc = -4;
+    }
+    if (!rc && (phase == 9 || phase == 10 || phase == 11 || phase==13)) {
+        pgwt_life_step step;
+        rc = pgwt_life_resume(trusted, &delta, &next, &candidate, &step);
         if (!rc && (step != PGWT_LIFE_READY || !candidate)) rc = -4;
     }
     if (!rc && phase == 7) {
@@ -1444,6 +1545,13 @@ static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint
     life_io_at = at;
     life_io_code = code;
     memset(life_io_calls, 0, sizeof(life_io_calls));
+    account.allocations=0;
+    memset(account.calls,0,sizeof(account.calls));
+    if (kind==9) { account.alloc_at=(size_t)at;account.code=code;life_io_kind=8; }
+    if (kind==10 || kind==11 || kind==12) {
+        unsigned callback=kind==10 ? RAW:kind==11 ? JSON:SINK;
+        account.fail[callback]=at;account.code=code;life_io_kind=8;
+    }
     int operation;
     if (phase == 0) operation = pgwt_life_rebuild(trusted, &full, &next, &candidate);
     else if (phase == 1) {
@@ -1470,13 +1578,33 @@ static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint
         pgwt_life_step step;
         operation = pgwt_waits_machine_resume(wtrusted, &delta, &next, &wcandidate, &step);
         if (!operation && (step != PGWT_LIFE_READY || !wcandidate)) operation = -4;
+    } else if (phase==8 || phase==12) {
+        pgwt_life_step step;
+        operation=pgwt_life_resume(trusted,&delta,&next,&candidate,&step);
+        if (!operation && (step!=PGWT_LIFE_READY || !candidate)) operation=-4;
+    } else if (phase==9) {
+        operation=pgwt_life_close(candidate);candidate=NULL;
+    } else if (phase==10) {
+        q.window=(pgwt_a_window){true,2,24};
+        operation=pgwt_life_live_project(candidate,&q,&out,&out);
+    } else if (phase==11) {
+        pgwt_life_comparison comparison;
+        operation=pgwt_life_compare(trusted,candidate,&comparison);
+        if (!operation && (!comparison.identity_equal || !comparison.preserved || comparison.first_direct_ordinal.present)) operation=-4;
+    } else if (phase==13) {
+        p6_range_sink sink;memset(&sink,0,sizeof(sink));sink.destination=&ranged;
+        sink.window=(pgwt_a_window){true,5,24};sink.b=30;
+        pgwt_a_sink destination={&sink,p6_range_emit};
+        operation=pgwt_life_replay_range(candidate,sink.window,&destination);
     } else {
         operation = p6_w_projection(wcandidate, &ranged, &token);
     }
     memcpy(counts, life_io_calls, sizeof(life_io_calls));
     life_io_kind = 8;
-    int expected = kind < 8 ? code : 0;
-    if (operation != expected || (operation && candidate && phase < 2) || (operation && wcandidate && phase == 6)) {
+    if (kind==8) { counts[8]=account.allocations;counts[9]=account.calls[RAW];counts[10]=account.calls[JSON];counts[11]=account.calls[SINK]; }
+    account.alloc_at=SIZE_MAX;account.fail[RAW]=account.fail[JSON]=account.fail[SINK]=UINT64_MAX;
+    int expected = kind < 8 || kind>=9 ? code : 0;
+    if (operation != expected || (operation && candidate && (phase < 2 || phase==8 || phase==12)) || (operation && wcandidate && phase == 6)) {
         fprintf(stderr, "IO_FAILURE phase=%u kind=%u at=%" PRIu64 " wanted=%d actual=%d candidate=%s\n",
                 phase, kind, at, expected, operation, candidate ? "present" : "null");
         rc = -4;
@@ -1487,7 +1615,7 @@ static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint
     if (!rc) rc = closed;
     buffer_free(&output);
     if (!rc && account.used != baseline) rc = -4;
-    if (!rc) rc = phase >= 6 ? p6_w_projection(wtrusted, &after, &token) : pgwt_life_replay(trusted, &as);
+    if (!rc) rc = wphase ? p6_w_projection(wtrusted, &after, &token) : pgwt_life_replay(trusted, &as);
     if (!rc) rc = p6_same_files(before.file, after.file);
     q.window = (pgwt_a_window){true, 0, 20};
     if (!rc) rc = pgwt_life_live_project(trusted, &q, &rj, NULL);
@@ -1513,8 +1641,8 @@ static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint
 static int p6_io_resources(void)
 {
     uint64_t injections = 0, reached[8] = {0};
-    for (unsigned phase = 0; phase < 8; ++phase) {
-        uint64_t counts[8], calls[8];
+    for (unsigned phase = 0; phase < 14; ++phase) {
+        uint64_t counts[12], calls[12];
         if (p6_io_case(phase, 8, UINT64_MAX, -3, counts)) return 2;
         for (unsigned kind = 0; kind < 8; ++kind) {
             reached[kind] += counts[kind];
@@ -1524,6 +1652,27 @@ static int p6_io_resources(void)
                     ++injections;
                 }
             }
+        }
+        if (phase==8 || phase==10 || phase==12 || phase==13) {
+            for (uint64_t at=0;at<counts[8];++at) {
+                for (int code=-1;code>=-5;--code) {
+                    if (code==-3 || code==-4) continue;
+                    if (p6_io_case(phase,9,at,code,calls)) return 2;
+                    ++injections;
+                }
+            }
+            printf("A_ALLOCATION_PHASE phase=%u allocations=%" PRIu64 " LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS\n",phase,counts[8]);
+        }
+        if (phase==8 || phase==10 || phase==12 || phase==13) {
+            unsigned slot=(phase==8 || phase==12) ? 9:phase==10 ? 10:11;
+            if (!counts[slot]) return 2;
+            for (uint64_t at=0;at<counts[slot];++at) {
+                for (int code=-3;code>=-5;code-=2) {
+                    if (p6_io_case(phase,slot+1,at,code,calls)) return 2;
+                    ++injections;
+                }
+            }
+            printf("A_CALLBACK_PHASE phase=%u callbacks=%" PRIu64 " IO_CANCELLED=PASS trusted=equal cleanup=PASS\n",phase,counts[slot]);
         }
         printf("IO_PHASE phase=%u events=[", phase);
         for (unsigned kind = 0; kind < 8; ++kind) printf("%s%" PRIu64, kind ? "," : "", counts[kind]);
@@ -1545,4 +1694,301 @@ static int p6_io_resources(void)
     printf("WIDE_OFFSETS metadata_index_sources=%" PRIu64 " ordinal_bits=41 sources=2 used=%zu peak=%zu\n",
            offset, account.used, account.peak);
     return 0;
+}
+
+typedef struct { raw_cursor raw;uint64_t last_ordinal; } p6_scale_source;
+static int p6_scale_source_rewind(void *ctx)
+{ return raw_rewind(&((p6_scale_source *)ctx)->raw); }
+static int p6_scale_source_next(void *ctx,pgwt_stream_record *record,uint64_t *ordinal,bool *eof)
+{
+    p6_scale_source *source=ctx;
+    int rc=raw_next(&source->raw,record,ordinal,eof);
+    if (!rc && !*eof && source->raw.pos==source->raw.n) *ordinal=source->last_ordinal;
+    return rc;
+}
+typedef struct { uint64_t objects,sources; } p6_replay_size;
+static int p6_measured_replay(void *ctx,const pgwt_a_item *item)
+{
+    p6_replay_size *size=ctx;++size->objects;
+    if (item->tag==PGWT_A_OBSERVATION) {
+        const pgwt_waits_sources *sources=&item->value.observation.source_seqs;
+        uint32_t values[256];
+        for (uint64_t at=0;at<sources->count;) {
+            size_t got=0;int rc=sources->read(sources->ctx,at,values,256,&got);
+            if (rc) return rc;
+            if (!got || got>256 || got>sources->count-at) return -4;
+            size->sources+=got;at+=got;
+        }
+    }
+    return 0;
+}
+static int p6_a_scale_run(pgwt_life *trusted,raw_cursor *raw,pgwt_stream_record *records,
+                          size_t n,pgwt_life_cut cut,pgwt_life_config config)
+{
+    accountant *account=config.memory.ctx;
+    pgwt_waits_memory memory=config.memory;
+    pgwt_stream_record *record=&records[n];
+    *record=records[n-1];record->seq=(uint32_t)(n+1);record->flags=16;
+    record->ts=cut.W+2;record->end=cut.W+3;
+    if (p6_failure_scale) { record->ts=records[n-1].ts;record->flags=144; }
+    pgwt_life_cut after=cut;after.W+=10;after.b=after.W;
+    after.h=(pgwt_waits_optional){true,record->end};after.Sc=(pgwt_waits_optional){true,p6_context_scale ? 100:after.W};
+    p6_one_record one={*record,(UINT64_C(1)<<40)+n,false};
+    pgwt_waits_cursor delta={&one,p6_one_rewind,p6_one_next};
+    pgwt_life *candidate=NULL,*batch=NULL;
+    pgwt_life_step step=PGWT_LIFE_NEEDS_BATCH;
+    size_t before=account->used;account->peak=before;
+    p6_work_reset();
+    life_route_reason=NULL;life_rows=0;life_batch_work=0;
+    const char *phase="append";
+    int rc=pgwt_life_resume(trusted,&delta,&after,&candidate,&step);
+    uint64_t append[7];p6_work_snapshot(append);
+    size_t retained=account->used,peak=account->peak;
+    if (!rc && (step!=PGWT_LIFE_READY || !candidate)) rc=-4;
+    uint64_t sc_work[7]={0};bool sc_reached=false;
+    if (!rc && p6_context_scale) {
+        pgwt_life *next=NULL;pgwt_waits_cursor empty_delta={NULL,p6_empty_rewind,p6_empty_next};
+        after.Sc.value=102;p6_work_reset();phase="ancient Sc band";reached=false;
+        rc=pgwt_life_resume(candidate,&empty_delta,&after,&next,&step);p6_work_snapshot(sc_work);sc_reached=reached;
+        if (!rc && (step!=PGWT_LIFE_READY || !next)) rc=-4;
+        if (!rc) { rc=pgwt_life_close(candidate);candidate=next; }
+        else (void)pgwt_life_close(next);
+        retained=account->used;peak=account->peak;
+    }
+    uint64_t compare[7]={0};pgwt_life_comparison comparison;
+    if (!rc) {
+        phase="changed-block comparison";p6_work_reset();
+        rc=pgwt_life_compare(trusted,candidate,&comparison);p6_work_snapshot(compare);
+        if (!rc && (!comparison.identity_equal || !comparison.preserved || comparison.first_direct_ordinal.present)) rc=-4;
+    }
+    p6_replay_size sizes[2]={{0},{0}};uint64_t replay[2][7]={{0}},audit[7]={0};
+    for (unsigned i=0;i<2 && !rc;++i) {
+        pgwt_a_sink sink={&sizes[i],p6_measured_replay};p6_work_reset();phase="complete replay";
+        rc=pgwt_life_replay(i ? candidate:trusted,&sink);p6_work_snapshot(replay[i]);
+    }
+    if (!rc) {
+        phase="full comparison audit";p6_work_reset();
+        pgwt_life_comparison checked;rc=pgwt_life_compare_audit(trusted,candidate,&checked);
+        p6_work_snapshot(audit);
+        if (!rc && (!checked.identity_equal || !checked.preserved || checked.first_direct_ordinal.present)) rc=-4;
+    }
+    buffer summary[2],wanted[2];memset(summary,0,sizeof(summary));memset(wanted,0,sizeof(wanted));
+    for (unsigned i=0;i<2;++i) summary[i].memory=wanted[i].memory=memory;
+    uint64_t warm[7]={0};
+    if (!rc) phase="live";
+    for (unsigned i=0;i<2 && !rc;++i) {
+        pgwt_life_query q={{true,i ? after.W-UINT64_C(60000000000):0,after.W},
+            {"zero",{true,0},false},"append-scale",0};
+        pgwt_a_json json={&summary[i],json_write};
+        p6_work_reset();
+        rc=pgwt_life_live_project(candidate,&q,&json,NULL);
+        uint64_t measured[7];p6_work_snapshot(measured);
+        for (unsigned j=0;j<7;++j) warm[j]+=measured[j];
+    }
+    p6_scale_source complete={*raw,one.ordinal};complete.raw.n=n+1;
+    pgwt_waits_cursor cursor={&complete,p6_scale_source_rewind,p6_scale_source_next};
+    if (!rc) { phase="fresh B";rc=pgwt_life_rebuild(trusted,&cursor,&after,&batch); }
+    for (unsigned i=0;i<2 && !rc;++i) {
+        pgwt_life_query q={{true,i ? after.W-UINT64_C(60000000000):0,after.W},
+            {"zero",{true,0},false},"append-scale",0};
+        pgwt_a_json json={&wanted[i],json_write};
+        rc=pgwt_life_live_project(batch,&q,&json,NULL);
+        if (!rc && !p6_semantic_fault && (wanted[i].n!=summary[i].n || memcmp(wanted[i].p,summary[i].p,wanted[i].n))) rc=-4;
+    }
+    uint64_t project[7]={0},range[7]={0};
+    buffer actual={0},expected={0};actual.memory=expected.memory=memory;
+    pgwt_life_query q={{true,3*n-20,3*n-10},{"zero",{true,0},false},"append-scale",0};
+    pgwt_a_json aj={&actual,json_write},bj={&expected,json_write};
+    if (!rc) {
+        phase="range project";p6_work_reset();
+        rc=pgwt_life_project(candidate,&q,NULL,&aj);p6_work_snapshot(project);
+    }
+    if (!rc) rc=pgwt_life_project(batch,&q,NULL,&bj);
+    if (!rc && (actual.n!=expected.n || memcmp(actual.p,expected.p,actual.n))) rc=-4;
+    session ranged[2];memset(ranged,0,sizeof(ranged));
+    for (unsigned i=0;i<2 && !rc;++i) rc=session_open(&ranged[i],memory,raw->input.source_token);
+    for (unsigned i=0;i<2 && !rc;++i) {
+        p6_range_sink state;memset(&state,0,sizeof(state));state.destination=&ranged[i];state.window=q.window;state.b=after.b;
+        pgwt_a_sink sink={&state,p6_range_emit};p6_work_reset();phase="range evidence";
+        rc=pgwt_life_replay_range(i ? batch:candidate,q.window,&sink);
+        if (!i) p6_work_snapshot(range);
+    }
+    if (!rc) rc=p6_same_files(ranged[0].file,ranged[1].file);
+    if (!rc && p6_failure_scale) {
+        session whole[2];memset(whole,0,sizeof(whole));
+        buffer ignored[2];memset(ignored,0,sizeof(ignored));
+        for (unsigned i=0;i<2;++i) {
+            ignored[i].memory=memory;
+            if (!rc) rc=session_open(&whole[i],memory,raw->input.source_token);
+            pgwt_waits_sink waits={&whole[i],p6_w_emit};pgwt_a_json json={&ignored[i],json_write};
+            if (!rc) rc=pgwt_life_project(i ? batch:candidate,&q,&waits,&json);
+        }
+        if (!rc) rc=p6_same_files(whole[0].file,whole[1].file);
+        for (unsigned i=0;i<2;++i) { int done=session_close(&whole[i]);if (!rc) rc=done;buffer_free(&ignored[i]); }
+    }
+
+    if (!rc) {
+        printf("{\"N\":%zu,\"before\":%zu,\"retained\":%zu,\"peak\":%zu,\"work\":",n,before,retained,peak);
+        p6_print_counters(append);fputs(",\"comparison\":",stdout);p6_print_counters(compare);
+        fputs(",\"sc_work\":",stdout);p6_print_counters(sc_work);
+        fputs(",\"project\":",stdout);p6_print_counters(project);
+        fputs(",\"range\":",stdout);p6_print_counters(range);fputs(",\"warm\":",stdout);p6_print_counters(warm);
+        printf(",\"Z\":[%" PRIu64 ",%" PRIu64 "],\"P\":[%" PRIu64 ",%" PRIu64 "]",sizes[0].objects,sizes[1].objects,sizes[0].sources,sizes[1].sources);
+        fputs(",\"replay\":[",stdout);p6_print_counters(replay[0]);fputc(',',stdout);p6_print_counters(replay[1]);fputc(']',stdout);
+        fputs(",\"audit\":",stdout);p6_print_counters(audit);
+
+        fputs(",\"cumulative\":",stdout);fputs((const char *)summary[0].p,stdout);
+        fputs(",\"trailing\":",stdout);fputs((const char *)summary[1].p,stdout);
+        printf(",\"sc_reached\":%s",sc_reached ? "true":"false");
+        fputs(",\"batch_cumulative\":",stdout);fputs((const char *)wanted[0].p,stdout);
+        fputs(",\"batch_trailing\":",stdout);fputs((const char *)wanted[1].p,stdout);
+        if (p6_failure_scale && n==100) {
+            session footprint[2];memset(footprint,0,sizeof(footprint));
+            for (unsigned i=0;i<2;++i) {
+                if (!rc) rc=session_open(&footprint[i],memory,raw->input.source_token);
+                pgwt_a_sink sink={&footprint[i],session_emit};
+                if (!rc) rc=pgwt_life_replay(i ? candidate:trusted,&sink);
+                if (!rc) { fputs(i ? ",\"footprint_new\":" : ",\"footprint_old\":",stdout);rc=inspect(&footprint[i]); }
+            }
+            for (unsigned i=0;i<2;++i) { int done=session_close(&footprint[i]);if (!rc) rc=done; }
+        }
+
+    }
+    for (unsigned i=0;i<2;++i) {
+        int closed=session_close(&ranged[i]);if (!rc) rc=closed;
+        buffer_free(&summary[i]);buffer_free(&wanted[i]);
+    }
+    buffer_free(&actual);buffer_free(&expected);
+    int closed=pgwt_life_close(batch);if (!rc) rc=closed;
+    closed=pgwt_life_close(candidate);if (!rc) rc=closed;
+    closed=pgwt_life_close(trusted);if (!rc) rc=closed;
+    if (rc || account->used || account->bad_release) {
+        fprintf(stderr,"A_SCALE execution=%s used=%zu phase=%s\n",execution(rc),account->used,phase);return 2;
+    }
+    printf(",\"used\":%zu}\n",account->used);return 0;
+}
+
+static bool p6_same_comparison(pgwt_life_comparison a,pgwt_life_comparison b)
+{
+    return a.identity_equal==b.identity_equal && a.preserved==b.preserved &&
+        a.first_direct_ordinal.present==b.first_direct_ordinal.present &&
+        (!a.first_direct_ordinal.present || a.first_direct_ordinal.value==b.first_direct_ordinal.value);
+}
+static int p6_comparison_branches(void)
+{
+    accountant account={0};account.limit=1073741824;account.alloc_at=SIZE_MAX;account.code=-5;
+    for (unsigned i=0;i<6;++i) account.fail[i]=UINT64_MAX;
+    pgwt_waits_memory memory={&account,accounted_alloc,accounted_release};
+    pgwt_life_config config={memory,".",256,8};int token=0;
+    pgwt_waits_input input={PGWT_STREAM_VALID,&token,true,7,0,20,{false,0}};
+    pgwt_stream_record records[3]={{0}};
+    for (unsigned i=0;i<3;++i) {
+        records[i].kind=20;records[i].pid=7;records[i].seq=i+1;records[i].flags=i ? 16:24;
+        records[i].ts=2+3*i;records[i].end=records[i].ts+1;records[i].val=UINT32_C(0x05000001);
+    }
+    raw_cursor raw={0};raw.memory=memory;raw.input=input;raw.records=records;raw.n=3;
+    pgwt_waits_cursor cursor={&raw,raw_rewind,raw_next};
+    pgwt_life_cut cut={20,20,{true,9},{true,20},{false,0},false};
+    pgwt_life *empty=NULL,*life[5]={NULL,NULL,NULL,NULL,NULL};
+    int rc=pgwt_life_open(&config,&input,&empty);
+    if (!rc) rc=pgwt_life_rebuild(empty,&cursor,&cut,&life[0]);
+    int closed=pgwt_life_close(empty);if (!rc) rc=closed;
+    for (unsigned i=1;i<5 && !rc;++i) {
+        p6_one_record one={records[2],100,false};one.record.seq=4;one.record.flags=16;
+        one.record.ts=22;one.record.end=23;
+        if (i==3) one.record.val++;
+        pgwt_life *parent=life[0];pgwt_life_cut next={30,30,{true,23},{true,30},{false,0},false};
+        if (i==4) { parent=life[1];one.record.seq=5;one.ordinal=101;one.record.ts=32;one.record.end=33;
+            next=(pgwt_life_cut){40,40,{true,33},{true,40},{false,0},false}; }
+        pgwt_waits_cursor delta={&one,p6_one_rewind,p6_one_next};pgwt_life_step step;
+        rc=pgwt_life_resume(parent,&delta,&next,&life[i],&step);
+        if (!rc && (step!=PGWT_LIFE_READY || !life[i])) rc=-4;
+    }
+    unsigned pairs=0,unpreserved=0;
+    for (unsigned i=0;i<5 && !rc;++i) for (unsigned j=0;j<5 && !rc;++j) {
+        pgwt_life_comparison fast,audit;
+        rc=pgwt_life_compare(life[i],life[j],&fast);
+        if (!rc) rc=pgwt_life_compare_audit(life[i],life[j],&audit);
+        if (!rc && !p6_same_comparison(fast,audit)) rc=-4;
+        ++pairs;if (!fast.preserved) ++unpreserved;
+        if (!rc && i==1 && j==2 && !fast.preserved) rc=-4;
+        if (!rc && i==1 && j==3 && fast.preserved) rc=-4;
+    }
+    for (unsigned i=0;i<5;++i) { closed=pgwt_life_close(life[i]);if (!rc) rc=closed; }
+    if (rc || account.used || account.bad_release || !unpreserved) return 2;
+    printf("COMPARISON_BRANCHES pairs=%u unpreserved=%u normal_audit=equal cleanup=0\n",pairs,unpreserved);
+    return 0;
+}
+
+static int p6_closure_scale(const char *text)
+{
+    char *end=NULL;unsigned long long parsed=strtoull(text,&end,10);
+    if (!end || *end || parsed<100 || parsed>1000000) return 2;
+    size_t n=(size_t)parsed;
+    pgwt_stream_record *records=calloc(n+1,sizeof(*records));if (!records) return 2;
+    for (size_t i=0;i<n;++i) {
+        records[i].kind=1;records[i].pid=7;records[i].seq=(uint32_t)(i+1);records[i].flags=i ? 16:24;
+        records[i].ts=2;records[i].end=4096;records[i].val=UINT32_C(0x05000001);
+    }
+    accountant account={0};account.limit=1073741824;account.alloc_at=SIZE_MAX;account.code=-5;
+    for (unsigned i=0;i<6;++i) account.fail[i]=UINT64_MAX;
+    pgwt_waits_memory memory={&account,accounted_alloc,accounted_release};
+    pgwt_life_config config={memory,".",65536,8};int token=0;
+    uint64_t W=UINT64_C(60000000010)+3*n;
+    pgwt_waits_input input={PGWT_STREAM_VALID,&token,true,7,0,W,{false,0}};
+    pgwt_life_cut cut={W,W,{true,2},{true,W},{false,0},false};
+    raw_cursor raw={0};raw.memory=memory;raw.input=input;raw.records=records;raw.n=n;
+    pgwt_waits_cursor full={&raw,raw_rewind,raw_next};
+    pgwt_life *empty=NULL,*trusted=NULL,*candidate=NULL,*batch=NULL;
+    int rc=pgwt_life_open(&config,&input,&empty);
+    if (!rc) rc=pgwt_life_rebuild(empty,&full,&cut,&trusted);
+    int closed=pgwt_life_close(empty);if (!rc) rc=closed;
+    records[n]=(pgwt_stream_record){0};records[n].kind=60;records[n].pid=7;records[n].seq=(uint32_t)(n+1);
+    records[n].flags=16;records[n].ts=W+2;records[n].end=4096;records[n].val=4 | (4u<<8);
+    records[n].pre0=UINT64_MAX-13;records[n].pre1=1;records[n].slp1=4096;
+    p6_one_record one={records[n],(UINT64_C(1)<<40)+n,false};
+    pgwt_waits_cursor delta={&one,p6_one_rewind,p6_one_next};
+    pgwt_life_cut after={W+10,W+10,{true,W+2},{true,W+10},{false,0},false};
+    size_t before=account.used;account.peak=before;p6_work_reset();pgwt_life_step step;
+    if (!rc) rc=pgwt_life_resume(trusted,&delta,&after,&candidate,&step);
+    uint64_t work[7];p6_work_snapshot(work);size_t retained=account.used,peak=account.peak;
+    if (!rc && (step!=PGWT_LIFE_READY || !candidate)) rc=-4;
+    raw.n=n+1;p6_scale_source source={raw,one.ordinal};
+    pgwt_waits_cursor complete={&source,p6_scale_source_rewind,p6_scale_source_next};
+    if (!rc) rc=pgwt_life_rebuild(trusted,&complete,&after,&batch);
+    session states[3];memset(states,0,sizeof(states));
+    for (unsigned i=0;i<3 && !rc;++i) rc=session_open(&states[i],memory,&token);
+    for (unsigned i=0;i<3 && !rc;++i) {
+        pgwt_a_sink sink={&states[i],session_emit};rc=pgwt_life_replay(i==0 ? trusted:i==1 ? candidate:batch,&sink);
+    }
+    if (!rc) rc=p6_same_files(states[1].file,states[2].file);
+    buffer summary[2],wanted[2],segments[2],wanted_segments[2];
+    memset(summary,0,sizeof(summary));memset(wanted,0,sizeof(wanted));
+    memset(segments,0,sizeof(segments));memset(wanted_segments,0,sizeof(wanted_segments));
+    for (unsigned i=0;i<2;++i) summary[i].memory=wanted[i].memory=segments[i].memory=wanted_segments[i].memory=memory;
+    for (unsigned i=0;i<2 && !rc;++i) {
+        pgwt_life_query q={{true,i ? after.W-UINT64_C(60000000000):0,after.W},{"zero",{true,0},false},"closure",0};
+        pgwt_a_json actual={&summary[i],json_write},expected={&wanted[i],json_write};
+        pgwt_a_json actual_segments={&segments[i],json_write},expected_segments={&wanted_segments[i],json_write};
+        rc=pgwt_life_live_project(candidate,&q,&actual,&actual_segments);
+        if (!rc) rc=pgwt_life_live_project(batch,&q,&expected,&expected_segments);
+        if (!rc && (summary[i].n!=wanted[i].n || memcmp(summary[i].p,wanted[i].p,summary[i].n) ||
+            segments[i].n!=wanted_segments[i].n || memcmp(segments[i].p,wanted_segments[i].p,segments[i].n))) rc=-4;
+    }
+    if (!rc) {
+        printf("{\"N\":%zu,\"before\":%zu,\"retained\":%zu,\"peak\":%zu,\"work\":",n,before,retained,peak);p6_print_counters(work);
+        fputs(",\"old\":",stdout);rc=inspect(&states[0]);
+        if (!rc) { fputs(",\"actual\":",stdout);rc=inspect(&states[1]); }
+        if (!rc) { fputs(",\"cumulative\":",stdout);fputs((const char *)summary[0].p,stdout);
+            fputs(",\"trailing\":",stdout);fputs((const char *)summary[1].p,stdout); }
+    }
+    for (unsigned i=0;i<3;++i) { closed=session_close(&states[i]);if (!rc) rc=closed; }
+    for (unsigned i=0;i<2;++i) { buffer_free(&summary[i]);buffer_free(&wanted[i]);buffer_free(&segments[i]);buffer_free(&wanted_segments[i]); }
+    closed=pgwt_life_close(batch);if (!rc) rc=closed;
+    closed=pgwt_life_close(candidate);if (!rc) rc=closed;
+    closed=pgwt_life_close(trusted);if (!rc) rc=closed;free(records);
+    if (rc || account.used || account.bad_release) {
+        fprintf(stderr,"CLOSURE_SCALE execution=%s used=%zu\n",execution(rc),account.used);return 2;
+    }
+    printf(",\"used\":%zu}\n",account.used);return 0;
 }

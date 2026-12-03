@@ -6,8 +6,16 @@ int main(int argc, char **argv)
         p6_fast = true;
         argc = 1;
     }
-    if (argc == 3 && !strcmp(argv[1], "--p6-scale")) return p6_scale(argv[2]);
+    if (argc == 3 && !strcmp(argv[1], "--p6-scale")) return p6_scale(argv[2], false);
+    if (argc == 3 && !strcmp(argv[1], "--p6-sc-fault-scale")) {
+        p6_context_scale=p6_semantic_fault=true;return p6_scale(argv[2],true);
+    }
+    if (argc == 3 && !strcmp(argv[1], "--p6-failure-scale")) { p6_failure_scale=true;return p6_scale(argv[2],true); }
+    if (argc == 3 && !strcmp(argv[1], "--p6-sc-scale")) { p6_context_scale=true;return p6_scale(argv[2],true); }
+    if (argc == 3 && !strcmp(argv[1], "--p6-a-scale")) return p6_scale(argv[2], true);
+    if (argc == 3 && !strcmp(argv[1], "--p6-closure-scale")) return p6_closure_scale(argv[2]);
     if (argc == 3 && !strcmp(argv[1], "--p6-w-scale")) return p6_w_scale(argv[2]);
+    if (argc == 2 && !strcmp(argv[1], "--p6-branches")) return p6_comparison_branches();
     if (argc == 2 && !strcmp(argv[1], "--p6-compare")) return p6_comparison_driver();
     if (argc == 2 && !strcmp(argv[1], "--p6-w-resume")) return p6_w_history();
     if (argc == 2 && !strcmp(argv[1], "--p6-live")) return p6_live_driver();

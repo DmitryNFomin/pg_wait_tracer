@@ -152,6 +152,7 @@ typedef struct {
         counts,rows,words,word_counts,heap;
     pgwt_waits_optional a;uint64_t b,last_id,observations;bool have_id;
     unsigned quals;uint32_t sources[64];
+    bool retained_sources;pgwt_waits_optional retained_interruption;
     /* Charge a conservative bound for bounded automatic call-frame workspace
      * (items, scalar sorting frames and cleanup descriptors). No recursion. */
     unsigned char frame_reservation[4096];
@@ -268,15 +269,15 @@ static int observation(void *ctx,pgwt_waits_action action,const pgwt_waits_obser
 {
     prepare *p=ctx;
     if (action!=PGWT_WAITS_UPSERT || !o || !o->kind || !o->timing_source ||
-        !o->ownership || !o->end_status || !o->source_seqs.read ||
+        !o->ownership || !o->end_status || (!p->retained_sources && !o->source_seqs.read) ||
         (o->note_count && !o->notes) || (p->have_id && o->id<=p->last_id)) return -4;
     p->have_id=true;p->last_id=o->id;
     bool kernel=eq(o->timing_source,"kernel_call"),store=eq(o->timing_source,"store_probe");
     bool call_note=note(o,"call_overlap"),store_note=note(o,"store_call_overlap");
     if (call_note) p->quals|=1u<<1;
     if (store_note) p->quals|=1u<<5;
-    pgwt_waits_optional interrupted={false,0};uint32_t previous=0;
-    for (uint64_t at=0;at<o->source_seqs.count;) {
+    pgwt_waits_optional interrupted=p->retained_interruption;uint32_t previous=0;
+    for (uint64_t at=0;!p->retained_sources && at<o->source_seqs.count;) {
         size_t got=0;TRY(o->source_seqs.read(o->source_seqs.ctx,at,p->sources,64,&got));
         if (!got || got>64 || got>o->source_seqs.count-at) return -4;
         for (size_t j=0;j<got;++j) {
@@ -686,6 +687,94 @@ int pgwt_accounting_prepare(const pgwt_waits_input *in,pgwt_waits_cursor *cursor
     if (!rc) *out=(pgwt_waits_result){in->upstream,in->source_token};
     return rc;
 }
+/* P6 uses the same W-to-support/count reducer after W has validated and
+ * indexed provenance. The interruption is the original barrier, not a cut. */
+static int retained_ignore(void *ctx,const pgwt_a_item *item)
+{ (void)ctx;(void)item;return 0; }
+int pgwt_accounting_retained_observation(const pgwt_waits_input *in,
+ const pgwt_waits_observation *o,pgwt_waits_optional interruption,
+ const pgwt_accounting_memory *memory,pgwt_a_item *support_out,pgwt_a_item *count_out,bool *has_count)
+{
+    prepare p;
+    memset(&p,0,sizeof(p));p.m=memory;p.in=in;
+    pgwt_a_sink sink={NULL,retained_ignore};p.sink=&sink;
+    p.retained_sources=true;p.retained_interruption=interruption;
+    p.supports.width=sizeof(support);p.counts.width=sizeof(count);p.rows.width=sizeof(pgwt_a_row);
+    int rc=observation(&p,PGWT_WAITS_UPSERT,o);
+    if (!rc) {
+        support *v=p.supports.p;
+        memset(support_out,0,sizeof(*support_out));support_out->tag=PGWT_A_SUPPORT;
+        support_out->observation_id=opt(v->observation);
+        support_out->value.support.s=v->s;support_out->value.support.e=v->e;
+        support_out->value.support.word=v->word;
+        support_out->value.support.cause=v->cause<0 ? NULL:causes[v->cause];
+        support_out->value.support.named=v->named;support_out->value.support.uncertain=v->uncertain;
+        support_out->value.support.unclassified=v->unclassified;
+        *has_count=p.counts.n!=0;
+        if (*has_count) {
+            count *c=p.counts.p;memset(count_out,0,sizeof(*count_out));count_out->tag=PGWT_A_COUNT;
+            count_out->observation_id=opt(c->observation);count_out->value.count.stamp=c->t;
+            count_out->value.count.category=categories[c->category];count_out->value.count.word=c->word;
+        }
+    }
+    release(memory,&p.supports);release(memory,&p.counts);release(memory,&p.rows);return rc;
+}
+/* Partition only changed evidence. Original support/mask extents and endpoint
+ * groups come from the retained indexes. The batch sweep and arithmetic are
+ * shared; no new numerical evaluator is introduced. */
+int pgwt_accounting_retained_region(pgwt_a_cursor *evidence,pgwt_a_window region,
+ uint32_t start_roles,const pgwt_accounting_memory *memory,const pgwt_a_sink *sink)
+{
+    prepare p;
+    memset(&p,0,sizeof(p));p.m=memory;p.sink=sink;p.a=opt(region.l);p.b=region.r;
+    p.supports.width=sizeof(support);p.masks.width=sizeof(interval);p.snapshots.width=sizeof(snapshot);
+    p.pairs.width=sizeof(pair);p.events.width=sizeof(event);p.segments.width=sizeof(segment);
+    p.rows.width=sizeof(pgwt_a_row);p.words.width=sizeof(uint64_t);
+    p.word_counts.width=p.heap.width=sizeof(size_t);
+    int rc=evidence->rewind(evidence->ctx);bool eof=false;
+    while (!rc) {
+        pgwt_a_item item;rc=evidence->next(evidence->ctx,&item,&eof);if (rc || eof) break;
+        VISIT(0);
+        if (item.tag==PGWT_A_SUPPORT) {
+            support v={0};v.s=item.value.support.s;v.e=item.value.support.e;
+            v.word=item.value.support.word;v.named=item.value.support.named;
+            v.uncertain=item.value.support.uncertain;v.unclassified=item.value.support.unclassified;
+            v.cause=item.value.support.cause ? cause_index(item.value.support.cause):-1;
+            rc=push(memory,&p.supports,&v);
+        } else if (item.tag==PGWT_A_MASK) {
+            interval v={item.value.mask.s,item.value.mask.e,0};rc=push(memory,&p.masks,&v);
+        } else if (item.tag==PGWT_A_SNAPSHOT) {
+            snapshot v={0};v.t=item.value.snapshot.stamp;v.p=item.value.snapshot.p;v.s=item.value.snapshot.s;
+            rc=push(memory,&p.snapshots,&v);
+        } else if (item.tag==PGWT_A_BOUNDARY)
+            rc=add_event(&p,item.value.boundary.stamp,0,0,item.value.boundary.roles);
+    }
+    snapshot *sp=p.snapshots.p;
+    for (size_t i=0;i<p.snapshots.n && !rc;) {
+        size_t j=i+1;while (j<p.snapshots.n && sp[j].t==sp[i].t) { VISIT(0);++j; }
+        pair v={sp[i].t,sp[i].p,sp[i].s,j-i>1};rc=push(memory,&p.pairs,&v);i=j;
+    }
+    if (!rc) rc=collect_events(&p);
+    /* The local left edge is an existing genuine boundary, not a new LIFE
+     * envelope edge. Right is the actual candidate envelope end. */
+    event *events=p.events.p;
+    for (size_t i=0;i<p.events.n && !rc;++i) {
+        VISIT(0);if (events[i].t==region.l) events[i].roles=(events[i].roles&~1u)|start_roles;
+    }
+    if (!rc) rc=sweep(&p);
+    segment *segments=p.segments.p;
+    for (size_t i=0;i<p.segments.n && !rc;++i) {
+        VISIT(0);pgwt_a_item item={0};item.tag=PGWT_A_SEGMENT;item.id=i;
+        item.value.segment.s=segments[i].s;item.value.segment.e=segments[i].e;
+        item.value.segment.row=segments[i].row;item.value.segment.reasons=segments[i].reasons;
+        item.value.segment.cpu=segments[i].cpu;item.value.segment.rq=segments[i].rq;
+        item.value.segment.asleep=segments[i].asleep;rc=emit(&p,&item);
+    }
+    vector *vectors[]={&p.supports,&p.masks,&p.snapshots,&p.pairs,&p.events,&p.segments,
+        &p.rows,&p.words,&p.word_counts,&p.heap};
+    for (size_t i=0;i<sizeof(vectors)/sizeof(vectors[0]);++i) release(memory,vectors[i]);
+    return rc;
+}
 int pgwt_accounting_wake(pgwt_waits_cursor *cursor,const pgwt_accounting_memory *memory,pgwt_a_wake *out)
 {
     if (!out) return -4;
@@ -986,6 +1075,12 @@ int pgwt_accounting_query(pgwt_stream_reason reason,const pgwt_a_wake *wake,pgwt
 #endif
 typedef struct { figures f; number final, extra[3]; } live_figures;
 typedef struct { pgwt_a_row key; live_figures f; number counts[2][2]; } live_row;
+typedef struct live_node {
+    struct live_node *left,*right;live_row row;uint64_t key,id;size_t leases;unsigned height;bool written;
+} live_node;
+typedef struct {
+    vector rows;size_t leases;uint64_t next_id,family;bool written;
+} live_base;
 typedef struct {
     query print;
     pgwt_accounting_memory memory;
@@ -994,6 +1089,8 @@ typedef struct {
     number counts[2][6];
     number label_count[2];
     unsigned labels;
+    size_t leases,extra_rows;
+    live_base *base;live_node *root;
 } live_state;
 static const char *const live_extra[]={"ASOF_HORIZON","ASOF_PENDING","ASOF_SPLIT_NOT_CHECKED"};
 static int live_class(const char *s)
@@ -1001,23 +1098,137 @@ static int live_class(const char *s)
     PGWT_LIFE_WORK(0, 1);
     return eq(s,"pending") ? 5:class_index(s);
 }
+/* A base row catalog is immutable after build. Generations share it and an
+ * AVL overlay; writes copy only a search path. History is never copied merely
+ * because a new row/segment arrives. Node IDs also address checkpoint deltas. */
+static uint64_t live_key(pgwt_a_row key)
+{
+    return ((uint64_t)live_class(key.class_name) << 32) | (eq(key.class_name,"named_wait") ? key.word.value : 0);
+}
+static void live_node_release(live_state *s,live_node *node)
+{
+    if (!node || --node->leases) return;
+    live_node_release(s,node->left);live_node_release(s,node->right);
+    s->memory.release(s->memory.ctx,node,sizeof(*node));
+}
+static int live_node_private(live_state *s,live_node **slot)
+{
+    live_node *node=*slot;
+    if (node->leases==1) return 0;
+    if (s->base->next_id==UINT64_MAX || (node->left && node->left->leases==SIZE_MAX) ||
+        (node->right && node->right->leases==SIZE_MAX)) return -4;
+    live_node *copy=NULL;TRY(s->memory.alloc(s->memory.ctx,sizeof(*copy),(void **)&copy));
+    if (!copy) return -2;
+    *copy=*node;copy->leases=1;copy->id=++s->base->next_id;copy->written=false;
+    if (copy->left) ++copy->left->leases;
+    if (copy->right) ++copy->right->leases;
+    --node->leases;*slot=copy;return 0;
+}
+static unsigned live_height(live_node *node) { return node ? node->height:0; }
+static void live_height_update(live_node *node)
+{
+    unsigned a=live_height(node->left),b=live_height(node->right);
+    node->height=(a>b ? a:b)+1;
+}
+static void live_rotate_right(live_node **slot)
+{
+    live_node *node=*slot,*left=node->left;
+    node->left=left->right;left->right=node;live_height_update(node);live_height_update(left);*slot=left;
+}
+static void live_rotate_left(live_node **slot)
+{
+    live_node *node=*slot,*right=node->right;
+    node->right=right->left;right->left=node;live_height_update(node);live_height_update(right);*slot=right;
+}
+static int live_balance_row(live_state *s,live_node **slot)
+{
+    live_node *node=*slot;live_height_update(node);
+    if (live_height(node->left)>live_height(node->right)+1) {
+        TRY(live_node_private(s,&node->left));
+        if (live_height(node->left->right)>live_height(node->left->left)) {
+            TRY(live_node_private(s,&node->left->right));live_rotate_left(&node->left);
+        }
+        live_rotate_right(slot);
+    } else if (live_height(node->right)>live_height(node->left)+1) {
+        TRY(live_node_private(s,&node->right));
+        if (live_height(node->right->left)>live_height(node->right->right)) {
+            TRY(live_node_private(s,&node->right->left));live_rotate_right(&node->right);
+        }
+        live_rotate_left(slot);
+    }
+    return 0;
+}
+static live_row *live_base_find(live_state *s,pgwt_a_row key)
+{
+    live_row *rows=s->rows.p;uint64_t wanted=live_key(key);size_t lo=0,hi=s->rows.n;
+    while (lo<hi) {
+        PGWT_LIFE_WORK(0,1);size_t mid=lo+(hi-lo)/2;
+        if (live_key(rows[mid].key)<wanted) lo=mid+1;
+        else hi=mid;
+    }
+    return lo<s->rows.n && live_key(rows[lo].key)==wanted ? &rows[lo]:NULL;
+}
 static live_row *live_find(live_state *s,pgwt_a_row key)
 {
-    live_row *rows=s->rows.p;
-    int category=live_class(key.class_name);
-    size_t l=0,r=s->rows.n;
-    while (l<r) {
-        PGWT_LIFE_WORK(0, 1);
-        size_t mid=l+(r-l)/2;
-        int c=live_class(rows[mid].key.class_name)-category;
-        if (!c && category==0) c=CMP(rows[mid].key.word.value,key.word.value);
-        if (c<0) l=mid+1;
-        else r=mid;
+    uint64_t wanted=live_key(key);live_node *node=s->root;
+    while (node) {
+        PGWT_LIFE_WORK(0,1);
+        if (wanted==node->key) return &node->row;
+        node=wanted<node->key ? node->left:node->right;
     }
-    if (l==s->rows.n || live_class(rows[l].key.class_name)!=category ||
-        (category==0 && (!key.word.known || rows[l].key.word.value!=key.word.value))) return NULL;
-    return &rows[l];
+    return live_base_find(s,key);
 }
+static int live_edit_row(live_state *s,live_node **slot,uint64_t key,const live_row *initial,live_row **out)
+{
+    PGWT_LIFE_WORK(0,1);
+    if (!*slot) {
+        if (!initial) {
+            unsigned category=(unsigned)(key>>32);if (category>5) return -4;
+            pgwt_a_row lookup={category==5 ? "pending":classes[category],NULL,{category==0,(uint32_t)key}};
+            initial=live_base_find(s,lookup);if (!initial) return -4;
+        }
+        if (s->base->next_id==UINT64_MAX) return -4;
+        live_node *node=NULL;TRY(s->memory.alloc(s->memory.ctx,sizeof(*node),(void **)&node));
+        if (!node) return -2;
+        memset(node,0,sizeof(*node));node->row=*initial;node->key=key;
+        node->leases=node->height=1;node->id=++s->base->next_id;*slot=node;*out=&node->row;return 0;
+    }
+    TRY(live_node_private(s,slot));live_node *node=*slot;node->written=false;
+    if (key==node->key) { node->written=false;*out=&node->row;return 0; }
+    if (key<node->key) TRY(live_edit_row(s,&node->left,key,initial,out));
+    else TRY(live_edit_row(s,&node->right,key,initial,out));
+    return live_balance_row(s,slot);
+}
+static int live_writable(live_state *s,pgwt_a_row key,live_row **out)
+{
+    if (!s->base) { *out=live_base_find(s,key);return *out ? 0:-4; }
+    return live_edit_row(s,&s->root,live_key(key),NULL,out);
+}
+typedef struct {
+    live_state *state;size_t base_at;live_node *next,*path[64],*pending;unsigned depth;
+} live_rows_cursor;
+static int live_rows_next(live_rows_cursor *c,live_row **row,bool *eof)
+{
+    while (!c->pending && c->next) {
+        PGWT_LIFE_WORK(0,1);if (c->depth==64) return -4;
+        c->path[c->depth++]=c->next;c->next=c->next->left;
+    }
+    if (!c->pending && c->depth) {
+        c->pending=c->path[--c->depth];c->next=c->pending->right;
+    }
+    live_row *base=c->state->rows.p;
+    bool have_base=c->base_at<c->state->rows.n;
+    *eof=!have_base && !c->pending;if (*eof) return 0;
+    PGWT_LIFE_WORK(0,1);
+    uint64_t base_key=have_base ? live_key(base[c->base_at].key):UINT64_MAX;
+    if (have_base && (!c->pending || base_key<c->pending->key)) *row=&base[c->base_at++];
+    else {
+        if (have_base && base_key==c->pending->key) ++c->base_at;
+        *row=&c->pending->row;c->pending=NULL;
+    }
+    return 0;
+}
+
 /* Endpoint arithmetic remains the same authority as batch preparation. */
 uint32_t pgwt_accounting_live_arithmetic(bool ap,bool ac,uint64_t p0,uint64_t s0,
  bool bp,bool bc,uint64_t p1,uint64_t s1,uint64_t length,uint64_t *cpu,uint64_t *rq,uint64_t *asleep)
@@ -1044,8 +1255,7 @@ static int live_apply_item(live_state *s,const pgwt_a_item *item,pgwt_a_window w
     if (item->tag==PGWT_A_SEGMENT) {
         uint64_t l=hi(item->value.segment.s,window.l),r=lo(item->value.segment.e,window.r);
         if (l>=r) return 0;
-        live_row *row=live_find(s,item->value.segment.row);
-        if (!row) return -4;
+        live_row *row=NULL;TRY(live_writable(s,item->value.segment.row,&row));
         uint32_t bits=item->value.segment.reasons&8191u;
         if (r-l<item->value.segment.e-item->value.segment.s) bits|=1u<<9;
         figures delta;
@@ -1084,8 +1294,7 @@ static int live_apply_item(live_state *s,const pgwt_a_item *item,pgwt_a_window w
         if (category==4) return 0;
         live_row *row=NULL;
         if (category<2) {
-            row=live_find(s,(pgwt_a_row){classes[0],NULL,item->value.count.word});
-            if (!row) return -4;
+            TRY(live_writable(s,(pgwt_a_row){classes[0],NULL,item->value.count.word},&row));
         }
         for (unsigned final=0;final<2;++final) {
             PGWT_LIFE_WORK(0, 1);
@@ -1144,8 +1353,11 @@ int pgwt_accounting_live_build(pgwt_a_cursor *cursor,pgwt_a_window window,
     s->memory=*memory;
     s->print.memory=&s->memory;
     s->print.window=window;
-    s->rows.width=sizeof(live_row);
+    s->rows.width=sizeof(live_row);s->leases=1;
     int rc=live_build_inner(s,cursor);
+    if (!rc) rc=memory->alloc(memory->ctx,sizeof(*s->base),(void **)&s->base);
+    if (!rc && !s->base) rc=-2;
+    if (!rc) { memset(s->base,0,sizeof(*s->base));s->base->leases=1;s->base->rows=s->rows; }
     if (rc) {
         release(memory,&s->rows);
         memory->release(memory->ctx,s,sizeof(*s));
@@ -1157,10 +1369,21 @@ int pgwt_accounting_live_build(pgwt_a_cursor *cursor,pgwt_a_window window,
 void pgwt_accounting_live_close(void *state)
 {
     live_state *s=state;
-    if (!s) return;
+    if (!s || --s->leases) return;
     pgwt_accounting_memory memory=s->memory;
-    release(&memory,&s->rows);
+    live_node_release(s,s->root);
+    if (s->base) {
+        if (!--s->base->leases) {
+            release(&memory,&s->base->rows);memory.release(memory.ctx,s->base,sizeof(*s->base));
+        }
+    } else release(&memory,&s->rows);
     memory.release(memory.ctx,s,sizeof(*s));
+}
+int pgwt_accounting_live_retain(void *state)
+{
+    live_state *s=state;if (!s) return 0;
+    if (s->leases==SIZE_MAX) return -4;
+    ++s->leases;return 0;
 }
 int pgwt_accounting_live_clone(void *state,pgwt_a_window window,
  const pgwt_accounting_memory *memory,void **out)
@@ -1168,22 +1391,11 @@ int pgwt_accounting_live_clone(void *state,pgwt_a_window window,
     if (out) *out=NULL;
     if (!state || !out || !memory_ok(memory) || !window.valid || window.l>=window.r) return -4;
     live_state *old=state,*s=NULL;
-    TRY(memory->alloc(memory->ctx,sizeof(*s),(void **)&s));
-    if (!s) return -2;
-    *s=*old;
-    s->memory=*memory;
-    s->print.memory=&s->memory;
-    s->print.window=window;
-    s->rows.p=NULL;
-    s->rows.n=s->rows.cap=0;
-    int rc=reserve(memory,&s->rows,old->rows.n);
-    if (!rc) {
-        PGWT_LIFE_WORK(0, old->rows.n);
-        memcpy(s->rows.p,old->rows.p,old->rows.n*old->rows.width);
-        s->rows.n=old->rows.n;
-        *out=s;
-    } else pgwt_accounting_live_close(s);
-    return rc;
+    if (!old->base || old->base->leases==SIZE_MAX || (old->root && old->root->leases==SIZE_MAX)) return -4;
+    TRY(memory->alloc(memory->ctx,sizeof(*s),(void **)&s));if (!s) return -2;
+    *s=*old;s->leases=1;s->memory=*memory;s->print.memory=&s->memory;s->print.window=window;
+    ++s->base->leases;if (s->root) ++s->root->leases;
+    *out=s;return 0;
 }
 int pgwt_accounting_live_adjust(void *state,pgwt_a_cursor *cursor,pgwt_a_window clip,bool insert)
 {
@@ -1199,6 +1411,39 @@ int pgwt_accounting_live_adjust(void *state,pgwt_a_cursor *cursor,pgwt_a_window 
         TRY(live_apply_item(s,&s->print.item,clip,insert));
     }
 }
+int pgwt_accounting_live_catalog(void *state,pgwt_a_cursor *cursor)
+{
+    live_state *s=state;if (!s || !cursor) return -4;
+    TRY(cursor->rewind(cursor->ctx));bool eof=false;
+    for (;;) {
+        pgwt_a_item item;TRY(cursor->next(cursor->ctx,&item,&eof));if (eof) return 0;
+        if (item.tag!=PGWT_A_ROW || item.value.row.cause || live_find(s,item.value.row)) continue;
+        live_row row;memset(&row,0,sizeof(row));row.key=item.value.row;
+        TRY(canonical_row(&row.key));live_row *inserted=NULL;
+        TRY(live_edit_row(s,&s->root,live_key(row.key),&row,&inserted));++s->extra_rows;
+    }
+}
+int pgwt_accounting_live_adjust_pair(void *first,void *second,pgwt_a_cursor *cursor,
+ pgwt_a_window a,pgwt_a_window b,bool insert)
+{
+    live_state *left=first,*right=second;
+    if (!left || !cursor || !cursor->rewind || !cursor->next) return -4;
+    TRY(cursor->rewind(cursor->ctx));bool eof=false;
+    for (;;) {
+        PGWT_LIFE_WORK(0,1);pgwt_a_item item;TRY(cursor->next(cursor->ctx,&item,&eof));if (eof) return 0;
+        TRY(live_apply_item(left,&item,a,insert));
+        if (right && right!=left) TRY(live_apply_item(right,&item,b,insert));
+    }
+}
+int pgwt_accounting_live_reclip(void *state,pgwt_a_cursor *cursor,pgwt_a_window before,pgwt_a_window after)
+{
+    live_state *s=state;if (!s || !cursor || !cursor->rewind || !cursor->next) return -4;
+    TRY(cursor->rewind(cursor->ctx));bool eof=false;
+    for (;;) {
+        PGWT_LIFE_WORK(0,1);pgwt_a_item item;TRY(cursor->next(cursor->ctx,&item,&eof));if (eof) return 0;
+        TRY(live_apply_item(s,&item,before,false));TRY(live_apply_item(s,&item,after,true));
+    }
+}
 int pgwt_accounting_live_context(void *state,const pgwt_a_item *life)
 {
     if (!state || !life || life->tag!=PGWT_A_LIFE) return -4;
@@ -1206,12 +1451,34 @@ int pgwt_accounting_live_context(void *state,const pgwt_a_item *life)
     ((live_state *)state)->life=*life;
     return 0;
 }
+void pgwt_accounting_live_family(void *state,uint64_t family)
+{ if (state) ((live_state *)state)->base->family=family; }
+static int live_checkpoint_row(const live_row *source,const pgwt_a_json *bytes)
+{
+    struct {
+        uint32_t category,word;bool known;live_figures figures;number counts[2][2];
+    } row;
+    memset(&row,0,sizeof(row));row.category=(uint32_t)live_class(source->key.class_name);
+    row.word=source->key.word.value;row.known=source->key.word.known;row.figures=source->f;
+    memcpy(row.counts,source->counts,sizeof(row.counts));
+    return bytes->write(bytes->ctx,(const unsigned char *)&row,sizeof(row));
+}
+static int live_checkpoint_nodes(live_node *node,const pgwt_a_json *bytes)
+{
+    if (!node || node->written) return 0;
+    PGWT_LIFE_WORK(0,1);
+    TRY(live_checkpoint_nodes(node->left,bytes));TRY(live_checkpoint_nodes(node->right,bytes));
+    uint64_t header[3]={node->id,node->left ? node->left->id:0,node->right ? node->right->id:0};
+    TRY(bytes->write(bytes->ctx,(const unsigned char *)header,sizeof(header)));
+    TRY(live_checkpoint_row(&node->row,bytes));node->written=true;return 0;
+}
 int pgwt_accounting_live_checkpoint(void *state,const pgwt_a_json *bytes)
 {
     live_state *s=state;
     if (!s || !bytes || !bytes->write) return -4;
     struct {
-        uint64_t magic,l,r,index,b,rows;
+        uint64_t magic,l,r,index,b,rows,family,root,base_rows;
+        bool base_present;
         uint32_t pid,labels;
         pgwt_waits_optional a;
         bool exit;
@@ -1224,7 +1491,8 @@ int pgwt_accounting_live_checkpoint(void *state,const pgwt_a_json *bytes)
     header.r=s->print.window.r;
     header.index=s->life.value.life.input.lifetime_index;
     header.b=s->life.value.life.b;
-    header.rows=s->rows.n;
+    header.rows=s->rows.n+s->extra_rows;header.family=s->base->family;
+    header.root=s->root ? s->root->id:0;header.base_rows=s->rows.n;header.base_present=!s->base->written;
     header.pid=s->life.value.life.input.pid;
     header.labels=s->labels;
     header.a=s->life.value.life.a;
@@ -1232,25 +1500,14 @@ int pgwt_accounting_live_checkpoint(void *state,const pgwt_a_json *bytes)
     memcpy(header.counts,s->counts,sizeof(header.counts));
     memcpy(header.label_count,s->label_count,sizeof(header.label_count));
     TRY(bytes->write(bytes->ctx,(const unsigned char *)&header,sizeof(header)));
-    live_row *rows=s->rows.p;
-    for (size_t i=0;i<s->rows.n;++i) {
-        PGWT_LIFE_WORK(0, 1);
-        struct {
-            uint32_t category,word;
-            bool known;
-            live_figures figures;
-            number counts[2][2];
-        } row;
-        memset(&row,0,sizeof(row));
-        row.category=(uint32_t)live_class(rows[i].key.class_name);
-        row.word=rows[i].key.word.value;
-        row.known=rows[i].key.word.known;
-        row.figures=rows[i].f;
-        memcpy(row.counts,rows[i].counts,sizeof(row.counts));
-        TRY(bytes->write(bytes->ctx,(const unsigned char *)&row,sizeof(row)));
+    if (!s->base->written) {
+        live_row *rows=s->rows.p;
+        for (size_t i=0;i<s->rows.n;++i) { PGWT_LIFE_WORK(0,1);TRY(live_checkpoint_row(&rows[i],bytes)); }
+        s->base->written=true;
     }
-    return 0;
+    return live_checkpoint_nodes(s->root,bytes);
 }
+
 static uint32_t live_wake(const pgwt_a_wake *wake)
 {
     uint32_t bits=0;
@@ -1348,10 +1605,9 @@ int pgwt_accounting_live_render(void *state,const pgwt_a_wake *wake,const pgwt_a
     if (s->labels==3) TRY(text(q,","));
     if (s->labels&2) TRY(string(q,"OPEN_STORE_FRAGMENT"));
     TRY(text(q,"],\"rows\":["));
-    live_row *rows=s->rows.p;
-    for (size_t i=0;i<s->rows.n;++i) {
-        PGWT_LIFE_WORK(0, 1);
-        live_row *row=&rows[i];
+    live_rows_cursor cursor={0};cursor.state=s;cursor.next=s->root;
+    for (size_t i=0;;++i) {
+        live_row *row=NULL;bool eof;TRY(live_rows_next(&cursor,&row,&eof));if (eof) break;
         if (i) TRY(text(q,","));
         TRY(text(q,"{\"class\":"));
         TRY(string(q,row->key.class_name));
