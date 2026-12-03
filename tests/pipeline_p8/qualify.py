@@ -1,0 +1,761 @@
+#!/usr/bin/env python3
+"""Local Linux checkpoint-v1 qualification, using L's owned-cluster lifecycle.
+
+No SSH, provisioning, package installation, machine creation or lock override.
+All identities, local commands and failed evidence are retained. The self-test
+uses synthetic bytes and operation traces only; it performs no Linux action.
+"""
+import argparse
+import copy
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import signal
+import statistics
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import zlib
+
+sys.dont_write_bytecode=True
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import cases
+
+ROOT=Path(__file__).resolve().parents[2]
+KERNELS={'el8-4.18':('4.18.','el8'),'ubuntu-6.8':('6.8.','ubuntu'),'uek-6.12':('6.12.','el9')}
+RECEIPT=re.compile(r'^CP_SYNCED checkpoint=(\d+) B=(\d+) E=(\d+) W=(\d+)$',re.M)
+COST=re.compile(r'^CP_COST barrier_ns=(\d+) fsync_ns=(\d+) directory_ns=(\d+) whole_ns=(\d+)$',re.M)
+
+
+def require(value,message):
+    if not value:
+        raise AssertionError(message)
+
+
+def digest(path):
+    h=hashlib.sha256()
+    with Path(path).open('rb') as f:
+        for block in iter(lambda:f.read(1048576),b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def dump(path,value):
+    Path(path).write_text(json.dumps(value,sort_keys=True,indent=2)+'\n')
+
+
+def plan():
+    rows=[]
+    # Historical object labels come from the approved artifact manifest. They
+    # are printed separately from regression names Test A/Test B and barrier.
+    for obj in ('widened','unmodified'):
+        for barrier in (True,False):
+            for load in ('select1','tpcb-like'):
+                for repetition in range(5):
+                    rows.append(dict(name=f'{obj}-{int(barrier)}-{load}-{repetition}',kind='matrix',
+                                     object=obj,barrier=barrier,load=load,seconds=60,sessions=32,ms=100))
+    for obj in ('widened','unmodified'):
+        for load in ('select1','tpcb-like'):
+            for repetition in range(3):
+                rows.append(dict(name=f'small-{obj}-{load}-{repetition}',kind='small',
+                                 object=obj,barrier=True,load=load,seconds=10,sessions=8,ms=100))
+    rows.append(dict(name='audit-30s',kind='audit',object='unmodified',barrier=True,
+                     load='select1',seconds=30,sessions=8,ms=100))
+    for load in ('select1','tpcb-like'):
+        for repetition in range(3):
+            rows.append(dict(name=f'cost-{load}-{repetition}',kind='cost',object='unmodified',
+                             barrier=True,load=load,seconds=60,sessions=32,ms=1000))
+    return rows
+
+
+def score(path,ref,*,validate=False):
+    """Bounded frame scanner, strict observation-stamp scoring, exact CP tuples.
+
+    Memory is one bounded frame plus descriptor/attempt history, independent of
+    total DATA bytes. All 12 small streams additionally use the complete frozen
+    independent byte/stream reader. Large matrix runs do not claim a new S parser.
+    """
+    with Path(path).open('rb') as f:
+        prefix=f.read(24)
+        require(len(prefix)==24 and prefix[:8]==ref.MAGIC,'container header')
+        major,minor,H,D,reserved=struct.unpack_from('<HHIII',prefix,8)
+        require((major,minor,reserved)==(1,1,0) and H==D+28 and 28<=H<=1048576,'header schema')
+        rest=f.read(H-24)
+        require(len(rest)==H-24 and zlib.crc32(prefix+rest[:-4])==int.from_bytes(rest[-4:],'little'),'header checksum')
+        d=ref.decode_descriptor(rest[:-4])
+        previous_crc=int.from_bytes(rest[-4:],'little')
+        previous=0
+        at=H
+        sequence=ordinal=previous_cp=max_w=records=late=equal=0
+        history=dict(counters=ref.loss_baselines(d)+[p['skip'] for p in d['programs']],
+                     rings=[dict(target=r['producer'],reached=r['consumer']) for r in d['rings']])
+        writer_failed=False
+        Ws=set()
+        checkpoints=[]
+        audits=[]
+        stream_crc=0
+        final=None
+        while True:
+            head=f.read(40)
+            if not head:
+                break
+            require(final is None,'bytes after FINAL')
+            require(len(head)==40,'torn frame header')
+            L,kind,version,seq,self_off,prev,prev_crc,reserved=struct.unpack('<IHHQQQII',head)
+            require(44<=L<=16777216,'frame bound')
+            tail=f.read(L-40)
+            require(len(tail)==L-40,'torn frame')
+            require(zlib.crc32(head+tail[:-4])==int.from_bytes(tail[-4:],'little'),'frame CRC')
+            require(seq==sequence+1 and self_off==at and prev==previous and prev_crc==previous_crc and not reserved,'frame chain')
+            require(kind in (1,2,3,4) and version==(2 if kind in (2,3) else 1),'frame schema')
+            payload=tail[:-4]
+            if kind==1:
+                require(payload and len(payload)%64==0 and len(payload)//64<=65536,'DATA size')
+                stream_crc=zlib.crc32(payload,stream_crc)
+                for row in ref.S.WIRE.iter_unpack(payload):
+                    records+=1
+                    k=row[9]
+                    if k in ref.S.PROCESS:
+                        stamp=row[1] if k in (20,22,53,54,61,62,63,66,68) else row[0]
+                        late+=bool(max_w and stamp<max_w)
+                        equal+=stamp in Ws
+            elif kind in (2,3):
+                ordinal+=1
+                c=ref.decode_checkpoint(payload,d,kind,ordinal,at,previous_cp,max_w)
+                require(ref.barrier_consistent(c),'barrier tuple')
+                reasons,cls=ref.writer_reasons(d,c,history,writer_failed)
+                require(c['reasons']==reasons and c['class']==cls and (kind==2)==(not reasons),'R09 evidence')
+                writer_failed|=cls==2
+                for i,v in enumerate(c['loss']+c['skips']):
+                    if v is not None:
+                        history['counters'][i]=v
+                for i,r in enumerate(c['rings']):
+                    for key,v in r.items():
+                        if v is not None:
+                            history['rings'][i][key]=v
+                max_w=c['W']
+                Ws.add(max_w)
+                previous_cp=at
+                if c['barrier']==0:
+                    audits.append(c['audit_after']-c['audit_before'])
+                checkpoints.append(dict(ordinal=ordinal,B=at,E=at+L,W=max_w,class_id=cls,
+                                        reasons=reasons,barrier=c['barrier'],audit=c['audit'],update=c['update'],
+                                        audit_before=c['audit_before'],audit_after=c['audit_after']))
+            else:
+                require(len(payload)==48,'FINAL size')
+                close=payload[0]
+                require(close in (0,1,2) and payload[1] in (0,1),'FINAL primitives')
+                require(int.from_bytes(payload[10:18],'little')==at and int.from_bytes(payload[18:26],'little')==records and
+                        int.from_bytes(payload[26:30],'little')==stream_crc,'FINAL stream identity')
+                require(ref.valid_receipt(ref.decode_receipt(ref.Cursor(payload[30:])),previous_cp),'FINAL receipt')
+                final=dict(close=close,errors=int.from_bytes(payload[2:10],'little') if payload[1] else None)
+            previous,at,sequence,previous_crc=at,at+L,seq,int.from_bytes(tail[-4:],'little')
+    require(final is not None and final==dict(close=1,errors=0),'missing/failed actual close or write errors')
+    require(checkpoints,'no attempts')
+    result=dict(checkpoints=len(checkpoints),records=records,late_records=late,equal_records=equal,
+                audit_min=min(audits) if audits else None,audit_successes=len(audits),attempts=checkpoints,
+                qualified=d['qualified'],descriptor=d,stream_validated=False)
+    if validate:
+        answer=ref.read_bytes(Path(path).read_bytes())
+        require(answer['prefix']['stop']=='EOF' and answer['disposition']=='FINAL_EVIDENCE_PRESENT' and
+                answer['stream']==dict(status='VALID',reason=None) and answer['certificate']['status']=='CHECKED',
+                'independent small-stream validation: '+cases.canonical(answer))
+        result['stream_validated']=True
+    return result
+
+
+def validate_loader_configuration(log,mode,interval,barrier):
+    expected=f'F7 verifier PASS mode={mode} capacity=2048 reader=1 record_bytes=64 ring_bytes=33554432'
+    require(expected in log,'effective loader mode/capacity/ring/reader configuration')
+    require('F7 R1 threads=2 policy=SCHED_OTHER' in log,'effective reader thread configuration')
+    selectors=re.findall(r'^K16G_TEST_SETTINGS test=(\d+) hook=(\d+) every=(\d+) stage=(\d+) store_end=(\d+) drop_failure=(\d+) skip_every=(\d+) mode_mutant=(\d+)$',log,re.M)
+    require(selectors==[('1','0','0','0','0','0','0','0')],'unexpected test selectors')
+    policy=re.findall(r'^CP_POLICY qualified=(\d+) interval_ms=(\d+) no_barrier=(\d+)$',log,re.M)
+    require(policy==[('1',str(interval),str(int(not barrier)))],'actual checkpoint/barrier policy')
+
+
+def verify_reader_policy(pid):
+    tids=[int(p.name) for p in Path('/proc',str(pid),'task').iterdir()]
+    require(len(tids)==3,'reader thread population')
+    require(all(os.getpriority(os.PRIO_PROCESS,tid)==-10 and os.sched_getscheduler(tid)==os.SCHED_OTHER for tid in tids),'actual reader nice/scheduler policy')
+
+
+def validate_audit_owner(log,pid):
+    matches=re.findall(r'^CP_AUDIT_OWNER loader_pid=(\d+) observed_owner=(\d+)$',log,re.M)
+    require(matches==[(str(pid),str(pid))],'loader-pid audit attribution')
+
+
+def validate_receipts(summary,log,barrier):
+    receipts=[tuple(map(int,m)) for m in RECEIPT.findall(log)]
+    attempts={a['ordinal']:a for a in summary['attempts']}
+    for ordinal,B,E,W in receipts:
+        require(ordinal in attempts,'receipt for omitted attempt')
+        cp=attempts[ordinal]
+        require((B,E,W)==(cp['B'],cp['E'],cp['W']) and cp['class_id']==0,'receipt identity/class')
+    if barrier:
+        require(len(receipts)==summary['checkpoints'],'omitted failed attempt or absent sync receipt')
+        require(summary['audit_successes']==summary['checkpoints'] and summary['audit_min']>=1,'missing/non-rising audit')
+        require(summary['late_records']==0,'strict late record with barrier')
+    else:
+        require(all(a['barrier']==1 and a['update']==0 and a['audit']==1 and
+                    a['audit_before'] is not None and a['audit_after']==a['audit_before'] and
+                    {3,26}<=set(a['reasons'])<={3,25,26} for a in summary['attempts']),
+                'negative barrier arm has an unrelated failure or unavailable audit')
+    return len(receipts)
+
+
+def matrix_verdict(rows):
+    matrix=[r for r in rows if r['kind']=='matrix']
+    A=[r for r in matrix if r['barrier']]
+    B=[r for r in matrix if not r['barrier'] and r['object']=='widened']
+    require(len(A)==20 and len(B)==10 and len(matrix)==40,'unexercised 2x2 matrix')
+    require(all(r['checkpoints']>=500 for r in matrix),'fewer than 500 checkpoints/run')
+    require(all(r['late_records']==0 and r['audit_min'] is not None and r['audit_min']>=1 and r['receipts']==r['checkpoints'] for r in A),'Test A')
+    require(all(r['late_records']>=1 for r in B),'Test B: widened no-barrier control unexercised')
+    small=[r for r in rows if r['kind']=='small']
+    require(len(small)==12 and all(r['stream_validated'] for r in small),'small streams')
+    audit=[r for r in rows if r['kind']=='audit']
+    require(len(audit)==1 and audit[0]['audit_min']>=1 and audit[0]['audit_successes']==audit[0]['checkpoints'],'30-second audit')
+    return ['TEST_A runs=20 passed=20 late_records=0 audit_min>=1',
+            'TEST_B widened_runs=10 late_runs=10','SMALL_STREAMS valid=12/12']
+
+
+def cost_lines(rows,kernel):
+    lines=[]
+    for load in ('select1','tpcb-like'):
+        cells=[r for r in rows if r['kind']=='cost' and r['load']==load]
+        require(len(cells)==3,'cost repetitions')
+        samples=[sample for cell in cells for sample in cell['costs']]
+        require(samples and all(len(sample)==4 and min(sample)>=0 for sample in samples),'cost samples')
+        fields=[]
+        for i,name in ((0,'barrier'),(1,'fsync'),(3,'whole')):
+            values=[s[i] for s in samples]
+            fields += [f'{name}_median_ns={int(statistics.median(values))}',f'{name}_max_ns={max(values)}']
+        lines.append(f'CHECKPOINT_COST kernel={kernel} load={load} n={len(samples)} '+' '.join(fields)+f' load_average={os.getloadavg()}')
+        directory=[s[2] for s in samples if s[2]>0]
+        require(directory,'directory cost missing')
+        lines.append(f'DIRECTORY_COST kernel={kernel} load={load} n={len(directory)} median_ns={int(statistics.median(directory))} max_ns={max(directory)} load_average={os.getloadavg()}')
+    return lines
+
+
+def persistence_model(raw,trace,ref):
+    """Enumerate crash prefixes under successful file+directory sync guarantees.
+
+    No claim about actual power loss or a storage device violating fsync is made.
+    Receipt plus the independent reader is the only modeled publication rule.
+    """
+    written=durable=published=0
+    directory=False
+    checks=0
+    for e in trace:
+        name,a,b,rc=e
+        if name=='write.end':
+            written=b
+        elif name=='op.end' and a==5 and rc==0:
+            durable=written
+        elif name=='op.end' and a==6 and rc==0:
+            directory=True
+        elif name=='synced':
+            answer=ref.read_bytes(raw[:written])
+            clean=answer['last_clean']
+            if clean and clean['checkpoint']==a:
+                require(directory and durable>=clean['end'],'publication precedes persistence')
+                published=max(published,b)
+        # At each callback return, every crash suffix permitted by the model
+        # must retain the last *published* boundary, including torn later frames.
+        if published:
+            for k in range(durable,written+1):
+                result=ref.read_bytes(raw[:k])
+                current=result['last_clean']['W'] if result['last_clean'] else 0
+                require(directory and current>=published,'lost previously published boundary')
+                checks+=1
+    return checks
+
+
+def self_test():
+    ref=cases.oracle()
+    with tempfile.TemporaryDirectory(prefix='p8-qualify-self-') as tmp:
+        raw=cases.expected(cases.fixed(ref)[0],ref)
+        path=Path(tmp)/'container'
+        path.write_bytes(raw)
+        s=score(path,ref)
+        require(s['late_records']==0 and s['checkpoints']==1 and s['audit_min']==1,'scorer clean')
+        descriptor=s['descriptor']
+        expected={k:descriptor[k].hex() for k in ref.DIGESTS}
+        boot=descriptor['boot_id'].hex()
+        descriptor_identity(descriptor,expected,boot)
+        for field in ('loader','boot_id','capture_id'):
+            changed=dict(descriptor)
+            changed[field]=bytes(16 if field.endswith('_id') else 32)
+            try:
+                descriptor_identity(changed,expected,boot)
+            except AssertionError:
+                pass
+            else:
+                raise AssertionError('identity control survived '+field)
+        # Strict equality is not lateness; actual moved byte fixtures qualify
+        # only the scorer, never the live Test B workload.
+        terminal=dict(kind=78,flags=16,ts=100,end=100,pre1=100)
+        for stamp,wanted in ((9,1),(10,0),(11,0)):
+            f=dict(id='scorer',description='strict observation stamp',blocks=[dict(type='CLEAN',W=10),
+                dict(type='DATA',records=[dict(kind=32,pid=7,seq=1,flags=24,ts=stamp,end=stamp),terminal]),
+                dict(type='FINAL',close_status='OK',write_errors=0)])
+            path.write_bytes(ref.fixture_bytes(f))
+            got=score(path,ref)
+            require(got['late_records']==wanted and got['equal_records']==int(stamp==10),'strict scorer')
+        negative=dict(checkpoints=1,attempts=[dict(ordinal=1,B=658,E=1054,W=10,class_id=2,
+                      reasons=[3,26],barrier=1,update=0,audit=1,audit_before=0,audit_after=0)])
+        validate_receipts(negative,'',False)
+        changed=copy.deepcopy(negative)
+        changed['attempts'][0]['reasons'].append(5)
+        try:
+            validate_receipts(changed,'',False)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError('unrelated negative-arm failure survived')
+        fake=[]
+        for p in plan():
+            fake.append(dict(p,checkpoints=550,late_records=int(p['kind']=='matrix' and not p['barrier'] and p['object']=='widened'),
+                             audit_min=1,audit_successes=550,receipts=550,stream_validated=True,costs=[[10,20,5,40],[11,22,0,45]]))
+        config_log='F7 verifier PASS mode=160 capacity=2048 reader=1 record_bytes=64 ring_bytes=33554432\nF7 R1 threads=2 policy=SCHED_OTHER\nK16G_TEST_SETTINGS test=1 hook=0 every=0 stage=0 store_end=0 drop_failure=0 skip_every=0 mode_mutant=0\nCP_POLICY qualified=1 interval_ms=100 no_barrier=0'
+        validate_loader_configuration(config_log,160,100,True)
+        for before,after in (('interval_ms=100','interval_ms=1'),('no_barrier=0','no_barrier=1'),('capacity=2048','capacity=2')):
+            try:
+                validate_loader_configuration(config_log.replace(before,after),160,100,True)
+            except AssertionError:
+                pass
+            else:
+                raise AssertionError('effective configuration control survived')
+        validate_audit_owner('CP_AUDIT_OWNER loader_pid=101 observed_owner=101',101)
+        try:
+            validate_audit_owner('CP_AUDIT_OWNER loader_pid=101 observed_owner=102',101)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError('audit attribution control survived')
+        matrix_verdict(fake)
+        cost_lines(fake,'self-test')
+        for change in ('late','audit','control','validation','omission'):
+            bad=copy.deepcopy(fake)
+            if change=='late': bad[0]['late_records']=1
+            elif change=='audit': bad[0]['audit_min']=0
+            elif change=='control': next(r for r in bad if not r['barrier'] and r['object']=='widened')['late_records']=0
+            elif change=='validation': next(r for r in bad if r['kind']=='small')['stream_validated']=False
+            else: bad.pop(0)
+            try:
+                matrix_verdict(bad)
+            except AssertionError:
+                pass
+            else:
+                raise AssertionError('qualification corruption survived '+change)
+        trace=[['write.end',len(raw),len(raw),0],['op.end',5,0,0],['op.end',6,0,0],['synced',1,101,0]]
+        require(persistence_model(raw,trace,ref)>0,'persistence reach')
+        for missing in (5,6):
+            changed=[e for e in trace if not(e[0]=='op.end' and e[1]==missing)]
+            try:
+                persistence_model(raw,changed,ref)
+            except AssertionError:
+                pass
+            else:
+                raise AssertionError('persistence ordering control survived')
+    print('PERSISTENCE_MODEL PASS missing-file-sync=CAUGHT missing-directory-sync=CAUGHT')
+    print('SELF_TEST PASS strict/equal stamps matrix audit controls validation omission identity cost persistence')
+
+
+def load_lifecycle(config):
+    directory=Path(config['lifecycle_dir']).resolve()
+    expected=config['lifecycle_sha256']
+    require(set(expected)=={'run.py','scan.py','controls.py','workloads.py'},'complete L lifecycle identity required')
+    for name,want in expected.items():
+        require(digest(directory/name)==want,'L lifecycle identity '+name)
+    sys.path.insert(0,str(directory))
+    spec=importlib.util.spec_from_file_location('p8_existing_lifecycle',directory/'run.py')
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def safe_external(path):
+    p=Path(path).resolve()
+    require(p.is_absolute() and p!=Path('/') and p!=ROOT and ROOT not in p.parents,'external non-root path required: '+str(p))
+    return p
+
+
+def stop_owned(process):
+    if process.poll() is not None:
+        return
+    os.killpg(process.pid,signal.SIGINT)
+    try:
+        process.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid,signal.SIGKILL)
+        process.wait(timeout=10)
+        raise RuntimeError('unsafe cleanup: owned process stop timeout')
+
+
+def capture(h,life,step,config,ref):
+    h.current=step
+    h.directory=h.evidence/step['name']
+    h.directory.mkdir()
+    h.guard()
+    h.ensure_server()
+    pm,identity,mwei,mapping=h.pie_parameters()
+    obj=config['objects'][step['object']]
+    require(digest(obj['path'])==obj['sha256'],'BPF object identity')
+    build=Path(config['build_dir']).resolve()
+    loader=build/'pure_capture_loader'
+    require(digest(loader)==config['loader_sha256'],'loader identity')
+    env=life.clean_env(build)
+    env.update(K16G_TEST='1',K16_READER='1',K16_THREADS='2',K16_CAPACITY='2048',
+               K15_RING_BYTES='33554432',K15_POLL_US='1000',K16_PSQL=str(h.pg('psql')),
+               K16_PORT=str(config['port']),K16G_OBJECT=str(Path(obj['path']).resolve()),
+               PGWT_CP_KERNEL_MANIFEST=str(Path(config['kernel_manifest']).resolve()),
+               PGWT_CP_QUALIFICATION=str(Path(config['barrier_dossier']).resolve()),
+               PGWT_CP_TRACING_APPLICABLE=str(config['tracing_applicable']),PGWT_CP_INTERVAL_MS=str(step['ms']))
+    if not step['barrier']:
+        env['PGWT_CP_NO_BARRIER']='1'
+    raw=h.directory/'capture.container'
+    command=['nice','-n','-10',str(loader),'32',str(pm),str(h.pg('postgres').resolve()),identity['table_path'],identity['load'],mwei,str(raw)]
+    pgbench=['sudo','-u',config['pg_user'],str(h.pg('pgbench')),'-h',config['socket_dir'],'-p',str(config['port']),
+             '-U',config['pg_user'],'-c',str(step['sessions']),'-j',str(min(step['sessions'],32)),'-T',str(step['seconds']+90),config['database']]
+    if step['load']=='select1':
+        script=h.directory/'select.sql'
+        script.write_text('SELECT 1;\n')
+        pgbench[-1:-1]=['-f',str(script)]
+    else:
+        pgbench[-1:-1]=['-b','tpcb-like']
+    hogs=[]
+    processes=[]
+    started=time.monotonic_ns()
+    metadata=dict(step=step,command=command,environment=env,identity=identity,mapping=mapping,
+                  loader_sha256=digest(loader),bpf_sha256=digest(obj['path']),kernel=os.uname().release,
+                  boot_id=Path('/proc/sys/kernel/random/boot_id').read_text().strip(),historical_object_label=obj['historical_label'])
+    dump(h.directory/'capture-input.json',metadata)
+    h.event(dict(event='p8_capture_start',step=step['name'],command=command,environment=env))
+    try:
+        if step['object']=='unmodified':
+            for _ in range(2*os.cpu_count()):
+                process=subprocess.Popen([sys.executable,'-c','import os; os.setpriority(os.PRIO_PROCESS,0,0)\nwhile True: pass'],
+                                         env=env,start_new_session=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                processes.append(process)
+                hogs.append(process)
+                life.record_process(h.directory,process.pid,'nice0-hog')
+        with (h.directory/'pgbench.log').open('w') as loadlog, (h.directory/'recorder.log').open('w') as log:
+            load=subprocess.Popen(pgbench,env=env,stdout=loadlog,stderr=subprocess.STDOUT,start_new_session=True)
+            processes.append(load)
+            life.record_process(h.directory,load.pid,'pgbench')
+            # Readiness is an actual session count, before recorder attachment.
+            ready=time.monotonic()+60
+            while int(h.sql("SELECT count(*) FROM pg_stat_activity WHERE application_name='pgbench'").strip())<step['sessions']:
+                require(load.poll() is None and time.monotonic()<ready,'workload readiness')
+                h.guard()
+                time.sleep(.05)
+            rec=subprocess.Popen(command,cwd=build,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+            processes.append(rec)
+            life.record_process(h.directory,rec.pid,'recorder')
+            attach=time.monotonic()+60
+            opened=None
+            while time.monotonic()<attach:
+                text=(h.directory/'recorder.log').read_text()
+                match=re.search(r'gate_open=(\d+) ok',text)
+                if match and 'F7 R1 threads=2 policy=SCHED_OTHER' in text:
+                    opened=int(match[1])
+                    break
+                require(rec.poll() is None,'loader attachment failed')
+                h.guard()
+                time.sleep(.05)
+            require(opened is not None,'gate/reader attachment timeout')
+            validate_loader_configuration(text,32|identity['table_mode'],step['ms'],step['barrier'])
+            verify_reader_policy(rec.pid)
+            until=opened/1e9+step['seconds']
+            while time.monotonic()<until:
+                h.guard()
+                h.record_cluster()
+                require(rec.poll() is None and load.poll() is None and all(p.poll() is None for p in hogs),'owned capture child exited')
+                verify_reader_policy(rec.pid)
+                require(int(h.sql("SELECT count(*) FROM pg_stat_activity WHERE application_name='pgbench'").strip())>=step['sessions'],'workload population')
+                time.sleep(min(.5,max(0,until-time.monotonic())))
+            stop_owned(rec)
+            require(rec.returncode==0,'loader exit '+str(rec.returncode))
+    finally:
+        failures=[]
+        for process in reversed(processes):
+            try:
+                stop_owned(process)
+            except Exception as error:
+                failures.append(str(error))
+        dump(h.directory/'cleanup.json',dict(failures=failures,processes=[dict(pid=p.pid,exit=p.returncode) for p in processes]))
+        require(not failures,'unsafe cleanup: '+str(failures))
+    h.kernel_guard(started)
+    _,new=h.cleanup_objects()
+    require(not any(new.values()),'unsafe cleanup: BPF remnants')
+    text=(h.directory/'recorder.log').read_text()
+    validate_audit_owner(text,rec.pid)
+    result=score(raw,ref,validate=step['kind']=='small')
+    require(result['qualified']==1,'unqualified descriptor')
+    descriptor=result.pop('descriptor')
+    expected_digests=dict(recorder=obj['sha256'],loader=config['loader_sha256'],postgres=identity['postgres'],sites=identity['table'],
+                          kernel=digest(config['kernel_manifest']),qualification=digest(config['barrier_dossier']))
+    descriptor_identity(descriptor,expected_digests,metadata['boot_id'])
+    result['receipts']=validate_receipts(result,text,step['barrier'])
+    result['costs']=[list(map(int,m)) for m in COST.findall(text)]
+    require(len(result['costs'])==result['checkpoints'],'attempt cost count')
+    result.update(step,historical_object_label=obj['historical_label'])
+    dump(h.directory/'result.json',result)
+    h.event(dict(event='p8_capture_end',step=step['name'],result=result))
+    print('ARM '+cases.canonical({k:result[k] for k in ('name','object','historical_object_label','barrier','checkpoints','records','late_records','equal_records','audit_min')}),flush=True)
+    return result
+
+
+def descriptor_identity(descriptor,expected,boot):
+    require(all(descriptor[k].hex()==v for k,v in expected.items()),'actual descriptor artifact identity')
+    require(descriptor['boot_id'].hex()==boot.replace('-',''),'actual boot identity')
+    require(descriptor['capture_id']!=bytes(16),'actual capture identity')
+
+
+def box_live(args):
+    """Small live test under box-check's inherited fd 9, on its PG17 server.
+
+    Reuse B1's server/connection checks and L's process registry/postflight;
+    never stop or claim ownership of box-check's PostgreSQL cluster.
+    """
+    require(sys.platform.startswith('linux') and os.geteuid()==0,'Linux/root required')
+    import fcntl
+    config_path=args.machine_config or Path(os.environ.get('PGWT_P8_MACHINE_CONFIG',''))
+    require(config_path.is_file(),'PGWT_P8_MACHINE_CONFIG required; missing input is failure')
+    config=json.loads(config_path.read_text())
+    wanted=os.stat('/tmp/pgwt-box-check.lock')
+    inherited=os.fstat(9)
+    require((wanted.st_dev,wanted.st_ino)==(inherited.st_dev,inherited.st_ino),'box-check inherited fd 9 is not the machine lock')
+    fcntl.flock(9,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    kernel_build_identity(config)
+    require(digest(Path(config['build_dir'])/'pure_capture_loader')==config['loader_sha256'],'loader artifact')
+    obj=config['objects']['unmodified']
+    require(digest(obj['path'])==obj['sha256'],'frozen object identity')
+    dossier=json.loads(Path(config['barrier_dossier']).read_text())
+    require(dossier['loader_sha256']==config['loader_sha256'] and dossier['objects']['unmodified']==obj['sha256'] and
+            dossier['kernel_manifest_sha256']==digest(config['kernel_manifest']),'approved exact qualification identities')
+    sys.path.insert(0,str(ROOT/'tests'))
+    spec=importlib.util.spec_from_file_location('p8_b1_live',ROOT/'tests/test_pure_recorder_live.py')
+    b1=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(b1)
+    server=b1.supported_server(args.pid)
+    env,pgbench=b1.connection(server)
+    require(server[1].parent.resolve()==Path(config['pg_bin_dir']).resolve(),'box server binary differs from qualified binary')
+    life=load_lifecycle(config)
+    parent=safe_external(os.environ.get('PGWT_P8_LIVE_EVIDENCE_ROOT','/tmp'))
+    evidence=Path(tempfile.mkdtemp(prefix='pgwt-p8-live-',dir=parent))
+    owned_config=dict(config,data_dir=str(evidence/'unowned-cluster-placeholder'))
+    h=life.Harness(argparse.Namespace(source_dir=Path(config['source_dir']),evidence_dir=evidence),owned_config)
+    h.origin=args.origin
+    h.deadline=args.origin+300
+    h.reserve=False
+    h.current=dict(name='box-live')
+    h.directory=evidence/'box-live'
+    h.directory.mkdir()
+    h.identities()
+    dump(evidence/'preflight.json',h.bpf_snapshot())
+    script=h.directory/'workload.sql'
+    script.write_text('SELECT pg_sleep(0.005);\n')
+    env={k:v for k,v in env.items() if not k.startswith('PGWT_CP_')}
+    env.update(K16G_TEST='1',K16_CAPACITY='2048',K16_READER='1',K16_THREADS='2',K15_POLL_US='1000',
+               K15_RING_BYTES='33554432',K16G_OBJECT=str(Path(obj['path']).resolve()),
+               PGWT_CP_KERNEL_MANIFEST=str(Path(config['kernel_manifest']).resolve()),
+               PGWT_CP_QUALIFICATION=str(Path(config['barrier_dossier']).resolve()),
+               PGWT_CP_TRACING_APPLICABLE=str(config['tracing_applicable']),PGWT_CP_INTERVAL_MS='100')
+    raw=h.directory/'capture.container'
+    pid,binary,table,load,mwei=server
+    loader=Path(config['build_dir'])/'pure_capture_loader'
+    command=['nice','-n','-10',str(loader),'32',str(pid),str(binary),str(table),f'{load:x}',f'{mwei:x}',str(raw)]
+    processes=[]
+    started=time.monotonic_ns()
+    failed=None
+    ref=cases.oracle()
+    try:
+        with (h.directory/'recorder.log').open('w') as log,(h.directory/'pgbench.log').open('w') as worklog:
+            rec=subprocess.Popen(command,cwd=config['build_dir'],env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+            processes.append(rec)
+            life.record_process(h.directory,rec.pid,'recorder')
+            deadline=time.monotonic()+120
+            while 'gate=open' not in (h.directory/'recorder.log').read_text():
+                require(rec.poll() is None and time.monotonic()<deadline,'live attachment')
+                h.guard()
+                time.sleep(.05)
+            while 'F7 R1 threads=2 policy=SCHED_OTHER' not in (h.directory/'recorder.log').read_text():
+                require(rec.poll() is None and time.monotonic()<deadline,'live reader startup')
+                h.guard()
+                time.sleep(.01)
+            table_mode=int(table.read_text().splitlines()[0].split()[6])
+            validate_loader_configuration((h.directory/'recorder.log').read_text(),32|table_mode,100,True)
+            verify_reader_policy(rec.pid)
+            work=subprocess.Popen([str(pgbench),'-n','-c','8','-j','8','-T','12','-f',str(script)],env=env,
+                                  stdout=worklog,stderr=subprocess.STDOUT,start_new_session=True)
+            processes.append(work)
+            life.record_process(h.directory,work.pid,'pgbench')
+            deadline=time.monotonic()+10
+            while time.monotonic()<deadline:
+                require(rec.poll() is None and work.poll() is None,'live child exited')
+                verify_reader_policy(rec.pid)
+                h.guard()
+                time.sleep(.05)
+            stop_owned(rec)
+            require(rec.returncode==0,'live loader exit')
+        validate_audit_owner((h.directory/'recorder.log').read_text(),rec.pid)
+        summary=score(raw,ref,validate=True)
+        require(summary['checkpoints']>=50,'live checkpoint count')
+        receipts=validate_receipts(summary,(h.directory/'recorder.log').read_text(),True)
+        descriptor_identity(summary.pop('descriptor'),dict(recorder=obj['sha256'],loader=config['loader_sha256'],postgres=digest(binary),
+                            sites=digest(table),kernel=digest(config['kernel_manifest']),qualification=digest(config['barrier_dossier'])),
+                            Path('/proc/sys/kernel/random/boot_id').read_text().strip())
+        dump(h.directory/'result.json',dict(summary,receipts=receipts))
+    except BaseException as error:
+        failed=error
+    finally:
+        for process in reversed(processes):
+            try:
+                stop_owned(process)
+            except BaseException as error:
+                failed=failed or error
+        try:
+            h.kernel_guard(started)
+            h.postflight()
+        except BaseException as error:
+            failed=failed or error
+    print('LIVE_EVIDENCE '+str(evidence),flush=True)
+    if failed:
+        raise failed
+    print('PASS: test_pipeline_p8_live',flush=True)
+    return 0
+
+
+def kernel_build_identity(config):
+    release=os.uname().release
+    manifest=json.loads(Path(config['kernel_manifest']).read_text())
+    dossier=json.loads(Path(config['barrier_dossier']).read_text())
+    build=safe_external(config['build_dir'])
+    require(manifest['release']==release==config['kernel_release'],'actual kernel manifest identity')
+    require(digest(build/'vmlinux.h')==manifest['vmlinux_sha256'],'qualified vmlinux header identity')
+    require(digest(build/'pure_capture_loader')==config['loader_sha256']==dossier['loader_sha256'],'approved loader identity')
+    require(digest(build/'k22.bpf.c')=='9593516deda457403b3feec5ab8c732056252da884225ddf91a268e36bce4d10','frozen producer source')
+    require(digest(build/'stretch.h')=='d658fd4721c1eef0ad983cc25245336028a27c5df4978018a3789061d5ae7ac6','frozen stretch source')
+    require(config['objects']['unmodified']['sha256']==digest(build/'k22.bpf.o'),'unmodified arm is not the frozen build')
+    require(config['objects']['unmodified']['sha256']!=config['objects']['widened']['sha256'],'widened control is identical to unmodified object')
+    require(dossier['kernel_manifest_sha256']==digest(config['kernel_manifest']) and
+            dossier['objects']=={k:v['sha256'] for k,v in config['objects'].items()},'approved kernel/object dossier identity')
+    return manifest,dossier
+
+
+def linux_run(args):
+    require(sys.platform.startswith('linux') and os.geteuid()==0,'Linux root qualification required')
+    config=json.loads(args.machine_config.read_text())
+    for key in ('source_dir','build_dir','data_dir','socket_dir','lifecycle_dir','kernel_manifest','barrier_dossier'):
+        safe_external(config[key])
+    evidence=safe_external(args.evidence_dir)
+    require(not evidence.exists(),'evidence directory exists; failed runs are retained, never retried into PASS')
+    require(config['lock_file']=='/tmp/pgwt-box-check.lock','ordinary machine-wide check lock required')
+    release=os.uname().release
+    require(release.startswith(KERNELS[args.kernel][0]),'wrong actual kernel: '+release)
+    require(config['kernel_release']==release,'kernel manifest release assertion')
+    require(config['tracing_applicable'] in (0,1),'qualified tracing applicability')
+    require(set(config['objects'])=={'widened','unmodified'} and
+            {x['historical_label'] for x in config['objects'].values()}=={'A','B'},'identified historical object matrix')
+    manifest,dossier=kernel_build_identity(config)
+    require(manifest['release']==release and dossier['kernel_manifest_sha256']==digest(config['kernel_manifest']) and
+            dossier['tracing_applicable']==config['tracing_applicable'],'approved kernel/dossier identity')
+    require(dossier['loader_sha256']==config['loader_sha256'] and
+            dossier['objects']=={k:v['sha256'] for k,v in config['objects'].items()},'approved exact loader/object identities')
+    life=load_lifecycle(config)
+    import fcntl
+    lock=open(config['lock_file'],'a+')
+    fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    evidence.mkdir(parents=True)
+    namespace=argparse.Namespace(source_dir=Path(config['source_dir']),evidence_dir=evidence)
+    h=life.Harness(namespace,config)
+    h.origin=args.origin
+    h.deadline=args.origin+args.budget_seconds
+    h.reserve=False
+    h.current=dict(name='preflight')
+    h.directory=evidence/'preflight'
+    h.directory.mkdir()
+    rows=[]
+    failed=None
+    ref=cases.oracle()
+    try:
+        h.guard()
+        h.identities()
+        dump(evidence/'preflight.json',h.bpf_snapshot())
+        dump(evidence/'provenance.json',dict(kernel_release=release,config=config,
+             kernel_manifest_sha256=digest(config['kernel_manifest']),dossier_sha256=digest(config['barrier_dossier']),
+             lifecycle_sha256=config['lifecycle_sha256'],loader_pid_filter='coverage.sync_owner set by action 4',
+             python=sys.version,clock_origin=args.origin))
+        h.setup()
+        for step in plan():
+            h.guard()
+            rows.append(capture(h,life,step,config,ref))
+        # The portable model's actual writer traces are exercised by the Mac
+        # gate; this gate also runs its independent corruption controls.
+        self_test()
+        for line in matrix_verdict(rows)+cost_lines(rows,args.kernel):
+            print(line,flush=True)
+        dump(evidence/'matrix-result.json',dict(rows=rows,verdict='PASS'))
+    except BaseException as error:
+        failed=error
+        dump(evidence/'matrix-result.json',dict(rows=rows,verdict='PARTIAL',error=repr(error)))
+    finally:
+        h.current=dict(name='postflight')
+        h.directory=evidence/'postflight'
+        h.directory.mkdir(exist_ok=True)
+        try:
+            h.postflight()
+        except BaseException as error:
+            failed=failed or error
+        fcntl.flock(lock,fcntl.LOCK_UN)
+        lock.close()
+    if failed:
+        raise failed
+    print('BOX_CHECK_REQUIRED '+shlex.join(['make','box-check','OS='+KERNELS[args.kernel][1],'PG=17'])+'; P8 live invocation must be registered and passed',flush=True)
+    return 0
+
+
+def main():
+    start=time.monotonic()
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--self-test',action='store_true')
+    parser.add_argument('--matrix',choices=('checkpoint-v1',))
+    parser.add_argument('--box-live',action='store_true')
+    parser.add_argument('--pid',type=int)
+    parser.add_argument('--kernel',choices=tuple(KERNELS))
+    parser.add_argument('--machine-config',type=Path)
+    parser.add_argument('--evidence-dir',type=Path)
+    parser.add_argument('--budget-seconds',type=int,default=28800)
+    args=parser.parse_args()
+    args.origin=start
+    try:
+        if args.self_test:
+            self_test()
+            return 0
+        def cancel(sig,frame):
+            raise KeyboardInterrupt('signal '+str(sig))
+        signal.signal(signal.SIGTERM,cancel)
+        signal.signal(signal.SIGHUP,cancel)
+        if args.box_live:
+            return box_live(args)
+        require(args.matrix and args.kernel and args.machine_config and args.evidence_dir,'matrix/kernel/config/evidence required')
+        require(args.budget_seconds>0,'positive budget required')
+        return linux_run(args)
+    except (Exception,KeyboardInterrupt) as error:
+        print('PARTIAL '+repr(error),file=sys.stderr,flush=True)
+        return 1
+    finally:
+        print(f'TIMING elapsed_seconds={time.monotonic()-start:.3f} load_average={os.getloadavg()}',flush=True)
+
+
+if __name__=='__main__':
+    sys.exit(main())
