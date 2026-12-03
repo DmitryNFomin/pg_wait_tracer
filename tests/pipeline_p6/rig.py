@@ -769,6 +769,71 @@ def check_local_prepared(p3, refs, model, key, prepared):
     p3.check_prepared(fixture, prepared, (selection, refs.W, refs.A))
 
 
+def independent_range_keys(prepared, model, key, windows, ordinal_base):
+    """Select the contract's closure from independently checked W/A objects.
+
+    This deliberately uses no candidate index, candidate range output or B
+    range output. Exact original values are checked separately against B;
+    this set calculation detects omissions shared by both range cursors.
+    """
+    items = {(v['tag'], v['id']): v for v in prepared}
+    raw = [(o+ordinal_base, model['records'][o]['fields']) for o in sorted(model['process'])
+           if model['assignments'][o] == key]
+    raw_supports = [o for o, r in raw if r['kind'] in (62, 63)]
+    raw_supports += [o for o, r in sorted(raw, key=lambda pair: pair[1]['seq']) if r['kind'] == 67]
+    raw_supports = iter(raw_supports)
+    expected_support_links = [(s['observation']['id'], None) if 'observation' in s else
+                              (None, next(raw_supports))
+                              for s in model['prepared'][key]['base']['supports']]
+    equal(expected_support_links, [(v['observation_id'], v['raw_ordinal']) for v in prepared if v['tag'] == 2],
+          'independent original support provenance')
+    masks = [o for o, r in raw if r['kind'] in (61, 68)]
+    masks += [o for o, r in raw if r['kind'] == 60 and r['val'] & 255 == 4]
+    equal(masks, [v['raw_ordinal'] for v in prepared if v['tag'] == 3],
+          'independent original mask provenance')
+    observations = {v['value']['id']: k for k, v in items.items() if k[0] == 1}
+    raw_sequences = {model['records'][o]['fields']['seq']: o+ordinal_base
+                     for o in model['process'] if model['assignments'][o] == key}
+    dependencies = {}
+    for k, item in items.items():
+        links = set()
+        observation = item['observation_id']
+        if observation in observations:
+            links.add(observations[observation])
+        if k[0] == 1:
+            sources = set(item['value']['source_seqs'])
+            ordinals = {raw_sequences[s] for s in sources}
+            links.update(observations[s] for s in sources if s in observations)
+            links.update(other for other, v in items.items() if other[0] == 2 and
+                         (v['observation_id'] in sources or v['raw_ordinal'] in ordinals))
+        if k[0] in (2, 3, 6):
+            interval = item['value'] if k[0] == 3 else item['value']['interval']
+            links.update(other for other, v in items.items() if other[0] in (4, 5)
+                         and v['value'][0] in interval)
+        dependencies[k] = links
+    b = model['prepared'][key]['base']['boundary']
+    answers = []
+    for l, r in windows:
+        chosen = set()
+        for k, item in items.items():
+            tag, value = k[0], item['value']
+            if tag in (0, 8, 9):
+                chosen.add(k)
+            elif tag in (2, 3, 6):
+                a, z = value if tag == 3 else value['interval']
+                if a < z and a < r and z > l:
+                    chosen.add(k)
+            elif tag == 7 and l <= value['stamp'] < r and value['stamp'] <= b:
+                chosen.add(k)
+        pending = list(chosen)
+        while pending:
+            added = dependencies[pending.pop()] - chosen
+            chosen.update(added)
+            pending.extend(added)
+        answers.append([list(k) for k in sorted(chosen)])
+    return answers
+
+
 def append_suite(work, binary, args, p3, qualify=True):
     import itertools
     from collections import Counter
@@ -832,6 +897,10 @@ def append_suite(work, binary, args, p3, qualify=True):
                         previous_route = step['route']
                         before, model = models[index:index+2]
                         where = label + ':' + str(index)
+                        equal(0, step['range_diffs'], 'append complete range replay ' + where)
+                        equal(0, step['range_invalid'], 'append range membership and original IDs ' + where)
+                        equal(0, step['project_mismatch'], 'append project versus fresh B ' + where)
+                        equal(False, step['comparison_audit_mismatch'], 'append comparison versus audit ' + where)
                         equal(step['before'], step['trusted_again'], 'append trusted survival ' + where)
                         equal(step['batch'], step['actual'], 'append complete batch representation ' + where)
                         representations = (step['before'], step['actual'])
@@ -839,8 +908,10 @@ def append_suite(work, binary, args, p3, qualify=True):
                             Z=[len(items) for items in representations],
                             P=[sum(len(i['value']['source_seqs']) for i in items if i['tag'] == 1)
                                for items in representations],
-                            replay=step['full_replay_work'], audit=step['full_audit_work']))
+                            replay=step['full_replay_work'], output=step['full_replay_output'], audit=step['full_audit_work']))
                         check_local_prepared(p3, refs, model, key, step['actual'])
+                        equal(independent_range_keys(step['actual'], model, key, windows, base),
+                              step['range_keys'], 'append independent range dependency closure ' + where)
                         expected = [dict(scenario='append', window_index=w, status='OK', reason=None,
                                          missing_wake=model['wake'], lifetimes=[refs.A.query_lifetime(
                                              model['prepared'][key]['base'], model['wake'], list(window))])
@@ -1141,6 +1212,7 @@ for _suite in ('comparison_suite', 'rebuild_suite', 'w_resume_suite', 'live_suit
     globals()[_suite] = isolated_references(globals()[_suite])
 
 
+@isolated_references
 def matching_control_suite(work, binary, mutant, args, p3):
     """A second outcome must invalidate the old unique failure association."""
     from pipeline_p6 import cases as own, mutants as mutations

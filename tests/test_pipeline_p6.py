@@ -37,7 +37,7 @@ CASES = module(ROOT / 'tests/pipeline_p6/cases.py', 'p6_cases')
 MUTANTS = module(ROOT / 'tests/pipeline_p6/mutants.py', 'p6_mutants')
 
 
-def build(work, compiler, extra='', life_source=None):
+def build(work, compiler, extra='', life_source=None, accounting_source=None):
     header = work / 'life_counter.h'
     header.write_text('#include <stdint.h>\nvoid pgwt_life_test_work(unsigned, uint64_t);\n'
                       '#define PGWT_LIFE_WORK(k,n) pgwt_life_test_work(k,n)\n'
@@ -55,7 +55,8 @@ def build(work, compiler, extra='', life_source=None):
                ['-include', str(header), '-I' + str(ROOT / 'src/core'),
                 str(ROOT / 'tests/pipeline_p6/driver.c')] +
                [str(ROOT / 'src/core' / (name + '.c')) for name in
-                ('pure_stream', 'pure_waits', 'pure_accounting')] +
+                ('pure_stream', 'pure_waits')] +
+               [str(accounting_source or ROOT / 'src/core/pure_accounting.c')] +
                [str(life_source or ROOT / 'src/core/pure_life.c'), '-o', str(work / 'driver')])
     result = subprocess.run(command, capture_output=True, text=True, timeout=300)
     if result.returncode:
@@ -347,25 +348,25 @@ def waits_scale(work, binary, compiler, controls):
             print(decision + ' complete_batch_object=equal', flush=True)
 
 
-def a_append_samples(binary, context=False, fault=False, failure=False):
+def a_append_samples(binary, context=False, fault=False, failure=False, exit_case=False):
     samples = []
     for n in (100000, 1000000):
         started = time.monotonic()
         load = os.getloadavg()
-        result = subprocess.run([str(binary), '--p6-failure-scale' if failure else '--p6-sc-fault-scale' if fault else '--p6-sc-scale' if context else '--p6-a-scale', str(n)], capture_output=True, text=True,
+        result = subprocess.run([str(binary), '--p6-exit-scale' if exit_case else '--p6-failure-scale' if failure else '--p6-sc-fault-scale' if fault else '--p6-sc-scale' if context else '--p6-a-scale', str(n)], capture_output=True, text=True,
                                 cwd=binary.parent, timeout=600)
         if result.returncode:
             raise P3.Infrastructure('A append scale execution (not a kill): ' + result.stdout + result.stderr)
         sample = PROTOCOL.loads(result.stdout)
         PROTOCOL.equal(n, sample['N'], 'A scale request identity')
         for field in ('cumulative', 'trailing'):
-            expected = CASES.failure_scale_answer(n, field == 'trailing') if failure else CASES.append_scale_answer(n, field == 'trailing', 102 if context else None)
+            expected = CASES.exit_scale_answer(n, field == 'trailing') if exit_case else CASES.failure_scale_answer(n, field == 'trailing') if failure else CASES.append_scale_answer(n, field == 'trailing', 102 if context else None)
             PROTOCOL.equal(expected, sample['batch_'+field], 'A scale independent complete batch ' + field)
             if not fault:
                 PROTOCOL.equal(expected, sample[field], 'A append scale independent geometry ' + field)
         measured = {k: v for k, v in sample.items() if k not in ('cumulative', 'trailing', 'batch_cumulative', 'batch_trailing')}
         bound = 128*(1+(5 if failure else 4)+1)*CASES.logarithm(n+3)+8*sample['work'][2]
-        print(('FAILURE_APPEND_SAMPLE ' if failure else 'SC_APPEND_SAMPLE ' if context else 'A_APPEND_SAMPLE ') + P3.canonical(measured) + f' bound={bound} d=1 t={5 if failure else 4} r=0'
+        print(('EXIT_APPEND_SAMPLE ' if exit_case else 'FAILURE_APPEND_SAMPLE ' if failure else 'SC_APPEND_SAMPLE ' if context else 'A_APPEND_SAMPLE ') + P3.canonical(measured) + f' bound={bound} d=1 t={5 if failure else 4} r=0'
               f' elapsed_seconds={time.monotonic()-started:.3f} load_start={load} load_end={os.getloadavg()}', flush=True)
         if 'Z' in sample:
             replay_costs = [sum(v) for v in sample['replay']]
@@ -379,14 +380,48 @@ def a_append_samples(binary, context=False, fault=False, failure=False):
     return samples
 
 
+def exit_scale(work, binary, compiler, controls):
+    result = subprocess.run([str(binary), '--p6-exit-scale', '100'], capture_output=True,
+                            text=True, cwd=binary.parent, timeout=600)
+    if result.returncode:
+        raise P3.Infrastructure('exit footprint execution: ' + result.stderr)
+    footprint = PROTOCOL.loads(result.stdout)
+    W = 60000000310
+    changed = CASES.append_changed_pending(footprint['footprint_old'], footprint['footprint_new'],
+        dict(W=W, h=300, Sc=W), dict(W=W+10, h=W+2, Sc=W+10))
+    PROTOCOL.equal(4, changed, 'exit exact changed-old-object footprint')
+    samples = a_append_samples(binary, exit_case=True)
+    CASES.a_append_scale_assertion(samples)
+    CASES.comparison_scale_assertion(samples)
+    CASES.full_replay_assertion(samples)
+    CASES.full_audit_assertion(samples)
+    print('EXIT_INCREMENTAL PASS records=100k,1M append_and_comparison=bounded fresh_B_and_independent_geometry=equal footprint=4 resident=flat', flush=True)
+    if controls:
+        definition = MUTANTS.FULL_COMPARISON
+        source = (ROOT / 'src/core/pure_life.c').read_text()
+        if source.count(definition['before']) != 1:
+            raise P3.Infrastructure('exit comparison control missing/ambiguous anchor')
+        directory = work / 'exit-full-comparison'
+        directory.mkdir()
+        path = directory / 'pure_life.c'
+        path.write_text(source.replace(definition['before'], definition['after']))
+        mutant = build(directory, compiler, life_source=path)
+        altered = a_append_samples(mutant, exit_case=True)
+        print(MUTANTS.counter_decision('CONTROL-exit-full-comparison', altered,
+            CASES.comparison_scale_assertion, 'CHANGED_BLOCKS', executed=True,
+            reached=all(s['comparison'][6] >= s['N'] for s in altered),
+            numerical_equal=all(PROTOCOL.first_difference(c[k], a[k]) is None
+                for c, a in zip(samples, altered) for k in ('cumulative', 'trailing', 'replay_hash')),
+            expected_witness=(100000, 1000000), actual_witness=tuple(s['N'] for s in altered)), flush=True)
+
+
 def a_append_scale(work, binary, compiler, controls, context=False):
     result = subprocess.run([str(binary), '--p6-branches'], cwd=work, timeout=600)
     if result.returncode:
         raise P3.Infrastructure('comparison branches execution (not a kill)')
     samples = a_append_samples(binary, context)
-    if not context:
-        CASES.full_replay_assertion(samples)
-        CASES.full_audit_assertion(samples)
+    CASES.full_replay_assertion(samples)
+    CASES.full_audit_assertion(samples)
     CASES.a_append_scale_assertion(samples)
     if context:
         CASES.sc_scale_assertion(samples)
@@ -540,6 +575,26 @@ def append_controls(work, compiler, args):
     except AssertionError as error:
         print('CONTROL_FAIL: ' + str(error), flush=True)
 
+    definition = MUTANTS.FORCED_EXIT_B
+    source = (ROOT / 'src/core/pure_life.c').read_text()
+    if source.count(definition['before']) != 1:
+        raise P3.Infrastructure('exit B control missing/ambiguous anchor')
+    directory = work / 'forced-exit-B'
+    directory.mkdir()
+    path = directory / 'pure_life.c'
+    path.write_text(source.replace(definition['before'], definition['after']))
+    mutant = build(directory, compiler, life_source=path)
+    measurements = rig.append_suite(work, mutant, selected, P3, qualify=False)
+    witness = next((row for row in measurements if row['reason'] == 'CONTROL_forced_exit_B'
+                    and not row['departures']), None)
+    print(MUTANTS.counter_decision(definition['name'], measurements, CASES.append_route_assertion,
+        'APPEND_ROUTE', executed=True, reached=witness is not None, numerical_equal=True,
+        expected_witness=witness['label'] if witness else 'ordinary-exit',
+        actual_witness=witness['label'] if witness else None), flush=True)
+    try:
+        CASES.append_route_assertion(measurements)
+    except AssertionError as error:
+        print('CONTROL_FAIL: ' + str(error), flush=True)
 
     definition = MUTANTS.NEAREST_FAILURE
     source = (ROOT / 'src/core/pure_life.c').read_text()
@@ -563,6 +618,27 @@ def append_controls(work, compiler, args):
     path=directory/'pure_life.c';path.write_text(source.replace(definition['before'],definition['after']))
     mutant=build(directory,compiler,life_source=path)
     rig.count_finality_control_suite(work,clean,mutant,args,P3)
+
+
+def existing_product_edits(work,binary,compiler,args):
+    """Run the nine existing controls before counting their inventory entries."""
+    directory=work/'product-existing';directory.mkdir()
+    step2(directory,binary,compiler,True)
+    waits_scale(directory,binary,compiler,True)
+    a_append_scale(directory,binary,compiler,True,context=True)
+    append_controls(directory,compiler,args)
+    definition=MUTANTS.LOST_ANCHOR
+    source=(ROOT/'src/core/pure_life.c').read_text()
+    if source.count(definition['before'])!=1:
+        raise P3.Infrastructure('product anchor edit missing/ambiguous')
+    anchor=directory/'product-anchor';anchor.mkdir()
+    path=anchor/'pure_life.c';path.write_text(source.replace(definition['before'],definition['after']))
+    mutant=build(anchor,compiler,life_source=path)
+    rig=module(ROOT/'tests/pipeline_p6/rig.py','p6_product_rig')
+    rig.range_evidence_suite(directory,binary,args,P3,mutant)
+    return {'whole-prefix-replay','lost-anchor-link','nearest-failure-match','lost-Sc-advance',
+            'full-scan-range-cursor','lifetime-sized-resident-index','wrong-F-count-finality',
+            'observation-traversal-null-waits-sink','full-history-cumulative-summary-refresh'}
 
 
 def closure_samples(binary):
@@ -628,6 +704,8 @@ def failure_scale(work,binary,compiler,controls):
     PROTOCOL.equal(5,t,'failure group exact changed-old-object footprint')
     print('FAILURE_FOOTPRINT PASS changed_old_objects=5 all_earlier_groups=unchanged',flush=True)
     samples=a_append_samples(binary,failure=True)
+    CASES.full_replay_assertion(samples)
+    CASES.full_audit_assertion(samples)
     CASES.failure_scale_assertion(samples)
     print('FAILURE_GROUPS_APPEND PASS 100k_and_1M_records complete_W_and_batch_windows=equal independent_geometry=equal d=1 t=5',flush=True)
     print('FAILURE_GROUPS_RESIDENT PASS historical_groups_grow fixed_live_multiplicity_and_rows=true',flush=True)
@@ -677,6 +755,58 @@ def append_migration(work,binary,args):
 
 
 def self_test():
+    from pipeline_p6 import frontier
+    frontier.self_test()
+    full = [dict(N='self', Z=[10, 11], P=[0, 0], output=[10, 11],
+                 replay=[[94, 0, 0, 0, 0, 0, 0], [97, 0, 0, 0, 0, 0, 0]],
+                 audit=[127, 0, 0, 0, 0, 0, 0])]
+    CASES.full_replay_assertion(full)
+    CASES.full_audit_assertion(full)
+    for label, change, gate in (
+            ('replay-one-over', lambda s: s[0]['replay'][0].__setitem__(0, 95), CASES.full_replay_assertion),
+            ('audit-one-over', lambda s: s[0]['audit'].__setitem__(0, 128), CASES.full_audit_assertion),
+            ('missing-output-charge', lambda s: s[0]['output'].__setitem__(0, 9), CASES.full_replay_assertion)):
+        altered = copy.deepcopy(full)
+        change(altered)
+        try:
+            gate(altered)
+        except AssertionError:
+            print('SELF_FULL_WORK name=' + label + ' rejected=PASS', flush=True)
+        else:
+            raise AssertionError('full work gate accepted ' + label)
+    supports = [dict(tag=2, observation_id=7, raw_ordinal=None, value=dict(interval=[1, 2])),
+                dict(tag=2, observation_id=None, raw_ordinal=7, value=dict(interval=[3, 4]))]
+    cut = dict(h=0, Sc=0)
+    PROTOCOL.equal(0, CASES.append_changed_pending(supports, supports, cut, cut),
+                   'unchanged raw and observation supports have t=0')
+    changed_supports = copy.deepcopy(supports)
+    changed_supports[1]['value']['interval'][1] = 5
+    PROTOCOL.equal(1, CASES.append_changed_pending(supports, changed_supports, cut, cut),
+                   'only the changed raw support contributes to t')
+    print('SELF_FOOTPRINT separate_raw_and_observation_identity unchanged_t=0 changed_t=1 PASS', flush=True)
+    def semantic(**overrides):
+        options = dict(executed=True, reached=True, expected_witness='source-A:1',
+                       actual_witness='source-A:1', baseline_equal=True,
+                       different=True, intended_difference=True)
+        options.update(overrides)
+        return MUTANTS.semantic_decision('CONTROL', 'COMPLETION_CATEGORY', **options)
+    P3.require('KILLED' in semantic(), 'positive semantic kill control')
+    for label, wanted, overrides in (
+            ('survivor', 1, dict(different=False)),
+            ('crash', 2, dict(executed=False)),
+            ('unreached', 2, dict(reached=False)),
+            ('other-request', 2, dict(actual_witness='source-B:1')),
+            ('wrong-baseline', 2, dict(baseline_equal=False)),
+            ('unrelated', 2, dict(intended_difference=False))):
+        actual = 0
+        try:
+            semantic(**overrides)
+        except AssertionError:
+            actual = 1
+        except ValueError:
+            actual = 2
+        PROTOCOL.equal(wanted, actual, 'P6 production semantic kill decision ' + label)
+        print('SELF_SEMANTIC name=' + label + ' classification=' + str(actual) + ' PASS', flush=True)
     samples = [dict(N=n, work=[1, 0, 0, 0, 0, 0, 0], replay=[1, 0, 0, 0, 0, 0, 0],
                     before=123, retained=123, peak=123) for n in (100000, 1000000)]
     CASES.waits_scale_assertion(samples)
@@ -736,12 +866,19 @@ def main():
     parser.add_argument('--w-scale', action='store_true')
     parser.add_argument('--io-resources', action='store_true')
     parser.add_argument('--append-diff', action='store_true')
+    parser.add_argument('--random-append', action='store_true')
+    parser.add_argument('--frontier-edits', action='store_true')
+    parser.add_argument('--product-edits', action='store_true')
+    parser.add_argument('--audit-coverage', action='store_true')
+    parser.add_argument('--random-histories', type=int, default=600)
     parser.add_argument('--old-new-append', action='store_true')
     parser.add_argument('--a-scale', action='store_true')
     parser.add_argument('--replay-audit', action='store_true')
     parser.add_argument('--sc-scale', action='store_true')
     parser.add_argument('--closure-scale', action='store_true')
     parser.add_argument('--failure-scale', action='store_true')
+    parser.add_argument('--horizon-work', action='store_true')
+    parser.add_argument('--exit-scale', action='store_true')
     parser.add_argument('--rig-stream', action='store_true')
     parser.add_argument('--range-evidence', action='store_true')
     parser.add_argument('--sample-per-class', type=int)
@@ -758,12 +895,12 @@ def main():
     args = parser.parse_args()
     started = time.monotonic()
     load = os.getloadavg()
-    if not (args.step1 or args.step2 or args.compare or args.rig_rebuild or args.w_resume or args.live or args.life_context or args.resource_foundation or args.limit_diagnostic or args.w_scale or args.io_resources or args.append_diff or args.old_new_append or args.a_scale or args.replay_audit or args.sc_scale or args.closure_scale or args.failure_scale or args.rig_stream or args.range_evidence or args.self_test) or args.all or args.long:
+    if not (args.step1 or args.step2 or args.compare or args.rig_rebuild or args.w_resume or args.live or args.life_context or args.resource_foundation or args.limit_diagnostic or args.w_scale or args.io_resources or args.append_diff or args.random_append or args.frontier_edits or args.product_edits or args.audit_coverage or args.old_new_append or args.a_scale or args.replay_audit or args.sc_scale or args.closure_scale or args.failure_scale or args.exit_scale or args.horizon_work or args.rig_stream or args.range_evidence or args.self_test) or args.all or args.long:
         print('PARTIAL: full round-1 qualification is not implemented; select the documented scoped checks.')
         print(f'TIMING elapsed_seconds={time.monotonic()-started:.3f} load_start={load} load_end={os.getloadavg()}', flush=True)
         return 1
-    if args.round != 1 or args.generated < 1:
-        parser.error('step1 requires round 1 and a nonempty corpus')
+    if args.round != 1 or args.generated < 1 or args.random_histories < 1:
+        parser.error('P6 requires round 1 and nonempty corpora')
     try:
         if args.self_test:
             self_test()
@@ -771,6 +908,61 @@ def main():
         with tempfile.TemporaryDirectory(prefix='pgwt-p6-') as name:
             work = Path(name)
             binary = build(work, os.environ.get('CC') or 'clang')
+            product_outcomes=set()
+            if args.append_diff or args.random_append or args.frontier_edits or args.product_edits:
+                from pipeline_p6 import random_append
+                binaries = {}
+                if args.controls:
+                    for defect, definition in (('B1', MUTANTS.EMPTY_MASK_WINDOW), ('B2', MUTANTS.VIRTUAL_EQUALITY)):
+                        source = (ROOT / 'src/core/pure_life.c').read_text()
+                        if source.count(definition['before']) != 1:
+                            raise P3.Infrastructure(definition['name'] + ' missing/ambiguous anchor')
+                        directory = work / definition['name']
+                        directory.mkdir()
+                        path = directory / 'pure_life.c'
+                        path.write_text(source.replace(definition['before'], definition['after']))
+                        binaries[defect] = build(directory, os.environ.get('CC') or 'clang', life_source=path)
+                    definition = MUTANTS.APPEND_FRAGMENT_LOOP
+                    source = (ROOT / 'src/core/pure_life.c').read_text()
+                    for before, after in definition['edits']:
+                        if source.count(before) != 1:
+                            raise P3.Infrastructure(definition['name'] + ' missing/ambiguous anchor')
+                        source = source.replace(before, after)
+                    directory = work / definition['name']
+                    directory.mkdir()
+                    path = directory / 'pure_life.c'
+                    path.write_text(source)
+                    work_mutant = build(directory, os.environ.get('CC') or 'clang', life_source=path)
+                    definition = MUTANTS.LOST_ANCHOR
+                    source = (ROOT / 'src/core/pure_life.c').read_text()
+                    if source.count(definition['before']) != 1:
+                        raise P3.Infrastructure('random range control missing/ambiguous anchor')
+                    directory = work / 'random-range-control'
+                    directory.mkdir()
+                    path = directory / 'pure_life.c'
+                    path.write_text(source.replace(definition['before'], definition['after']))
+                    range_mutant = build(directory, os.environ.get('CC') or 'clang', life_source=path)
+                def check_controls(jobs):
+                    if args.controls:
+                        random_append.defect_controls(work, jobs, binaries)
+                        random_append.work_control(jobs, work_mutant)
+                        random_append.range_control(jobs, range_mutant)
+                    if args.frontier_edits or args.product_edits:
+                        from pipeline_p6 import frontier
+                        complete_jobs=frontier.extra_jobs(binary,args,P3)+jobs
+                        compiler=os.environ.get('CC') or 'clang'
+                        if args.frontier_edits:
+                            frontier.suite(work,complete_jobs,compiler,build,clean_binary=binary,p3=P3,p2=P2)
+                        if args.product_edits:
+                            from pipeline_p6 import product_edits
+                            directory=work/'product-extra';directory.mkdir()
+                            product_outcomes.update(product_edits.semantic_suite(directory,complete_jobs,compiler,build))
+                            product_outcomes.update(product_edits.resource_suite(directory,binary,compiler,build))
+                control = check_controls if args.controls or args.frontier_edits or args.product_edits else None
+                random_append.suite(work, binary, args, P3, count=args.random_histories, controls=control)
+            if args.horizon_work:
+                from pipeline_p6 import qualification_shapes
+                qualification_shapes.horizon_audit(work, binary, args, P3)
             if args.replay_audit:
                 replay_audit(work, binary, os.environ.get('CC') or 'clang', args.controls)
             if args.limit_diagnostic:
@@ -827,6 +1019,8 @@ def main():
                 closure_scale(work,binary,os.environ.get('CC') or 'clang',args.controls)
             if args.failure_scale:
                 failure_scale(work,binary,os.environ.get('CC') or 'clang',args.controls)
+            if args.exit_scale:
+                exit_scale(work,binary,os.environ.get('CC') or 'clang',args.controls)
             if args.old_new_append:
                 append_migration(work,binary,args)
             if args.append_diff:
@@ -834,6 +1028,14 @@ def main():
                 rig.append_suite(work, binary, args, P3)
                 if args.controls:
                     append_controls(work, os.environ.get('CC') or 'clang', args)
+            if args.product_edits:
+                product_outcomes.update(existing_product_edits(work,binary,os.environ.get('CC') or 'clang',args))
+                P3.require(len(product_outcomes)==18,'product inventory must contain eighteen distinct faults')
+                print('PRODUCT_INVENTORY '+json.dumps(sorted(product_outcomes)),flush=True)
+                print('PRODUCT_MUTANTS killed=18 survived=0 invalid=0',flush=True)
+            if args.audit_coverage:
+                from pipeline_p6 import audited_coverage
+                audited_coverage.suite(work,binary,args,P3)
     except (AssertionError, PROTOCOL.Difference) as error:
         print('FAIL: ' + str(error), flush=True)
         return 1

@@ -2,6 +2,8 @@
 #include "adapter.c"
 int main(int argc, char **argv)
 {
+    if (argc==2 && !strcmp(argv[1],"--p6-workspace-probe")) return p6_workspace_probe();
+    if (argc==2 && !strcmp(argv[1],"--p6-publication-probe")) return p6_publication_probe();
     if (argc == 2 && !strcmp(argv[1], "--p6-dictionary-check")) {
         if (pgwt_life_dictionary_check()) return 2;
         puts("METADATA_CODES values=256 lanes=32 invalid_rejected=PASS");
@@ -16,6 +18,7 @@ int main(int argc, char **argv)
         p6_context_scale=p6_semantic_fault=true;return p6_scale(argv[2],true);
     }
     if (argc == 3 && !strcmp(argv[1], "--p6-failure-scale")) { p6_failure_scale=true;return p6_scale(argv[2],true); }
+    if (argc == 3 && !strcmp(argv[1], "--p6-exit-scale")) { p6_exit_scale=true;return p6_scale(argv[2],true); }
     if (argc == 3 && !strcmp(argv[1], "--p6-sc-scale")) { p6_context_scale=true;return p6_scale(argv[2],true); }
     if (argc == 3 && !strcmp(argv[1], "--p6-a-scale")) return p6_scale(argv[2], true);
     if (argc == 3 && !strcmp(argv[1], "--p6-closure-scale")) return p6_closure_scale(argv[2]);

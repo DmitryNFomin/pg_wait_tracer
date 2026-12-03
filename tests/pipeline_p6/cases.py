@@ -308,8 +308,6 @@ def append_departures(before, after, key):
     new = after['prepared'][key]
     old_raw, new_raw = old['raw'], new['raw']
     reasons = set()
-    if old_raw['exit_stamp'] != new_raw['exit_stamp']:
-        reasons.add('exit_dependency')
     if old['h'] != new['h']:
         if old['h'] is None:
             reasons.add('null_h_initialization')
@@ -354,7 +352,10 @@ def append_changed_pending(before, after, old_cut, new_cut):
     def key(item):
         tag, value = item['tag'], item['value']
         if tag in (1, 2, 3, 7):
-            return tag, item['observation_id'] if item['observation_id'] is not None else item['raw_ordinal']
+            # Observation IDs and physical raw ordinals are separate name
+            # spaces. Equal integers must not make unchanged supports collide.
+            return (tag, 'observation', item['observation_id']) if item['observation_id'] is not None else (
+                tag, 'raw', item['raw_ordinal'])
         if tag == 4:
             return tag, value[0]
         if tag == 6:
@@ -502,6 +503,8 @@ def comparison_scale_assertion(samples):
 def full_replay_assertion(samples):
     for sample in samples:
         for index, work in enumerate(sample['replay']):
+            if sample['output'][index] != sample['Z'][index]:
+                raise AssertionError('FULL_REPLAY mandatory output count differs from Z')
             bound = 3*sample['Z'][index]+8*sample['P'][index]+64
             if not 0 < sum(work) <= bound:
                 raise AssertionError('FULL_REPLAY N=' + str(sample['N']) + ' generation=' + str(index) +
@@ -596,3 +599,41 @@ def failure_scale_assertion(samples):
     for field in ('before','retained','peak'):
         if samples[0][field]!=samples[1][field]:
             raise AssertionError('FAILURE_RESIDENT grows with history: '+field)
+
+
+def exit_scale_answer(n, trailing=False):
+    """n disjoint unit calls, followed by an observed exit after a 60 s gap.
+
+    Exit finalizes all n counts and the last call's scheduler split. The
+    trailing window clips the long outside-wait segment; it invents no split.
+    """
+    import copy
+    answer = copy.deepcopy(append_scale_answer(n, trailing))
+    duration = 60000000000
+    W = duration+3*n+20
+    exit_stamp = W-8
+    answer['coverage'] = dict(start_ns=2, end_ns=exit_stamp, end_kind='exit',
+        window_ns=duration-8 if trailing else exit_stamp-2,
+        outside_envelope_ns=8 if trailing else 10, reason=None)
+    answer['labels'] = []
+    def scheduler(length, split, reasons=()):
+        measured = dict(on_cpu_ns=split, run_queue_ns=0, asleep_ns=0)
+        missing = dict.fromkeys(measured)
+        return dict(split_ns=split, not_split_ns=length-split,
+            measured=measured if split or not length else missing,
+            total=measured if split == length else missing, reasons=list(reasons))
+    def pair(value):
+        return dict(completed_waits=value, point_events=0)
+    for row in answer['rows']:
+        category = row['class']
+        length = (0 if trailing else n) if category == 'named_wait' else (
+            duration-8 if trailing else duration+2*n+10) if category == 'outside_wait' else 0
+        row['ns'] = row['final_ns'] = length
+        row['scheduler'] = scheduler(length, 0 if trailing else length,
+            ('WINDOW_CUT',) if trailing and category == 'outside_wait' else ())
+        if category == 'named_wait':
+            row['counts'] = dict(observed=pair(0 if trailing else n), final=pair(0 if trailing else n))
+    for field in ('observed', 'final'):
+        answer['counts'][field] = dict(pair(0 if trailing else n), unclassified_calls=0,
+            ends_not_observed=0, open_at_stop=0, unattributed_completions=0)
+    return answer

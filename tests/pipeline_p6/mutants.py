@@ -13,6 +13,17 @@ def counter_decision(name, measurements, gate, intended, *, executed, reached,
         return name + ' KILLED assertion=' + intended
     raise AssertionError(name + ' SURVIVED')
 
+
+def semantic_decision(name, intended, *, executed, reached, expected_witness,
+                      actual_witness, baseline_equal, different, intended_difference):
+    if not executed or not reached or expected_witness != actual_witness or not baseline_equal:
+        raise ValueError(name + ' not a kill: execution, reach, witness or baseline')
+    if not different:
+        raise AssertionError(name + ' SURVIVED')
+    if not intended_difference:
+        raise ValueError(name + ' not a kill: unrelated difference')
+    return name + ' KILLED assertion=' + intended
+
 FULL_SCAN_RANGE = {
     'name': 'PRODUCT-full-scan-range-cursor',
     'witness': 'fixed-calls-window-100k-1M',
@@ -153,4 +164,44 @@ WRONG_F_COUNT = {
     'before': '        item->raw_ordinal.present = closed || (cut->h.present && item->value.count.stamp < cut->h.value);',
     'after': '''        item->raw_ordinal.present = closed || (cut->h.present && item->value.count.stamp <= cut->h.value);
         if (!closed && cut->h.present && item->value.count.stamp==cut->h.value) pgwt_a_mutant_reached();''',
+}
+
+EMPTY_MASK_WINDOW = {
+    'name': 'CONTROL-B1-empty-mask-window',
+    'before': '    if (!root || (!touching && window.l >= window.r)) return 0;',
+    'after': '''    if (!root) return 0;
+    if (!touching && window.l == window.r) pgwt_a_mutant_reached();''',
+}
+
+VIRTUAL_EQUALITY = {
+    'name': 'CONTROL-B2-virtual-equality',
+    'before': '        bool durable = !t->cow_virtual || !(old.value & COW_BASE);',
+    'after': '''        bool durable = true;
+        if (t->cow_virtual && (old.value & COW_BASE)) pgwt_a_mutant_reached();''',
+}
+
+FORCED_EXIT_B = {
+    'name': 'CONTROL-forced-exit-B',
+    'before': '    const pgwt_life_cut *old = &trusted->waits->cut;',
+    'after': '''    const pgwt_life_cut *old = &trusted->waits->cut;
+    if (!option_equal(cut->exit_stamp, old->exit_stamp)) {
+        pgwt_a_mutant_reached();return life_batch("CONTROL_forced_exit_B");
+    }''',
+}
+
+APPEND_FRAGMENT_LOOP = {
+    'name': 'CONTROL-append-write-fragments',
+    'edits': [
+        ('''    if (f->cached && f->position >= f->page &&
+        f->position - f->page <= f->buffer_bytes &&''',
+         '''    if (false && f->cached && f->position >= f->page &&
+        f->position - f->page <= f->buffer_bytes &&'''),
+        ('''    const unsigned char *in = p;
+    while (n) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);''',
+         '''    const unsigned char *in = p;
+    while (n) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        pgwt_a_mutant_reached();'''),
+    ],
 }

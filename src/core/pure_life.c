@@ -57,15 +57,19 @@ extern int pgwt_accounting_live_adjust_pair(void *, void *, pgwt_a_cursor *, pgw
 extern int pgwt_accounting_live_reclip(void *, pgwt_a_cursor *, pgwt_a_window, pgwt_a_window);
 /* Counters distinguish control, data, provenance, observations and descriptor
  * calls. The reservation includes bounded automatic formatting/record copies. */
-enum { L_CONTROL, L_DATA, L_SOURCE, L_OBSERVATION, L_IO, L_SEEK, L_RAW };
+enum { L_CONTROL, L_DATA, L_SOURCE, L_OBSERVATION, L_IO, L_SEEK, L_RAW, L_OUTPUT };
 enum { I_CREATE, I_OPEN, I_SEEK, I_READ, I_WRITE, I_FLUSH, I_CLOSE, I_REMOVE };
 
+#define LIFE_PAGES 4u
+typedef struct { uint64_t page;size_t valid;bool cached; } life_page;
 typedef struct {
     pgwt_waits_memory memory;
     FILE *handle;
     char *path;
     size_t path_bytes, buffer_bytes;
-    unsigned char *buffer;
+    unsigned char *buffer, *arena;
+    life_page pages[LIFE_PAGES];
+    unsigned active, victim;
     uint64_t position, length, page, physical;
     size_t valid;
     bool cached, dirty;
@@ -90,7 +94,9 @@ static int file_open(life_file *f, const pgwt_life_config *c)
     memcpy(f->path, c->scratch_dir, n);
     memcpy(f->path + n, "/pgwt-life-XXXXXX", 18);
     f->buffer_bytes = c->buffer_bytes ? c->buffer_bytes : 65536;
-    LTRY(lalloc(f->memory, f->buffer_bytes, (void **)&f->buffer));
+    if (f->buffer_bytes > SIZE_MAX / LIFE_PAGES) return -4;
+    LTRY(lalloc(f->memory, f->buffer_bytes * LIFE_PAGES, (void **)&f->arena));
+    f->buffer = f->arena;
     PGWT_LIFE_WORK(L_IO, 1);
     LTRY(PGWT_LIFE_IO(I_CREATE));
     int fd = mkstemp(f->path);
@@ -138,9 +144,9 @@ static int file_close(life_file *f)
         f->memory.release(f->memory.ctx, f->path, f->path_bytes);
         f->path = NULL;
     }
-    if (f->buffer) {
-        f->memory.release(f->memory.ctx, f->buffer, f->buffer_bytes);
-        f->buffer = NULL;
+    if (f->arena) {
+        f->memory.release(f->memory.ctx, f->arena, f->buffer_bytes * LIFE_PAGES);
+        f->buffer = f->arena = NULL;
     }
     return rc;
 }
@@ -152,8 +158,9 @@ static int file_seek(life_file *f, uint64_t offset)
     f->position = offset;
     return 0;
 }
-/* One explicitly charged page per file. Library I/O occurs at page boundaries,
- * including on random access; no libc-sized hidden buffering is used. */
+/* Four explicitly charged pages per file. Only the active page can be dirty;
+ * a switch flushes it before retaining it as a clean read page. Fixed cache
+ * probes have no history-sized search or hidden library buffering. */
 static int file_position(life_file *f, uint64_t offset)
 {
     if (offset == f->physical) return 0;
@@ -181,6 +188,21 @@ static int file_page(life_file *f)
     uint64_t base = f->position - f->position % f->buffer_bytes;
     if (f->cached && f->page == base) return 0;
     LTRY(file_flush(f));
+    f->pages[f->active] = (life_page){f->page, f->valid, f->cached};
+    unsigned slot;
+    if (f->pages[0].cached && f->pages[0].page == base) slot = 0;
+    else if (f->pages[1].cached && f->pages[1].page == base) slot = 1;
+    else if (f->pages[2].cached && f->pages[2].page == base) slot = 2;
+    else if (f->pages[3].cached && f->pages[3].page == base) slot = 3;
+    else slot = LIFE_PAGES;
+    if (slot < LIFE_PAGES) {
+        f->active = slot;f->buffer = f->arena + slot * f->buffer_bytes;
+        f->page = base;f->valid = f->pages[slot].valid;f->cached = true;
+        return 0;
+    }
+    slot = f->victim;f->victim = (f->victim + 1) % LIFE_PAGES;
+    f->active = slot;f->buffer = f->arena + slot * f->buffer_bytes;
+    f->pages[slot].cached = false;
     f->cached = false;
     f->page = base;
     f->valid = 0;
@@ -226,10 +248,53 @@ static int file_read(life_file *f, void *p, size_t n)
     }
     return 0;
 }
+/* A cached immutable record can be read without moving the append cursor.
+ * Index accessors count their node visits explicitly; cache misses still use
+ * the original checked, injected and descriptor-counted file operations. */
+static int file_read_at(life_file *f, uint64_t offset, void *p, size_t n)
+{
+    if (offset > INT64_MAX) return -4;
+    if (offset > f->length || n > f->length - offset) return -3;
+    if (f->cached && offset >= f->page && offset - f->page <= f->valid &&
+        n <= f->valid - (size_t)(offset - f->page)) {
+        LTRY(PGWT_LIFE_IO(I_READ));
+        if (n) memcpy(p, f->buffer + (size_t)(offset - f->page), n);
+        return 0;
+    }
+    uint64_t base = offset - offset % f->buffer_bytes;
+    size_t at = (size_t)(offset - base);
+    unsigned slot;
+    if (f->pages[0].cached && f->pages[0].page == base) slot = 0;
+    else if (f->pages[1].cached && f->pages[1].page == base) slot = 1;
+    else if (f->pages[2].cached && f->pages[2].page == base) slot = 2;
+    else if (f->pages[3].cached && f->pages[3].page == base) slot = 3;
+    else slot = LIFE_PAGES;
+    if (slot < LIFE_PAGES && at <= f->pages[slot].valid && n <= f->pages[slot].valid - at) {
+        LTRY(PGWT_LIFE_IO(I_READ));
+        if (n) memcpy(p, f->arena + slot * f->buffer_bytes + at, n);
+        return 0;
+    }
+    LTRY(file_seek(f, offset));
+    return file_read(f, p, n);
+}
 static int file_write(life_file *f, const void *p, size_t n)
 {
     if (n > INT64_MAX || f->position > INT64_MAX - n) return -4;
     LTRY(PGWT_LIFE_IO(I_WRITE));
+    if (!n) return 0;
+    /* A fixed record that fits the resident page needs no fragment loop.
+     * Page changes and crossing records retain the fully counted slow path. */
+    if (f->cached && f->position >= f->page &&
+        f->position - f->page <= f->buffer_bytes &&
+        n <= f->buffer_bytes - (size_t)(f->position - f->page)) {
+        size_t at = (size_t)(f->position - f->page);
+        if (at > f->valid) memset(f->buffer + f->valid, 0, at - f->valid);
+        memcpy(f->buffer + at, p, n);
+        if (at + n > f->valid) f->valid = at + n;
+        f->dirty = true;f->position += n;
+        if (f->position > f->length) f->length = f->position;
+        return 0;
+    }
     const unsigned char *in = p;
     while (n) {
         PGWT_LIFE_WORK(L_CONTROL, 1);
@@ -248,6 +313,25 @@ static int file_write(life_file *f, const void *p, size_t n)
     }
     return 0;
 }
+#ifdef PGWT_ACCOUNTING_TEST
+/* Observe live heap ownership, independently of the allocator's own peak.
+ * This private probe exposes no numerical state or persistent layout. */
+int pgwt_life_workspace_check(const pgwt_life_config *config, void *ctx,
+                              int (*observe)(void *, size_t))
+{
+    if (!config || !observe || !config->scratch_dir ||
+        !config->memory.alloc || !config->memory.release) return -4;
+    life_file file;
+    int rc = file_open(&file, config);
+    if (!rc) {
+        size_t workspace = file.buffer_bytes * LIFE_PAGES;
+        if (workspace > SIZE_MAX - file.path_bytes) rc = -4;
+        else rc = observe(ctx, workspace + file.path_bytes);
+    }
+    int closed = file_close(&file);
+    return rc ? rc : closed;
+}
+#endif
 static int offset_at(uint64_t base, uint64_t index, size_t width, uint64_t *out)
 {
     if (index > (UINT64_MAX - base) / width) return -4;
@@ -575,6 +659,12 @@ typedef struct life_tape {
     node_iterator graph_cursor;
     uint64_t graph_index;
     bool graph_ready;
+    uint64_t key_ordinal;
+    uint32_t key_sequence;
+    uint16_t key_kind;
+    bool key_ready;
+    uint64_t written_root, written_count;
+    bool written_ready;
     bool cow_active, cow_virtual;
     life_pair previous_pair, last_pair;
     pgwt_waits_optional envelope_start;
@@ -983,9 +1073,8 @@ static int tape_item(life_tape *t, unsigned tag, uint64_t index, pgwt_a_item *it
     if (!t->sealed || tag >= LIFE_TAGS || index >= t->manifest.counts[tag]) return -4;
     uint64_t offset;
     LTRY(offset_at(t->manifest.begin[tag], index, sizeof(life_disk_item), &offset));
-    LTRY(file_seek(&t->data, offset));
     life_disk_item d;
-    LTRY(file_read(&t->data, &d, sizeof(d)));
+    LTRY(file_read_at(&t->data, offset, &d, sizeof(d)));
     PGWT_LIFE_WORK(L_DATA, 1);
     if ((unsigned)d.item.tag != tag || d.item.id != index) return -3;
     unsigned codes_used = tag == PGWT_A_OBSERVATION ? 7u + (unsigned)d.item.value.observation.note_count :
@@ -1290,8 +1379,7 @@ static int node_read(pgwt_waits_machine *m, uint64_t root, life_node *node)
     memset(node, 0, sizeof(*node));
     if (!root) return 0;
     PGWT_LIFE_WORK(L_SEEK, 1);
-    LTRY(file_seek(&m->nodes, root));
-    return file_read(&m->nodes, node, sizeof(*node));
+    return file_read_at(&m->nodes, root, node, sizeof(*node));
 }
 static int node_write(pgwt_waits_machine *m, const life_node *node, uint64_t *root)
 {
@@ -1299,12 +1387,10 @@ static int node_write(pgwt_waits_machine *m, const life_node *node, uint64_t *ro
     LTRY(file_seek(&m->nodes, *root));
     return file_write(&m->nodes, node, sizeof(*node));
 }
-static int node_make(pgwt_waits_machine *m, uint64_t key, uint64_t value,
-                       uint64_t left, uint64_t right, uint64_t start, uint64_t end, uint64_t *root)
+static int node_make_known(pgwt_waits_machine *m, uint64_t key, uint64_t value,
+                            uint64_t left, uint64_t right, uint64_t start, uint64_t end,
+                            life_node a, life_node b, uint64_t *root)
 {
-    life_node a, b;
-    LTRY(node_read(m, left, &a));
-    LTRY(node_read(m, right, &b));
     if (a.count == UINT64_MAX || b.count > UINT64_MAX - a.count - 1) return -4;
     uint32_t height = a.height > b.height ? a.height : b.height;
     if (height >= 64) return -4;
@@ -1321,6 +1407,14 @@ static int node_make(pgwt_waits_machine *m, uint64_t key, uint64_t value,
     if (a.maximum > out.maximum) out.maximum = a.maximum;
     if (b.maximum > out.maximum) out.maximum = b.maximum;
     return node_write(m, &out, root);
+}
+static int node_make(pgwt_waits_machine *m, uint64_t key, uint64_t value,
+                       uint64_t left, uint64_t right, uint64_t start, uint64_t end, uint64_t *root)
+{
+    life_node a, b;
+    LTRY(node_read(m, left, &a));
+    LTRY(node_read(m, right, &b));
+    return node_make_known(m, key, value, left, right, start, end, a, b, root);
 }
 static int node_balance(pgwt_waits_machine *m, uint64_t key, uint64_t value,
                           uint64_t left, uint64_t right, uint64_t start, uint64_t end, uint64_t *root)
@@ -1354,7 +1448,10 @@ static int node_balance(pgwt_waits_machine *m, uint64_t key, uint64_t value,
         LTRY(node_make(m, b.key, b.value, bl.right, b.right, b.start, b.end, &upper));
         return node_make(m, bl.key, bl.value, lower, upper, bl.start, bl.end, root);
     }
-    return node_make(m, key, value, left, right, start, end, root);
+    /* Rebalancing already read both immutable children to inspect heights.
+     * Reuse their metadata instead of reading them a second time to write the
+     * unchanged-height parent. Each real node/descriptor visit stays charged. */
+    return node_make_known(m, key, value, left, right, start, end, a, b, root);
 }
 static int node_insert_span(pgwt_waits_machine *m, uint64_t old, uint64_t key, uint64_t value,
                               uint64_t start, uint64_t end, uint64_t *root)
@@ -1982,11 +2079,14 @@ int pgwt_life_replay(const pgwt_life *life, const pgwt_a_sink *sink)
     tape_cursor state = {.tape = life_accounting(life)};
     LTRY(tape_rewind(&state));
     bool eof = false;
+    PGWT_LIFE_WORK(L_CONTROL, 1);
     for (;;) {
-        PGWT_LIFE_WORK(L_CONTROL, 1);
         pgwt_a_item item;
         LTRY(tape_next(&state, &item, &eof));
         if (eof) return 0;
+        /* The specification accounts mandatory full-output traversal
+         * separately from representation/index/provenance work. */
+        PGWT_LIFE_WORK(L_OUTPUT, 1);
         LTRY(sink->emit(sink->ctx, &item));
     }
 }
@@ -2046,7 +2146,6 @@ int pgwt_life_resume(const pgwt_life *trusted, pgwt_waits_cursor *delta,
      * never retained as a permanent evidence boundary. */
     if (old->finished || cut->finished) { PGWT_LIFE_ROW(4);PGWT_LIFE_ROW(16);return life_batch("actual_finish"); }
     if (cut->W < old->W) return life_batch("backwards_W");
-    if (!option_equal(cut->exit_stamp, old->exit_stamp)) return life_batch("exit_dependency");
     bool moving = cut->W != old->W;
     bool split_moving = old->Sc.present != cut->Sc.present ||
         (old->Sc.present && old->Sc.value != cut->Sc.value);
@@ -2817,8 +2916,8 @@ static int cow_read(life_tape *t, uint64_t root, cow_node *node)
     memset(node, 0, sizeof(*node));
     if (!root) return 0;
     life_file *f = &tape_physical(t)->cow;
-    LTRY(file_seek(f, root));
-    LTRY(file_read(f, node, sizeof(*node)));
+    PGWT_LIFE_WORK(L_SEEK, 1);
+    LTRY(file_read_at(f, root, node, sizeof(*node)));
     if (t->cow_virtual) {
         if ((node->value & COW_BASE) && (node->reserved == PGWT_A_SUPPORT || node->reserved == PGWT_A_MASK ||
             node->reserved == PGWT_A_SEGMENT || node->reserved == COW_SUPPORT || node->reserved == COW_MASK) && node->e == t->base_b)
@@ -2834,6 +2933,15 @@ static int cow_read(life_tape *t, uint64_t root, cow_node *node)
     }
     return 0;
 }
+static int cow_write_node(life_tape *t, const cow_node *node, uint64_t *root)
+{
+    life_file *f = &tape_physical(t)->cow;
+    *root = f->length;
+    LTRY(file_seek(f, *root));
+    LTRY(file_write(f, node, sizeof(*node)));
+    t->written_root = *root;t->written_count = node->count;t->written_ready = true;
+    return 0;
+}
 static int cow_write_known(life_tape *t, cow_node node, cow_node left, cow_node right, uint64_t *root)
 {
     if (left.count == UINT64_MAX || right.count > UINT64_MAX - left.count - 1) return -4;
@@ -2846,10 +2954,7 @@ static int cow_write_known(life_tape *t, cow_node node, cow_node left, cow_node 
     node.positive_maximum = node.s < node.e ? node.e : 0;
     if (left.positive_maximum > node.positive_maximum) node.positive_maximum = left.positive_maximum;
     if (right.positive_maximum > node.positive_maximum) node.positive_maximum = right.positive_maximum;
-    life_file *f = &tape_physical(t)->cow;
-    *root = f->length;
-    LTRY(file_seek(f, *root));
-    return file_write(f, &node, sizeof(node));
+    return cow_write_node(t, &node, root);
 }
 static int cow_write(life_tape *t, cow_node node, uint64_t *root)
 {
@@ -2917,6 +3022,13 @@ static int cow_change(life_tape *t, uint64_t old, const cow_node *value, bool re
         if (!remove) {
             if (node.value == value->value && node.weight == value->weight && node.s == value->s && node.e == value->e) {
                 *root = old;return 0;
+            }
+            /* Replacing only the payload preserves every subtree statistic.
+             * No child needs to be fetched to rediscover the same metadata. */
+            if (node.s == value->s && node.e == value->e) {
+                node.value = value->value;
+                node.weight = value->weight;
+                return cow_write_node(t, &node, root);
             }
             cow_node next = *value;
             next.left = node.left;
@@ -2995,7 +3107,8 @@ static int cow_lower(life_tape *t, unsigned tree, const uint64_t key[4], uint64_
     }
     return 0;
 }
-static int cow_stamp_lower(life_tape *t, unsigned tag, uint64_t stamp, bool ending, bool strict, uint64_t *rank)
+static int cow_stamp_bound(life_tape *t, unsigned tag, uint64_t stamp, bool ending, bool strict,
+                            uint64_t *rank, cow_node *first)
 {
     uint64_t root = t->roots[tag];*rank = 0;
     while (root) {
@@ -3005,9 +3118,16 @@ static int cow_stamp_lower(life_tape *t, unsigned tag, uint64_t stamp, bool endi
         uint64_t value = tag == PGWT_A_SEGMENT ? (ending ? node.e : node.s) : node.key[0];
         if (value < stamp || (strict && value == stamp)) {
             *rank += node.left_count + 1;root = node.right;
-        } else root = node.left;
+        } else {
+            if (first) *first = node;
+            root = node.left;
+        }
     }
     return 0;
+}
+static int cow_stamp_lower(life_tape *t, unsigned tag, uint64_t stamp, bool ending, bool strict, uint64_t *rank)
+{
+    return cow_stamp_bound(t, tag, stamp, ending, strict, rank, NULL);
 }
 static int cow_decode(life_tape *t, unsigned tag, const cow_node *node, pgwt_a_item *item)
 {
@@ -3027,8 +3147,7 @@ static int cow_decode(life_tape *t, unsigned tag, const cow_node *node, pgwt_a_i
     life_disk_item d;
     life_file *f = &tape_physical(t)->updates;
     if (!node->value) return -3;
-    LTRY(file_seek(f, node->value - 1));
-    LTRY(file_read(f, &d, sizeof(d)));
+    LTRY(file_read_at(f, node->value - 1, &d, sizeof(d)));
     PGWT_LIFE_WORK(L_DATA, 1);
     *item = d.item;
     if (d.strings[0] >= sizeof(life_words) / sizeof(*life_words) ||
@@ -3178,10 +3297,17 @@ static int cow_set_value(life_tape *t, unsigned tree, const pgwt_a_item *item, u
     if (stored) *stored = node.value;
     LTRY(cow_change(t, t->roots[tree], &node, remove, &t->roots[tree]));
     if (tree < LIFE_TAGS) {
-        cow_node root;
-        LTRY(cow_read(t, t->roots[tree], &root));
-        t->manifest.counts[tree] = root.count;
-        if (tree == PGWT_A_COUNT) t->manifest.count_view_count = root.count;
+        uint64_t count;
+        /* Path copying just produced this root and its cardinality. Carry
+         * that result to the manifest; unchanged/removal roots still read
+         * their immutable metadata through the normal accessor. */
+        if (t->written_ready && t->written_root == t->roots[tree]) count = t->written_count;
+        else {
+            cow_node root;
+            LTRY(cow_read(t, t->roots[tree], &root));count = root.count;
+        }
+        t->manifest.counts[tree] = count;
+        if (tree == PGWT_A_COUNT) t->manifest.count_view_count = count;
     }
     return 0;
 }
@@ -3892,10 +4018,16 @@ static bool shared_comparison_context(const pgwt_life *old, const pgwt_life *now
     const pgwt_waits_machine *a=old->waits,*b=now->waits;
     const pgwt_life *aroot=old->origin ? old->origin:old;
     const pgwt_life *broot=now->origin ? now->origin:now;
+    /* A newly selected exit is at/after the old cut. It adds finality and
+     * cannot retract an old final class, count, endpoint or scheduler split.
+     * Changed fragments still traverse the ordinary changed-block checks;
+     * conflicts have already taken W R19's B route. */
+    bool added_exit=!a->cut.exit_stamp.present && b->cut.exit_stamp.present &&
+        b->cut.exit_stamp.value>=a->cut.W && b->cut.exit_stamp.value<=b->cut.W;
     if (aroot!=broot || (old->accounting.base && !old->accounting.cow_active) ||
         (now->accounting.base && !now->accounting.cow_active) ||
-        a->cut.finished || b->cut.finished || life_closed(a) || life_closed(b) || b->cut.W<a->cut.W ||
-        !option_equal(a->cut.exit_stamp,b->cut.exit_stamp) ||
+        a->cut.finished || b->cut.finished || life_closed(a) || (life_closed(b) && !added_exit) || b->cut.W<a->cut.W ||
+        (!option_equal(a->cut.exit_stamp,b->cut.exit_stamp) && !added_exit) ||
         (a->cut.h.present && (!b->cut.h.present || b->cut.h.value<a->cut.h.value)) ||
         (a->cut.Sc.present && (!b->cut.Sc.present || b->cut.Sc.value<a->cut.Sc.value))) return false;
     if (b->open_store_start.present &&
@@ -4021,14 +4153,13 @@ static int future_observation(pgwt_waits_machine *m, const pgwt_waits_observatio
     LTRY(file_seek(&origin->future_observations, offset));
     LTRY(file_write(&origin->future_observations, &d, sizeof(d)));
     LTRY(node_insert(origin, m->observation_root, o->id, offset, &m->observation_root));
-    return node_insert(origin, m->change_root, o->id, o->id, &m->change_root);
+    return node_insert(origin, m->change_root, o->id, offset, &m->change_root);
 }
 static int future_read_observation(pgwt_waits_machine *origin, uint64_t offset, uint64_t id,
                                      pgwt_waits_observation *out, const char **notes, uint64_t *source_root)
 {
     life_disk_item d;
-    LTRY(file_seek(&origin->future_observations, offset));
-    LTRY(file_read(&origin->future_observations, &d, sizeof(d)));
+    LTRY(file_read_at(&origin->future_observations, offset, &d, sizeof(d)));
     PGWT_LIFE_WORK(L_OBSERVATION, 1);
     if (d.item.tag != PGWT_A_OBSERVATION || d.item.value.observation.id != id) return -3;
     *out = d.item.value.observation;
@@ -4131,14 +4262,22 @@ static int cow_key(life_tape *t, const pgwt_a_item *item, unsigned tree, uint64_
     case PGWT_A_SUPPORT: case PGWT_A_MASK: {
         if (item->observation_id.present) key[1] = item->observation_id.value;
         else {
-            life_raw raw;
-            bool found;
-            LTRY(raw_by_ordinal(t->waits, item->raw_ordinal.value, &raw, &found));
-            if (!found) return -3;
-            key[0] = item->tag == PGWT_A_SUPPORT ? (raw.record.kind == 67 ? 2 : 1) :
-                (raw.record.kind == 60 ? 1 : 0);
-            key[1] = raw.record.seq;
-            key[2] = raw.ordinal;
+            /* A replacement constructs both its identity and spatial keys,
+             * often several times. Raw ordinals name immutable input within
+             * this generation; one charged lookaside avoids repeating the
+             * same raw-index walk. New generations start with an empty cache. */
+            if (!t->key_ready || t->key_ordinal != item->raw_ordinal.value) {
+                life_raw raw;
+                bool found;
+                LTRY(raw_by_ordinal(t->waits, item->raw_ordinal.value, &raw, &found));
+                if (!found) return -3;
+                t->key_ordinal = raw.ordinal;t->key_sequence = raw.record.seq;
+                t->key_kind = raw.record.kind;t->key_ready = true;
+            }
+            key[0] = item->tag == PGWT_A_SUPPORT ? (t->key_kind == 67 ? 2 : 1) :
+                (t->key_kind == 60 ? 1 : 0);
+            key[1] = t->key_sequence;
+            key[2] = t->key_ordinal;
         }
         if (tree == COW_SUPPORT || tree == COW_MASK) {
             uint64_t group = key[0], id = key[1], ordinal = key[2];
@@ -4246,6 +4385,18 @@ static int cow_row_change(life_tape *t, pgwt_a_row row, bool insert)
     uint64_t weight = found ? node.weight : 0;
     if ((insert && weight == UINT64_MAX) || (!insert && !weight)) return -4;
     weight = insert ? weight + 1 : weight - 1;
+    if (found) {
+        /* The catalog payload is immutable; only its reference multiplicity
+         * changes. Reuse its key and payload instead of encoding and finding
+         * the same row again. Removing its last reference removes one key. */
+        node.weight = weight;
+        LTRY(cow_change(t, t->roots[PGWT_A_ROW], &node, !weight, &t->roots[PGWT_A_ROW]));
+        if (!weight) {
+            if (!t->manifest.counts[PGWT_A_ROW]) return -3;
+            --t->manifest.counts[PGWT_A_ROW];
+        }
+        return 0;
+    }
     return cow_set(t, PGWT_A_ROW, &item, weight, !weight);
 }
 static int cow_catalog_item(life_tape *t, const pgwt_a_item *item, bool insert)
@@ -4327,13 +4478,18 @@ static int cow_replace(life_tape *t, const pgwt_a_item *item, bool remove)
     if (found) {
         pgwt_a_item previous;
         LTRY(cow_decode(t, tag, &old, &previous));
-        if (!remove && tag == PGWT_A_COUNT && previous.value.count.stamp == item->value.count.stamp &&
+        /* A view can extend a base record without changing its stored bytes.
+         * Equality to that decoded view does not mean the overlay already
+         * owns the replacement: cow_resume retires the virtual interpretation.
+         * Materialize equal replacements before sharing them thereafter. */
+        bool durable = !t->cow_virtual || !(old.value & COW_BASE);
+        if (durable && !remove && tag == PGWT_A_COUNT && previous.value.count.stamp == item->value.count.stamp &&
             previous.value.count.word.known == item->value.count.word.known &&
             previous.value.count.word.value == item->value.count.word.value &&
             string_equal(previous.value.count.category, item->value.count.category)) return 0;
-        if (!remove && tag == PGWT_A_BOUNDARY && previous.value.boundary.stamp == item->value.boundary.stamp &&
+        if (durable && !remove && tag == PGWT_A_BOUNDARY && previous.value.boundary.stamp == item->value.boundary.stamp &&
             previous.value.boundary.roles == item->value.boundary.roles) return 0;
-        if (!remove && tag == PGWT_A_SEGMENT && previous.value.segment.s == item->value.segment.s &&
+        if (durable && !remove && tag == PGWT_A_SEGMENT && previous.value.segment.s == item->value.segment.s &&
             previous.value.segment.e == item->value.segment.e && previous.value.segment.reasons == item->value.segment.reasons &&
             previous.value.segment.cpu == item->value.segment.cpu && previous.value.segment.rq == item->value.segment.rq &&
             previous.value.segment.asleep == item->value.segment.asleep &&
@@ -4341,8 +4497,12 @@ static int cow_replace(life_tape *t, const pgwt_a_item *item, bool remove)
             string_equal(previous.value.segment.row.cause, item->value.segment.row.cause) &&
             previous.value.segment.row.word.known == item->value.segment.row.word.known &&
             previous.value.segment.row.word.value == item->value.segment.row.word.value) return 0;
-        catalog_same = !remove && tag == PGWT_A_SUPPORT && previous.observation_id.present && item->observation_id.present &&
-            previous.value.support.word.known == item->value.support.word.known && previous.value.support.word.value == item->value.support.word.value;
+        catalog_same = !remove && ((tag == PGWT_A_SUPPORT && previous.observation_id.present && item->observation_id.present &&
+            previous.value.support.word.known == item->value.support.word.known && previous.value.support.word.value == item->value.support.word.value) ||
+            (tag == PGWT_A_SEGMENT && string_equal(previous.value.segment.row.class_name, item->value.segment.row.class_name) &&
+             string_equal(previous.value.segment.row.cause, item->value.segment.row.cause) &&
+             previous.value.segment.row.word.known == item->value.segment.row.word.known &&
+             previous.value.segment.row.word.value == item->value.segment.row.word.value));
         if (!catalog_same) LTRY(cow_catalog_item(t, &previous, false));
         uint64_t previous_key[4], next_key[4];
         if (tag == PGWT_A_SUPPORT || tag == PGWT_A_MASK || tag == PGWT_A_COUNT) {
@@ -4408,7 +4568,10 @@ static int cow_items_next(void *ctx, pgwt_a_item *item, bool *eof)
 static int cow_intersections(life_tape *t, unsigned tree, uint64_t root,
                               pgwt_a_window window, bool touching, cow_items *items)
 {
-    if (!root) return 0;
+    /* A half-open empty window has no positive intersection, even when its
+     * stamp lies strictly inside a support. Touching queries also serve
+     * boundary-role reconstruction and deliberately retain point extents. */
+    if (!root || (!touching && window.l >= window.r)) return 0;
     PGWT_LIFE_WORK(L_CONTROL, 1);
     cow_node node;
     LTRY(cow_read(t, root, &node));
@@ -4506,6 +4669,12 @@ static int cow_count_view(life_tape *t, uint64_t index, life_index *value)
 static int cow_floor_segment(life_tape *t, uint64_t stamp, uint64_t *start)
 {
     uint64_t position;
+    if (t->cow_active) {
+        cow_node first = {0};
+        LTRY(cow_stamp_bound(t, PGWT_A_SEGMENT, stamp, true, false, &position, &first));
+        if (position < t->manifest.counts[PGWT_A_SEGMENT] && first.s < *start) *start = first.s;
+        return 0;
+    }
     LTRY(index_lower(t, PGWT_A_SEGMENT, stamp, true, false, &position));
     if (position < t->manifest.counts[PGWT_A_SEGMENT]) {
         pgwt_a_item item;
@@ -4683,11 +4852,12 @@ static int cow_region(life_tape *t, uint64_t start, uint64_t old_b, cow_items *n
     uint32_t start_roles = start == t->envelope_start.value ? 1u : 0u;
     for (unsigned tag = PGWT_A_BOUNDARY; tag <= PGWT_A_SNAPSHOT && !rc; ++tag) {
         uint64_t at;
+        cow_reader reader = {0};
         rc = index_lower(t, tag, start, false, false, &at);
         while (!rc && at < t->manifest.counts[tag]) {
             PGWT_LIFE_WORK(L_CONTROL, 1);
             pgwt_a_item item;
-            rc = tape_item(t, tag, at++, &item);
+            rc = ordered_item(t, tag, at++, &reader, &item);
             if (!rc && tag == PGWT_A_BOUNDARY && old_b != t->waits->cut.b && item.value.boundary.stamp == old_b) continue;
             if (!rc) rc = cow_items_add(&evidence, &item);
         }
@@ -4698,26 +4868,29 @@ static int cow_region(life_tape *t, uint64_t start, uint64_t old_b, cow_items *n
     for (unsigned tag = PGWT_A_BOUNDARY; tag <= PGWT_A_SEGMENT && !rc; ++tag) {
         if (tag == PGWT_A_SNAPSHOT) continue;
         uint64_t at;
+        cow_reader reader = {0};
+        size_t next = 0;
         rc = index_lower(t, tag, start, false, false, &at);
-        while (!rc && at < t->manifest.counts[tag]) {
+        /* The reader retains the immutable old walk while removals update
+         * the candidate root. Merge against the sorted replacement, rather
+         * than repeating a rank seek and binary search for every old item. */
+        uint64_t end = t->manifest.counts[tag];
+        while (!rc && at < end) {
             PGWT_LIFE_WORK(L_CONTROL, 1);
             pgwt_a_item item;
-            rc = tape_item(t, tag, at, &item);
+            rc = ordered_item(t, tag, at++, &reader, &item);
             if (!rc) {
-                size_t lo = 0, hi = result.count;
                 uint64_t stamp = tag == PGWT_A_BOUNDARY ? item.value.boundary.stamp : item.value.segment.s;
-                while (lo < hi) {
+                while (next < result.count) {
                     PGWT_LIFE_WORK(L_CONTROL, 1);
-                    size_t mid = lo + (hi - lo) / 2;
-                    pgwt_a_item *next = &result.items[mid];
-                    uint64_t next_stamp = next->tag == PGWT_A_BOUNDARY ? next->value.boundary.stamp : next->value.segment.s;
-                    if ((unsigned)next->tag < tag || ((unsigned)next->tag == tag && next_stamp < stamp)) lo = mid + 1;
-                    else hi = mid;
+                    pgwt_a_item *following = &result.items[next];
+                    uint64_t next_stamp = following->tag == PGWT_A_BOUNDARY ? following->value.boundary.stamp : following->value.segment.s;
+                    if ((unsigned)following->tag < tag || ((unsigned)following->tag == tag && next_stamp < stamp)) ++next;
+                    else break;
                 }
-                bool replaced = lo < result.count && (unsigned)result.items[lo].tag == tag &&
-                    (tag == PGWT_A_BOUNDARY ? result.items[lo].value.boundary.stamp : result.items[lo].value.segment.s) == stamp;
-                if (replaced) ++at;
-                else rc = cow_replace(t, &item, true);
+                bool replaced = next < result.count && (unsigned)result.items[next].tag == tag &&
+                    (tag == PGWT_A_BOUNDARY ? result.items[next].value.boundary.stamp : result.items[next].value.segment.s) == stamp;
+                if (!replaced) rc = cow_replace(t, &item, true);
             }
         }
     }
@@ -5120,8 +5293,10 @@ int pgwt_waits_machine_resume(const pgwt_waits_machine *trusted, pgwt_waits_curs
     bool needs_batch = false;
     if (cut->finished || trusted->cut.finished) needs_batch = life_departure("actual_finish");
     if (cut->W < trusted->cut.W) needs_batch = life_departure("backwards_W");
-    if (trusted->input.exit_stamp.present && !option_equal(trusted->input.exit_stamp, cut->exit_stamp))
-        needs_batch = life_departure("exit_dependency");
+    /* P7 supplies a resolved, unchanged lifetime identity. An established
+     * exit cannot be replaced or removed through this lifetime-local API. A
+     * newly selected exit is ordinary retained state (W R17, A R20). */
+    if (trusted->input.exit_stamp.present && !option_equal(trusted->input.exit_stamp, cut->exit_stamp)) return -4;
     PGWT_LIFE_ROW(16);
     uint64_t raw_max = trusted->raw_start_max;
     uint64_t sequence = trusted->positive_count;
@@ -5148,7 +5323,10 @@ int pgwt_waits_machine_resume(const pgwt_waits_machine *trusted, pgwt_waits_curs
         if (r->kind == 62 || r->kind == 63) PGWT_LIFE_ROW(2);
         if (raw_call_kind(r->kind) && (r->flags & (128 | 256))) PGWT_LIFE_ROW(1);
         if (r->kind == 68 && trusted->cut.h.present && r->ts <= trusted->cut.h.value) needs_batch = life_departure("address_loss_at_h");
-        if (r->kind == 50) exit_seen = true;
+        if (r->kind == 50) {
+            if (!cut->exit_stamp.present || cut->exit_stamp.value != r->ts) { rc = -4;break; }
+            exit_seen = true;
+        }
         if (count == capacity) rc = delta_grow(memory, &records, count, &capacity);
         if (!rc) records[count++] = item;
     }
@@ -5184,13 +5362,21 @@ int pgwt_waits_machine_resume(const pgwt_waits_machine *trusted, pgwt_waits_curs
                 if (r->val && r->ts<support_end) { PGWT_LIFE_ROW(13);needs_batch=life_departure("strict_support_overlap"); }
                 active=r->val!=0;conflict=false;
             }
-            if (r->kind==50) { active=false;conflict=false; }
+            if (r->kind==50) {
+                /* W R19 sends a changed conflicted fragment and its dependent
+                 * call annotations to B. Exit adds a source to that relation
+                 * just as a closing store or barrier does. */
+                if (active && conflict) {
+                    PGWT_LIFE_ROW(13);needs_batch=life_departure("active_store_conflict");
+                }
+                active=false;conflict=false;
+            }
         }
         begin=end;
     }
     if (count && ((!trusted->cut.h.present && sequence) || life_closed(trusted)))
         needs_batch = life_departure(!trusted->cut.h.present ? "null_h_initialization" : "closed_lifetime");
-    if (!option_equal(trusted->input.exit_stamp, cut->exit_stamp) && !exit_seen) needs_batch = life_departure("exit_dependency");
+    if (!option_equal(trusted->input.exit_stamp, cut->exit_stamp) && !exit_seen && !rc) rc = -4;
     if (count > UINT64_MAX - trusted->raw_count) rc = -4;
     pgwt_waits_machine *candidate = NULL;
     if (!rc && !needs_batch) {
@@ -5457,7 +5643,9 @@ static int cow_resume(pgwt_life *life, const pgwt_life *trusted, pgwt_waits_curs
         life_node node;bool eof;
         rc = node_next(&changed, &node, &eof);if (rc || eof) break;
         pgwt_waits_observation o;const char *notes[LIFE_NOTES];uint64_t root;
-        rc = get_observation(m, node.key, &o, notes, &root);
+        /* The generation's change tree already carries the latest immutable
+         * observation locator. Do not search the observation tree again. */
+        rc = future_read_observation(machine_origin(m), node.value, node.key, &o, notes, &root);
         pgwt_waits_optional interruption;
         if (!rc) rc = cow_interruption(m, &o, root, &interruption);
         pgwt_a_item support, count;bool has_count = false;
@@ -5491,7 +5679,8 @@ static int cow_resume(pgwt_life *life, const pgwt_life *trusted, pgwt_waits_curs
         pgwt_a_item observation;
         memset(&observation, 0, sizeof(observation));observation.tag = PGWT_A_OBSERVATION;
         observation.value.observation.id = node.key;
-        if (!rc) rc = cow_set(t, PGWT_A_OBSERVATION, &observation, 1, false);
+        if (!rc && node.value == UINT64_MAX) rc = -4;
+        if (!rc) rc = cow_set_value(t, PGWT_A_OBSERVATION, &observation, 1, false, node.value + 1, NULL);
     }
     /* Synthetic open counts move with W, even when only provenance changed. */
     uint64_t count_at = 0;

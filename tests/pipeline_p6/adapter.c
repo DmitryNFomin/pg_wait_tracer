@@ -7,8 +7,9 @@
 extern int pgwt_life_compare_audit(const pgwt_life *, const pgwt_life *, pgwt_life_comparison *);
 extern int pgwt_life_sparse_check(const pgwt_life_config *, uint64_t *);
 extern int pgwt_life_dictionary_check(void);
+extern int pgwt_life_workspace_check(const pgwt_life_config *,void *,int (*)(void *,size_t));
 
-static uint64_t life_work[7], life_rows, life_batch_work;
+static uint64_t life_work[7], life_rows, life_batch_work, life_output_items;
 void pgwt_life_test_batch_work(uint64_t n) { life_batch_work += n; }
 static const char *life_route_reason;
 void pgwt_life_test_route(const char *reason)
@@ -19,8 +20,10 @@ void pgwt_life_test_row(unsigned row)
 {
     if (row < 35) life_rows |= UINT64_C(1) << row;
 }
-static bool p6_fast, p6_context_scale, p6_semantic_fault, p6_failure_scale;
+static bool p6_fast, p6_context_scale, p6_semantic_fault, p6_failure_scale, p6_exit_scale;
 static bool p6_range_evidence;
+static bool p6_publication_control;
+static uint64_t p6_publication_exposed, p6_publication_reached;
 static size_t p6_limit_used;
 static int p6_accounted_alloc(void *ctx, size_t n, void **out)
 {
@@ -42,6 +45,7 @@ int pgwt_life_test_io(unsigned kind)
 void pgwt_life_test_work(unsigned kind, uint64_t n)
 {
     if (kind < 7) life_work[kind] += n;
+    else if (kind == 7) life_output_items += n;
 }
 static int p6_w_emit(void *ctx, pgwt_waits_action action, const pgwt_waits_observation *o)
 {
@@ -347,7 +351,7 @@ static int p6_evaluate(adapter *a, const pgwt_stream_result *stream,
  * batch oracle work in the W replay sink is excluded from that measurement. */
 static void p6_work_reset(void)
 {
-    memset(life_work,0,sizeof(life_work));memset(visits,0,sizeof(visits));life_batch_work=0;
+    memset(life_work,0,sizeof(life_work));memset(visits,0,sizeof(visits));life_batch_work=0;life_output_items=0;
 }
 static void p6_work_snapshot(uint64_t out[7])
 {
@@ -1083,6 +1087,7 @@ static int p6_live_fields(pgwt_life *life, const pgwt_life_cut *cut, pgwt_waits_
 static int p6_append_queries(pgwt_life *life, session *batch, pgwt_waits_memory memory,
                               const pgwt_a_window *windows, size_t count)
 {
+    size_t differences = 0;
     fputs(",\"accounting\":[", stdout);
     for (size_t w = 0; w < count; ++w) {
         buffer actual = {0}, oracle = {0};
@@ -1095,7 +1100,7 @@ static int p6_append_queries(pgwt_life *life, session *batch, pgwt_waits_memory 
         if (!rc && life_work[3] != before) rc = -4;
         if (!rc) rc = pgwt_accounting_query(PGWT_STREAM_VALID, &q.wake, &cursor, q.window,
                                              q.scenario, w, &memory, &bj);
-        if (!rc && (actual.n != oracle.n || memcmp(actual.p, oracle.p, actual.n))) rc = -4;
+        if (!rc && (actual.n != oracle.n || memcmp(actual.p, oracle.p, actual.n))) ++differences;
         if (!rc) {
             if (w) fputc(',', stdout);
             fputs((const char *)actual.p, stdout);
@@ -1105,8 +1110,12 @@ static int p6_append_queries(pgwt_life *life, session *batch, pgwt_waits_memory 
         if (rc) return rc;
     }
     fputc(']', stdout);
+    printf(",\"project_mismatch\":%zu", differences);
     return 0;
 }
+static int p6_same_files(FILE *, FILE *);
+static int p6_append_ranges(pgwt_life *, pgwt_life *, pgwt_waits_memory,
+                            const void *, const pgwt_a_window *, size_t);
 static int p6_life_history(bool append_windows)
 {
     for (;;) {
@@ -1159,10 +1168,10 @@ static int p6_life_history(bool append_windows)
                 sinks[i] = (pgwt_a_sink){&copies[i], session_emit};
                 if (!rc) rc = session_open(&copies[i], memory, &token);
             }
-            uint64_t full_replay[2][7]={{0}},full_audit[7]={0};
+            uint64_t full_replay[2][7]={{0}},full_audit[7]={0},full_output[2]={0};
             p6_work_reset();
             if (!rc) rc = pgwt_life_replay(trusted, &sinks[0]);
-            p6_work_snapshot(full_replay[0]);
+            p6_work_snapshot(full_replay[0]);full_output[0]=life_output_items;
             p6_origin_cursor delta;
             memset(&delta, 0, sizeof(delta));
             pgwt_stream_record *delta_records = NULL;
@@ -1185,7 +1194,9 @@ static int p6_life_history(bool append_windows)
             if (!rc && ((step == PGWT_LIFE_READY) != (candidate != NULL))) rc = -4;
             free(delta_records);
             full.ctx = &next.source;
+            reached=false;
             if (!rc && step == PGWT_LIFE_NEEDS_BATCH) rc = pgwt_life_rebuild(trusted, &full, &next.cut, &candidate);
+            bool fallback_reached=reached;
             uint64_t candidate_rows = life_rows;
             const char *candidate_reason = life_route_reason;
             uint64_t refresh_work[7] = {0};
@@ -1205,17 +1216,19 @@ static int p6_life_history(bool append_windows)
             if (!rc) { phase = "oracle B";rc = pgwt_life_rebuild(trusted, &full, &next.cut, &batch); }
             life_rows = candidate_rows;
             pgwt_life_comparison checked, audited;
+            reached=false;
             if (!rc) { phase = "compare";rc = pgwt_life_compare(trusted, candidate, &checked); }
+            bool comparison_reached=reached;
             p6_work_reset();
             if (!rc) { phase = "audit compare";rc = pgwt_life_compare_audit(trusted, candidate, &audited); }
             p6_work_snapshot(full_audit);
-            if (!rc && (checked.identity_equal != audited.identity_equal || checked.preserved != audited.preserved ||
+            bool audit_mismatch = !rc && (checked.identity_equal != audited.identity_equal || checked.preserved != audited.preserved ||
                 checked.first_direct_ordinal.present != audited.first_direct_ordinal.present ||
-                (checked.first_direct_ordinal.present && checked.first_direct_ordinal.value != audited.first_direct_ordinal.value))) rc = -4;
+                (checked.first_direct_ordinal.present && checked.first_direct_ordinal.value != audited.first_direct_ordinal.value));
             if (!rc) rc = pgwt_life_replay(trusted, &sinks[1]);
             p6_work_reset();
             if (!rc) { phase = "candidate replay";rc = pgwt_life_replay(candidate, &sinks[2]); }
-            p6_work_snapshot(full_replay[1]);
+            p6_work_snapshot(full_replay[1]);full_output[1]=life_output_items;
             if (!rc) rc = pgwt_life_replay(batch, &sinks[3]);
             if (!rc) {
                 if (state > 1) fputc(',', stdout);
@@ -1224,8 +1237,11 @@ static int p6_life_history(bool append_windows)
                 p6_print_counters(work);
                 fputs(",\"refresh_work\":", stdout);p6_print_counters(refresh_work);
                 fputs(",\"full_replay_work\":[",stdout);p6_print_counters(full_replay[0]);fputc(',',stdout);
-                p6_print_counters(full_replay[1]);fputs("],\"full_audit_work\":",stdout);p6_print_counters(full_audit);
+                p6_print_counters(full_replay[1]);printf("],\"full_replay_output\":[%" PRIu64 ",%" PRIu64 "]",full_output[0],full_output[1]);fputs(",\"full_audit_work\":",stdout);p6_print_counters(full_audit);
                 printf(",\"mutant_reached\":%s",candidate_reached ? "true":"false");
+                printf(",\"fallback_mutant_reached\":%s",fallback_reached ? "true":"false");
+                printf(",\"comparison_mutant_reached\":%s",comparison_reached ? "true":"false");
+                printf(",\"comparison_audit_mismatch\":%s",audit_mismatch ? "true":"false");
                 printf(",\"comparison\":{\"identity_equal\":%s,\"preserved\":%s,\"first_direct_ordinal\":",
                        checked.identity_equal ? "true" : "false", checked.preserved ? "true" : "false");
                 if (checked.first_direct_ordinal.present) printf("%" PRIu64, checked.first_direct_ordinal.value);
@@ -1236,8 +1252,14 @@ static int p6_life_history(bool append_windows)
                     printf(",\"%s\":", names[i]);
                     rc = inspect(&copies[i]);
                 }
+                reached=false;
+                phase="live figures";
                 if (!rc && !next.cut.finished) rc = p6_live_fields(candidate, &next.cut, memory);
+                phase="window objects";
                 if (!rc && append_windows) rc = p6_append_queries(candidate, &copies[3], memory, windows, (size_t)window_count);
+                phase="range closure";
+                if (!rc && append_windows) rc = p6_append_ranges(candidate, batch, memory, &token, windows, (size_t)window_count);
+                printf(",\"query_mutant_reached\":%s",reached ? "true":"false");
                 printf(",\"route_reason\":\"%s\",\"frontier_rows\":%" PRIu64,
                     step == PGWT_LIFE_READY ? "incremental" : life_route_reason ? life_route_reason : "UNREPORTED", life_rows);
                 fputc('}', stdout);
@@ -1468,6 +1490,8 @@ static int p6_io_delta_next(void *ctx,pgwt_stream_record *record,uint64_t *ordin
 static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint64_t *counts)
 {
     bool wphase = phase == 6 || phase == 7;
+    bool exit_phase = phase >= 14;
+    unsigned exit_operation = exit_phase ? (phase-14)%4 : 0;
     accountant account = {0};
     account.limit = 1073741824;
     account.alloc_at = SIZE_MAX;
@@ -1496,6 +1520,13 @@ static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint
         for (unsigned i=0;i<3;++i) { records[i].kind=1;records[i].ts=2;records[i].end=4096; }
         records[3].kind=60;records[3].end=4096;records[3].val=4 | (4u<<8);
         records[3].pre0=UINT64_MAX-13;records[3].pre1=1;records[3].slp1=4096;
+    }
+    if (exit_phase) {
+        records[3].kind=50;records[3].end=records[3].ts;records[3].val=1;
+        if (phase>=18) {
+            for (unsigned i=0;i<3;++i) { records[i].kind=1;records[i].end=4096; }
+            cut.h.value=records[2].ts;
+        }
     }
 
     raw_cursor raw = {0};
@@ -1529,6 +1560,10 @@ static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint
     size_t baseline = account.used;
     pgwt_life_cut next = {30, 30, {true, 23}, {true, 30}, {false, 0}, false};
     if (phase==12 || phase==13) next.h.value=22;
+    if (exit_phase) {
+        next.b=records[3].ts;next.exit_stamp=(pgwt_waits_optional){true,records[3].ts};
+        next.h=cut.h;
+    }
     p6_io_delta one = {{records[3], UINT64_C(0x10000000003), false},&account};
     pgwt_waits_cursor delta = {&one, p6_io_delta_rewind, p6_io_delta_next};
     raw.n = 4;
@@ -1540,7 +1575,7 @@ static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint
         rc = pgwt_life_resume(trusted, &no_delta, &next, &candidate, &step);
         if (!rc && (step != PGWT_LIFE_READY || !candidate)) rc = -4;
     }
-    if (!rc && (phase == 9 || phase == 10 || phase == 11 || phase==13)) {
+    if (!rc && (phase == 9 || phase == 10 || phase == 11 || phase==13 || (exit_phase && exit_operation))) {
         pgwt_life_step step;
         rc = pgwt_life_resume(trusted, &delta, &next, &candidate, &step);
         if (!rc && (step != PGWT_LIFE_READY || !candidate)) rc = -4;
@@ -1588,20 +1623,20 @@ static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint
         pgwt_life_step step;
         operation = pgwt_waits_machine_resume(wtrusted, &delta, &next, &wcandidate, &step);
         if (!operation && (step != PGWT_LIFE_READY || !wcandidate)) operation = -4;
-    } else if (phase==8 || phase==12) {
+    } else if (phase==8 || phase==12 || (exit_phase && !exit_operation)) {
         pgwt_life_step step;
         operation=pgwt_life_resume(trusted,&delta,&next,&candidate,&step);
         if (!operation && (step!=PGWT_LIFE_READY || !candidate)) operation=-4;
     } else if (phase==9) {
         operation=pgwt_life_close(candidate);candidate=NULL;
-    } else if (phase==10) {
+    } else if (phase==10 || (exit_phase && exit_operation==2)) {
         q.window=(pgwt_a_window){true,2,24};
         operation=pgwt_life_live_project(candidate,&q,&out,&out);
-    } else if (phase==11) {
+    } else if (phase==11 || (exit_phase && exit_operation==1)) {
         pgwt_life_comparison comparison;
         operation=pgwt_life_compare(trusted,candidate,&comparison);
         if (!operation && (!comparison.identity_equal || !comparison.preserved || comparison.first_direct_ordinal.present)) operation=-4;
-    } else if (phase==13) {
+    } else if (phase==13 || (exit_phase && exit_operation==3)) {
         p6_range_sink sink;memset(&sink,0,sizeof(sink));sink.destination=&ranged;
         sink.window=(pgwt_a_window){true,5,24};sink.b=30;
         pgwt_a_sink destination={&sink,p6_range_emit};
@@ -1614,7 +1649,11 @@ static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint
     if (kind==8) { counts[8]=account.allocations;counts[9]=account.calls[RAW];counts[10]=account.calls[JSON];counts[11]=account.calls[SINK]; }
     account.alloc_at=SIZE_MAX;account.fail[RAW]=account.fail[JSON]=account.fail[SINK]=UINT64_MAX;
     int expected = kind < 8 || kind>=9 ? code : 0;
-    if (operation != expected || (operation && candidate && (phase < 2 || phase==8 || phase==12)) || (operation && wcandidate && phase == 6)) {
+    bool exposed = operation && candidate && (phase < 2 || phase==8 || phase==12 || (exit_phase && !exit_operation));
+    if (p6_publication_control && operation == expected && exposed) {
+        ++p6_publication_exposed;
+        if (reached) ++p6_publication_reached;
+    } else if (operation != expected || exposed || (operation && wcandidate && phase == 6)) {
         fprintf(stderr, "IO_FAILURE phase=%u kind=%u at=%" PRIu64 " wanted=%d actual=%d candidate=%s\n",
                 phase, kind, at, expected, operation, candidate ? "present" : "null");
         rc = -4;
@@ -1651,7 +1690,7 @@ static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint
 static int p6_io_resources(void)
 {
     uint64_t injections = 0, reached[8] = {0};
-    for (unsigned phase = 0; phase < 14; ++phase) {
+    for (unsigned phase = 0; phase < 22; ++phase) {
         uint64_t counts[12], calls[12];
         if (p6_io_case(phase, 8, UINT64_MAX, -3, counts)) return 2;
         for (unsigned kind = 0; kind < 8; ++kind) {
@@ -1663,7 +1702,7 @@ static int p6_io_resources(void)
                 }
             }
         }
-        if (phase==8 || phase==10 || phase==12 || phase==13) {
+        if (phase==8 || phase==10 || phase==12 || phase==13 || phase>=14) {
             for (uint64_t at=0;at<counts[8];++at) {
                 for (int code=-1;code>=-5;--code) {
                     if (code==-3 || code==-4) continue;
@@ -1673,8 +1712,10 @@ static int p6_io_resources(void)
             }
             printf("A_ALLOCATION_PHASE phase=%u allocations=%" PRIu64 " LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS\n",phase,counts[8]);
         }
-        if (phase==8 || phase==10 || phase==12 || phase==13) {
-            unsigned slot=(phase==8 || phase==12) ? 9:phase==10 ? 10:11;
+        if (phase==8 || phase==10 || phase==12 || phase==13 || (phase>=14 && (phase-14)%4!=1)) {
+            unsigned exit_operation=phase>=14 ? (phase-14)%4 : 0;
+            unsigned slot=(phase==8 || phase==12 || (phase>=14 && !exit_operation)) ? 9:
+                (phase==10 || (phase>=14 && exit_operation==2)) ? 10:11;
             if (!counts[slot]) return 2;
             for (uint64_t at=0;at<counts[slot];++at) {
                 for (int code=-3;code>=-5;code-=2) {
@@ -1706,6 +1747,50 @@ static int p6_io_resources(void)
     return 0;
 }
 
+typedef struct { accountant *account;size_t required,charged; } p6_workspace_state;
+static int p6_workspace_observe(void *ctx,size_t required)
+{
+    p6_workspace_state *state=ctx;
+    state->required=required;
+    state->charged=state->account->used-state->account->allocations*sizeof(allocation);
+    return 0;
+}
+static int p6_workspace_probe(void)
+{
+    for (unsigned index=0;index<2;++index) {
+        accountant account={0};account.limit=1073741824;account.alloc_at=SIZE_MAX;
+        pgwt_waits_memory memory={&account,accounted_alloc,accounted_release};
+        pgwt_life_config config={memory,".",index ? 65536:256,8};
+        p6_workspace_state state={&account,0,0};reached=false;
+        int rc=pgwt_life_workspace_check(&config,&state,p6_workspace_observe);
+        if (rc || account.used || account.bad_release) return 2;
+        printf("{\"buffer\":%zu,\"required\":%zu,\"charged\":%zu,\"used\":%zu,\"reached\":%s}\n",
+               config.buffer_bytes,state.required,state.charged,account.used,reached ? "true":"false");
+    }
+    return 0;
+}
+static int p6_publication_probe(void)
+{
+    uint64_t counts[12],calls[12];p6_publication_control=true;
+    p6_publication_exposed=p6_publication_reached=0;
+    if (p6_io_case(8,8,UINT64_MAX,-3,counts)) return 2;
+    uint64_t attempts=0;
+    for (unsigned kind=0;kind<8;++kind) for (uint64_t at=0;at<counts[kind];++at) {
+        reached=false;
+        if (p6_io_case(8,kind,at,-3,calls)) return 2;
+        ++attempts;
+    }
+    for (uint64_t at=0;at<counts[8];++at) {
+        reached=false;
+        if (p6_io_case(8,9,at,-1,calls)) return 2;
+        ++attempts;
+    }
+    p6_publication_control=false;
+    printf("{\"attempts\":%" PRIu64 ",\"exposed\":%" PRIu64 ",\"reached\":%" PRIu64
+           ",\"trusted_preserved\":true,\"used\":0}\n",attempts,p6_publication_exposed,p6_publication_reached);
+    return 0;
+}
+
 typedef struct { raw_cursor raw;uint64_t last_ordinal; } p6_scale_source;
 static int p6_scale_source_rewind(void *ctx)
 { return raw_rewind(&((p6_scale_source *)ctx)->raw); }
@@ -1716,12 +1801,18 @@ static int p6_scale_source_next(void *ctx,pgwt_stream_record *record,uint64_t *o
     if (!rc && !*eof && source->raw.pos==source->raw.n) *ordinal=source->last_ordinal;
     return rc;
 }
-typedef struct { uint64_t objects,sources,hash; } p6_replay_size;
+typedef struct {
+    uint64_t objects,sources,hash;
+    buffer *canonical;
+    int error;
+} p6_replay_size;
 static void p6_hash_number(p6_replay_size *size,uint64_t value)
 {
     unsigned char bytes[8];
     for (unsigned i=0;i<8;++i) bytes[i]=(unsigned char)(value>>(8*i));
     size->hash=hash_bytes(size->hash,bytes,sizeof(bytes));
+    if (size->canonical && !size->error)
+        size->error=json_write(size->canonical,bytes,sizeof(bytes));
 }
 static void p6_hash_option(p6_replay_size *size,pgwt_waits_optional value)
 {
@@ -1731,7 +1822,12 @@ static void p6_hash_option(p6_replay_size *size,pgwt_waits_optional value)
 static void p6_hash_string(p6_replay_size *size,const char *value)
 {
     p6_hash_number(size,value!=NULL);
-    if (value) size->hash=hash_bytes(size->hash,(const unsigned char *)value,strlen(value)+1);
+    if (value) {
+        size_t length=strlen(value)+1;
+        size->hash=hash_bytes(size->hash,(const unsigned char *)value,length);
+        if (size->canonical && !size->error)
+            size->error=json_write(size->canonical,(const unsigned char *)value,length);
+    }
 }
 static void p6_hash_row(p6_replay_size *size,pgwt_a_row row)
 {
@@ -1801,6 +1897,66 @@ static int p6_measured_replay(void *ctx,const pgwt_a_item *item)
             size->sources+=got;at+=got;
         }
     }
+    return size->error;
+}
+typedef struct {
+    p6_replay_size values;
+    pgwt_a_window window;
+    uint64_t b, last[10];
+    bool seen[10];
+    unsigned tag;
+    const void *token;
+    uint64_t invalid;
+    bool report_keys, key_seen;
+} p6_comparison_range;
+static int p6_comparison_range_emit(void *ctx,const pgwt_a_item *item)
+{
+    p6_comparison_range *state=ctx;
+    unsigned tag=(unsigned)item->tag;
+    if (tag>9) return -4;
+    if (state->report_keys) {
+        printf("%s[%u,%" PRIu64 "]",state->key_seen ? ",":"",tag,item->id);
+        state->key_seen=true;
+    }
+    if (tag<state->tag || (state->seen[tag] && item->id<=state->last[tag])) ++state->invalid;
+    state->seen[tag]=true;state->last[tag]=item->id;state->tag=tag;
+    if (tag==PGWT_A_LIFE) {
+        state->b=item->value.life.b;
+        if (item->value.life.input.source_token!=state->token) ++state->invalid;
+    }
+    if (tag==PGWT_A_SEGMENT && !(item->value.segment.s<state->window.r && item->value.segment.e>state->window.l)) ++state->invalid;
+    if (tag==PGWT_A_COUNT && !(state->window.l<=item->value.count.stamp &&
+        item->value.count.stamp<state->window.r && item->value.count.stamp<=state->b)) ++state->invalid;
+    return p6_measured_replay(&state->values,item);
+}
+static int p6_append_ranges(pgwt_life *life,pgwt_life *batch,pgwt_waits_memory memory,
+                            const void *token,const pgwt_a_window *windows,size_t count)
+{
+    size_t differences=0;uint64_t invalid=0;
+    fputs(",\"range_keys\":[",stdout);
+    for (size_t w=0;w<count;++w) {
+        fputs(w ? ",[":"[",stdout);
+        buffer canonical[2];memset(canonical,0,sizeof(canonical));
+        p6_comparison_range stages[2];memset(stages,0,sizeof(stages));
+        int rc=0;
+        for (unsigned i=0;i<2 && !rc;++i) {
+            canonical[i].memory=memory;stages[i].values.canonical=&canonical[i];
+            stages[i].window=windows[w];stages[i].token=token;
+            stages[i].report_keys=i==0;
+            pgwt_a_sink sink={&stages[i],p6_comparison_range_emit};
+            rc=pgwt_life_replay_range(i ? batch:life,windows[w],&sink);
+            if (!i) fputs("]",stdout);
+        }
+        /* This compares the exact typed encoding, including every original
+         * sparse ID and every source entry. The fingerprint is not the gate. */
+        if (!rc && (canonical[0].n!=canonical[1].n ||
+            memcmp(canonical[0].p,canonical[1].p,canonical[0].n))) ++differences;
+        invalid+=stages[0].invalid+stages[1].invalid;
+        buffer_free(&canonical[0]);buffer_free(&canonical[1]);
+        if (rc) return rc;
+    }
+    fputs("]",stdout);
+    printf(",\"range_diffs\":%zu,\"range_windows\":%zu,\"range_invalid\":%" PRIu64,differences,count,invalid);
     return 0;
 }
 static int p6_a_scale_run(pgwt_life *trusted,raw_cursor *raw,pgwt_stream_record *records,
@@ -1812,8 +1968,10 @@ static int p6_a_scale_run(pgwt_life *trusted,raw_cursor *raw,pgwt_stream_record 
     *record=records[n-1];record->seq=(uint32_t)(n+1);record->flags=16;
     record->ts=cut.W+2;record->end=cut.W+3;
     if (p6_failure_scale) { record->ts=records[n-1].ts;record->flags=144; }
+    if (p6_exit_scale) { record->kind=50;record->end=record->ts;record->val=1; }
     pgwt_life_cut after=cut;after.W+=10;after.b=after.W;
     after.h=(pgwt_waits_optional){true,record->end};after.Sc=(pgwt_waits_optional){true,p6_context_scale ? 100:after.W};
+    if (p6_exit_scale) { after.exit_stamp=(pgwt_waits_optional){true,record->ts};after.b=record->ts; }
     p6_one_record one={*record,(UINT64_C(1)<<40)+n,false};
     pgwt_waits_cursor delta={&one,p6_one_rewind,p6_one_next};
     pgwt_life *candidate=NULL,*batch=NULL;
@@ -1842,11 +2000,11 @@ static int p6_a_scale_run(pgwt_life *trusted,raw_cursor *raw,pgwt_stream_record 
         rc=pgwt_life_compare(trusted,candidate,&comparison);p6_work_snapshot(compare);
         if (!rc && (!comparison.identity_equal || !comparison.preserved || comparison.first_direct_ordinal.present)) rc=-4;
     }
-    p6_replay_size sizes[2]={{0},{0}};uint64_t replay[2][7]={{0}},audit[7]={0};
+    p6_replay_size sizes[2]={{0},{0}};uint64_t replay[2][7]={{0}},audit[7]={0},output[2]={0};
     reached=false;
     for (unsigned i=0;i<2 && !rc;++i) {
         pgwt_a_sink sink={&sizes[i],p6_measured_replay};p6_work_reset();phase="complete replay";
-        rc=pgwt_life_replay(i ? candidate:trusted,&sink);p6_work_snapshot(replay[i]);
+        rc=pgwt_life_replay(i ? candidate:trusted,&sink);p6_work_snapshot(replay[i]);output[i]=life_output_items;
     }
     bool replay_reached=reached,audit_reached=false;
     if (!rc) {
@@ -1926,6 +2084,7 @@ static int p6_a_scale_run(pgwt_life *trusted,raw_cursor *raw,pgwt_stream_record 
         printf(",\"replay_hash\":[%" PRIu64 ",%" PRIu64 "]",sizes[0].hash,sizes[1].hash);
         printf(",\"replay_reached\":%s,\"audit_reached\":%s",replay_reached ? "true":"false",audit_reached ? "true":"false");
         fputs(",\"replay\":[",stdout);p6_print_counters(replay[0]);fputc(',',stdout);p6_print_counters(replay[1]);fputc(']',stdout);
+        printf(",\"output\":[%" PRIu64 ",%" PRIu64 "]",output[0],output[1]);
         fputs(",\"audit\":",stdout);p6_print_counters(audit);
 
         fputs(",\"cumulative\":",stdout);fputs((const char *)summary[0].p,stdout);
@@ -1933,7 +2092,7 @@ static int p6_a_scale_run(pgwt_life *trusted,raw_cursor *raw,pgwt_stream_record 
         printf(",\"sc_reached\":%s",sc_reached ? "true":"false");
         fputs(",\"batch_cumulative\":",stdout);fputs((const char *)wanted[0].p,stdout);
         fputs(",\"batch_trailing\":",stdout);fputs((const char *)wanted[1].p,stdout);
-        if (p6_failure_scale && n==100) {
+        if ((p6_failure_scale || p6_exit_scale) && n==100) {
             session footprint[2];memset(footprint,0,sizeof(footprint));
             for (unsigned i=0;i<2;++i) {
                 if (!rc) rc=session_open(&footprint[i],memory,raw->input.source_token);
@@ -2053,11 +2212,11 @@ static int p6_closure_scale(const char *text)
         pgwt_a_sink sink={&states[i],session_emit};rc=pgwt_life_replay(i==0 ? trusted:i==1 ? candidate:batch,&sink);
     }
     if (!rc) rc=p6_same_files(states[1].file,states[2].file);
-    p6_replay_size sizes[3]={{0}};uint64_t replay[2][7]={{0}},audit[7]={0};
+    p6_replay_size sizes[3]={{0}};uint64_t replay[2][7]={{0}},audit[7]={0},output[2]={0};
     for (unsigned i=0;i<3 && !rc;++i) {
         pgwt_a_sink sink={&sizes[i],p6_measured_replay};p6_work_reset();
         rc=pgwt_life_replay(i==0 ? trusted:i==1 ? candidate:batch,&sink);
-        if (i<2) p6_work_snapshot(replay[i]);
+        if (i<2) { p6_work_snapshot(replay[i]);output[i]=life_output_items; }
     }
     if (!rc && sizes[1].hash!=sizes[2].hash) rc=-4;
     if (!rc) {
@@ -2082,7 +2241,8 @@ static int p6_closure_scale(const char *text)
         printf("{\"N\":%zu,\"before\":%zu,\"retained\":%zu,\"peak\":%zu,\"work\":",n,before,retained,peak);p6_print_counters(work);
         printf(",\"Z\":[%" PRIu64 ",%" PRIu64 "],\"P\":[%" PRIu64 ",%" PRIu64 "]",sizes[0].objects,sizes[1].objects,sizes[0].sources,sizes[1].sources);
         fputs(",\"replay\":[",stdout);p6_print_counters(replay[0]);fputc(',',stdout);p6_print_counters(replay[1]);
-        fputs("],\"audit\":",stdout);p6_print_counters(audit);
+        printf("],\"output\":[%" PRIu64 ",%" PRIu64 "]",output[0],output[1]);
+        fputs(",\"audit\":",stdout);p6_print_counters(audit);
         fputs(",\"old\":",stdout);rc=inspect(&states[0]);
         if (!rc) { fputs(",\"actual\":",stdout);rc=inspect(&states[1]); }
         if (!rc) { fputs(",\"cumulative\":",stdout);fputs((const char *)summary[0].p,stdout);
