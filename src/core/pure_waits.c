@@ -647,10 +647,11 @@ static int emit(work *w, const pgwt_waits_sink *sink)
     }
     return 0;
 }
-int pgwt_waits_evaluate(const pgwt_waits_input *in, pgwt_waits_cursor *cursor,
+static int evaluate_control(const pgwt_waits_input *in, pgwt_waits_cursor *cursor,
                        const pgwt_waits_memory *memory, const pgwt_waits_sink *sink,
-                       pgwt_waits_result *out)
+                       pgwt_waits_result *out, bool *store_zero)
 {
+    if (store_zero) *store_zero=false;
     if (!out) return -4;
     *out=(pgwt_waits_result){PGWT_STREAM_INTERNAL_ERROR,NULL};
     if (!in || in->upstream<PGWT_STREAM_VALID || in->upstream>=PGWT_STREAM_INTERNAL_ERROR) return -4;
@@ -725,6 +726,10 @@ int pgwt_waits_evaluate(const pgwt_waits_input *in, pgwt_waits_cursor *cursor,
             }
         }
         rc=emit(w,sink);
+        if (!rc && store_zero && w->event_count) {
+            const pgwt_stream_record *last=&w->entries[w->events[w->event_count-1]].r;
+            *store_zero=last->kind==1 && last->val==0;
+        }
     }
     release_interval(w,&w->fragments);release_interval(w,&w->extents);release_interval(w,&w->supports);
     release(w,w->failures,w->failure_count*sizeof(*w->failures));
@@ -738,4 +743,18 @@ int pgwt_waits_evaluate(const pgwt_waits_input *in, pgwt_waits_cursor *cursor,
     memory->release(memory->ctx,w,sizeof(*w)+FIXED_WORKSPACE);
     if (!rc) *out=(pgwt_waits_result){PGWT_STREAM_VALID,in->source_token};
     return rc;
+}
+int pgwt_waits_evaluate(const pgwt_waits_input *in, pgwt_waits_cursor *cursor,
+                       const pgwt_waits_memory *memory, const pgwt_waits_sink *sink,
+                       pgwt_waits_result *out)
+{
+    return evaluate_control(in,cursor,memory,sink,out,NULL);
+}
+/* Private P6 boundary: same batch result plus the final eligible store state.
+ * No source/work arrays survive the call. Not part of the public interface. */
+int pgwt_waits_evaluate_retained(const pgwt_waits_input *in, pgwt_waits_cursor *cursor,
+                               const pgwt_waits_memory *memory, const pgwt_waits_sink *sink,
+                               pgwt_waits_result *out, bool *store_zero)
+{
+    return evaluate_control(in,cursor,memory,sink,out,store_zero);
 }

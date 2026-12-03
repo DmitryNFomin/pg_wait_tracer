@@ -1,0 +1,3379 @@
+/* Private, session-only lifetime generations. Native tapes are deliberately
+ * not a restart format: all pointers are erased on disk and rebound at read.
+ * Batch W/A remain the semantic authority for capped rebuilds. */
+#define _POSIX_C_SOURCE 200809L
+#include "pure_accounting.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <limits.h>
+
+#ifndef PGWT_LIFE_WORK
+#define PGWT_LIFE_WORK(kind, n) ((void)0)
+#endif
+#ifndef PGWT_LIFE_IO
+#define PGWT_LIFE_IO(kind) 0
+#endif
+#define LTRY(x) do { int lrc_ = (x); if (lrc_) return lrc_; } while (0)
+#define LIFE_FIXED 32768u
+#define LIFE_TAGS 10u
+#define LIFE_NOTES 25u
+/* Private W stage boundary; the public batch entry remains unchanged. */
+extern int pgwt_waits_evaluate_retained(const pgwt_waits_input *, pgwt_waits_cursor *,
+    const pgwt_waits_memory *, const pgwt_waits_sink *, pgwt_waits_result *, bool *);
+extern uint32_t pgwt_accounting_live_arithmetic(bool, bool, uint64_t, uint64_t,
+    bool, bool, uint64_t, uint64_t, uint64_t, uint64_t *, uint64_t *, uint64_t *);
+extern int pgwt_accounting_live_build(pgwt_a_cursor *, pgwt_a_window, const pgwt_accounting_memory *, void **);
+extern void pgwt_accounting_live_close(void *);
+extern int pgwt_accounting_live_checkpoint(void *, const pgwt_a_json *);
+extern int pgwt_accounting_live_clone(void *, pgwt_a_window, const pgwt_accounting_memory *, void **);
+extern int pgwt_accounting_live_adjust(void *, pgwt_a_cursor *, pgwt_a_window, bool);
+extern int pgwt_accounting_live_context(void *, const pgwt_a_item *);
+extern int pgwt_accounting_live_render(void *, const pgwt_a_wake *, const pgwt_a_json *);
+extern int pgwt_accounting_live_segments(pgwt_a_cursor *, pgwt_a_window, const pgwt_a_wake *,
+    const pgwt_accounting_memory *, const pgwt_a_json *);
+/* Counters distinguish control, data, provenance, observations and descriptor
+ * calls. The reservation includes bounded automatic formatting/record copies. */
+enum { L_CONTROL, L_DATA, L_SOURCE, L_OBSERVATION, L_IO, L_SEEK, L_RAW };
+enum { I_CREATE, I_OPEN, I_SEEK, I_READ, I_WRITE, I_FLUSH, I_CLOSE, I_REMOVE };
+
+typedef struct {
+    pgwt_waits_memory memory;
+    FILE *handle;
+    char *path;
+    size_t path_bytes, buffer_bytes;
+    unsigned char *buffer;
+    uint64_t position, length, page, physical;
+    size_t valid;
+    bool cached, dirty;
+    unsigned char stdio_charge[sizeof(FILE) + 512];
+} life_file;
+
+static int lalloc(pgwt_waits_memory m, size_t n, void **out)
+{
+    *out = NULL;
+    LTRY(m.alloc(m.ctx, n, out));
+    return *out ? 0 : -2;
+}
+static int file_open(life_file *f, const pgwt_life_config *c)
+{
+    memset(f, 0, sizeof(*f));
+    f->memory = c->memory;
+    size_t n = strlen(c->scratch_dir);
+    PGWT_LIFE_WORK(L_CONTROL, n + 1);
+    if (n > SIZE_MAX - 32) return -4;
+    f->path_bytes = n + 32;
+    LTRY(lalloc(f->memory, f->path_bytes, (void **)&f->path));
+    memcpy(f->path, c->scratch_dir, n);
+    memcpy(f->path + n, "/pgwt-life-XXXXXX", 18);
+    f->buffer_bytes = c->buffer_bytes ? c->buffer_bytes : 65536;
+    LTRY(lalloc(f->memory, f->buffer_bytes, (void **)&f->buffer));
+    PGWT_LIFE_WORK(L_IO, 1);
+    LTRY(PGWT_LIFE_IO(I_CREATE));
+    int fd = mkstemp(f->path);
+    if (fd < 0) return -3;
+    PGWT_LIFE_WORK(L_IO, 1);
+    int injected = PGWT_LIFE_IO(I_OPEN);
+    if (injected) {
+        PGWT_LIFE_WORK(L_IO, 1);
+        (void)close(fd);
+        return injected;
+    }
+    f->handle = fdopen(fd, "w+b");
+    if (!f->handle) {
+        PGWT_LIFE_WORK(L_IO, 1);
+        (void)close(fd);
+        return -3;
+    }
+    PGWT_LIFE_WORK(L_IO, 1);
+    LTRY(PGWT_LIFE_IO(I_OPEN));
+    if (setvbuf(f->handle, NULL, _IONBF, 0)) return -3;
+    return 0;
+}
+static int file_flush(life_file *);
+static int file_close(life_file *f)
+{
+    int rc = 0;
+    if (f->handle) {
+        rc = file_flush(f);
+        PGWT_LIFE_WORK(L_IO, 1);
+        int injected = PGWT_LIFE_IO(I_CLOSE);
+        int closed = fclose(f->handle);
+        if (!rc) rc = injected ? injected : closed ? -3 : 0;
+        f->handle = NULL;
+    }
+    if (f->path) {
+        /* A path which still ends in XXXXXX was never opened. */
+        size_t n = strlen(f->path);
+        PGWT_LIFE_WORK(L_CONTROL, n + 1);
+        if (n >= 6 && strcmp(f->path + n - 6, "XXXXXX")) {
+            PGWT_LIFE_WORK(L_IO, 1);
+            int injected = PGWT_LIFE_IO(I_REMOVE);
+            int removed = remove(f->path);
+            if (!rc) rc = injected ? injected : removed ? -3 : 0;
+        }
+        f->memory.release(f->memory.ctx, f->path, f->path_bytes);
+        f->path = NULL;
+    }
+    if (f->buffer) {
+        f->memory.release(f->memory.ctx, f->buffer, f->buffer_bytes);
+        f->buffer = NULL;
+    }
+    return rc;
+}
+static int file_seek(life_file *f, uint64_t offset)
+{
+    PGWT_LIFE_WORK(L_SEEK, 1);
+    if (offset > INT64_MAX) return -4;
+    f->position = offset;
+    return 0;
+}
+/* One explicitly charged page per file. Library I/O occurs at page boundaries,
+ * including on random access; no libc-sized hidden buffering is used. */
+static int file_position(life_file *f, uint64_t offset)
+{
+    if (offset == f->physical) return 0;
+    PGWT_LIFE_WORK(L_IO, 1);
+    LTRY(PGWT_LIFE_IO(I_SEEK));
+    if (fseeko(f->handle, (off_t)offset, SEEK_SET)) return -3;
+    f->physical = offset;
+    return 0;
+}
+static int file_flush(life_file *f)
+{
+    LTRY(PGWT_LIFE_IO(I_FLUSH));
+    if (!f->dirty) return 0;
+    LTRY(file_position(f, f->page));
+    PGWT_LIFE_WORK(L_IO, 1);
+    LTRY(PGWT_LIFE_IO(I_WRITE));
+    size_t put = fwrite(f->buffer, 1, f->valid, f->handle);
+    f->physical += put;
+    if (put != f->valid) return -3;
+    f->dirty = false;
+    return 0;
+}
+static int file_page(life_file *f)
+{
+    uint64_t base = f->position - f->position % f->buffer_bytes;
+    if (f->cached && f->page == base) return 0;
+    LTRY(file_flush(f));
+    f->cached = false;
+    f->page = base;
+    f->valid = 0;
+    if (base < f->length) {
+        uint64_t left = f->length - base;
+        size_t n = left < f->buffer_bytes ? (size_t)left : f->buffer_bytes;
+        LTRY(file_position(f, base));
+        PGWT_LIFE_WORK(L_IO, 1);
+        LTRY(PGWT_LIFE_IO(I_READ));
+        size_t got = fread(f->buffer, 1, n, f->handle);
+        f->physical += got;
+        if (got != n) return -3;
+        f->valid = n;
+    }
+    f->cached = true;
+    return 0;
+}
+static int file_read(life_file *f, void *p, size_t n)
+{
+    if (f->position > f->length || n > f->length - f->position) return -3;
+    LTRY(PGWT_LIFE_IO(I_READ));
+    unsigned char *out = p;
+    while (n) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        LTRY(file_page(f));
+        size_t at = (size_t)(f->position - f->page);
+        size_t take = f->valid - at;
+        if (take > n) take = n;
+        if (!take) return -3;
+        memcpy(out, f->buffer + at, take);
+        f->position += take;
+        out += take;
+        n -= take;
+    }
+    return 0;
+}
+static int file_write(life_file *f, const void *p, size_t n)
+{
+    if (n > INT64_MAX || f->position > INT64_MAX - n) return -4;
+    LTRY(PGWT_LIFE_IO(I_WRITE));
+    const unsigned char *in = p;
+    while (n) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        LTRY(file_page(f));
+        size_t at = (size_t)(f->position - f->page);
+        size_t take = f->buffer_bytes - at;
+        if (take > n) take = n;
+        if (at > f->valid) memset(f->buffer + f->valid, 0, at - f->valid);
+        memcpy(f->buffer + at, in, take);
+        if (at + take > f->valid) f->valid = at + take;
+        f->dirty = true;
+        f->position += take;
+        if (f->position > f->length) f->length = f->position;
+        in += take;
+        n -= take;
+    }
+    return 0;
+}
+static int offset_at(uint64_t base, uint64_t index, size_t width, uint64_t *out)
+{
+    if (index > (UINT64_MAX - base) / width) return -4;
+    *out = base + index * width;
+    return *out <= INT64_MAX ? 0 : -4;
+}
+
+/* Closed W/A vocabularies, not borrowed strings. Null has code zero. */
+static const char *const life_words[] = { NULL,
+    "completed_kernel_call", "unclassified_call", "store_wait", "diagnostic",
+    "end_not_observed", "open_at_stop", "point", "entry", "exit", "store",
+    "unknown", "latch", "kernel_call", "store_probe", "none", "epoll", "file",
+    "observed", "unobserved", "unobserved_bounded", "unknown_at_stop", "kernel",
+    "address_coverage_lost", "ambiguous_entry_failure", "call_overlap",
+    "first_store_start_unknown", "latch_completion", "may_still_be_open",
+    "missing_entry_failure", "ownership_unknown", "retry_without_observed_call",
+    "retry", "stop_precedes_observation", "store_call_overlap", "store_coverage_lost",
+    "terminated", "timeout_completion", "trailing_store_at_exit", "word_read_at_exit",
+    "word_unknown", "named_wait", "unclassified_kernel_call", "ownership_not_established",
+    "outside_wait", "uncovered", "ownership_conflict", "end_unobserved", "start_unknown",
+    "end_bounded", "completed_waits", "point_events", "unclassified_calls",
+    "ends_not_observed", "unattributed_completions", "AFTER_STORE_DURING_ADDRESS_LOSS",
+    "CALL_OVERLAP", "EVIDENCE_AFTER_BOUNDARY", "OFFCPU_EXCEEDS_SEGMENT",
+    "SNAPSHOT_CONFLICT", "STORE_CALL_OVERLAP", "TOTAL_REGRESSION"
+};
+static int word_code(const char *s, uint32_t *out)
+{
+    *out = 0;
+    if (!s) return 0;
+    for (size_t i = 1; i < sizeof(life_words) / sizeof(*life_words); ++i) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        if (!strcmp(s, life_words[i])) {
+            *out = (uint32_t)i;
+            return 0;
+        }
+    }
+    return -4;
+}
+/* Metadata is fixed-width for EVERY tag. Provenance lives on another tape,
+ * so (tag,id) is an arithmetic disk address, never a resident offset array. */
+typedef struct {
+    pgwt_a_item item;
+    uint64_t source_offset;
+    uint32_t strings[7 + LIFE_NOTES];
+} life_disk_item;
+typedef struct {
+    uint64_t magic, count, sources;
+    uint64_t begin[LIFE_TAGS], counts[LIFE_TAGS];
+    uint64_t index_begin[LIFE_TAGS];
+    uint64_t raw_support_begin, raw_support_count;
+    uint64_t observation_support_begin, observation_support_count;
+    uint64_t count_view_begin, count_view_count;
+} life_manifest;
+typedef struct { uint64_t s, e, id, maximum; } life_index;
+typedef struct life_tape {
+    life_file data, sources, indexes;
+    life_manifest manifest;
+    const void *token;
+    uint64_t source_offset, source_count;
+    const char *notes[LIFE_NOTES];
+    uint32_t source_buffer[256];
+    unsigned last_tag;
+    bool sealed;
+    struct life_tape *base;
+    uint64_t base_W, base_b;
+    pgwt_life_cut view_cut;
+} life_tape;
+static life_tape *tape_physical(life_tape *t)
+{
+    return t->base ? t->base : t;
+}
+static int tape_open(life_tape *t, const pgwt_life_config *c, const void *token)
+{
+    memset(t, 0, sizeof(*t));
+    t->token = token;
+    t->manifest.magic = UINT64_C(0x504757544c494631);
+    LTRY(file_open(&t->data, c));
+    LTRY(file_open(&t->sources, c));
+    LTRY(file_open(&t->indexes, c));
+    return file_write(&t->data, &t->manifest, sizeof(t->manifest));
+}
+static int tape_close(life_tape *t)
+{
+    int rc = file_close(&t->data);
+    int second = file_close(&t->sources);
+    if (!rc) rc = second;
+    second = file_close(&t->indexes);
+    return rc ? rc : second;
+}
+static int tape_emit(void *ctx, const pgwt_a_item *item)
+{
+    life_tape *t = ctx;
+    unsigned tag = (unsigned)item->tag;
+    PGWT_LIFE_WORK(L_DATA, 1);
+    if (t->sealed || tag >= LIFE_TAGS || tag < t->last_tag ||
+        item->id != t->manifest.counts[tag] || t->manifest.count == UINT64_MAX) return -4;
+    t->last_tag = tag;
+    if (!t->manifest.counts[tag]) t->manifest.begin[tag] = t->data.position;
+    life_disk_item d;
+    memset(&d, 0, sizeof(d));
+    d.item = *item;
+    uint64_t sources = 0;
+    switch (item->tag) {
+    case PGWT_A_LIFE:
+        d.item.value.life.input.source_token = NULL;
+        break;
+    case PGWT_A_OBSERVATION: {
+        const pgwt_waits_observation *o = &item->value.observation;
+        const char *str[] = {o->kind, o->word_status, o->timing_source, o->call_family,
+                            o->start_status, o->end_status, o->ownership};
+        for (unsigned i = 0; i < 7; ++i) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            LTRY(word_code(str[i], &d.strings[i]));
+        }
+        if (o->note_count > LIFE_NOTES) return -4;
+        for (size_t i = 0; i < o->note_count; ++i) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            LTRY(word_code(o->notes[i], &d.strings[7 + i]));
+        }
+        pgwt_waits_observation *copy = &d.item.value.observation;
+        copy->kind = copy->word_status = copy->timing_source = copy->call_family = NULL;
+        copy->start_status = copy->end_status = copy->ownership = NULL;
+        copy->notes = NULL;
+        copy->source_seqs.ctx = NULL;
+        copy->source_seqs.read = NULL;
+        sources = o->source_seqs.count;
+        d.source_offset = t->sources.position;
+        break;
+    }
+    case PGWT_A_SUPPORT:
+        LTRY(word_code(item->value.support.cause, &d.strings[0]));
+        d.item.value.support.cause = NULL;
+        break;
+    case PGWT_A_SEGMENT:
+        LTRY(word_code(item->value.segment.row.class_name, &d.strings[0]));
+        LTRY(word_code(item->value.segment.row.cause, &d.strings[1]));
+        d.item.value.segment.row.class_name = d.item.value.segment.row.cause = NULL;
+        break;
+    case PGWT_A_COUNT:
+        LTRY(word_code(item->value.count.category, &d.strings[0]));
+        d.item.value.count.category = NULL;
+        break;
+    case PGWT_A_ROW:
+        LTRY(word_code(item->value.row.class_name, &d.strings[0]));
+        LTRY(word_code(item->value.row.cause, &d.strings[1]));
+        d.item.value.row.class_name = d.item.value.row.cause = NULL;
+        break;
+    case PGWT_A_QUALIFICATION:
+        LTRY(word_code(item->value.qualification, &d.strings[0]));
+        d.item.value.qualification = NULL;
+        break;
+    default:
+        break;
+    }
+    LTRY(file_write(&t->data, &d, sizeof(d)));
+    for (uint64_t at = 0; at < sources;) {
+        size_t got = 0;
+        if (!item->value.observation.source_seqs.read) return -4;
+        LTRY(item->value.observation.source_seqs.read(item->value.observation.source_seqs.ctx,
+                                                    at, t->source_buffer, 256, &got));
+        if (!got || got > 256 || got > sources - at) return -4;
+        PGWT_LIFE_WORK(L_SOURCE, got);
+        LTRY(file_write(&t->sources, t->source_buffer, got * sizeof(*t->source_buffer)));
+        at += got;
+    }
+    if (sources > UINT64_MAX - t->manifest.sources) return -4;
+    t->manifest.sources += sources;
+    ++t->manifest.count;
+    ++t->manifest.counts[tag];
+    return 0;
+}
+static int tape_build_indexes(life_tape *);
+static int tape_item(life_tape *, unsigned, uint64_t, pgwt_a_item *);
+static int tape_seal(life_tape *t)
+{
+    t->sealed = true;
+    LTRY(tape_build_indexes(t));
+    LTRY(file_seek(&t->data, 0));
+    LTRY(file_write(&t->data, &t->manifest, sizeof(t->manifest)));
+    LTRY(file_flush(&t->data));
+    LTRY(file_flush(&t->sources));
+    LTRY(file_flush(&t->indexes));
+    return 0;
+}
+static bool index_less(life_index a, life_index b)
+{
+    PGWT_LIFE_WORK(L_CONTROL, 1);
+    if (a.s != b.s) return a.s < b.s;
+    if (a.e != b.e) return a.e < b.e;
+    return a.id < b.id;
+}
+static void index_sift(life_index *v, size_t root, size_t n)
+{
+    while (root < n / 2) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        size_t child = root * 2 + 1;
+        if (child + 1 < n && index_less(v[child], v[child + 1])) ++child;
+        if (!index_less(v[root], v[child])) break;
+        life_index copy = v[root];
+        v[root] = v[child];
+        v[child] = copy;
+        root = child;
+    }
+}
+static void index_sort(life_index *v, size_t n)
+{
+    if (n < 2) return;
+    bool ordered = true;
+    for (size_t i = 1; i < n; ++i) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        if (index_less(v[i], v[i - 1])) {
+            ordered = false;
+            break;
+        }
+    }
+    if (ordered) return;
+    for (size_t i = n / 2; i--;) index_sift(v, i, n);
+    for (size_t end = n; --end;) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        life_index copy = v[0];
+        v[0] = v[end];
+        v[end] = copy;
+        index_sift(v, 0, end);
+    }
+}
+static uint64_t index_maxima(life_index *v, size_t begin, size_t end)
+{
+    if (begin == end) return 0;
+    PGWT_LIFE_WORK(L_CONTROL, 1);
+    size_t mid = begin + (end - begin) / 2;
+    uint64_t maximum = v[mid].e;
+    uint64_t left = index_maxima(v, begin, mid);
+    uint64_t right = index_maxima(v, mid + 1, end);
+    if (left > maximum) maximum = left;
+    if (right > maximum) maximum = right;
+    v[mid].maximum = maximum;
+    return maximum;
+}
+/* Rebuild is the capped path. Temporary sorting workspace is charged and
+ * released before publication; retained indexes and their maxima live on disk.
+ * Resume will replace changed ranges rather than retain these build arrays. */
+static int tape_build_indexes(life_tape *t)
+{
+    for (unsigned tag = PGWT_A_OBSERVATION; tag <= PGWT_A_COUNT; ++tag) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        uint64_t count = t->manifest.counts[tag];
+        if (count > SIZE_MAX / sizeof(life_index)) return -4;
+        if (!count) continue;
+        life_index *v = NULL;
+        LTRY(lalloc(t->data.memory, (size_t)count * sizeof(*v), (void **)&v));
+        int rc = 0;
+        for (uint64_t i = 0; i < count && !rc; ++i) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            pgwt_a_item item;
+            rc = tape_item(t, tag, i, &item);
+            if (rc) break;
+            life_index entry = {0, 0, i, 0};
+            switch ((pgwt_a_tag)tag) {
+            case PGWT_A_OBSERVATION:
+                entry.s = entry.e = item.value.observation.id;
+                break;
+            case PGWT_A_SUPPORT:
+                entry.s = item.value.support.s;
+                entry.e = item.value.support.e;
+                break;
+            case PGWT_A_MASK:
+                entry.s = item.value.mask.s;
+                entry.e = item.value.mask.e;
+                break;
+            case PGWT_A_BOUNDARY:
+                entry.s = entry.e = item.value.boundary.stamp;
+                break;
+            case PGWT_A_SNAPSHOT:
+                entry.s = entry.e = item.value.snapshot.stamp;
+                break;
+            case PGWT_A_SEGMENT:
+                entry.s = item.value.segment.s;
+                entry.e = item.value.segment.e;
+                break;
+            case PGWT_A_COUNT:
+                entry.s = item.value.count.stamp;
+                {
+                    static const char *const order[] = {"completed_waits", "ends_not_observed",
+                        "open_at_stop", "point_events", "unattributed_completions", "unclassified_calls"};
+                    unsigned category = 0;
+                    for (; category < 6; ++category) {
+                        PGWT_LIFE_WORK(L_CONTROL, 1);
+                        if (!strcmp(item.value.count.category, order[category])) break;
+                    }
+                    if (category == 6) rc = -4;
+                    entry.e = ((uint64_t)category << 33) |
+                        ((uint64_t)item.value.count.word.known << 32) | item.value.count.word.value;
+                }
+                break;
+            default:
+                rc = -4;
+                break;
+            }
+            v[i] = entry;
+        }
+        if (!rc) {
+            index_sort(v, (size_t)count);
+            (void)index_maxima(v, 0, (size_t)count);
+            t->manifest.index_begin[tag] = t->indexes.position;
+            rc = file_write(&t->indexes, v, (size_t)count * sizeof(*v));
+        }
+        t->data.memory.release(t->data.memory.ctx, v, (size_t)count * sizeof(*v));
+        if (rc) return rc;
+    }
+    uint64_t count = t->manifest.counts[PGWT_A_SUPPORT];
+    if (count > SIZE_MAX / sizeof(life_index)) return -4;
+    for (unsigned mode = 0; count && mode < 2; ++mode) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        life_index *v = NULL;
+        LTRY(lalloc(t->data.memory, (size_t)count * sizeof(*v), (void **)&v));
+        uint64_t used = 0;
+        int rc = 0;
+        for (uint64_t i = 0; i < count && !rc; ++i) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            pgwt_a_item item;
+            rc = tape_item(t, PGWT_A_SUPPORT, i, &item);
+            pgwt_waits_optional key = mode ? item.observation_id : item.raw_ordinal;
+            if (!rc && key.present) {
+                v[used++] = (life_index){key.value, 0, i, 0};
+            }
+        }
+        if (!rc) {
+            index_sort(v, (size_t)used);
+            if (mode) {
+                t->manifest.observation_support_begin = t->indexes.position;
+                t->manifest.observation_support_count = used;
+            } else {
+                t->manifest.raw_support_begin = t->indexes.position;
+                t->manifest.raw_support_count = used;
+            }
+            rc = file_write(&t->indexes, v, (size_t)used * sizeof(*v));
+        }
+        t->data.memory.release(t->data.memory.ctx, v, (size_t)count * sizeof(*v));
+        if (rc) return rc;
+    }
+    count = t->manifest.counts[PGWT_A_COUNT];
+    if (count > SIZE_MAX / sizeof(life_index)) return -4;
+    if (count) {
+        life_index *v = NULL;
+        LTRY(lalloc(t->data.memory, (size_t)count * sizeof(*v), (void **)&v));
+        int rc = 0;
+        for (uint64_t i = 0; i < count && !rc; ++i) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            pgwt_a_item item;
+            rc = tape_item(t, PGWT_A_COUNT, i, &item);
+            if (rc) break;
+            if (!item.observation_id.present) {
+                rc = -4;
+                break;
+            }
+            uint32_t category;
+            rc = word_code(item.value.count.category, &category);
+            v[i] = (life_index){item.observation_id.value, item.value.count.stamp, category,
+                item.value.count.word.value | ((uint64_t)item.value.count.word.known << 32)};
+        }
+        if (!rc) {
+            index_sort(v, (size_t)count);
+            t->manifest.count_view_begin = t->indexes.position;
+            t->manifest.count_view_count = count;
+            rc = file_write(&t->indexes, v, (size_t)count * sizeof(*v));
+        }
+        t->data.memory.release(t->data.memory.ctx, v, (size_t)count * sizeof(*v));
+        if (rc) return rc;
+    }
+    return 0;
+}
+static int tape_sources(void *ctx, uint64_t index, uint32_t *out, size_t capacity, size_t *got)
+{
+    life_tape *t = ctx;
+    if (!got || index > t->source_count || (capacity && !out)) return -4;
+    *got = 0;
+    uint64_t remaining = t->source_count - index;
+    size_t n = remaining < capacity ? (size_t)remaining : capacity;
+    uint64_t offset;
+    LTRY(offset_at(t->source_offset, index, sizeof(uint32_t), &offset));
+    if (n > SIZE_MAX / sizeof(uint32_t)) return -4;
+    LTRY(file_seek(&t->sources, offset));
+    LTRY(file_read(&t->sources, out, n * sizeof(uint32_t)));
+    PGWT_LIFE_WORK(L_SOURCE, n);
+    *got = n;
+    return 0;
+}
+static int tape_item(life_tape *t, unsigned tag, uint64_t index, pgwt_a_item *item)
+{
+    if (t->base) {
+        LTRY(tape_item(t->base, tag, index, item));
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        bool extends = t->base_b == t->base_W && t->view_cut.b != t->base_b;
+        switch (item->tag) {
+        case PGWT_A_LIFE:
+            item->value.life.input.stop = t->view_cut.W;
+            item->value.life.b = t->view_cut.b;
+            break;
+        case PGWT_A_SUPPORT:
+            if (extends && item->value.support.e == t->base_b) item->value.support.e = t->view_cut.b;
+            break;
+        case PGWT_A_MASK:
+            if (extends && item->value.mask.e == t->base_b) item->value.mask.e = t->view_cut.b;
+            break;
+        case PGWT_A_BOUNDARY:
+            if (extends && item->value.boundary.stamp == t->base_b) item->value.boundary.stamp = t->view_cut.b;
+            break;
+        case PGWT_A_SEGMENT:
+            if (extends && item->value.segment.e == t->base_b) item->value.segment.e = t->view_cut.b;
+            break;
+        case PGWT_A_COUNT:
+            if (!strcmp(item->value.count.category, "open_at_stop")) item->value.count.stamp = t->view_cut.W;
+            break;
+        default:
+            break;
+        }
+        return 0;
+    }
+    if (!t->sealed || tag >= LIFE_TAGS || index >= t->manifest.counts[tag]) return -4;
+    uint64_t offset;
+    LTRY(offset_at(t->manifest.begin[tag], index, sizeof(life_disk_item), &offset));
+    LTRY(file_seek(&t->data, offset));
+    life_disk_item d;
+    LTRY(file_read(&t->data, &d, sizeof(d)));
+    PGWT_LIFE_WORK(L_DATA, 1);
+    if ((unsigned)d.item.tag != tag || d.item.id != index) return -3;
+    for (unsigned i = 0; i < 7 + LIFE_NOTES; ++i) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        if (d.strings[i] >= sizeof(life_words) / sizeof(*life_words)) return -3;
+    }
+    *item = d.item;
+    const uint32_t *codes = d.strings;
+    switch (item->tag) {
+    case PGWT_A_LIFE:
+        item->value.life.input.source_token = t->token;
+        break;
+    case PGWT_A_OBSERVATION: {
+        PGWT_LIFE_WORK(L_OBSERVATION, 1);
+        pgwt_waits_observation *o = &item->value.observation;
+        o->kind = life_words[codes[0]];
+        o->word_status = life_words[codes[1]];
+        o->timing_source = life_words[codes[2]];
+        o->call_family = life_words[codes[3]];
+        o->start_status = life_words[codes[4]];
+        o->end_status = life_words[codes[5]];
+        o->ownership = life_words[codes[6]];
+        if (o->note_count > LIFE_NOTES) return -3;
+        for (size_t i = 0; i < o->note_count; ++i) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            t->notes[i] = life_words[codes[7 + i]];
+        }
+        o->notes = t->notes;
+        t->source_offset = d.source_offset;
+        t->source_count = o->source_seqs.count;
+        o->source_seqs.ctx = t;
+        o->source_seqs.read = tape_sources;
+        break;
+    }
+    case PGWT_A_SUPPORT:
+        item->value.support.cause = life_words[codes[0]];
+        break;
+    case PGWT_A_SEGMENT:
+        item->value.segment.row.class_name = life_words[codes[0]];
+        item->value.segment.row.cause = life_words[codes[1]];
+        break;
+    case PGWT_A_COUNT:
+        item->value.count.category = life_words[codes[0]];
+        break;
+    case PGWT_A_ROW:
+        item->value.row.class_name = life_words[codes[0]];
+        item->value.row.cause = life_words[codes[1]];
+        break;
+    case PGWT_A_QUALIFICATION:
+        item->value.qualification = life_words[codes[0]];
+        break;
+    default:
+        break;
+    }
+    return 0;
+}
+typedef struct { life_tape *tape; unsigned tag; uint64_t index; bool numerical; } tape_cursor;
+static int tape_rewind(void *ctx)
+{
+    tape_cursor *c = ctx;
+    c->tag = 0;
+    c->index = 0;
+    return 0;
+}
+static int tape_next(void *ctx, pgwt_a_item *item, bool *eof)
+{
+    tape_cursor *c = ctx;
+    while (c->tag < LIFE_TAGS) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        if ((c->numerical && c->tag > PGWT_A_LIFE && c->tag < PGWT_A_SEGMENT) ||
+            c->index == c->tape->manifest.counts[c->tag]) {
+            ++c->tag;
+            c->index = 0;
+            continue;
+        }
+        *eof = false;
+        return tape_item(c->tape, c->tag, c->index++, item);
+    }
+    *eof = true;
+    return 0;
+}
+
+typedef struct { pgwt_stream_record record; uint64_t ordinal; } life_raw;
+typedef struct {
+    uint64_t magic, count, positive_count;
+    pgwt_waits_input input; /* source_token is always null on disk */
+    pgwt_life_cut cut;
+} life_raw_manifest;
+typedef struct {
+    bool present, agrees;
+    uint64_t stamp, root, source_count;
+    uint32_t word;
+} life_read_group;
+struct pgwt_waits_machine {
+    pgwt_life_config config;
+    pgwt_waits_input input;
+    pgwt_life_cut cut;
+    life_file raw;
+    life_file sequence;
+    life_file ordinals, hook4;
+    life_file nodes, source_roots, future_observations, future_raw, generations;
+    struct pgwt_waits_machine *origin;
+    size_t leases;
+    uint64_t observation_root, raw_root, sequence_root;
+    uint64_t observation_count, observation_ranks, qid_ranks, generation_offset;
+    uint64_t raw_count, raw_index, positive_count;
+    uint64_t hook4_count;
+    pgwt_waits_optional open_store_start;
+    pgwt_a_word open_store_word;
+    uint64_t open_store_id;
+    bool open_store_conflict;
+    pgwt_waits_optional pending_id, retry_target;
+    uint64_t pending_episode;
+    pgwt_a_word pending_word;
+    bool pending_kernel, armed;
+    pgwt_stream_record last_two[2], predecessor;
+    unsigned last_count;
+    bool has_predecessor;
+    uint64_t raw_start_max, last_barrier_stamp, last_barrier_fragment;
+    bool has_barrier_fragment;
+    bool store_zero, first_store_seen;
+    life_read_group latest_read, previous_read;
+    pgwt_waits_optional read_barrier, loss_end;
+    life_tape observations;
+    char *scratch_path;
+    size_t scratch_bytes;
+};
+struct pgwt_life {
+    pgwt_waits_machine *waits;
+    life_tape accounting;
+    struct pgwt_life *origin;
+    size_t leases;
+    void *cumulative, *trailing;
+    life_file numerical;
+};
+static int life_init_live(pgwt_life *);
+static int life_advance_live(pgwt_life *, const pgwt_life *);
+static life_tape *life_accounting(const pgwt_life *life)
+{
+    return (life_tape *)&life->accounting;
+}
+/* Session-only manifests contain native values and file offsets, never
+ * pointers. The retained control tail has no pointer-bearing fields. */
+static int machine_manifest(pgwt_waits_machine *m)
+{
+    pgwt_waits_machine *origin = m->origin ? m->origin : m;
+    struct {
+        uint64_t magic, raw_count, positive_count, observation_count;
+        uint64_t observations, raw, sequence, ranks, qids;
+        pgwt_waits_input input;
+        pgwt_life_cut cut;
+        unsigned char control[offsetof(pgwt_waits_machine, observations) -
+                              offsetof(pgwt_waits_machine, open_store_start)];
+    } manifest;
+    memset(&manifest, 0, sizeof(manifest));
+    manifest.magic = UINT64_C(0x5047575447454e31);
+    manifest.raw_count = m->raw_count;
+    manifest.positive_count = m->positive_count;
+    manifest.observation_count = m->observation_count;
+    manifest.observations = m->observation_root;
+    manifest.raw = m->raw_root;
+    manifest.sequence = m->sequence_root;
+    manifest.ranks = m->observation_ranks;
+    manifest.qids = m->qid_ranks;
+    manifest.input = m->input;
+    manifest.input.source_token = NULL;
+    manifest.cut = m->cut;
+    memcpy(manifest.control, &m->open_store_start, sizeof(manifest.control));
+    m->generation_offset = origin->generations.length;
+    LTRY(file_seek(&origin->generations, m->generation_offset));
+    LTRY(file_write(&origin->generations, &manifest, sizeof(manifest)));
+    return file_flush(&origin->generations);
+}
+static bool config_ok(const pgwt_life_config *c)
+{
+    return c && c->memory.alloc && c->memory.release && c->scratch_dir && *c->scratch_dir &&
+        (!c->fan_in || c->fan_in >= 2);
+}
+static bool input_ok(const pgwt_waits_input *in)
+{
+    return in && in->upstream >= PGWT_STREAM_VALID && in->upstream < PGWT_STREAM_INTERNAL_ERROR &&
+        (in->upstream != PGWT_STREAM_VALID || !in->has_lifetime || (in->pid && in->source_token));
+}
+int pgwt_waits_machine_close(pgwt_waits_machine *m)
+{
+    if (!m) return 0;
+    if (m->origin) {
+        pgwt_waits_machine *origin = m->origin;
+        pgwt_waits_memory memory = m->config.memory;
+        memory.release(memory.ctx, m, sizeof(*m) + LIFE_FIXED);
+        return pgwt_waits_machine_close(origin);
+    }
+    if (--m->leases) return 0;
+    pgwt_waits_memory memory = m->config.memory;
+    int rc = tape_close(&m->observations);
+    int second = file_close(&m->raw);
+    if (!rc) rc = second;
+    second = file_close(&m->sequence);
+    if (!rc) rc = second;
+    second = file_close(&m->ordinals);
+    if (!rc) rc = second;
+    second = file_close(&m->hook4);
+    if (!rc) rc = second;
+    second = file_close(&m->nodes);
+    if (!rc) rc = second;
+    second = file_close(&m->source_roots);
+    if (!rc) rc = second;
+    second = file_close(&m->future_observations);
+    if (!rc) rc = second;
+    second = file_close(&m->future_raw);
+    if (!rc) rc = second;
+    second = file_close(&m->generations);
+    if (!rc) rc = second;
+    if (m->scratch_path) memory.release(memory.ctx, m->scratch_path, m->scratch_bytes);
+    memory.release(memory.ctx, m, sizeof(*m) + LIFE_FIXED);
+    return rc;
+}
+int pgwt_waits_machine_open(const pgwt_life_config *c, const pgwt_waits_input *in,
+                            pgwt_waits_machine **out)
+{
+    if (!out) return -4;
+    *out = NULL;
+    if (!config_ok(c) || !input_ok(in)) return -4;
+    pgwt_waits_machine *m = NULL;
+    LTRY(lalloc(c->memory, sizeof(*m) + LIFE_FIXED, (void **)&m));
+    memset(m, 0, sizeof(*m));
+    m->config = *c;
+    m->leases = 1;
+    m->input = *in;
+    m->cut.W = in->stop;
+    m->cut.b = in->exit_stamp.present && in->exit_stamp.value < in->stop ? in->exit_stamp.value : in->stop;
+    m->cut.exit_stamp = in->exit_stamp;
+    m->cut.finished = true;
+    size_t n = strlen(c->scratch_dir);
+    PGWT_LIFE_WORK(L_CONTROL, n + 1);
+    int rc = n == SIZE_MAX ? -4 : lalloc(c->memory, n + 1, (void **)&m->scratch_path);
+    if (!rc) {
+        m->scratch_bytes = n + 1;
+        memcpy(m->scratch_path, c->scratch_dir, n + 1);
+        m->config.scratch_dir = m->scratch_path;
+        rc = file_open(&m->raw, &m->config);
+    }
+    if (!rc) rc = file_open(&m->sequence, &m->config);
+    if (!rc) rc = file_open(&m->ordinals, &m->config);
+    if (!rc) rc = file_open(&m->hook4, &m->config);
+    if (!rc) rc = file_open(&m->nodes, &m->config);
+    if (!rc) rc = file_open(&m->source_roots, &m->config);
+    if (!rc) rc = file_open(&m->future_observations, &m->config);
+    if (!rc) rc = file_open(&m->future_raw, &m->config);
+    if (!rc) rc = file_open(&m->generations, &m->config);
+    if (!rc) {
+        unsigned char reserved[64] = {0};
+        rc = file_write(&m->nodes, reserved, sizeof(reserved));
+    }
+    if (!rc) rc = tape_open(&m->observations, &m->config, in->source_token);
+    if (!rc) {
+        life_raw_manifest manifest;
+        memset(&manifest, 0, sizeof(manifest));
+        manifest.magic = UINT64_C(0x5047575452415731);
+        manifest.input = *in;
+        manifest.input.source_token = NULL;
+        manifest.cut = m->cut;
+        rc = file_write(&m->raw, &manifest, sizeof(manifest));
+    }
+    if (!rc) rc = tape_seal(&m->observations);
+    if (!rc) m->observation_count = m->observations.manifest.counts[PGWT_A_OBSERVATION];
+    if (!rc) rc = machine_manifest(m);
+    if (rc) {
+        (void)pgwt_waits_machine_close(m);
+        return rc;
+    }
+    *out = m;
+    return 0;
+}
+/* Immutable AVL nodes in the session append log. Generations retain roots,
+ * rather than predecessor handles or resident per-record offset arrays. */
+typedef struct {
+    uint64_t key, value, left, right, count;
+    uint32_t height, reserved;
+    uint64_t start, end, maximum;
+} life_node;
+_Static_assert(sizeof(life_node) == 72, "fixed-width session index node");
+static pgwt_waits_machine *machine_origin(pgwt_waits_machine *m)
+{
+    return m->origin ? m->origin : m;
+}
+static int node_read(pgwt_waits_machine *m, uint64_t root, life_node *node)
+{
+    memset(node, 0, sizeof(*node));
+    if (!root) return 0;
+    PGWT_LIFE_WORK(L_SEEK, 1);
+    LTRY(file_seek(&m->nodes, root));
+    return file_read(&m->nodes, node, sizeof(*node));
+}
+static int node_write(pgwt_waits_machine *m, const life_node *node, uint64_t *root)
+{
+    *root = m->nodes.length;
+    LTRY(file_seek(&m->nodes, *root));
+    return file_write(&m->nodes, node, sizeof(*node));
+}
+static int node_make(pgwt_waits_machine *m, uint64_t key, uint64_t value,
+                       uint64_t left, uint64_t right, uint64_t start, uint64_t end, uint64_t *root)
+{
+    life_node a, b;
+    LTRY(node_read(m, left, &a));
+    LTRY(node_read(m, right, &b));
+    if (a.count == UINT64_MAX || b.count > UINT64_MAX - a.count - 1) return -4;
+    uint32_t height = a.height > b.height ? a.height : b.height;
+    if (height >= 64) return -4;
+    life_node out;
+    memset(&out, 0, sizeof(out));
+    out.key = key;
+    out.value = value;
+    out.left = left;
+    out.right = right;
+    out.count = a.count + b.count + 1;
+    out.height = height + 1;
+    out.start = start;
+    out.end = out.maximum = end;
+    if (a.maximum > out.maximum) out.maximum = a.maximum;
+    if (b.maximum > out.maximum) out.maximum = b.maximum;
+    return node_write(m, &out, root);
+}
+static int node_balance(pgwt_waits_machine *m, uint64_t key, uint64_t value,
+                          uint64_t left, uint64_t right, uint64_t start, uint64_t end, uint64_t *root)
+{
+    life_node a, b;
+    LTRY(node_read(m, left, &a));
+    LTRY(node_read(m, right, &b));
+    if (a.height > b.height + 1) {
+        life_node al, ar;
+        LTRY(node_read(m, a.left, &al));
+        LTRY(node_read(m, a.right, &ar));
+        uint64_t lower, upper;
+        if (al.height >= ar.height) {
+            LTRY(node_make(m, key, value, a.right, right, start, end, &lower));
+            return node_make(m, a.key, a.value, a.left, lower, a.start, a.end, root);
+        }
+        LTRY(node_make(m, a.key, a.value, a.left, ar.left, a.start, a.end, &lower));
+        LTRY(node_make(m, key, value, ar.right, right, start, end, &upper));
+        return node_make(m, ar.key, ar.value, lower, upper, ar.start, ar.end, root);
+    }
+    if (b.height > a.height + 1) {
+        life_node bl, br;
+        LTRY(node_read(m, b.left, &bl));
+        LTRY(node_read(m, b.right, &br));
+        uint64_t lower, upper;
+        if (br.height >= bl.height) {
+            LTRY(node_make(m, key, value, left, b.left, start, end, &lower));
+            return node_make(m, b.key, b.value, lower, b.right, b.start, b.end, root);
+        }
+        LTRY(node_make(m, key, value, left, bl.left, start, end, &lower));
+        LTRY(node_make(m, b.key, b.value, bl.right, b.right, b.start, b.end, &upper));
+        return node_make(m, bl.key, bl.value, lower, upper, bl.start, bl.end, root);
+    }
+    return node_make(m, key, value, left, right, start, end, root);
+}
+static int node_insert_span(pgwt_waits_machine *m, uint64_t old, uint64_t key, uint64_t value,
+                              uint64_t start, uint64_t end, uint64_t *root)
+{
+    PGWT_LIFE_WORK(L_CONTROL, 1);
+    if (!old) return node_make(m, key, value, 0, 0, start, end, root);
+    life_node n;
+    LTRY(node_read(m, old, &n));
+    if (key == n.key) {
+        if (value == n.value && start == n.start && end == n.end) {
+            *root = old;
+            return 0;
+        }
+        return node_make(m, key, value, n.left, n.right, start, end, root);
+    }
+    uint64_t child;
+    if (key < n.key) {
+        LTRY(node_insert_span(m, n.left, key, value, start, end, &child));
+        if (child == n.left) {
+            *root = old;
+            return 0;
+        }
+        return node_balance(m, n.key, n.value, child, n.right, n.start, n.end, root);
+    }
+    LTRY(node_insert_span(m, n.right, key, value, start, end, &child));
+    if (child == n.right) {
+        *root = old;
+        return 0;
+    }
+    return node_balance(m, n.key, n.value, n.left, child, n.start, n.end, root);
+}
+static int node_insert(pgwt_waits_machine *m, uint64_t old, uint64_t key, uint64_t value, uint64_t *root)
+{
+    return node_insert_span(m, old, key, value, 0, 0, root);
+}
+static int node_find(pgwt_waits_machine *m, uint64_t root, uint64_t key, uint64_t *value, bool *found)
+{
+    *found = false;
+    while (root) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        life_node node;
+        LTRY(node_read(m, root, &node));
+        if (key == node.key) {
+            *value = node.value;
+            *found = true;
+            return 0;
+        }
+        root = key < node.key ? node.left : node.right;
+    }
+    return 0;
+}
+typedef struct {
+    const pgwt_waits_sources *source;
+    uint64_t offset;
+    size_t position, count;
+    uint32_t buffer[256], previous;
+    bool has_previous;
+} source_builder;
+static int source_next(source_builder *reader, uint32_t *value)
+{
+    if (reader->position == reader->count) {
+        reader->position = 0;
+        reader->count = 0;
+        LTRY(reader->source->read(reader->source->ctx, reader->offset, reader->buffer, 256, &reader->count));
+        if (!reader->count || reader->count > 256 || reader->count > reader->source->count - reader->offset) return -4;
+        reader->offset += reader->count;
+    }
+    *value = reader->buffer[reader->position++];
+    PGWT_LIFE_WORK(L_SOURCE, 1);
+    if (!*value || (reader->has_previous && *value <= reader->previous)) return -4;
+    reader->previous = *value;
+    reader->has_previous = true;
+    return 0;
+}
+static int source_build(pgwt_waits_machine *m, source_builder *reader, uint64_t count,
+                          uint64_t *root, uint32_t *height)
+{
+    if (!count) {
+        *root = 0;
+        *height = 0;
+        return 0;
+    }
+    PGWT_LIFE_WORK(L_CONTROL, 1);
+    uint64_t left, right;
+    uint32_t lh, rh, value;
+    LTRY(source_build(m, reader, count / 2, &left, &lh));
+    LTRY(source_next(reader, &value));
+    LTRY(source_build(m, reader, count - count / 2 - 1, &right, &rh));
+    life_node node;
+    memset(&node, 0, sizeof(node));
+    node.key = node.value = value;
+    node.left = left;
+    node.right = right;
+    node.count = count;
+    node.height = (lh > rh ? lh : rh) + 1;
+    *height = node.height;
+    return node_write(m, &node, root);
+}
+typedef struct { pgwt_waits_machine *origin; uint64_t root, count; } graph_sources;
+static int source_range(pgwt_waits_machine *m, uint64_t root, uint64_t index,
+                          uint32_t *out, size_t capacity, size_t *written)
+{
+    if (!root || !capacity) return 0;
+    PGWT_LIFE_WORK(L_CONTROL, 1);
+    life_node node, left;
+    LTRY(node_read(m, root, &node));
+    LTRY(node_read(m, node.left, &left));
+    if (index < left.count) {
+        LTRY(source_range(m, node.left, index, out, capacity, written));
+        size_t used = *written;
+        if (used == capacity) return 0;
+        out += used;
+        capacity -= used;
+        index = left.count;
+    }
+    if (index == left.count && capacity) {
+        if (node.key > UINT32_MAX) return -3;
+        *out++ = (uint32_t)node.key;
+        ++*written;
+        --capacity;
+        PGWT_LIFE_WORK(L_SOURCE, 1);
+        ++index;
+    }
+    if (capacity && index > left.count) {
+        size_t got = 0;
+        LTRY(source_range(m, node.right, index - left.count - 1, out, capacity, &got));
+        *written += got;
+    }
+    return 0;
+}
+static int graph_read(void *ctx, uint64_t index, uint32_t *out, size_t capacity, size_t *got)
+{
+    graph_sources *g = ctx;
+    if (!got || index > g->count || (capacity && !out)) return -4;
+    *got = 0;
+    if (g->count - index < capacity) capacity = (size_t)(g->count - index);
+    return source_range(g->origin, g->root, index, out, capacity, got);
+}
+static int machine_base_root(pgwt_waits_machine *m, uint64_t index, uint64_t *root)
+{
+    uint64_t offset;
+    LTRY(offset_at(0, index, sizeof(*root), &offset));
+    LTRY(file_seek(&m->source_roots, offset));
+    return file_read(&m->source_roots, root, sizeof(*root));
+}
+
+static int raw_rewind(void *ctx)
+{
+    pgwt_waits_machine *m = ctx;
+    m->raw_index = 0;
+    return 0;
+}
+static int raw_next(void *ctx, pgwt_stream_record *record, uint64_t *ordinal, bool *eof)
+{
+    pgwt_waits_machine *m = ctx;
+    if (m->raw_index == m->raw_count) {
+        *eof = true;
+        return 0;
+    }
+    uint64_t offset;
+    pgwt_waits_machine *origin = machine_origin(m);
+    life_file *file = &origin->raw;
+    if (m->origin && m->raw_index >= origin->raw_count) {
+        bool found;
+        LTRY(node_find(origin, m->raw_root, m->raw_index, &offset, &found));
+        if (!found) return -3;
+        file = &origin->future_raw;
+    } else LTRY(offset_at(sizeof(life_raw_manifest), m->raw_index, sizeof(life_raw), &offset));
+    LTRY(file_seek(file, offset));
+    life_raw r;
+    LTRY(file_read(file, &r, sizeof(r)));
+    PGWT_LIFE_WORK(L_RAW, 1);
+    *record = r.record;
+    *ordinal = r.ordinal;
+    ++m->raw_index;
+    *eof = false;
+    return 0;
+}
+static bool raw_less(life_raw a, life_raw b)
+{
+    PGWT_LIFE_WORK(L_CONTROL, 1);
+    return a.ordinal < b.ordinal;
+}
+static void raw_sift(life_raw *v, size_t root, size_t n)
+{
+    while (root < n / 2) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        size_t child = root * 2 + 1;
+        if (child + 1 < n && raw_less(v[child], v[child + 1])) ++child;
+        if (!raw_less(v[root], v[child])) break;
+        life_raw copy = v[root];
+        v[root] = v[child];
+        v[child] = copy;
+        root = child;
+    }
+}
+static int raw_ordinal_index(pgwt_waits_machine *m)
+{
+    if (!m->raw_count) return 0;
+    if (m->raw_count > SIZE_MAX / sizeof(life_raw)) return -4;
+    size_t n = (size_t)m->raw_count;
+    life_raw *v = NULL;
+    LTRY(lalloc(m->config.memory, n * sizeof(*v), (void **)&v));
+    int rc = file_seek(&m->raw, sizeof(life_raw_manifest));
+    if (!rc) rc = file_read(&m->raw, v, n * sizeof(*v));
+    bool ordered = true;
+    for (size_t i = 1; i < n && !rc; ++i) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        if (raw_less(v[i], v[i - 1])) {
+            ordered = false;
+            break;
+        }
+    }
+    if (!rc && !ordered) {
+        for (size_t i = n / 2; i--;) raw_sift(v, i, n);
+        for (size_t end = n; --end;) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            life_raw copy = v[0];
+            v[0] = v[end];
+            v[end] = copy;
+            raw_sift(v, 0, end);
+        }
+    }
+    for (size_t i = 1; i < n && !rc; ++i) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        if (v[i].ordinal == v[i - 1].ordinal) rc = -4;
+    }
+    if (!rc) rc = file_write(&m->ordinals, v, n * sizeof(*v));
+    if (!rc) rc = file_flush(&m->ordinals);
+    m->config.memory.release(m->config.memory.ctx, v, n * sizeof(*v));
+    return rc;
+}
+static int waits_emit(void *ctx, pgwt_waits_action action, const pgwt_waits_observation *o)
+{
+    pgwt_waits_machine *m = ctx;
+    life_tape *t = &m->observations;
+    if (action != PGWT_WAITS_UPSERT) return -4;
+    pgwt_a_item item;
+    memset(&item, 0, sizeof(item));
+    item.tag = PGWT_A_OBSERVATION;
+    item.id = t->manifest.counts[PGWT_A_OBSERVATION];
+    item.value.observation = *o;
+    source_builder reader;
+    memset(&reader, 0, sizeof(reader));
+    reader.source = &o->source_seqs;
+    uint64_t root;
+    uint32_t height;
+    LTRY(source_build(m, &reader, o->source_seqs.count, &root, &height));
+    LTRY(file_write(&m->source_roots, &root, sizeof(root)));
+    if (m->pending_id.present && m->pending_id.value == o->id) {
+        m->pending_episode = o->episode;
+        m->pending_word = (pgwt_a_word){!o->word_unknown, o->word};
+        m->pending_kernel = !strcmp(o->ownership, "kernel");
+    }
+    if (!strcmp(o->timing_source, "store_probe") && !strcmp(o->end_status, "unknown_at_stop")) {
+        m->open_store_start = (pgwt_waits_optional){true, o->observed_at};
+        m->open_store_word = (pgwt_a_word){!o->word_unknown, o->word};
+        m->open_store_id = o->id;
+        for (size_t i = 0; i < o->note_count; ++i) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            if (!strcmp(o->notes[i], "store_call_overlap")) m->open_store_conflict = true;
+        }
+    }
+    return tape_emit(t, &item);
+}
+static bool cut_ok(const pgwt_life_cut *cut)
+{
+    if (!cut) return false;
+    uint64_t b = cut->exit_stamp.present && cut->exit_stamp.value < cut->W ? cut->exit_stamp.value : cut->W;
+    return cut->b == b && (!cut->h.present || cut->h.value <= cut->b);
+}
+static bool record_transparent(const pgwt_stream_record *r)
+{
+    unsigned hook = r->val & 255;
+    return r->kind == 60 && (hook == 1 || hook == 2 || hook == 5 || hook == 6);
+}
+static void retain_sequence(pgwt_waits_machine *m, const pgwt_stream_record *r)
+{
+    if (r->ts > m->raw_start_max) m->raw_start_max = r->ts;
+    if (!r->seq) return;
+    switch (r->kind) {
+    case 20:
+        m->pending_id = (pgwt_waits_optional){true, r->seq};
+        m->armed = false;
+        break;
+    case 30:
+        m->armed = m->pending_id.present;
+        break;
+    case 60:
+        if (record_transparent(r)) break;
+        m->pending_id.present = false;
+        m->armed = false;
+        break;
+    default:
+        m->pending_id.present = false;
+        m->armed = false;
+        break;
+    }
+    if (!record_transparent(r)) {
+        m->predecessor = *r;
+        m->has_predecessor = true;
+        m->retry_target = r->kind == 30 ? m->pending_id : (pgwt_waits_optional){false, 0};
+    }
+    if (m->last_count < 2) m->last_two[m->last_count++] = *r;
+    else {
+        m->last_two[0] = m->last_two[1];
+        m->last_two[1] = *r;
+    }
+}
+static bool machine_read_stamp(const pgwt_stream_record *r, uint64_t *stamp)
+{
+    if (r->kind == 2 || r->kind == 32 || (r->kind == 1 && !(r->flags & 64))) *stamp = r->ts;
+    else if ((r->kind == 20 || r->kind == 22) && !(r->flags & 256)) *stamp = r->flags & 128 ? r->end : r->ts;
+    else if ((r->kind == 53 || r->kind == 54 || r->kind == 66) && !(r->flags & 256)) *stamp = r->ts;
+    else if (r->kind == 62 || r->kind == 63) *stamp = r->end;
+    else return false;
+    return true;
+}
+static void keep_max(pgwt_waits_optional *out, uint64_t value)
+{
+    if (!out->present || value > out->value) *out = (pgwt_waits_optional){true, value};
+}
+static int retain_reads(pgwt_waits_machine *m, const pgwt_stream_record *r, bool indexed)
+{
+    if (r->kind == 61 || r->kind == 68) keep_max(&m->loss_end, r->end);
+    if ((r->kind == 60 && (r->val & 255) >= 1 && (r->val & 255) <= 5) || r->kind == 67 ||
+        ((r->kind == 20 || r->kind == 22 || r->kind == 53 || r->kind == 54 || r->kind == 66) &&
+         (r->flags & (128 | 256 | 512)))) keep_max(&m->read_barrier, r->ts);
+    if (r->kind == 1) m->first_store_seen = true;
+    if (m->first_store_seen) return 0;
+    uint64_t stamp;
+    if (!machine_read_stamp(r, &stamp)) return 0;
+    life_read_group *group = NULL;
+    if (!m->latest_read.present || stamp > m->latest_read.stamp) {
+        m->previous_read = m->latest_read;
+        memset(&m->latest_read, 0, sizeof(m->latest_read));
+        group = &m->latest_read;
+    } else if (stamp == m->latest_read.stamp) group = &m->latest_read;
+    else if (!m->previous_read.present || stamp > m->previous_read.stamp) {
+        memset(&m->previous_read, 0, sizeof(m->previous_read));
+        group = &m->previous_read;
+    } else if (stamp == m->previous_read.stamp) group = &m->previous_read;
+    if (!group) return 0;
+    if (!group->present) {
+        group->present = group->agrees = true;
+        group->stamp = stamp;
+        group->word = r->val;
+    } else if (group->word != r->val) group->agrees = false;
+    if (r->seq) {
+        if (group->source_count == UINT64_MAX) return -4;
+        ++group->source_count;
+        if (indexed) {
+            pgwt_waits_machine *origin = machine_origin(m);
+            LTRY(node_insert(origin, group->root, r->seq, r->seq, &group->root));
+        }
+    }
+    return 0;
+}
+typedef struct {
+    pgwt_waits_machine *machine;
+    uint64_t stamp, raw_index, delivered;
+} raw_read_group;
+static int raw_read_group_sources(void *ctx, uint64_t index, uint32_t *out, size_t capacity, size_t *got)
+{
+    raw_read_group *group = ctx;
+    *got = 0;
+    if (index != group->delivered) return -4;
+    while (*got < capacity && group->raw_index < group->machine->raw_count) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        uint64_t offset;
+        LTRY(offset_at(sizeof(life_raw_manifest), group->raw_index++, sizeof(life_raw), &offset));
+        life_raw raw;
+        LTRY(file_seek(&group->machine->raw, offset));
+        LTRY(file_read(&group->machine->raw, &raw, sizeof(raw)));
+        PGWT_LIFE_WORK(L_RAW, 1);
+        uint64_t stamp;
+        if (raw.record.seq && machine_read_stamp(&raw.record, &stamp) && stamp == group->stamp) out[(*got)++] = raw.record.seq;
+    }
+    group->delivered += *got;
+    return 0;
+}
+static int rebuild_read_group(pgwt_waits_machine *m, life_read_group *group)
+{
+    if (!group->present || !group->source_count) return 0;
+    raw_read_group raw = {m, group->stamp, 0, 0};
+    pgwt_waits_sources source = {group->source_count, &raw, raw_read_group_sources};
+    source_builder reader;
+    memset(&reader, 0, sizeof(reader));
+    reader.source = &source;
+    uint32_t height;
+    return source_build(m, &reader, source.count, &group->root, &height);
+}
+
+int pgwt_waits_machine_rebuild(const pgwt_life_config *c, const pgwt_waits_input *in,
+                               pgwt_waits_cursor *complete, const pgwt_life_cut *cut,
+                               pgwt_waits_machine **out)
+{
+    if (!out) return -4;
+    *out = NULL;
+    if (!cut_ok(cut) || !complete || !complete->rewind || !complete->next) return -4;
+    pgwt_waits_machine *m = NULL;
+    LTRY(pgwt_waits_machine_open(c, in, &m));
+    m->cut = *cut;
+    m->input.stop = cut->W;
+    m->input.exit_stamp = cut->exit_stamp;
+    int rc = complete->rewind(complete->ctx);
+    while (!rc) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        life_raw r;
+        memset(&r, 0, sizeof(r));
+        bool eof = false;
+        rc = complete->next(complete->ctx, &r.record, &r.ordinal, &eof);
+        if (rc || eof) break;
+        if (m->raw_count == UINT64_MAX || r.record.pid != in->pid) {
+            rc = -4;
+            break;
+        }
+        if (r.record.seq) {
+            if (r.record.seq != m->positive_count + 1) {
+                rc = -4;
+                break;
+            }
+            rc = file_write(&m->sequence, &m->raw_count, sizeof(m->raw_count));
+            if (!rc) ++m->positive_count;
+        }
+        if (!rc) rc = file_write(&m->raw, &r, sizeof(r));
+        if (!rc) ++m->raw_count;
+        if (!rc) retain_sequence(m, &r.record);
+        if (!rc) rc = retain_reads(m, &r.record, false);
+        if (!rc && r.record.kind == 60 && (r.record.val & 255) == 4) {
+            rc = file_write(&m->hook4, &r.record.ts, sizeof(r.record.ts));
+            if (!rc) ++m->hook4_count;
+        }
+    }
+    if (!rc) rc = file_flush(&m->raw);
+    if (!rc) {
+        life_raw_manifest manifest;
+        memset(&manifest, 0, sizeof(manifest));
+        manifest.magic = UINT64_C(0x5047575452415731);
+        manifest.count = m->raw_count;
+        manifest.positive_count = m->positive_count;
+        manifest.input = m->input;
+        manifest.input.source_token = NULL;
+        manifest.cut = *cut;
+        rc = file_seek(&m->raw, 0);
+        if (!rc) rc = file_write(&m->raw, &manifest, sizeof(manifest));
+        if (!rc) rc = file_flush(&m->raw);
+    }
+    if (!rc) rc = file_flush(&m->sequence);
+    m->observations.sealed = false;
+    /* Open sealed an empty tape; only its manifest has been written. */
+    if (!rc) rc = file_seek(&m->observations.data, sizeof(life_manifest));
+    pgwt_waits_cursor cursor = {m, raw_rewind, raw_next};
+    pgwt_waits_sink sink = {m, waits_emit};
+    pgwt_waits_result result;
+    if (!rc) rc = pgwt_waits_evaluate_retained(&m->input, &cursor, &m->config.memory, &sink, &result, &m->store_zero);
+    if (!rc && (result.verdict != in->upstream || result.source_token != in->source_token)) rc = -4;
+    if (!rc) rc = tape_seal(&m->observations);
+    if (!rc) rc = raw_ordinal_index(m);
+    if (!rc) m->observation_count = m->observations.manifest.counts[PGWT_A_OBSERVATION];
+    if (!rc && !m->first_store_seen) rc = rebuild_read_group(m, &m->latest_read);
+    if (!rc && !m->first_store_seen) rc = rebuild_read_group(m, &m->previous_read);
+    if (!rc) rc = file_flush(&m->hook4);
+    if (!rc) rc = file_flush(&m->nodes);
+    if (!rc) rc = file_flush(&m->source_roots);
+    if (!rc) rc = machine_manifest(m);
+    if (rc) {
+        (void)pgwt_waits_machine_close(m);
+        return rc;
+    }
+    *out = m;
+    return 0;
+}
+static int project_resumed(pgwt_waits_machine *, const pgwt_waits_sink *);
+int pgwt_waits_machine_project(const pgwt_waits_machine *machine, const pgwt_waits_sink *sink,
+                              pgwt_waits_result *result)
+{
+    if (!result) return -4;
+    *result = (pgwt_waits_result){PGWT_STREAM_INTERNAL_ERROR, NULL};
+    if (!machine || (sink && !sink->emit)) return -4;
+    /* Logical state is immutable; only bounded file caches/cursor scratch move. */
+    life_tape *t = (life_tape *)&machine->observations;
+    if (sink && machine->origin) {
+        LTRY(project_resumed((pgwt_waits_machine *)machine, sink));
+    } else if (sink) {
+        for (uint64_t i = 0; i < t->manifest.counts[PGWT_A_OBSERVATION]; ++i) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            pgwt_a_item item;
+            LTRY(tape_item(t, PGWT_A_OBSERVATION, i, &item));
+            LTRY(sink->emit(sink->ctx, PGWT_WAITS_UPSERT, &item.value.observation));
+        }
+    }
+    *result = (pgwt_waits_result){machine->input.upstream, machine->input.source_token};
+    return 0;
+}
+static int waits_replay(void *ctx, const pgwt_waits_sink *sink, pgwt_waits_result *result)
+{
+    return pgwt_waits_machine_project(ctx, sink, result);
+}
+static int life_prepare(pgwt_life *life)
+{
+    pgwt_waits_machine *m = life->waits;
+    pgwt_waits_cursor cursor = {m, raw_rewind, raw_next};
+    pgwt_a_waits feed = {m, waits_replay};
+    pgwt_a_sink sink = {&life->accounting, tape_emit};
+    pgwt_waits_result result;
+    LTRY(pgwt_accounting_prepare(&m->input, &cursor, &feed, &m->config.memory, &sink, &result));
+    if (result.verdict != m->input.upstream || result.source_token != m->input.source_token) return -4;
+    return tape_seal(&life->accounting);
+}
+int pgwt_life_close(pgwt_life *life)
+{
+    if (!life) return 0;
+    pgwt_waits_memory memory = life->waits->config.memory;
+    if (life->origin) {
+        pgwt_life *origin = life->origin;
+        if (life->trailing != life->cumulative) pgwt_accounting_live_close(life->trailing);
+        pgwt_accounting_live_close(life->cumulative);
+        int rc = file_close(&life->numerical);
+        int second = pgwt_waits_machine_close(life->waits);
+        if (!rc) rc = second;
+        memory.release(memory.ctx, life, sizeof(*life) + LIFE_FIXED);
+        second = pgwt_life_close(origin);
+        return rc ? rc : second;
+    }
+    if (--life->leases) return 0;
+    if (life->trailing != life->cumulative) pgwt_accounting_live_close(life->trailing);
+    pgwt_accounting_live_close(life->cumulative);
+    int rc = file_close(&life->numerical);
+    int second = tape_close(&life->accounting);
+    if (!rc) rc = second;
+    second = pgwt_waits_machine_close(life->waits);
+    if (!rc) rc = second;
+    memory.release(memory.ctx, life, sizeof(*life) + LIFE_FIXED);
+    return rc;
+}
+static int life_wrap(pgwt_waits_machine *m, pgwt_life **out)
+{
+    pgwt_life *life = NULL;
+    int rc = lalloc(m->config.memory, sizeof(*life) + LIFE_FIXED, (void **)&life);
+    if (rc) {
+        (void)pgwt_waits_machine_close(m);
+        return rc;
+    }
+    memset(life, 0, sizeof(*life));
+    life->waits = m;
+    life->leases = 1;
+    rc = tape_open(&life->accounting, &m->config, m->input.source_token);
+    if (!rc) rc = life_prepare(life);
+    if (!rc) rc = life_init_live(life);
+    if (rc) {
+        (void)pgwt_life_close(life);
+        return rc;
+    }
+    *out = life;
+    return 0;
+}
+int pgwt_life_open(const pgwt_life_config *c, const pgwt_waits_input *in, pgwt_life **out)
+{
+    if (!out) return -4;
+    *out = NULL;
+    pgwt_waits_machine *m = NULL;
+    LTRY(pgwt_waits_machine_open(c, in, &m));
+    return life_wrap(m, out);
+}
+int pgwt_life_rebuild(const pgwt_life *trusted, pgwt_waits_cursor *complete,
+                      const pgwt_life_cut *cut, pgwt_life **out)
+{
+    if (!out) return -4;
+    *out = NULL;
+    if (!trusted) return -4;
+    pgwt_waits_machine *m = NULL;
+    LTRY(pgwt_waits_machine_rebuild(&trusted->waits->config, &trusted->waits->input,
+                                   complete, cut, &m));
+    return life_wrap(m, out);
+}
+int pgwt_life_replay(const pgwt_life *life, const pgwt_a_sink *sink)
+{
+    if (!life || !sink || !sink->emit) return -4;
+    tape_cursor state = {life_accounting(life), 0, 0, false};
+    LTRY(tape_rewind(&state));
+    bool eof = false;
+    for (;;) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        pgwt_a_item item;
+        LTRY(tape_next(&state, &item, &eof));
+        if (eof) return 0;
+        LTRY(sink->emit(sink->ctx, &item));
+    }
+}
+
+/* The numerical cursor never reads observation/support tapes. Index probes
+ * are counted as seeks, including inspected-but-rejected entries and I/O. */
+static int index_read(life_tape *t, unsigned tag, uint64_t position, life_index *entry)
+{
+    if (t->base) {
+        LTRY(index_read(t->base, tag, position, entry));
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        bool extends = t->base_b == t->base_W && t->view_cut.b != t->base_b;
+        if (extends) {
+            if (tag == PGWT_A_SEGMENT || tag == PGWT_A_SUPPORT || tag == PGWT_A_MASK) {
+                if (entry->e == t->base_b) entry->e = t->view_cut.b;
+                if (entry->maximum == t->base_b) entry->maximum = t->view_cut.b;
+            } else if (tag == PGWT_A_BOUNDARY && entry->s == t->base_b) {
+                entry->s = entry->e = t->view_cut.b;
+            }
+        }
+        if (tag == PGWT_A_COUNT && entry->s == t->base_W) entry->s = t->view_cut.W;
+        return 0;
+    }
+    if (tag >= LIFE_TAGS || position >= t->manifest.counts[tag]) return -4;
+    uint64_t offset;
+    LTRY(offset_at(t->manifest.index_begin[tag], position, sizeof(*entry), &offset));
+    PGWT_LIFE_WORK(L_SEEK, 1);
+    LTRY(file_seek(&t->indexes, offset));
+    return file_read(&t->indexes, entry, sizeof(*entry));
+}
+static int index_lower(life_tape *t, unsigned tag, uint64_t stamp, bool ending, bool strict,
+                        uint64_t *position)
+{
+    uint64_t lo = 0, hi = t->manifest.counts[tag];
+    while (lo < hi) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        uint64_t mid = lo + (hi - lo) / 2;
+        life_index item;
+        LTRY(index_read(t, tag, mid, &item));
+        uint64_t value = ending ? item.e : item.s;
+        if (value < stamp || (strict && value == stamp)) lo = mid + 1;
+        else hi = mid;
+    }
+    *position = lo;
+    return 0;
+}
+int pgwt_life_resume(const pgwt_life *trusted, pgwt_waits_cursor *delta,
+                     const pgwt_life_cut *cut, pgwt_life **out, pgwt_life_step *step)
+{
+    if (out) *out = NULL;
+    if (step) *step = PGWT_LIFE_NEEDS_BATCH;
+    if (!trusted || !out || !step || !delta || !delta->rewind || !delta->next || !cut_ok(cut)) return -4;
+    const pgwt_life_cut *old = &trusted->waits->cut;
+    /* Accounting append is not yet served by this route. B receives the
+     * complete replacement input. Empty-input context changes keep h fixed. */
+    if (old->finished || cut->finished || cut->W < old->W ||
+        cut->exit_stamp.present != old->exit_stamp.present ||
+        (cut->exit_stamp.present && cut->exit_stamp.value != old->exit_stamp.value)) return 0;
+    bool moving = cut->W != old->W;
+    bool split_moving = old->Sc.present != cut->Sc.present ||
+        (old->Sc.present && old->Sc.value != cut->Sc.value);
+    if (old->h.present != cut->h.present || (old->h.present && old->h.value != cut->h.value) ||
+        (old->Sc.present && (!cut->Sc.present || cut->Sc.value < old->Sc.value))) return 0;
+    if (moving) {
+        /* Equality at the old stop can be a genuine finite endpoint in an
+         * ordinary batch input. Such a cut is outside the strict live premise;
+         * do not reinterpret a known loss end or selected exit as synthetic. */
+        if ((old->h.present && old->h.value >= old->W) ||
+            (!old->h.present && trusted->waits->positive_count) ||
+            (old->exit_stamp.present && old->exit_stamp.value >= old->W)) return 0;
+        life_tape *t = life_accounting(trusted);
+        for (uint64_t i = 0; i < t->manifest.counts[PGWT_A_QUALIFICATION]; ++i) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            pgwt_a_item item;
+            LTRY(tape_item(t, PGWT_A_QUALIFICATION, i, &item));
+            if (!strcmp(item.value.qualification, "EVIDENCE_AFTER_BOUNDARY")) return 0;
+        }
+        if (old->b == old->W && t->manifest.counts[PGWT_A_BOUNDARY]) {
+            pgwt_a_item boundary;
+            LTRY(tape_item(t, PGWT_A_BOUNDARY, t->manifest.counts[PGWT_A_BOUNDARY] - 1, &boundary));
+            if (boundary.value.boundary.stamp == old->W && (boundary.value.boundary.roles & (8u | 16u))) return 0;
+            if (!t->manifest.counts[PGWT_A_SEGMENT]) return 0;
+        }
+    }
+    LTRY(delta->rewind(delta->ctx));
+    pgwt_stream_record record;
+    uint64_t ordinal;
+    bool eof = false;
+    LTRY(delta->next(delta->ctx, &record, &ordinal, &eof));
+    PGWT_LIFE_WORK(L_CONTROL, 1);
+    if (!eof) return 0;
+    pgwt_life *origin = trusted->origin ? trusted->origin : (pgwt_life *)trusted;
+    if (origin->leases == SIZE_MAX) return -4;
+    pgwt_life *candidate = NULL;
+    pgwt_waits_memory memory = trusted->waits->config.memory;
+    LTRY(lalloc(memory, sizeof(*candidate) + LIFE_FIXED, (void **)&candidate));
+    memset(candidate, 0, sizeof(*candidate));
+    int rc = pgwt_waits_machine_resume(trusted->waits, delta, cut, &candidate->waits, step);
+    if (rc || *step == PGWT_LIFE_NEEDS_BATCH) {
+        memory.release(memory.ctx, candidate, sizeof(*candidate) + LIFE_FIXED);
+        return rc;
+    }
+    candidate->origin = origin;
+    ++origin->leases;
+    candidate->accounting.base = &origin->accounting;
+    candidate->accounting.manifest = origin->accounting.manifest;
+    candidate->accounting.sealed = true;
+    candidate->accounting.base_W = origin->waits->cut.W;
+    candidate->accounting.base_b = origin->waits->cut.b;
+    candidate->accounting.view_cut = *cut;
+    rc = moving || split_moving ? life_advance_live(candidate, trusted) : life_init_live(candidate);
+    if (rc) {
+        (void)pgwt_life_close(candidate);
+        *step = PGWT_LIFE_NEEDS_BATCH;
+        return rc;
+    }
+    *out = candidate;
+    return 0;
+}
+typedef struct {
+    life_tape *tape;
+    pgwt_a_window window;
+    uint64_t b, begin[2], end[2], position;
+    unsigned tag;
+    bool no_counts;
+} range_cursor;
+static int range_rewind(void *ctx)
+{
+    range_cursor *c = ctx;
+    c->tag = 0;
+    c->position = 0;
+    /* Disjoint positive segments are ordered by both endpoints. */
+    LTRY(index_lower(c->tape, PGWT_A_SEGMENT, c->window.l, true, true, &c->begin[0]));
+    LTRY(index_lower(c->tape, PGWT_A_SEGMENT, c->window.r, false, false, &c->end[0]));
+    c->begin[1] = c->end[1] = 0;
+    if (!c->no_counts) {
+        LTRY(index_lower(c->tape, PGWT_A_COUNT, c->window.l, false, false, &c->begin[1]));
+        LTRY(index_lower(c->tape, PGWT_A_COUNT, c->window.r, false, false, &c->end[1]));
+    }
+    if (!c->no_counts && c->b < c->window.r) {
+        uint64_t bound;
+        LTRY(index_lower(c->tape, PGWT_A_COUNT, c->b, false, true, &bound));
+        if (bound < c->end[1]) c->end[1] = bound;
+    }
+    return 0;
+}
+static int range_next(void *ctx, pgwt_a_item *item, bool *eof)
+{
+    range_cursor *c = ctx;
+    while (c->tag < LIFE_TAGS) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        if (c->tag > PGWT_A_LIFE && c->tag < PGWT_A_SEGMENT) {
+            c->tag = PGWT_A_SEGMENT;
+            c->position = c->begin[0];
+        }
+        uint64_t end = c->tape->manifest.counts[c->tag];
+        if (c->tag == PGWT_A_SEGMENT || c->tag == PGWT_A_COUNT) end = c->end[c->tag - PGWT_A_SEGMENT];
+        if (c->position < end) {
+            *eof = false;
+            uint64_t position = c->position++;
+            /* Count keys are (stamp,category,word,id). Stable IDs still
+             * address the complete original representation for replay. */
+            if (c->tag == PGWT_A_COUNT) {
+                life_index entry;
+                LTRY(index_read(c->tape, c->tag, position, &entry));
+                position = entry.id;
+            }
+            return tape_item(c->tape, c->tag, position, item);
+        }
+        ++c->tag;
+        c->position = c->tag == PGWT_A_COUNT ? c->begin[1] : 0;
+    }
+    *eof = true;
+    return 0;
+}
+
+typedef struct {
+    range_cursor range;
+    const pgwt_life *life;
+    const pgwt_life_cut *cut;
+    pgwt_a_item remainder;
+    bool pending;
+} live_cursor;
+static int live_rewind(void *ctx)
+{
+    live_cursor *c = ctx;
+    c->pending = false;
+    return range_rewind(&c->range);
+}
+static int live_pair(life_tape *t, uint64_t stamp, bool *present, bool *conflict,
+                      uint64_t *p, uint64_t *s)
+{
+    uint64_t begin, end;
+    LTRY(index_lower(t, PGWT_A_SNAPSHOT, stamp, false, false, &begin));
+    LTRY(index_lower(t, PGWT_A_SNAPSHOT, stamp, false, true, &end));
+    *present = begin != end;
+    *conflict = end - begin > 1;
+    *p = *s = 0;
+    if (begin != end) {
+        pgwt_a_item item;
+        LTRY(tape_item(t, PGWT_A_SNAPSHOT, begin, &item));
+        *p = item.value.snapshot.p;
+        *s = item.value.snapshot.s;
+    }
+    return 0;
+}
+static int live_next(void *ctx, pgwt_a_item *item, bool *eof)
+{
+    live_cursor *c = ctx;
+    pgwt_waits_machine *m = c->life->waits;
+    const pgwt_life_cut *cut = c->cut ? c->cut : &m->cut;
+    bool split = c->pending;
+    if (c->pending) {
+        *item = c->remainder;
+        c->pending = false;
+        *eof = false;
+    } else LTRY(range_next(&c->range, item, eof));
+    if (*eof) return 0;
+    PGWT_LIFE_WORK(L_CONTROL, 1);
+    bool closed = cut->exit_stamp.present && cut->exit_stamp.value <= cut->W;
+    if (item->tag == PGWT_A_COUNT) {
+        item->raw_ordinal.present = closed || (cut->h.present && item->value.count.stamp < cut->h.value);
+    } else if (item->tag == PGWT_A_SEGMENT) {
+        uint64_t s = item->value.segment.s, e = item->value.segment.e;
+        if (cut->h.present && s < cut->h.value && cut->h.value < e) {
+            c->remainder = *item;
+            c->remainder.value.segment.s = cut->h.value;
+            c->pending = true;
+            item->value.segment.e = e = cut->h.value;
+            split = true;
+        }
+        uint32_t bits = item->value.segment.reasons;
+        if (split) {
+            bool ap, ac, bp, bc;
+            uint64_t p0, s0, p1, s1;
+            LTRY(live_pair(c->range.tape, s, &ap, &ac, &p0, &s0));
+            LTRY(live_pair(c->range.tape, e, &bp, &bc, &p1, &s1));
+            bits = (bits & 3u) | pgwt_accounting_live_arithmetic(ap, ac, p0, s0, bp, bc, p1, s1,
+                e - s, &item->value.segment.cpu, &item->value.segment.rq, &item->value.segment.asleep);
+        }
+        bool pending = false;
+        if (strcmp(item->value.segment.row.class_name, "uncovered")) {
+            if (m->open_store_start.present && m->open_store_start.value <= s && e <= cut->b) {
+                item->value.segment.row = (pgwt_a_row){"pending", "OPEN_STORE_FRAGMENT", m->open_store_word};
+                pending = true;
+            } else if (!closed && (!cut->h.present || s >= cut->h.value)) {
+                item->value.segment.row = (pgwt_a_row){"pending", "NO_RECORD_SINCE_H", {false, 0}};
+                pending = true;
+            }
+        }
+        if (pending) bits |= 1u << 11;
+        if (!closed && (!cut->h.present || e >= cut->h.value)) bits |= 1u << 10;
+        if (!cut->Sc.present || e >= cut->Sc.value) bits |= 1u << 12;
+        if (closed || (!pending && cut->h.present && e <= cut->h.value)) bits |= 1u << 13;
+        item->value.segment.reasons = bits;
+    }
+    return 0;
+}
+static void live_cursor_init(live_cursor *c, const pgwt_life *life, pgwt_a_window window)
+{
+    memset(c, 0, sizeof(*c));
+    c->life = life;
+    c->range.tape = life_accounting(life);
+    c->range.window = window;
+    c->range.b = life->waits->cut.b;
+}
+static bool same_live_cut(const pgwt_life_cut *a, const pgwt_life_cut *b)
+{
+    return a->W == b->W && a->b == b->b && a->h.present == b->h.present &&
+        (!a->h.present || a->h.value == b->h.value) && a->Sc.present == b->Sc.present &&
+        (!a->Sc.present || a->Sc.value == b->Sc.value);
+}
+static int live_checkpoint_write(void *ctx, const unsigned char *bytes, size_t n)
+{
+    return file_write(ctx, bytes, n);
+}
+static int life_checkpoint_live(pgwt_life *life)
+{
+    pgwt_waits_machine *m = life->waits;
+    LTRY(file_open(&life->numerical, &m->config));
+    LTRY(file_write(&life->numerical, &m->cut, sizeof(m->cut)));
+    pgwt_a_json bytes = {&life->numerical, live_checkpoint_write};
+    LTRY(pgwt_accounting_live_checkpoint(life->cumulative, &bytes));
+    LTRY(pgwt_accounting_live_checkpoint(life->trailing, &bytes));
+    return file_flush(&life->numerical);
+}
+static int life_init_live(pgwt_life *life)
+{
+    pgwt_waits_machine *m = life->waits;
+    if (m->cut.finished || !m->cut.W || m->input.upstream != PGWT_STREAM_VALID || !m->input.has_lifetime) return 0;
+    if (life->origin && same_live_cut(&m->cut, &life->origin->waits->cut)) return 0;
+    live_cursor state;
+    pgwt_a_window window = {true, 0, m->cut.W};
+    live_cursor_init(&state, life, window);
+    pgwt_a_cursor cursor = {&state, live_rewind, live_next};
+    LTRY(pgwt_accounting_live_build(&cursor, window, &m->config.memory, &life->cumulative));
+    if (m->cut.W <= UINT64_C(60000000000)) {
+        life->trailing = life->cumulative;
+    } else {
+        window.l = m->cut.W - UINT64_C(60000000000);
+        live_cursor_init(&state, life, window);
+        LTRY(pgwt_accounting_live_build(&cursor, window, &m->config.memory, &life->trailing));
+    }
+    return life_checkpoint_live(life);
+}
+static int life_adjust_region(void *statistics, const pgwt_life *life, pgwt_a_window region,
+                               pgwt_a_window clip, bool insert, bool segments_only,
+                               const pgwt_life_cut *cut)
+{
+    live_cursor state;
+    live_cursor_init(&state, life, region);
+    state.range.no_counts = segments_only;
+    state.cut = cut;
+    pgwt_a_cursor cursor = {&state, live_rewind, live_next};
+    return pgwt_accounting_live_adjust(statistics, &cursor, clip, insert);
+}
+static int life_adjust_split_region(pgwt_life *life, const pgwt_life_cut *old,
+                                     pgwt_a_window region)
+{
+    pgwt_life_cut before = life->waits->cut;
+    before.Sc = old->Sc;
+    for (unsigned mode = 0; mode < 2; ++mode) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        if (mode && life->trailing == life->cumulative) break;
+        uint64_t W = life->waits->cut.W;
+        pgwt_a_window window = {true, 0, W};
+        if (mode && W > UINT64_C(60000000000)) window.l = W - UINT64_C(60000000000);
+        pgwt_a_window intersection = region;
+        if (intersection.l < window.l) intersection.l = window.l;
+        if (intersection.r > window.r) intersection.r = window.r;
+        if (intersection.l >= intersection.r) continue;
+        void *statistics = mode ? life->trailing : life->cumulative;
+        LTRY(life_adjust_region(statistics, life, intersection, window, false, true, &before));
+        LTRY(life_adjust_region(statistics, life, intersection, window, true, true, NULL));
+    }
+    return 0;
+}
+static int life_advance_split(pgwt_life *life, const pgwt_life_cut *old)
+{
+    const pgwt_life_cut *cut = &life->waits->cut;
+    if (old->Sc.present == cut->Sc.present && (!old->Sc.present || old->Sc.value == cut->Sc.value)) return 0;
+    life_tape *t = life_accounting(life);
+    uint64_t begin = 0, end;
+    if (old->Sc.present) LTRY(index_lower(t, PGWT_A_SEGMENT, old->Sc.value, true, false, &begin));
+    LTRY(index_lower(t, PGWT_A_SEGMENT, cut->Sc.value, true, false, &end));
+    if (begin < end) {
+        pgwt_a_item first, last;
+        LTRY(tape_item(t, PGWT_A_SEGMENT, begin, &first));
+        LTRY(tape_item(t, PGWT_A_SEGMENT, end - 1, &last));
+        pgwt_a_window region = {true, first.value.segment.s, last.value.segment.e};
+        LTRY(life_adjust_split_region(life, old, region));
+    }
+    /* A transient h can split one original segment; its first piece has a
+     * different end from the stamp-indexed original. No pair is invented. */
+    if (cut->h.present && (!old->Sc.present || old->Sc.value <= cut->h.value) &&
+        cut->h.value < cut->Sc.value) {
+        uint64_t position;
+        LTRY(index_lower(t, PGWT_A_SEGMENT, cut->h.value, true, true, &position));
+        if (position < t->manifest.counts[PGWT_A_SEGMENT] && !(begin <= position && position < end)) {
+            pgwt_a_item item;
+            LTRY(tape_item(t, PGWT_A_SEGMENT, position, &item));
+            if (item.value.segment.s < cut->h.value && cut->h.value < item.value.segment.e) {
+                pgwt_a_window region = {true, item.value.segment.s, item.value.segment.e};
+                LTRY(life_adjust_split_region(life, old, region));
+            }
+        }
+    }
+    return 0;
+}
+static int life_advance_live(pgwt_life *life, const pgwt_life *trusted)
+{
+    const pgwt_life *cache = trusted;
+    if (!cache->cumulative && cache->origin && same_live_cut(&cache->waits->cut, &cache->origin->waits->cut)) cache = cache->origin;
+    if (!cache->cumulative) return life_init_live(life);
+    uint64_t oldW = trusted->waits->cut.W, W = life->waits->cut.W;
+    pgwt_life_cut intermediate = life->waits->cut;
+    intermediate.Sc = trusted->waits->cut.Sc;
+    life_tape *old = life_accounting(trusted);
+    pgwt_waits_optional tail = {false, 0};
+    if (old->manifest.counts[PGWT_A_SEGMENT]) {
+        pgwt_a_item item;
+        LTRY(tape_item(old, PGWT_A_SEGMENT, old->manifest.counts[PGWT_A_SEGMENT] - 1, &item));
+        tail = (pgwt_waits_optional){true, item.value.segment.s};
+    }
+    pgwt_a_item context;
+    LTRY(tape_item(life_accounting(life), PGWT_A_LIFE, 0, &context));
+    for (unsigned mode = 0; mode < 2; ++mode) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        if (mode && W <= UINT64_C(60000000000)) {
+            life->trailing = life->cumulative;
+            break;
+        }
+        pgwt_a_window before = {true, 0, oldW}, after = {true, 0, W};
+        void *source = cache->cumulative;
+        void **destination = &life->cumulative;
+        if (mode) {
+            if (oldW > UINT64_C(60000000000)) before.l = oldW - UINT64_C(60000000000);
+            after.l = W - UINT64_C(60000000000);
+            source = cache->trailing;
+            destination = &life->trailing;
+        }
+        LTRY(pgwt_accounting_live_clone(source, after, &life->waits->config.memory, destination));
+        LTRY(pgwt_accounting_live_context(*destination, &context));
+        bool tail_handled = false;
+        if (before.l < after.l) {
+            pgwt_a_window region = {true, before.l, after.l};
+            LTRY(life_adjust_region(*destination, trusted, region, before, false, false, NULL));
+            LTRY(life_adjust_region(*destination, life, region, after, true, false, &intermediate));
+            tail_handled = tail.present && after.l > tail.value;
+        }
+        if (W != oldW && tail.present && !tail_handled) {
+            pgwt_a_window region = {true, tail.value, W};
+            LTRY(life_adjust_region(*destination, trusted, region, before, false, true, NULL));
+            LTRY(life_adjust_region(*destination, life, region, after, true, true, &intermediate));
+        }
+    }
+    LTRY(life_advance_split(life, &trusted->waits->cut));
+    return life_checkpoint_live(life);
+}
+int pgwt_life_live_project(const pgwt_life *life, const pgwt_life_query *q,
+                           const pgwt_a_json *summary, const pgwt_a_json *segments)
+{
+    if (!life || !q || !summary || !summary->write || (segments && !segments->write) ||
+        !q->window.valid || q->window.l >= q->window.r || life->waits->cut.finished ||
+        life->waits->input.upstream != PGWT_STREAM_VALID || !life->waits->input.has_lifetime ||
+        !q->wake.state || (strcmp(q->wake.state, "absent") && strcmp(q->wake.state, "multiple") &&
+        strcmp(q->wake.state, "zero") && strcmp(q->wake.state, "positive"))) return -4;
+    const pgwt_life *cached = life;
+    if (!life->cumulative && life->origin && same_live_cut(&life->waits->cut, &life->origin->waits->cut)) cached = life->origin;
+    void *state = NULL, *temporary = NULL;
+    uint64_t W = life->waits->cut.W;
+    if (q->window.r == W) {
+        if (!q->window.l) state = cached->cumulative;
+        else if (W > UINT64_C(60000000000) && q->window.l == W - UINT64_C(60000000000)) state = cached->trailing;
+    }
+    live_cursor numeric;
+    live_cursor_init(&numeric, life, q->window);
+    pgwt_a_cursor cursor = {&numeric, live_rewind, live_next};
+    pgwt_waits_memory memory = life->waits->config.memory;
+    int rc = 0;
+    if (!state) {
+        rc = pgwt_accounting_live_build(&cursor, q->window, &memory, &temporary);
+        state = temporary;
+    }
+    if (!rc) rc = pgwt_accounting_live_render(state, &q->wake, summary);
+    if (!rc && segments) rc = pgwt_accounting_live_segments(&cursor, q->window, &q->wake, &memory, segments);
+    pgwt_accounting_live_close(temporary);
+    return rc;
+}
+
+int pgwt_life_project(const pgwt_life *life, const pgwt_life_query *q,
+                      const pgwt_waits_sink *waits, const pgwt_a_json *json)
+{
+    if (!life || !q || !json || !json->write) return -4;
+    pgwt_waits_result result;
+    LTRY(pgwt_waits_machine_project(life->waits, waits, &result));
+    range_cursor state;
+    memset(&state, 0, sizeof(state));
+    state.tape = life_accounting(life);
+    state.window = q->window;
+    state.b = life->waits->cut.b;
+    pgwt_a_cursor cursor = {&state, range_rewind, range_next};
+    return pgwt_accounting_query(result.verdict, &q->wake, &cursor, q->window,
+                                  q->scenario, q->window_index, &life->waits->config.memory, json);
+}
+
+typedef struct {
+    pgwt_waits_memory memory;
+    life_index *items;
+    size_t *slots;
+    size_t count, capacity;
+} range_refs;
+static uint64_t ref_hash(unsigned tag, uint64_t id)
+{
+    uint64_t value = id ^ ((uint64_t)tag * UINT64_C(0x9e3779b97f4a7c15));
+    value ^= value >> 30;
+    value *= UINT64_C(0xbf58476d1ce4e5b9);
+    value ^= value >> 27;
+    value *= UINT64_C(0x94d049bb133111eb);
+    return value ^ (value >> 31);
+}
+static size_t ref_slot(const life_index *v, const size_t *slots, size_t capacity,
+                       unsigned tag, uint64_t id)
+{
+    size_t slot = (size_t)ref_hash(tag, id) & (capacity * 2 - 1);
+    while (slots[slot]) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        const life_index *item = &v[slots[slot] - 1];
+        if (item->s == tag && item->e == id) break;
+        slot = (slot + 1) & (capacity * 2 - 1);
+    }
+    return slot;
+}
+static void refs_free(range_refs *r)
+{
+    if (r->items) r->memory.release(r->memory.ctx, r->items, r->capacity * sizeof(*r->items));
+    if (r->slots) r->memory.release(r->memory.ctx, r->slots, r->capacity * 2 * sizeof(*r->slots));
+    r->items = NULL;
+    r->slots = NULL;
+    r->count = r->capacity = 0;
+}
+static int refs_grow(range_refs *r)
+{
+    if (r->capacity > SIZE_MAX / 2) return -4;
+    size_t capacity = r->capacity ? r->capacity * 2 : 16;
+    if (capacity > SIZE_MAX / sizeof(life_index) || capacity > SIZE_MAX / 2 / sizeof(size_t)) return -4;
+    life_index *items = NULL;
+    size_t *slots = NULL;
+    LTRY(lalloc(r->memory, capacity * sizeof(*items), (void **)&items));
+    int rc = lalloc(r->memory, capacity * 2 * sizeof(*slots), (void **)&slots);
+    if (rc) {
+        r->memory.release(r->memory.ctx, items, capacity * sizeof(*items));
+        return rc;
+    }
+    memset(slots, 0, capacity * 2 * sizeof(*slots));
+    if (r->count) memcpy(items, r->items, r->count * sizeof(*items));
+    for (size_t i = 0; i < r->count; ++i) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        size_t slot = ref_slot(items, slots, capacity, (unsigned)items[i].s, items[i].e);
+        slots[slot] = i + 1;
+    }
+    if (r->items) r->memory.release(r->memory.ctx, r->items, r->capacity * sizeof(*items));
+    if (r->slots) r->memory.release(r->memory.ctx, r->slots, r->capacity * 2 * sizeof(*slots));
+    r->items = items;
+    r->slots = slots;
+    r->capacity = capacity;
+    return 0;
+}
+static int refs_add(range_refs *r, unsigned tag, uint64_t id)
+{
+    PGWT_LIFE_WORK(L_CONTROL, 1);
+    if (r->capacity) {
+        size_t slot = ref_slot(r->items, r->slots, r->capacity, tag, id);
+        if (r->slots[slot]) return 0;
+    }
+    if (r->count == r->capacity) LTRY(refs_grow(r));
+    size_t slot = ref_slot(r->items, r->slots, r->capacity, tag, id);
+    r->items[r->count] = (life_index){tag, id, id, 0};
+    r->slots[slot] = ++r->count;
+    return 0;
+}
+static int interval_refs(life_tape *t, unsigned tag, uint64_t begin, uint64_t end,
+                          pgwt_a_window window, range_refs *refs)
+{
+    if (begin == end) return 0;
+    PGWT_LIFE_WORK(L_CONTROL, 1);
+    uint64_t mid = begin + (end - begin) / 2;
+    life_index item;
+    LTRY(index_read(t, tag, mid, &item));
+    if (item.maximum <= window.l) return 0;
+    LTRY(interval_refs(t, tag, begin, mid, window, refs));
+    if (item.s >= window.r) return 0;
+    if (item.s < item.e && item.e > window.l) LTRY(refs_add(refs, tag, item.id));
+    return interval_refs(t, tag, mid + 1, end, window, refs);
+}
+static int endpoint_refs(life_tape *t, uint64_t stamp, range_refs *refs)
+{
+    for (unsigned tag = PGWT_A_BOUNDARY; tag <= PGWT_A_SNAPSHOT; ++tag) {
+        uint64_t position;
+        LTRY(index_lower(t, tag, stamp, false, false, &position));
+        while (position < t->manifest.counts[tag]) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            life_index item;
+            LTRY(index_read(t, tag, position++, &item));
+            if (item.s != stamp) break;
+            LTRY(refs_add(refs, tag, item.id));
+        }
+    }
+    return 0;
+}
+static int observation_ref(life_tape *t, uint64_t id, range_refs *refs)
+{
+    uint64_t position;
+    LTRY(index_lower(t, PGWT_A_OBSERVATION, id, false, false, &position));
+    if (position < t->manifest.counts[PGWT_A_OBSERVATION]) {
+        life_index item;
+        LTRY(index_read(t, PGWT_A_OBSERVATION, position, &item));
+        if (item.s == id) return refs_add(refs, PGWT_A_OBSERVATION, item.id);
+    }
+    return 0;
+}
+static int linked_supports(life_tape *t, bool observation, uint64_t key, range_refs *refs)
+{
+    life_file *file = &tape_physical(t)->indexes;
+    uint64_t base = observation ? t->manifest.observation_support_begin : t->manifest.raw_support_begin;
+    uint64_t count = observation ? t->manifest.observation_support_count : t->manifest.raw_support_count;
+    uint64_t lo = 0, hi = count;
+    while (lo < hi) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        uint64_t mid = lo + (hi - lo) / 2, offset;
+        life_index item;
+        LTRY(offset_at(base, mid, sizeof(item), &offset));
+        PGWT_LIFE_WORK(L_SEEK, 1);
+        LTRY(file_seek(file, offset));
+        LTRY(file_read(file, &item, sizeof(item)));
+        if (item.s < key) lo = mid + 1;
+        else hi = mid;
+    }
+    while (lo < count) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        uint64_t offset;
+        life_index item;
+        LTRY(offset_at(base, lo++, sizeof(item), &offset));
+        PGWT_LIFE_WORK(L_SEEK, 1);
+        LTRY(file_seek(file, offset));
+        LTRY(file_read(file, &item, sizeof(item)));
+        if (item.s != key) break;
+        LTRY(refs_add(refs, PGWT_A_SUPPORT, item.id));
+    }
+    return 0;
+}
+static int source_refs(pgwt_waits_machine *m, life_tape *t, uint32_t sequence, range_refs *refs)
+{
+    m = machine_origin(m);
+    if (!sequence || sequence > m->positive_count) return -3;
+    uint64_t offset, index;
+    LTRY(offset_at(0, sequence - 1, sizeof(index), &offset));
+    PGWT_LIFE_WORK(L_SEEK, 1);
+    LTRY(file_seek(&m->sequence, offset));
+    LTRY(file_read(&m->sequence, &index, sizeof(index)));
+    LTRY(offset_at(sizeof(life_raw_manifest), index, sizeof(life_raw), &offset));
+    LTRY(file_seek(&m->raw, offset));
+    life_raw raw;
+    LTRY(file_read(&m->raw, &raw, sizeof(raw)));
+    PGWT_LIFE_WORK(L_RAW, 1);
+    if (raw.record.seq != sequence) return -3;
+    LTRY(observation_ref(t, sequence, refs));
+    LTRY(linked_supports(t, true, sequence, refs));
+    return linked_supports(t, false, raw.ordinal, refs);
+}
+static int range_dependencies(pgwt_waits_machine *m, life_tape *t, range_refs *refs)
+{
+    /* Output-sensitive closure over stable references, including anchor-only
+     * sources. The hash set prevents cycles in symmetric conflict evidence. */
+    for (size_t at = 0; at < refs->count; ++at) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        unsigned tag = (unsigned)refs->items[at].s;
+        uint64_t id = refs->items[at].e;
+        if (tag == PGWT_A_LIFE || tag == PGWT_A_ROW || tag == PGWT_A_QUALIFICATION ||
+            tag == PGWT_A_BOUNDARY || tag == PGWT_A_SNAPSHOT) continue;
+        pgwt_a_item item;
+        LTRY(tape_item(t, tag, id, &item));
+        if (item.observation_id.present) LTRY(observation_ref(t, item.observation_id.value, refs));
+        if (tag == PGWT_A_OBSERVATION) {
+            const pgwt_waits_sources *sources = &item.value.observation.source_seqs;
+            uint32_t chunk[256];
+            for (uint64_t source = 0; source < sources->count;) {
+                size_t got = 0;
+                LTRY(sources->read(sources->ctx, source, chunk, 256, &got));
+                if (!got || got > 256 || got > sources->count - source) return -3;
+                for (size_t i = 0; i < got; ++i) {
+                    PGWT_LIFE_WORK(L_CONTROL, 1);
+                    LTRY(source_refs(m, t, chunk[i], refs));
+                }
+                source += got;
+            }
+        } else if (tag == PGWT_A_SUPPORT) {
+            LTRY(endpoint_refs(t, item.value.support.s, refs));
+            LTRY(endpoint_refs(t, item.value.support.e, refs));
+        } else if (tag == PGWT_A_MASK) {
+            LTRY(endpoint_refs(t, item.value.mask.s, refs));
+            LTRY(endpoint_refs(t, item.value.mask.e, refs));
+        } else if (tag == PGWT_A_SEGMENT) {
+            LTRY(endpoint_refs(t, item.value.segment.s, refs));
+            LTRY(endpoint_refs(t, item.value.segment.e, refs));
+        }
+    }
+    return 0;
+}
+int pgwt_life_replay_range(const pgwt_life *life, pgwt_a_window window, const pgwt_a_sink *sink)
+{
+    if (!life || !sink || !sink->emit || !window.valid || window.l >= window.r) return -4;
+    life_tape *t = life_accounting(life);
+    range_refs refs;
+    memset(&refs, 0, sizeof(refs));
+    refs.memory = life->waits->config.memory;
+    range_cursor state;
+    memset(&state, 0, sizeof(state));
+    state.tape = t;
+    state.window = window;
+    state.b = life->waits->cut.b;
+    int rc = range_rewind(&state);
+    bool eof = false;
+    while (!rc) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        pgwt_a_item item;
+        rc = range_next(&state, &item, &eof);
+        if (rc || eof) break;
+        rc = refs_add(&refs, (unsigned)item.tag, item.id);
+    }
+    if (!rc) rc = interval_refs(t, PGWT_A_SUPPORT, 0, t->manifest.counts[PGWT_A_SUPPORT], window, &refs);
+    if (!rc) rc = interval_refs(t, PGWT_A_MASK, 0, t->manifest.counts[PGWT_A_MASK], window, &refs);
+    if (!rc) rc = range_dependencies(life->waits, t, &refs);
+    if (!rc) {
+        index_sort(refs.items, refs.count);
+        for (size_t i = 0; i < refs.count && !rc; ++i) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            pgwt_a_item item;
+            rc = tape_item(t, (unsigned)refs.items[i].s, refs.items[i].e, &item);
+            if (!rc) rc = sink->emit(sink->ctx, &item);
+        }
+    }
+    refs_free(&refs);
+    return rc;
+}
+
+static bool option_equal(pgwt_waits_optional a, pgwt_waits_optional b)
+{
+    return a.present == b.present && (!a.present || a.value == b.value);
+}
+static bool life_closed(const pgwt_waits_machine *m)
+{
+    return m->input.exit_stamp.present && m->input.exit_stamp.value <= m->cut.W;
+}
+static bool stamp_final(const pgwt_waits_machine *m, uint64_t stamp)
+{
+    if (m->cut.finished) return true;
+    if (life_closed(m)) return stamp <= m->cut.b;
+    return m->cut.h.present && stamp < m->cut.h.value;
+}
+static int raw_at_ordinal(pgwt_waits_machine *m, uint64_t index, life_raw *r)
+{
+    m = machine_origin(m);
+    uint64_t offset;
+    LTRY(offset_at(0, index, sizeof(*r), &offset));
+    LTRY(file_seek(&m->ordinals, offset));
+    LTRY(file_read(&m->ordinals, r, sizeof(*r)));
+    PGWT_LIFE_WORK(L_RAW, 1);
+    return 0;
+}
+static int hook4_contains(pgwt_waits_machine *m, uint64_t stamp, bool *found)
+{
+    m = machine_origin(m);
+    uint64_t lo = 0, hi = m->hook4_count;
+    *found = false;
+    while (lo < hi) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        uint64_t mid = lo + (hi - lo) / 2, offset, value;
+        LTRY(offset_at(0, mid, sizeof(value), &offset));
+        PGWT_LIFE_WORK(L_SEEK, 1);
+        LTRY(file_seek(&m->hook4, offset));
+        LTRY(file_read(&m->hook4, &value, sizeof(value)));
+        if (value == stamp) {
+            *found = true;
+            return 0;
+        }
+        if (value < stamp) lo = mid + 1;
+        else hi = mid;
+    }
+    return 0;
+}
+static int horizon_pair_contains(life_tape *t, uint64_t begin, uint64_t end,
+                                  uint64_t p, uint64_t s, bool *found)
+{
+    *found = false;
+    while (begin < end) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        uint64_t mid = begin + (end - begin) / 2;
+        pgwt_a_item item;
+        LTRY(tape_item(t, PGWT_A_SNAPSHOT, mid, &item));
+        uint64_t ip = item.value.snapshot.p, is = item.value.snapshot.s;
+        if (ip == p && is == s) {
+            *found = true;
+            return 0;
+        }
+        if (ip < p || (ip == p && is < s)) begin = mid + 1;
+        else end = mid;
+    }
+    return 0;
+}
+static int direct_record(pgwt_waits_machine *old, life_tape *a, const life_raw *raw,
+                          uint64_t hb, uint64_t he, bool *violation)
+{
+    *violation = false;
+    if (!old->cut.h.present) return 0;
+    const pgwt_stream_record *r = &raw->record;
+    uint64_t h = old->cut.h.value;
+    if (r->ts < h) {
+        bool exception = false;
+        if (r->kind == 61) LTRY(hook4_contains(old, r->ts, &exception));
+        if (!exception) *violation = true;
+    }
+    if (hb == he) return 0;
+    bool first = false, second = false;
+    uint64_t fp = 0, fs = 0, sp = 0, ss = 0;
+    switch (r->kind) {
+    case 20: case 22: case 53: case 54: case 62: case 63: case 66:
+        first = r->ts == h;
+        second = r->end == h;
+        fp = r->pre0;
+        fs = r->slp0;
+        sp = r->pre1;
+        ss = r->slp1;
+        break;
+    case 1: case 30: case 31: case 32: case 50: case 67:
+        first = r->ts == h;
+        fp = r->pre0;
+        fs = r->slp0;
+        break;
+    case 68:
+        first = (r->val == 1 || r->val == 2) && r->end == h;
+        fp = r->pre0;
+        fs = r->slp0;
+        break;
+    default:
+        break;
+    }
+    if (first) {
+        bool found;
+        LTRY(horizon_pair_contains(a, hb, he, fp, fs, &found));
+        if (!found) *violation = true;
+    }
+    if (second) {
+        bool found;
+        LTRY(horizon_pair_contains(a, hb, he, sp, ss, &found));
+        if (!found) *violation = true;
+    }
+    return 0;
+}
+static int compare_raw(pgwt_life *trusted, pgwt_life *candidate, pgwt_life_comparison *out)
+{
+    pgwt_waits_machine *old = trusted->waits, *now = candidate->waits;
+    uint64_t hb = 0, he = 0;
+    if (old->cut.h.present) {
+        LTRY(index_lower(life_accounting(trusted), PGWT_A_SNAPSHOT, old->cut.h.value, false, false, &hb));
+        LTRY(index_lower(life_accounting(trusted), PGWT_A_SNAPSHOT, old->cut.h.value, false, true, &he));
+    }
+    uint64_t oi = 0;
+    life_raw previous;
+    if (old->raw_count) LTRY(raw_at_ordinal(old, 0, &previous));
+    for (uint64_t ni = 0; ni < now->raw_count; ++ni) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        life_raw next;
+        LTRY(raw_at_ordinal(now, ni, &next));
+        while (oi < old->raw_count && previous.ordinal < next.ordinal) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            out->identity_equal = false;
+            ++oi;
+            if (oi < old->raw_count) LTRY(raw_at_ordinal(old, oi, &previous));
+        }
+        if (oi < old->raw_count && previous.ordinal == next.ordinal) {
+            if (memcmp(&previous.record, &next.record, sizeof(next.record))) out->preserved = false;
+            ++oi;
+            if (oi < old->raw_count) LTRY(raw_at_ordinal(old, oi, &previous));
+        } else {
+            bool violation;
+            LTRY(direct_record(old, life_accounting(trusted), &next, hb, he, &violation));
+            if (violation && (!out->first_direct_ordinal.present || next.ordinal < out->first_direct_ordinal.value)) {
+                out->first_direct_ordinal = (pgwt_waits_optional){true, next.ordinal};
+            }
+        }
+    }
+    if (oi < old->raw_count) out->identity_equal = false;
+    if (!out->identity_equal) out->preserved = false;
+    return 0;
+}
+
+typedef struct {
+    const pgwt_life *life;
+    uint64_t index;
+    pgwt_a_item original;
+    bool remainder;
+} preservation_cursor;
+typedef struct {
+    uint64_t s, e;
+    const char *class_name;
+    pgwt_a_word word;
+    bool final;
+} preservation_cell;
+static int preservation_next(preservation_cursor *c, preservation_cell *cell, bool *eof)
+{
+    const pgwt_waits_machine *m = c->life->waits;
+    life_tape *t = life_accounting(c->life);
+    if (!c->remainder) {
+        if (c->index == t->manifest.counts[PGWT_A_SEGMENT]) {
+            *eof = true;
+            return 0;
+        }
+        LTRY(tape_item(t, PGWT_A_SEGMENT, c->index++, &c->original));
+    }
+    *eof = false;
+    uint64_t s = c->remainder ? m->cut.h.value : c->original.value.segment.s;
+    uint64_t e = c->original.value.segment.e;
+    c->remainder = false;
+    if (!m->cut.finished && !life_closed(m) && m->cut.h.present && s < m->cut.h.value && m->cut.h.value < e) {
+        e = m->cut.h.value;
+        c->remainder = true;
+    }
+    cell->s = s;
+    cell->e = e;
+    cell->class_name = c->original.value.segment.row.class_name;
+    cell->word = c->original.value.segment.row.word;
+    bool pending = false;
+    if (!m->cut.finished && !life_closed(m) && strcmp(cell->class_name, "uncovered")) {
+        if (m->open_store_start.present && s >= m->open_store_start.value) pending = true;
+        if (!m->cut.h.present || s >= m->cut.h.value) pending = true;
+    }
+    if (pending) {
+        cell->class_name = "pending";
+        cell->word = (pgwt_a_word){false, 0};
+    }
+    cell->final = m->cut.finished || life_closed(m) ||
+        (!pending && m->cut.h.present && e <= m->cut.h.value);
+    return 0;
+}
+static bool preserved_class(preservation_cell a, preservation_cell b)
+{
+    if (strcmp(a.class_name, b.class_name)) return false;
+    if (strcmp(a.class_name, "named_wait")) return true;
+    return a.word.known == b.word.known && (!a.word.known || a.word.value == b.word.value);
+}
+static int compare_partition(pgwt_life *old, pgwt_life *now, bool *preserved)
+{
+    preservation_cursor a, b;
+    memset(&a, 0, sizeof(a));
+    memset(&b, 0, sizeof(b));
+    a.life = old;
+    b.life = now;
+    preservation_cell left, right;
+    bool ae = false, be = false, have_right = false;
+    for (;;) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        LTRY(preservation_next(&a, &left, &ae));
+        if (ae) break;
+        if (!left.final) continue;
+        uint64_t position = left.s;
+        while (position < left.e) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            if (!have_right) {
+                LTRY(preservation_next(&b, &right, &be));
+                have_right = !be;
+            }
+            if (be) {
+                *preserved = false;
+                break;
+            }
+            if (right.e <= position) {
+                have_right = false;
+                continue;
+            }
+            if (right.s > position) {
+                *preserved = false;
+                position = right.s < left.e ? right.s : left.e;
+                continue;
+            }
+            if (!preserved_class(left, right)) *preserved = false;
+            position = right.e < left.e ? right.e : left.e;
+            if (position == right.e) have_right = false;
+        }
+    }
+    return 0;
+}
+static int count_view(life_tape *t, uint64_t index, life_index *value)
+{
+    life_file *file = &tape_physical(t)->indexes;
+    uint64_t offset;
+    LTRY(offset_at(t->manifest.count_view_begin, index, sizeof(*value), &offset));
+    LTRY(file_seek(file, offset));
+    LTRY(file_read(file, value, sizeof(*value)));
+    if (t->base && value->id < sizeof(life_words) / sizeof(*life_words) &&
+        !strcmp(life_words[value->id], "open_at_stop")) value->e = t->view_cut.W;
+    PGWT_LIFE_WORK(L_DATA, 1);
+    return 0;
+}
+static int compare_counts(pgwt_life *old, pgwt_life *now, bool *preserved)
+{
+    life_tape *a = life_accounting(old), *b = life_accounting(now);
+    uint64_t bi = 0;
+    life_index right;
+    bool have_right = false;
+    for (uint64_t ai = 0; ai < a->manifest.count_view_count; ++ai) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        life_index left;
+        LTRY(count_view(a, ai, &left));
+        if (left.e > old->waits->cut.b || !stamp_final(old->waits, left.e)) continue;
+        if (!old->waits->cut.finished && !strcmp(life_words[left.id], "open_at_stop")) continue;
+        while (!have_right || right.s < left.s) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            if (bi == b->manifest.count_view_count) {
+                have_right = false;
+                break;
+            }
+            LTRY(count_view(b, bi++, &right));
+            have_right = true;
+        }
+        if (!have_right || right.s != left.s || right.e != left.e || right.id != left.id || right.maximum != left.maximum) {
+            *preserved = false;
+        }
+    }
+    return 0;
+}
+static bool string_equal(const char *a, const char *b)
+{
+    return a == b || (a && b && !strcmp(a, b));
+}
+static bool endpoint_facts_equal(const pgwt_waits_machine *m, const pgwt_waits_observation *old,
+                                 const pgwt_waits_observation *now)
+{
+    pgwt_waits_optional left[] = {old->start, old->end, old->end_upper};
+    pgwt_waits_optional right[] = {now->start, now->end, now->end_upper};
+    for (unsigned i = 0; i < 3; ++i) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        if (left[i].present && stamp_final(m, left[i].value) && !option_equal(left[i], right[i])) return false;
+    }
+    if (old->duration_ns.present && old->start.present && old->end.present &&
+        stamp_final(m, old->start.value) && stamp_final(m, old->end.value) &&
+        !option_equal(old->duration_ns, now->duration_ns)) return false;
+    return true;
+}
+static int annotations_equal(const pgwt_waits_observation *a, const pgwt_waits_observation *b, bool *equal)
+{
+    *equal = a->episode == b->episode && a->note_count == b->note_count &&
+        a->source_seqs.count == b->source_seqs.count;
+    if (a->note_count == b->note_count) {
+        for (size_t i = 0; i < a->note_count; ++i) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            if (!string_equal(a->notes[i], b->notes[i])) *equal = false;
+        }
+    }
+    if (a->source_seqs.count == b->source_seqs.count) {
+        uint32_t av[256], bv[256];
+        for (uint64_t at = 0; at < a->source_seqs.count;) {
+            size_t an = 0, bn = 0;
+            LTRY(a->source_seqs.read(a->source_seqs.ctx, at, av, 256, &an));
+            LTRY(b->source_seqs.read(b->source_seqs.ctx, at, bv, 256, &bn));
+            if (!an || an > 256 || an > a->source_seqs.count - at || !bn || bn > 256 || bn > b->source_seqs.count - at) return -3;
+            size_t n = an < bn ? an : bn;
+            PGWT_LIFE_WORK(L_CONTROL, n);
+            if (memcmp(av, bv, n * sizeof(*av))) *equal = false;
+            at += n;
+        }
+    }
+    return 0;
+}
+static int compare_observations(pgwt_life *old, pgwt_life *now, bool *preserved)
+{
+    life_tape *a = life_accounting(old), *b = life_accounting(now);
+    uint64_t bi = 0;
+    pgwt_a_item right;
+    bool have_right = false;
+    for (uint64_t ai = 0; ai < a->manifest.counts[PGWT_A_OBSERVATION]; ++ai) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        pgwt_a_item left;
+        LTRY(tape_item(a, PGWT_A_OBSERVATION, ai, &left));
+        const pgwt_waits_observation *lo = &left.value.observation;
+        while (!have_right || right.value.observation.id < lo->id) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            if (bi == b->manifest.counts[PGWT_A_OBSERVATION]) {
+                have_right = false;
+                break;
+            }
+            LTRY(tape_item(b, PGWT_A_OBSERVATION, bi++, &right));
+            have_right = true;
+        }
+        pgwt_waits_observation absent;
+        memset(&absent, 0, sizeof(absent));
+        const pgwt_waits_observation *ro = have_right && right.value.observation.id == lo->id ? &right.value.observation : &absent;
+        if (!endpoint_facts_equal(old->waits, lo, ro)) *preserved = false;
+        if (old->waits->cut.finished || life_closed(old->waits)) {
+            if (ro == &absent) *preserved = false;
+            else {
+                bool equal;
+                LTRY(annotations_equal(lo, ro, &equal));
+                if (!equal) *preserved = false;
+            }
+        }
+    }
+    return 0;
+}
+static bool scheduler_published(const pgwt_waits_machine *m, const pgwt_a_item *item)
+{
+    if (item->value.segment.reasons) return false;
+    if (m->cut.finished) return true;
+    if (!m->cut.Sc.present || item->value.segment.e >= m->cut.Sc.value) return false;
+    if (life_closed(m)) return true;
+    if (!m->cut.h.present || item->value.segment.e >= m->cut.h.value) return false;
+    return !m->open_store_start.present || item->value.segment.e <= m->open_store_start.value;
+}
+static int compare_scheduler(pgwt_life *old, pgwt_life *now, bool *preserved)
+{
+    life_tape *a = life_accounting(old), *b = life_accounting(now);
+    uint64_t bi = 0;
+    pgwt_a_item right;
+    bool have_right = false;
+    for (uint64_t ai = 0; ai < a->manifest.counts[PGWT_A_SEGMENT]; ++ai) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        pgwt_a_item left;
+        LTRY(tape_item(a, PGWT_A_SEGMENT, ai, &left));
+        if (!scheduler_published(old->waits, &left)) continue;
+        while (!have_right || right.value.segment.s < left.value.segment.s) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            if (bi == b->manifest.counts[PGWT_A_SEGMENT]) {
+                have_right = false;
+                break;
+            }
+            LTRY(tape_item(b, PGWT_A_SEGMENT, bi++, &right));
+            have_right = true;
+        }
+        if (!have_right || right.value.segment.s != left.value.segment.s || right.value.segment.e != left.value.segment.e ||
+            !string_equal(right.value.segment.row.class_name, left.value.segment.row.class_name) ||
+            (left.value.segment.row.word.known && (!right.value.segment.row.word.known ||
+                right.value.segment.row.word.value != left.value.segment.row.word.value)) ||
+            right.value.segment.reasons || right.value.segment.cpu != left.value.segment.cpu ||
+            right.value.segment.rq != left.value.segment.rq || right.value.segment.asleep != left.value.segment.asleep) *preserved = false;
+    }
+    return 0;
+}
+static int life_compare_inner(const pgwt_life *trusted, const pgwt_life *candidate,
+                               pgwt_life_comparison *out, bool audit)
+{
+    if (!out) return -4;
+    memset(out, 0, sizeof(*out));
+    if (!trusted || !candidate) return -4;
+    const pgwt_waits_input *a = &trusted->waits->input, *b = &candidate->waits->input;
+    pgwt_life_comparison result = {true, true, {false, 0}};
+    result.identity_equal = a->source_token == b->source_token && a->pid == b->pid && a->lifetime_index == b->lifetime_index &&
+        a->has_lifetime == b->has_lifetime && a->upstream == b->upstream;
+    if (!result.identity_equal) {
+        result.preserved = false;
+        *out = result;
+        return 0;
+    }
+    if (trusted == candidate) {
+        *out = result;
+        return 0;
+    }
+    PGWT_LIFE_WORK(L_CONTROL, 1);
+    const pgwt_life *aroot = trusted->origin ? trusted->origin : trusted;
+    const pgwt_life *broot = candidate->origin ? candidate->origin : candidate;
+    const pgwt_waits_machine *am = trusted->waits, *bm = candidate->waits;
+    /* A shared immutable input with fixed h and exit changes only the
+     * synthetic trailing boundary. No previously final interval/count/fact
+     * or published whole scheduler segment reaches that boundary. Advancing
+     * Sc adds eligibility; it cannot retract an old triple. */
+    if (!audit && aroot == broot && am->raw_count == bm->raw_count &&
+        am->raw_root == bm->raw_root && am->observation_root == bm->observation_root &&
+        !am->cut.finished && !bm->cut.finished && bm->cut.W >= am->cut.W &&
+        option_equal(am->cut.h, bm->cut.h) && option_equal(am->cut.exit_stamp, bm->cut.exit_stamp) &&
+        life_closed(am) == life_closed(bm) &&
+        (!am->cut.Sc.present || (bm->cut.Sc.present && bm->cut.Sc.value >= am->cut.Sc.value))) {
+        *out = result;
+        return 0;
+    }
+    pgwt_life *old = (pgwt_life *)trusted, *now = (pgwt_life *)candidate;
+    LTRY(compare_raw(old, now, &result));
+    LTRY(compare_partition(old, now, &result.preserved));
+    LTRY(compare_counts(old, now, &result.preserved));
+    LTRY(compare_observations(old, now, &result.preserved));
+    LTRY(compare_scheduler(old, now, &result.preserved));
+    *out = result;
+    return 0;
+}
+int pgwt_life_compare(const pgwt_life *trusted, const pgwt_life *candidate, pgwt_life_comparison *out)
+{
+    return life_compare_inner(trusted, candidate, out, false);
+}
+/* Private qualification entry: never chooses a preservation witness. */
+int pgwt_life_compare_audit(const pgwt_life *trusted, const pgwt_life *candidate, pgwt_life_comparison *out)
+{
+    return life_compare_inner(trusted, candidate, out, true);
+}
+
+/* W resume's private append log. The base's source/observation tapes are never
+ * overwritten. A root owns exactly its reachable immutable replacements. */
+static int future_observation(pgwt_waits_machine *m, const pgwt_waits_observation *o, uint64_t source_root)
+{
+    pgwt_waits_machine *origin = machine_origin(m);
+    uint64_t rank = 0, prior;
+    bool found;
+    LTRY(node_find(origin, m->observation_root, o->id, &prior, &found));
+    if (o->id > origin->positive_count) {
+        if (!found) {
+            if (m->observation_count == UINT64_MAX) return -4;
+            rank = m->observation_count++;
+            LTRY(node_insert(origin, m->observation_ranks, rank, o->id, &m->observation_ranks));
+            LTRY(node_insert(origin, m->qid_ranks, o->id, rank, &m->qid_ranks));
+        } else {
+            LTRY(node_find(origin, m->qid_ranks, o->id, &rank, &found));
+            if (!found) return -3;
+        }
+    } else LTRY(index_lower(&origin->observations, PGWT_A_OBSERVATION, o->id, false, false, &rank));
+    life_disk_item d;
+    memset(&d, 0, sizeof(d));
+    d.item.tag = PGWT_A_OBSERVATION;
+    d.item.id = rank;
+    d.item.observation_id = (pgwt_waits_optional){true, o->id};
+    d.item.value.observation = *o;
+    d.source_offset = source_root;
+    const char *strings[] = {o->kind, o->word_status, o->timing_source, o->call_family,
+                            o->start_status, o->end_status, o->ownership};
+    for (unsigned i = 0; i < 7; ++i) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        LTRY(word_code(strings[i], &d.strings[i]));
+    }
+    if (o->note_count > LIFE_NOTES) return -4;
+    for (size_t i = 0; i < o->note_count; ++i) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        LTRY(word_code(o->notes[i], &d.strings[7 + i]));
+    }
+    pgwt_waits_observation *copy = &d.item.value.observation;
+    copy->kind = copy->word_status = copy->timing_source = copy->call_family = NULL;
+    copy->start_status = copy->end_status = copy->ownership = NULL;
+    copy->notes = NULL;
+    copy->source_seqs.ctx = NULL;
+    copy->source_seqs.read = NULL;
+    uint64_t offset = origin->future_observations.length;
+    LTRY(file_seek(&origin->future_observations, offset));
+    LTRY(file_write(&origin->future_observations, &d, sizeof(d)));
+    return node_insert(origin, m->observation_root, o->id, offset, &m->observation_root);
+}
+static int future_read_observation(pgwt_waits_machine *origin, uint64_t offset, uint64_t id,
+                                     pgwt_waits_observation *out, const char **notes, uint64_t *source_root)
+{
+    life_disk_item d;
+    LTRY(file_seek(&origin->future_observations, offset));
+    LTRY(file_read(&origin->future_observations, &d, sizeof(d)));
+    PGWT_LIFE_WORK(L_OBSERVATION, 1);
+    if (d.item.tag != PGWT_A_OBSERVATION || d.item.value.observation.id != id) return -3;
+    *out = d.item.value.observation;
+    if (out->note_count > LIFE_NOTES) return -3;
+    for (unsigned i = 0; i < 7 + out->note_count; ++i) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        if (d.strings[i] >= sizeof(life_words) / sizeof(*life_words)) return -3;
+    }
+    out->kind = life_words[d.strings[0]];
+    out->word_status = life_words[d.strings[1]];
+    out->timing_source = life_words[d.strings[2]];
+    out->call_family = life_words[d.strings[3]];
+    out->start_status = life_words[d.strings[4]];
+    out->end_status = life_words[d.strings[5]];
+    out->ownership = life_words[d.strings[6]];
+    for (size_t i = 0; i < out->note_count; ++i) notes[i] = life_words[d.strings[7 + i]];
+    out->notes = notes;
+    *source_root = d.source_offset;
+    return 0;
+}
+
+static int get_observation(pgwt_waits_machine *m, uint64_t id, pgwt_waits_observation *out,
+                            const char **notes, uint64_t *source_root)
+{
+    pgwt_waits_machine *origin = machine_origin(m);
+    uint64_t offset;
+    bool found;
+    LTRY(node_find(origin, m->observation_root, id, &offset, &found));
+    if (!found) {
+        uint64_t position;
+        LTRY(index_lower(&origin->observations, PGWT_A_OBSERVATION, id, false, false, &position));
+        if (position == origin->observations.manifest.counts[PGWT_A_OBSERVATION]) return -3;
+        pgwt_a_item item;
+        LTRY(tape_item(&origin->observations, PGWT_A_OBSERVATION, position, &item));
+        if (item.value.observation.id != id) return -3;
+        *out = item.value.observation;
+        for (size_t i = 0; i < out->note_count; ++i) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            notes[i] = out->notes[i];
+        }
+        out->notes = notes;
+        return machine_base_root(origin, position, source_root);
+    }
+    return future_read_observation(origin, offset, id, out, notes, source_root);
+}
+
+static int observation_source(pgwt_waits_machine *m, pgwt_waits_observation *o, uint64_t *root, uint32_t seq)
+{
+    pgwt_waits_machine *origin = machine_origin(m);
+    LTRY(node_insert(origin, *root, seq, seq, root));
+    life_node node;
+    LTRY(node_read(origin, *root, &node));
+    o->source_seqs.count = node.count;
+    return 0;
+}
+static int observation_note(pgwt_waits_observation *o, const char **notes, const char *note)
+{
+    size_t position = 0;
+    while (position < o->note_count && strcmp(notes[position], note) < 0) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        ++position;
+    }
+    if (position < o->note_count && !strcmp(notes[position], note)) return 0;
+    if (o->note_count == LIFE_NOTES) return -4;
+    for (size_t i = o->note_count; i > position; --i) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        notes[i] = notes[i - 1];
+    }
+    notes[position] = note;
+    ++o->note_count;
+    o->notes = notes;
+    return 0;
+}
+static void observation_remove_note(pgwt_waits_observation *o, const char **notes, const char *note)
+{
+    size_t used = 0;
+    for (size_t i = 0; i < o->note_count; ++i) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        if (strcmp(notes[i], note)) notes[used++] = notes[i];
+    }
+    o->note_count = used;
+    o->notes = notes;
+}
+static int annotate_observation(pgwt_waits_machine *m, uint64_t id, uint32_t sequence, const char *note)
+{
+    pgwt_waits_observation o;
+    const char *notes[LIFE_NOTES];
+    uint64_t root;
+    LTRY(get_observation(m, id, &o, notes, &root));
+    LTRY(observation_source(m, &o, &root, sequence));
+    LTRY(observation_note(&o, notes, note));
+    return future_observation(m, &o, root);
+}
+static bool narrow_continuation(const pgwt_stream_record *a, const pgwt_stream_record *b,
+                                 const pgwt_stream_record *c)
+{
+    unsigned high = a->val >> 24;
+    return a->kind == 66 && a->seq <= UINT32_MAX - 2 && b->seq == a->seq + 1 && c->seq == a->seq + 2 &&
+        (high == 5 || high == 6 || high == 8 || high == 9) && (a->flags & 32) && !(a->flags & ~(8u | 16u | 32u)) &&
+        b->kind == 30 && b->flags == 16 && b->ts == a->end && b->end == a->end &&
+        c->kind == 32 && c->flags == 16 && c->val == a->val && c->ts == c->end && c->ts >= b->ts;
+}
+static int interrupt_fragment(pgwt_waits_machine *m, const pgwt_stream_record *r, bool exit)
+{
+    m->store_zero = false;
+    uint64_t id;
+    if (m->open_store_start.present) id = m->open_store_id;
+    else if (!exit && m->has_barrier_fragment && m->last_barrier_stamp == r->ts) id = m->last_barrier_fragment;
+    else return 0;
+    pgwt_waits_observation o;
+    const char *notes[LIFE_NOTES];
+    uint64_t root;
+    LTRY(get_observation(m, id, &o, notes, &root));
+    LTRY(observation_source(m, &o, &root, r->seq));
+    observation_remove_note(&o, notes, "may_still_be_open");
+    o.kind = "diagnostic";
+    o.end.present = false;
+    o.duration_ns.present = false;
+    o.end_upper = (pgwt_waits_optional){exit, exit ? r->ts : 0};
+    o.end_status = exit ? "unobserved_bounded" : "unobserved";
+    o.ownership = "unknown";
+    if (exit) {
+        bool conflict = false;
+        for (size_t i = 0; i < o.note_count; ++i) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            if (!strcmp(notes[i], "store_call_overlap")) conflict = true;
+        }
+        if (!conflict) o.ownership = "none";
+        LTRY(observation_note(&o, notes, "terminated"));
+        LTRY(observation_note(&o, notes, "trailing_store_at_exit"));
+    } else LTRY(observation_note(&o, notes, r->kind == 68 ? "address_coverage_lost" : "store_coverage_lost"));
+    LTRY(future_observation(m, &o, root));
+    m->open_store_start.present = false;
+    m->has_barrier_fragment = !exit;
+    m->last_barrier_stamp = r->ts;
+    m->last_barrier_fragment = id;
+    return 0;
+}
+static int close_store(pgwt_waits_machine *m, const pgwt_stream_record *r)
+{
+    pgwt_waits_observation o;
+    const char *notes[LIFE_NOTES];
+    uint64_t root;
+    LTRY(get_observation(m, m->open_store_id, &o, notes, &root));
+    LTRY(observation_source(m, &o, &root, r->seq));
+    observation_remove_note(&o, notes, "may_still_be_open");
+    o.kind = "store_wait";
+    o.end = (pgwt_waits_optional){true, r->ts};
+    o.end_status = "observed";
+    o.end_upper = (pgwt_waits_optional){false, 0};
+    bool owned = o.start.present && !m->open_store_conflict;
+    if (o.start.present && o.start.value > r->ts) return -4;
+    o.ownership = owned ? "store" : "unknown";
+    o.duration_ns = (pgwt_waits_optional){owned, owned ? r->ts - o.start.value : 0};
+    LTRY(future_observation(m, &o, root));
+    m->open_store_start.present = false;
+    m->open_store_conflict = false;
+    m->store_zero = true;
+    return 0;
+}
+static int resume_store(pgwt_waits_machine *m, const pgwt_stream_record *r)
+{
+    bool first = !m->first_store_seen;
+    if (m->open_store_start.present) {
+        if (m->open_store_word.value == r->val) {
+            pgwt_waits_observation o;
+            const char *notes[LIFE_NOTES];
+            uint64_t root;
+            LTRY(get_observation(m, m->open_store_id, &o, notes, &root));
+            LTRY(observation_source(m, &o, &root, r->seq));
+            return future_observation(m, &o, root);
+        }
+        LTRY(close_store(m, r));
+    }
+    if (!r->val) {
+        m->store_zero = true;
+        return 0;
+    }
+    bool known = m->store_zero;
+    uint64_t root = 0;
+    if (first && !known) {
+        const life_read_group *anchor = NULL;
+        if (m->latest_read.present && m->latest_read.stamp < r->ts) anchor = &m->latest_read;
+        else if (m->previous_read.present && m->previous_read.stamp < r->ts) anchor = &m->previous_read;
+        if (anchor && anchor->agrees && anchor->word != r->val &&
+            (!m->read_barrier.present || m->read_barrier.value < anchor->stamp) &&
+            (!m->loss_end.present || m->loss_end.value < anchor->stamp)) {
+            known = true;
+            root = anchor->root;
+        }
+    }
+    pgwt_waits_observation o;
+    memset(&o, 0, sizeof(o));
+    const char *notes[LIFE_NOTES];
+    o.id = o.episode = r->seq;
+    o.observed_at = r->ts;
+    o.word = r->val;
+    o.kind = "open_at_stop";
+    o.word_status = "store";
+    o.timing_source = "store_probe";
+    o.call_family = "none";
+    o.start = (pgwt_waits_optional){known, known ? r->ts : 0};
+    o.start_status = known ? "observed" : "unobserved";
+    o.end_status = "unknown_at_stop";
+    o.ownership = "unknown";
+    o.notes = notes;
+    if (!known) LTRY(observation_note(&o, notes, "first_store_start_unknown"));
+    LTRY(observation_note(&o, notes, "may_still_be_open"));
+    LTRY(observation_source(m, &o, &root, r->seq));
+    LTRY(future_observation(m, &o, root));
+    m->open_store_start = (pgwt_waits_optional){true, r->ts};
+    m->open_store_word = (pgwt_a_word){true, r->val};
+    m->open_store_id = r->seq;
+    m->open_store_conflict = false;
+    m->store_zero = false;
+    return 0;
+}
+
+static int resume_record(pgwt_waits_machine *m, const pgwt_stream_record *r)
+{
+    if (!r->seq) {
+        retain_sequence(m, r);
+        return 0;
+    }
+    if (r->kind == 1) {
+        LTRY(resume_store(m, r));
+        retain_sequence(m, r);
+        return 0;
+    }
+    if (r->kind == 30 || r->kind == 31) {
+        if (m->pending_id.present) LTRY(annotate_observation(m, m->pending_id.value, r->seq,
+                                                           r->kind == 30 ? "retry" : "timeout_completion"));
+    } else if (r->kind == 32) {
+        if (m->last_count == 2 && narrow_continuation(&m->last_two[0], &m->last_two[1], r)) {
+            uint64_t id = m->last_two[0].seq;
+            LTRY(annotate_observation(m, id, m->last_two[1].seq, "retry"));
+            LTRY(annotate_observation(m, id, r->seq, "latch_completion"));
+            retain_sequence(m, r);
+            return 0;
+        }
+        bool retry = m->has_predecessor && m->predecessor.kind == 30;
+        if (retry && m->retry_target.present) {
+            LTRY(annotate_observation(m, m->retry_target.value, r->seq, "latch_completion"));
+            retain_sequence(m, r);
+            return 0;
+        }
+        if (!r->val) {
+            retain_sequence(m, r);
+            return 0;
+        }
+    } else if (r->kind == 50 || r->kind == 68 || (r->kind == 60 && (r->val & 255) == 4)) {
+        LTRY(interrupt_fragment(m, r, r->kind == 50));
+    }
+    if (r->kind == 20 || r->kind == 22 || r->kind == 66 || r->kind == 32) {
+        pgwt_waits_observation o;
+        memset(&o, 0, sizeof(o));
+        const char *notes[LIFE_NOTES];
+        o.notes = notes;
+        o.id = o.episode = r->seq;
+        o.observed_at = r->ts;
+        o.word = r->val;
+        o.start = (pgwt_waits_optional){true, r->ts};
+        o.start_status = "observed";
+        bool point = r->kind == 32, bounded = r->kind == 66;
+        o.kind = point ? "point" : bounded ? "end_not_observed" : "completed_kernel_call";
+        o.word_status = point ? "latch" : "entry";
+        o.timing_source = point ? "point" : "kernel_call";
+        o.end_status = bounded ? "unobserved_bounded" : "observed";
+        o.end = (pgwt_waits_optional){!bounded, bounded ? 0 : point ? r->ts : r->end};
+        o.end_upper = (pgwt_waits_optional){bounded, bounded ? r->end : 0};
+        o.duration_ns = (pgwt_waits_optional){!point && !bounded, !point && !bounded ? r->end - r->ts : 0};
+        o.call_seq = (pgwt_waits_optional){!point, point ? 0 : r->seq};
+        o.ownership = point ? "none" : r->flags & 512 ? "unknown" : "kernel";
+        o.call_family = point ? "none" : r->kind == 20 ? "epoll" : r->kind == 22 || (r->flags & 4) ? "file" :
+            (r->val >> 24) != 10 ? "epoll" : "unknown";
+        bool epoll = !strcmp(o.call_family, "epoll");
+        o.syscall = (pgwt_waits_optional){epoll, epoll ? 232 : 0};
+        uint64_t root = 0;
+        LTRY(observation_source(m, &o, &root, r->seq));
+        if (point) {
+            bool retry = m->has_predecessor && m->predecessor.kind == 30;
+            o.no_kernel_wait = !retry;
+            if (retry) {
+                LTRY(observation_source(m, &o, &root, m->predecessor.seq));
+                LTRY(observation_note(&o, notes, "retry_without_observed_call"));
+            }
+        } else {
+            if (r->flags & 512) LTRY(observation_note(&o, notes, "ownership_unknown"));
+            if (bounded && (r->flags & 1024)) LTRY(observation_note(&o, notes, "terminated"));
+            if (r->kind == 20 && m->pending_id.present && m->armed && m->pending_word.known &&
+                m->pending_word.value == r->val && m->pending_kernel && !strcmp(o.ownership, "kernel")) o.episode = m->pending_episode;
+        }
+        LTRY(future_observation(m, &o, root));
+        retain_sequence(m, r);
+        if (r->kind == 20) {
+            m->pending_episode = o.episode;
+            m->pending_word = (pgwt_a_word){true, o.word};
+            m->pending_kernel = !strcmp(o.ownership, "kernel");
+        }
+        return 0;
+    }
+    retain_sequence(m, r);
+    return 0;
+}
+
+typedef struct {
+    pgwt_waits_machine *origin;
+    uint64_t next;
+    life_node path[64];
+    unsigned depth;
+} node_iterator;
+static int node_next(node_iterator *it, life_node *node, bool *eof)
+{
+    while (it->next) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        if (it->depth == 64) return -4;
+        LTRY(node_read(it->origin, it->next, &it->path[it->depth]));
+        it->next = it->path[it->depth++].left;
+    }
+    *eof = it->depth == 0;
+    if (*eof) return 0;
+    *node = it->path[--it->depth];
+    it->next = node->right;
+    return 0;
+}
+static int project_resumed(pgwt_waits_machine *m, const pgwt_waits_sink *sink)
+{
+    pgwt_waits_machine *origin = machine_origin(m);
+    uint64_t base_index = 0;
+    pgwt_a_item base;
+    life_node changed;
+    bool have_base = false, have_changed = false, eof = false;
+    node_iterator it;
+    memset(&it, 0, sizeof(it));
+    it.origin = origin;
+    it.next = m->observation_root;
+    for (;;) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        if (!have_base && base_index < origin->observations.manifest.counts[PGWT_A_OBSERVATION]) {
+            LTRY(tape_item(&origin->observations, PGWT_A_OBSERVATION, base_index++, &base));
+            have_base = true;
+        }
+        if (!have_changed && !eof) {
+            LTRY(node_next(&it, &changed, &eof));
+            have_changed = !eof;
+        }
+        if (!have_base && !have_changed) return 0;
+        if (have_base && (!have_changed || base.value.observation.id < changed.key)) {
+            LTRY(sink->emit(sink->ctx, PGWT_WAITS_UPSERT, &base.value.observation));
+            have_base = false;
+        } else {
+            pgwt_waits_observation observation;
+            const char *notes[LIFE_NOTES];
+            uint64_t root;
+            LTRY(future_read_observation(origin, changed.value, changed.key, &observation, notes, &root));
+            graph_sources sources = {origin, root, observation.source_seqs.count};
+            observation.source_seqs.ctx = &sources;
+            observation.source_seqs.read = graph_read;
+            LTRY(sink->emit(sink->ctx, PGWT_WAITS_UPSERT, &observation));
+            if (have_base && base.value.observation.id == changed.key) have_base = false;
+            have_changed = false;
+        }
+    }
+}
+static bool raw_call_kind(uint16_t kind)
+{
+    return kind == 20 || kind == 22 || kind == 53 || kind == 54 || kind == 62 || kind == 63 || kind == 66;
+}
+static uint64_t observation_stamp(const pgwt_stream_record *r)
+{
+    return raw_call_kind(r->kind) || r->kind == 61 || r->kind == 68 ? r->end : r->ts;
+}
+static int delta_grow(pgwt_waits_memory memory, life_raw **records, size_t count, size_t *capacity)
+{
+    if (*capacity > SIZE_MAX / 2) return -4;
+    size_t next = *capacity ? *capacity * 2 : 16;
+    if (next > SIZE_MAX / sizeof(**records)) return -4;
+    life_raw *copy = NULL;
+    LTRY(lalloc(memory, next * sizeof(*copy), (void **)&copy));
+    if (count) memcpy(copy, *records, count * sizeof(*copy));
+    if (*records) memory.release(memory.ctx, *records, *capacity * sizeof(*copy));
+    *records = copy;
+    *capacity = next;
+    return 0;
+}
+int pgwt_waits_machine_resume(const pgwt_waits_machine *trusted, pgwt_waits_cursor *delta,
+                              const pgwt_life_cut *cut, pgwt_waits_machine **out, pgwt_life_step *step)
+{
+    if (out) *out = NULL;
+    if (step) *step = PGWT_LIFE_NEEDS_BATCH;
+    if (!trusted || !out || !step || !delta || !delta->rewind || !delta->next || !cut_ok(cut)) return -4;
+    pgwt_waits_memory memory = trusted->config.memory;
+    life_raw *records = NULL;
+    size_t count = 0, capacity = 0;
+    bool needs_batch = cut->finished || trusted->cut.finished || cut->W < trusted->cut.W ||
+        (trusted->input.exit_stamp.present && !option_equal(trusted->input.exit_stamp, cut->exit_stamp));
+    uint64_t raw_max = trusted->raw_start_max;
+    uint64_t support_end = trusted->cut.h.present ? trusted->cut.h.value : 0;
+    uint64_t loss_end = support_end, sequence = trusted->positive_count;
+    bool active = trusted->open_store_start.present, active_conflict = trusted->open_store_conflict, exit_seen = false;
+    uint64_t group_stamp = 0;
+    bool have_group = false, group_store = false, group_barrier = false;
+    bool first_seen = trusted->first_store_seen, group_first_store = false, group_read_barrier = false;
+    int rc = delta->rewind(delta->ctx);
+    while (!rc) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        life_raw item;
+        memset(&item, 0, sizeof(item));
+        bool eof = false;
+        rc = delta->next(delta->ctx, &item.record, &item.ordinal, &eof);
+        if (rc || eof) break;
+        const pgwt_stream_record *r = &item.record;
+        if (r->pid != trusted->input.pid || (r->seq && (r->seq != ++sequence || ((r->flags & 8) != 0) != (r->seq == 1)))) {
+            rc = -4;
+            break;
+        }
+        if (r->ts < raw_max) needs_batch = true;
+        if (r->ts > raw_max) raw_max = r->ts;
+        if (!have_group || group_stamp != r->ts) {
+            have_group = true;
+            group_stamp = r->ts;
+            group_store = group_barrier = false;
+            group_first_store = group_read_barrier = false;
+        }
+        uint64_t stamp = observation_stamp(r);
+        if (stamp < trusted->cut.W || stamp >= cut->W) needs_batch = true;
+        if (r->kind == 61 || r->kind == 53 || r->kind == 54 || r->kind == 62 || r->kind == 63 ||
+            (raw_call_kind(r->kind) && (r->flags & (128 | 256)))) needs_batch = true;
+        if (r->kind == 68 && trusted->cut.h.present && r->ts <= trusted->cut.h.value) needs_batch = true;
+        if (raw_call_kind(r->kind) && r->ts < r->end) {
+            if (r->ts < support_end || r->ts < loss_end || active) needs_batch = true;
+            if (r->end > support_end) support_end = r->end;
+        }
+        if (r->kind == 68 && r->ts < r->end) {
+            if (r->ts < support_end) needs_batch = true;
+            if (r->end > loss_end) loss_end = r->end;
+        }
+        if (r->kind == 50) exit_seen = true;
+        if (r->kind == 1) {
+            if (!first_seen) {
+                group_first_store = true;
+                first_seen = true;
+                if (group_read_barrier) needs_batch = true;
+            }
+            if (group_barrier || (active && active_conflict)) needs_batch = true;
+            group_store = true;
+            active = r->val != 0;
+            active_conflict = false;
+        }
+        if ((r->kind == 60 && (r->val & 255) >= 1 && (r->val & 255) <= 5) || r->kind == 67 ||
+            (raw_call_kind(r->kind) && (r->flags & (128 | 256 | 512)))) {
+            group_read_barrier = true;
+            if (group_first_store) needs_batch = true;
+        }
+        if (r->kind == 68 || (r->kind == 60 && (r->val & 255) == 4)) {
+            group_barrier = true;
+            if (group_store) needs_batch = true;
+        }
+        if (r->kind == 50 || r->kind == 68 || (r->kind == 60 && (r->val & 255) == 4)) {
+            if (active && active_conflict) needs_batch = true;
+            active = false;
+            active_conflict = false;
+        }
+        if (count == capacity) rc = delta_grow(memory, &records, count, &capacity);
+        if (!rc) records[count++] = item;
+    }
+    if (count && (!trusted->cut.h.present || life_closed(trusted))) needs_batch = true;
+    if (!option_equal(trusted->input.exit_stamp, cut->exit_stamp) && !exit_seen) needs_batch = true;
+    if (count > UINT64_MAX - trusted->raw_count) rc = -4;
+    pgwt_waits_machine *candidate = NULL;
+    if (!rc && !needs_batch) {
+        pgwt_waits_machine *origin = machine_origin((pgwt_waits_machine *)trusted);
+        if (origin->leases == SIZE_MAX) rc = -4;
+        if (!rc) rc = lalloc(memory, sizeof(*candidate) + LIFE_FIXED, (void **)&candidate);
+        if (!rc) {
+            *candidate = *trusted;
+            candidate->origin = origin;
+            candidate->leases = 0;
+            ++origin->leases;
+            candidate->cut = *cut;
+            candidate->input.stop = cut->W;
+            candidate->input.exit_stamp = cut->exit_stamp;
+            for (size_t i = 0; i < count && !rc; ++i) {
+                PGWT_LIFE_WORK(L_CONTROL, 1);
+                uint64_t offset = origin->future_raw.length;
+                rc = file_seek(&origin->future_raw, offset);
+                if (!rc) rc = file_write(&origin->future_raw, &records[i], sizeof(records[i]));
+                if (!rc) rc = node_insert(origin, candidate->raw_root, candidate->raw_count, offset, &candidate->raw_root);
+                if (!rc && records[i].record.seq) rc = node_insert(origin, candidate->sequence_root, records[i].record.seq,
+                                                                  candidate->raw_count, &candidate->sequence_root);
+                if (!rc) ++candidate->raw_count;
+                if (!rc && records[i].record.seq) ++candidate->positive_count;
+                if (!rc) rc = resume_record(candidate, &records[i].record);
+                if (!rc) rc = retain_reads(candidate, &records[i].record, true);
+            }
+            if (!rc) rc = file_flush(&origin->future_raw);
+            if (!rc) rc = file_flush(&origin->future_observations);
+            if (!rc) rc = file_flush(&origin->nodes);
+            if (!rc) rc = machine_manifest(candidate);
+        }
+    }
+    if (records) memory.release(memory.ctx, records, capacity * sizeof(*records));
+    if (rc) {
+        if (candidate) (void)pgwt_waits_machine_close(candidate);
+        return rc;
+    }
+    if (needs_batch) return 0;
+    *step = PGWT_LIFE_READY;
+    *out = candidate;
+    return 0;
+}
+
+/* Private layout qualification: sparse session files exercise real offsets
+ * above 2^32 without materializing a multi-gigabyte lifetime in memory. */
+static int sparse_sources(void *ctx, uint64_t index, uint32_t *out, size_t capacity, size_t *got)
+{
+    (void)ctx;
+    if (!got || index > 2 || (capacity && !out)) return -4;
+    *got = 0;
+    while (index < 2 && *got < capacity) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        out[(*got)++] = index ? UINT32_MAX : 1;
+        ++index;
+    }
+    return 0;
+}
+int pgwt_life_sparse_check(const pgwt_life_config *config, uint64_t *checked_offset)
+{
+    if (checked_offset) *checked_offset = 0;
+    if (!checked_offset || !config_ok(config)) return -4;
+    life_tape *t = NULL;
+    LTRY(lalloc(config->memory, sizeof(*t) + LIFE_FIXED, (void **)&t));
+    memset(t, 0, sizeof(*t));
+    int token = 0;
+    uint64_t offset = (UINT64_C(1) << 32) + 65536;
+    int rc = tape_open(t, config, &token);
+    if (!rc) rc = file_seek(&t->data, offset);
+    if (!rc) rc = file_seek(&t->sources, offset);
+    if (!rc) rc = file_seek(&t->indexes, offset);
+    pgwt_a_item item;
+    memset(&item, 0, sizeof(item));
+    item.tag = PGWT_A_OBSERVATION;
+    item.raw_ordinal = (pgwt_waits_optional){true, (UINT64_C(1) << 40) + 7};
+    pgwt_waits_observation *o = &item.value.observation;
+    o->id = o->episode = UINT32_MAX;
+    o->observed_at = UINT64_MAX - 1;
+    o->kind = "open_at_stop";
+    o->word_status = "store";
+    o->timing_source = "store_probe";
+    o->call_family = "none";
+    o->start_status = "unobserved";
+    o->end_status = "unknown_at_stop";
+    o->ownership = "unknown";
+    o->source_seqs = (pgwt_waits_sources){2, NULL, sparse_sources};
+    if (!rc) rc = tape_emit(t, &item);
+    if (!rc) rc = tape_seal(t);
+    /* Evict the last source page, forcing a real wide seek/read below. */
+    uint32_t zero = UINT32_MAX;
+    if (!rc) rc = file_seek(&t->sources, 0);
+    if (!rc) rc = file_read(&t->sources, &zero, sizeof(zero));
+    if (!rc && zero) rc = -4;
+    if (!rc) rc = tape_item(t, PGWT_A_OBSERVATION, 0, &item);
+    uint32_t sources[2] = {0, 0};
+    size_t got = 0;
+    if (!rc) rc = item.value.observation.source_seqs.read(item.value.observation.source_seqs.ctx,
+                                                         0, sources, 2, &got);
+    if (!rc && (got != 2 || sources[0] != 1 || sources[1] != UINT32_MAX ||
+        item.raw_ordinal.value != (UINT64_C(1) << 40) + 7 || item.value.observation.id != UINT32_MAX)) rc = -4;
+    life_index entry;
+    if (!rc) rc = index_read(t, PGWT_A_OBSERVATION, 0, &entry);
+    if (!rc && (entry.s != UINT32_MAX || entry.id || t->manifest.begin[PGWT_A_OBSERVATION] != offset ||
+        t->manifest.index_begin[PGWT_A_OBSERVATION] != offset)) rc = -4;
+    int closed = tape_close(t);
+    if (!rc) rc = closed;
+    config->memory.release(config->memory.ctx, t, sizeof(*t) + LIFE_FIXED);
+    if (!rc) *checked_offset = offset;
+    return rc;
+}

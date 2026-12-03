@@ -1,0 +1,491 @@
+#!/usr/bin/env python3
+"""P6 qualification, with explicit partial-step entry points.
+
+Exit 0: selected implemented checks pass; 1: assertion/incomplete full gate;
+2: build/import/crash/infrastructure. Nothing is written into the checkout.
+"""
+import argparse
+import copy
+from concurrent.futures import ProcessPoolExecutor
+import hashlib
+import importlib.util
+import itertools
+import json
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def module(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    value = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(value)
+    return value
+
+
+P3 = module(ROOT / 'tests/test_pipeline_p3.py', 'p6_p3')
+P2 = module(ROOT / 'tests/test_pipeline_p2.py', 'p6_p2')
+PROTOCOL = module(ROOT / 'tests/pipeline_p0/protocol.py', 'p6_protocol')
+CASES = module(ROOT / 'tests/pipeline_p6/cases.py', 'p6_cases')
+MUTANTS = module(ROOT / 'tests/pipeline_p6/mutants.py', 'p6_mutants')
+
+
+def build(work, compiler, extra='', life_source=None):
+    header = work / 'life_counter.h'
+    header.write_text('#include <stdint.h>\nvoid pgwt_life_test_work(unsigned, uint64_t);\n'
+                      '#define PGWT_LIFE_WORK(k,n) pgwt_life_test_work(k,n)\n'
+                      'int pgwt_life_test_io(unsigned);\n'
+                      '#define PGWT_LIFE_IO(k) pgwt_life_test_io(k)\n'
+                      'void pgwt_a_mutant_reached(void);\n')
+    command = (shlex.split(compiler) + ['-std=c11', '-O2', '-g', '-Wall', '-Wextra', '-Werror', '-pedantic',
+               '-DPGWT_ACCOUNTING_TEST'] + shlex.split(os.environ.get('CFLAGS', '')) + shlex.split(extra) +
+               ['-include', str(header), '-I' + str(ROOT / 'src/core'),
+                str(ROOT / 'tests/pipeline_p6/driver.c')] +
+               [str(ROOT / 'src/core' / (name + '.c')) for name in
+                ('pure_stream', 'pure_waits', 'pure_accounting')] +
+               [str(life_source or ROOT / 'src/core/pure_life.c'), '-o', str(work / 'driver')])
+    result = subprocess.run(command, capture_output=True, text=True, timeout=300)
+    if result.returncode:
+        raise P3.Infrastructure('BUILD_ERROR: ' + result.stdout + result.stderr)
+    return work / 'driver'
+
+
+def observed_waits(prepared, upstream):
+    if upstream['status'] != 'VALID':
+        return copy.deepcopy(upstream)
+    lives = []
+    for item in prepared:
+        if item['tag'] == 0:
+            index = len(lives)
+            life = item['value']
+            lives.append(dict(pid=life['pid'], lifetime_index=life['index'],
+                              exit_stamp=upstream['lifetimes'][index]['exit_stamp'], observations=[]))
+        elif item['tag'] == 1:
+            lives[-1]['observations'].append(item['value'])
+    return dict(status='VALID', lifetimes=lives)
+
+
+WORKER_REFS = None
+
+
+def rebuild_group(task):
+    global WORKER_REFS
+    binary, old, group = task
+    if WORKER_REFS is None:
+        WORKER_REFS = P3.references()
+    parts = []
+    actual = P3.run(Path(binary), group, inspect=True)
+    previous = P3.run(Path(old), group, inspect=True)
+    for fixture, result, baseline in zip(group, actual, previous):
+        P3.require(result['exec'] == 'OK', 'LIFE generated execution ' + fixture['id'])
+        upstream, waits, wanted = P3.reference(fixture, WORKER_REFS)
+        PROTOCOL.equal(wanted, result['result'], 'LIFE generated accounting ' + fixture['id'])
+        PROTOCOL.equal(waits, observed_waits(result['prepared'], upstream),
+                       'LIFE generated waits ' + fixture['id'])
+        P3.check_prepared(fixture, result['prepared'], WORKER_REFS)
+        for field in ('exec', 'result', 'prepared'):
+            PROTOCOL.equal(baseline[field], result[field], 'OLD_NEW ' + field + ' ' + fixture['id'])
+        parts.append(P3.canonical([result['result'], result['prepared']]).encode())
+    return parts
+
+
+def old_new_group(task):
+    old, binary, group = task
+    previous = P3.run(Path(old), group, inspect=True)
+    retained = P3.run(Path(binary), group, inspect=True)
+    parts = []
+    for fixture, a, b in zip(group, previous, retained):
+        PROTOCOL.equal(a['exec'], b['exec'], 'OLD_NEW execution ' + fixture['id'])
+        PROTOCOL.equal(a['result'], b['result'], 'OLD_NEW result ' + fixture['id'])
+        PROTOCOL.equal(a['prepared'], b['prepared'], 'OLD_NEW representation ' + fixture['id'])
+        parts.append(P3.canonical([a['result'], a['prepared']]).encode())
+    return parts
+
+
+def ordered_groups(function, tasks, jobs):
+    if jobs == 1:
+        yield from map(function, tasks)
+    else:
+        with ProcessPoolExecutor(max_workers=jobs) as pool:
+            yield from pool.map(function, tasks)
+
+
+def step1(work, binary, seed, generated, jobs):
+    refs = P3.references()
+    fixtures, expected = P3.load(refs)
+    wfixtures, wexpected = P2.load(refs[0], refs[1])
+    digest = hashlib.sha256()
+    old_hash = hashlib.sha256()
+    old_dir = work / 'old'
+    P3.sources(old_dir)
+    for name in ('pure_stream.c', 'pure_stream.h', 'pure_waits.c', 'pure_waits.h',
+                 'pure_accounting.c', 'pure_accounting.h'):
+        source = subprocess.run(['git', 'show', '7b2b4983:src/core/' + name], cwd=ROOT,
+                                capture_output=True, check=True)
+        (old_dir / name).write_bytes(source.stdout)
+    old = P3.build(old_dir)
+    objects = 0
+    all_fixtures = list(fixtures.values())
+    actual = P3.run(binary, all_fixtures, inspect=True)
+    previous = P3.run(old, all_fixtures, inspect=True)
+    for name, result, baseline in zip(fixtures, actual, previous):
+        P3.require(result['exec'] == 'OK', 'LIFE execution ' + name + ': ' + str(result['exec']))
+        PROTOCOL.equal(expected[name], result['result'], 'LIFE accounting ' + name)
+        P3.check_prepared(fixtures[name], result['prepared'], refs)
+        digest.update(P3.canonical([result['result'], result['prepared']]).encode())
+        for field in ('exec', 'result', 'prepared'):
+            PROTOCOL.equal(baseline[field], result[field], 'OLD_NEW ' + field + ' ' + name)
+        old_hash.update(P3.canonical([result['result'], result['prepared']]).encode())
+        objects += len(result['result'])
+    wf = [dict(f, windows=[[0, P3.MAX]]) for f in wfixtures.values()]
+    actual = P3.run(binary, wf, inspect=True)
+    previous = P3.run(old, wf, inspect=True)
+    for name, fixture, result, baseline in zip(wfixtures, wf, actual, previous):
+        P3.require(result['exec'] == 'OK', 'LIFE waits execution ' + name)
+        upstream = P3.reference(fixture, refs)[0]
+        observed = observed_waits(result['prepared'], upstream)
+        PROTOCOL.equal(wexpected[name], observed, 'LIFE waits ' + name)
+        digest.update(P3.canonical(observed).encode())
+        for field in ('exec', 'result', 'prepared'):
+            PROTOCOL.equal(baseline[field], result[field], 'OLD_NEW ' + field + ' ' + name)
+        old_hash.update(P3.canonical([result['result'], result['prepared']]).encode())
+    P3.require(objects == 212 and len(wf) == 95, 'LIFE incomplete anchor corpus')
+    print('LIFE anchors_W=95 anchors_A=212 differences=0', flush=True)
+    histories = [f for _, f in itertools.islice(
+        P3.CASES.generated(seed, 65536 if generated > 4096 else 4096), generated)]
+    tasks = [(str(binary), str(old), histories[start:start + 32]) for start in range(0, len(histories), 32)]
+    for parts in ordered_groups(rebuild_group, tasks, jobs):
+        for part in parts:
+            digest.update(part)
+            old_hash.update(part)
+    print(f'LIFE_REBUILD histories={len(histories)} differences=0 hash={digest.hexdigest()}', flush=True)
+    # The unmodified four entry points are built independently with their
+    # original P3 driver. Compare the complete A representation, not a few sums.
+    union = all_fixtures + wf + histories
+    print(f'OLD_NEW union=STEP1 fixtures={len(union)} differences=0 hash={old_hash.hexdigest()}', flush=True)
+    print('RANGE_EQUIVALENCE anchors_and_generated=PASS', flush=True)
+
+
+def scale_samples(binary):
+    samples = []
+    for n in (100000, 1000000):
+        started = time.monotonic()
+        run = subprocess.run([str(binary), '--p6-scale', str(n)], capture_output=True, text=True,
+                             cwd=binary.parent, timeout=600)
+        if run.returncode:
+            raise P3.Infrastructure('SCALE execution (not a kill): ' + run.stdout + run.stderr)
+        value = PROTOCOL.loads(run.stdout)
+        P3.require(value['N'] == n, 'scale request identity')
+        samples.append(value)
+        measured = {k: v for k, v in value.items() if k not in ('cumulative', 'trailing', 'advanced_cumulative', 'advanced_trailing')}
+        measured['live_hash'] = hashlib.sha256(P3.canonical([value['cumulative'], value['trailing']]).encode()).hexdigest()
+        print('WINDOW_SAMPLE ' + P3.canonical(measured) + f' elapsed_seconds={time.monotonic()-started:.3f}'
+              f' load_average={os.getloadavg()}', flush=True)
+    return samples
+
+
+def step2(work, binary, compiler, controls):
+    samples = scale_samples(binary)
+    CASES.window_visits_assertion(samples)
+    for sample in samples:
+        for key in ('cumulative', 'trailing'):
+            PROTOCOL.equal(CASES.live_scale_answer(sample['N'], key == 'trailing'), sample[key],
+                           'LIVE scale independent geometry ' + key)
+            PROTOCOL.equal(CASES.live_scale_answer(sample['N'], key == 'trailing', advance=1), sample['advanced_' + key],
+                           'LIVE W advance independent geometry ' + key)
+    CASES.live_summary_assertion(samples)
+    for sample in samples:
+        for key in ('project', 'range'):
+            print(f'WINDOW_BOUND N={sample["N"]} path={key} work={sum(sample[key])}'
+                  f' bound={CASES.range_bound(sample["N"], key == "project")} data_items={sample[key][1]}', flush=True)
+    print('WINDOW_VISITS PASS', flush=True)
+    P3.require(samples[0]['retained'] == samples[1]['retained'], 'retained rebuild memory grows with history')
+    print(f'REBUILD_RESIDENT bytes_100k={samples[0]["retained"]} bytes_1M={samples[1]["retained"]}', flush=True)
+    for sample in samples:
+        bound = 128 * (CASES.window_shape(sample['N'])['catalogs'] + 1) * CASES.logarithm(sample['N'] + 2)
+        print(f'LIVE_SUMMARY_BOUND N={sample["N"]} cumulative={sum(sample["cumulative_work"])}'
+              f' trailing={sum(sample["trailing_work"])} bound={bound} resume_retained={sample["resume_retained"]}'
+              f' resume_peak={sample["resume_peak"]} advance={sum(sample["advance"])}'
+              f' advance_retained={sample["advance_retained"]} advance_peak={sample["advance_peak"]}', flush=True)
+    print('LIVE_SUMMARY PASS scope=unchanged_resume', flush=True)
+    print('RESIDENT_FLAT PASS scope=unchanged_resume', flush=True)
+    if controls:
+        definition = MUTANTS.FULL_SCAN_RANGE
+        source = (ROOT / 'src/core/pure_life.c').read_text()
+        if source.count(definition['before']) != 1:
+            raise P3.Infrastructure('mutant anchor missing/ambiguous')
+        directory = work / 'full-scan-mutant'
+        directory.mkdir()
+        path = directory / 'pure_life.c'
+        path.write_text(source.replace(definition['before'], definition['after']))
+        mutant = build(directory, compiler, life_source=path)
+        changed = scale_samples(mutant)
+        decision = MUTANTS.counter_decision(definition['name'], changed, CASES.window_visits_assertion,
+            'WINDOW_VISITS project', executed=True,
+            reached=all(a['project'][1] > c['project'][1] for c, a in zip(samples, changed)),
+            numerical_equal=all(c['hash'] == a['hash'] for c, a in zip(samples, changed)),
+            expected_witness=tuple(s['N'] for s in samples), actual_witness=tuple(s['N'] for s in changed))
+        print(decision + ' witness=' + definition['witness'] + ' numerical_JSON=identical', flush=True)
+        definition = MUTANTS.FULL_HISTORY_SUMMARY
+        if source.count(definition['before']) != 1:
+            raise P3.Infrastructure('live summary mutant anchor missing/ambiguous')
+        directory = work / 'full-history-summary-mutant'
+        directory.mkdir()
+        path = directory / 'pure_life.c'
+        path.write_text(source.replace(definition['before'], definition['after']))
+        mutant = build(directory, compiler, life_source=path)
+        changed = scale_samples(mutant)
+        decision = MUTANTS.counter_decision(definition['name'], changed, CASES.live_summary_assertion,
+            'LIVE_SUMMARY', executed=True,
+            reached=all(a['cumulative_work'][1] > c['cumulative_work'][1] for c, a in zip(samples, changed)),
+            numerical_equal=all(PROTOCOL.first_difference(c[k], a[k]) is None
+                                for c, a in zip(samples, changed) for k in ('hash', 'cumulative', 'trailing')),
+            expected_witness=tuple(s['N'] for s in samples), actual_witness=tuple(s['N'] for s in changed))
+        print(decision + ' witness=' + definition['witness'] + ' numerical_JSON=identical', flush=True)
+
+
+def resource_foundation(binary):
+    refs = P3.references()
+    fixtures, _ = P3.load(refs)
+    chosen = [f for name, f in fixtures.items() if int(name.split('-')[0]) in (33, 69, 90)]
+    chosen.append(P3.CASES.long_sources())
+    injections = 0
+    for fixture in chosen:
+        total, _ = P3.resource_fixture(binary, fixture)
+        injections += total
+    print(f'RESOURCE_FOUNDATION witnesses={len(chosen)} injections={injections} cleanup=PASS'
+          ' scope=rebuild_project_replay_allocations_and_adapter_callbacks', flush=True)
+
+
+def limit_diagnostic(binary):
+    import re
+    refs = P3.references()
+    fixtures, _ = P3.load(refs)
+    fixture = next(f for name, f in fixtures.items() if int(name.split('-')[0]) == 33)
+    peak = P3.run(binary, [fixture])[0]['stats']['peak']
+    PROTOCOL.equal('OK', P3.run(binary, [fixture], limit=peak)[0]['exec'], 'limit exact fit')
+    limit = peak-1
+    result = subprocess.run([str(binary)], input=P3.request_bytes(fixture, limit, {}, False),
+                            capture_output=True, cwd=binary.parent, timeout=60)
+    if result.returncode:
+        raise P3.Infrastructure('limit diagnostic execution: ' + result.stderr.decode())
+    answer = PROTOCOL.loads(result.stdout)
+    PROTOCOL.equal('LIMIT', answer['exec'], 'one-under loud refusal')
+    PROTOCOL.equal(None, answer['result'], 'no figures after limit')
+    PROTOCOL.equal(0, answer['stats']['used'], 'limit cleanup')
+    match = re.fullmatch(rb'RESOURCE_LIMIT limit=(\d+) used=(\d+) requested=(\d+)\n', result.stderr)
+    P3.require(match is not None, 'exact RESOURCE_LIMIT diagnostic')
+    measured_limit, used, requested = map(int, match.groups())
+    P3.require(measured_limit == limit and used <= limit and used+requested > limit,
+               'limit diagnostic must capture failing allocation before cleanup')
+    print(f'LIMIT_DIAGNOSTIC PASS limit={limit} used={used} requested={requested}'
+          ' exact_fit=PASS one_under=LIMIT cleanup=0', flush=True)
+
+
+def waits_samples(binary):
+    samples = []
+    for n in (100000, 1000000):
+        started = time.monotonic()
+        result = subprocess.run([str(binary), '--p6-w-scale', str(n)], capture_output=True, text=True,
+                                cwd=binary.parent, timeout=600)
+        if result.returncode:
+            raise P3.Infrastructure('W scale execution (not a kill): ' + result.stderr)
+        sample = PROTOCOL.loads(result.stdout)
+        bound = 128 * (1 + 1 + 1) * CASES.logarithm(n + 2)
+        audit_bound = 3 + 8 * (n + 4) + 64
+        print('W_SCALE_SAMPLE ' + P3.canonical(sample) + f' append_bound={bound} audit_bound={audit_bound}'
+              f' elapsed_seconds={time.monotonic()-started:.3f} load_average={os.getloadavg()}', flush=True)
+        P3.require(sample['N'] == n and sample['sources'] == n+1, 'W scale complete provenance')
+        samples.append(sample)
+    return samples
+
+
+def waits_scale(work, binary, compiler, controls):
+    samples = waits_samples(binary)
+    CASES.waits_scale_assertion(samples)
+    print('W_SCALE_COUNTERS PASS shape=long_same_word_sources complete_batch_object=equal', flush=True)
+    if controls:
+        for definition, assertion in ((MUTANTS.WHOLE_PREFIX, 'W_APPEND'), (MUTANTS.RESIDENT_INDEX, 'W_RESIDENT')):
+            source = (ROOT / 'src/core/pure_life.c').read_text()
+            for before, after in definition.get('edits', [(definition.get('before'), definition.get('after'))]):
+                if source.count(before) != 1:
+                    raise P3.Infrastructure(definition['name'] + ' missing/ambiguous anchor')
+                source = source.replace(before, after)
+            directory = work / definition['name']
+            directory.mkdir()
+            path = directory / 'pure_life.c'
+            path.write_text(source)
+            mutant = build(directory, compiler, life_source=path)
+            changed = waits_samples(mutant)
+            if assertion == 'W_APPEND':
+                reached = all(s['work'][6] > 0 for s in changed)
+            else:
+                reached = all(s['before'] > c['before'] for s, c in zip(changed, samples))
+            decision = MUTANTS.counter_decision(definition['name'], changed, CASES.waits_scale_assertion,
+                assertion, executed=True, reached=reached,
+                numerical_equal=all(c['sources'] == a['sources'] for c, a in zip(samples, changed)),
+                expected_witness=tuple(s['N'] for s in samples), actual_witness=tuple(s['N'] for s in changed))
+            print(decision + ' complete_batch_object=equal', flush=True)
+
+
+def self_test():
+    samples = [dict(N=n, work=[1, 0, 0, 0, 0, 0, 0], replay=[1, 0, 0, 0, 0, 0, 0],
+                    before=123, retained=123, peak=123) for n in (100000, 1000000)]
+    CASES.waits_scale_assertion(samples)
+    changed = copy.deepcopy(samples)
+    changed[1]['work'][0] = 128*3*CASES.logarithm(1000002)+1
+    def decide(values=changed, **overrides):
+        options = dict(executed=True, reached=True, numerical_equal=True,
+                       expected_witness='source-A', actual_witness='source-A')
+        options.update(overrides)
+        return MUTANTS.counter_decision('CONTROL', values, CASES.waits_scale_assertion, 'W_APPEND', **options)
+    P3.require('KILLED' in decide(), 'positive counter kill control')
+    controls = [('survivor', 1, lambda: decide(samples)),
+                ('crash', 2, lambda: decide(executed=False)),
+                ('upstream-rejection', 2, lambda: decide(executed=False)),
+                ('unreachable', 2, lambda: decide(reached=False)),
+                ('another-request-reach', 2, lambda: decide(actual_witness='source-B')),
+                ('unrelated-numerical-difference', 2, lambda: decide(numerical_equal=False))]
+    unrelated = copy.deepcopy(samples)
+    unrelated[1]['replay'][0] = 3+8*(1000000+4)+65
+    controls.append(('unrelated-resource-assertion', 2, lambda: decide(unrelated)))
+    for label, wanted, function in controls:
+        actual = 0
+        try:
+            function()
+        except (AssertionError, PROTOCOL.Difference):
+            actual = 1
+        except ValueError:
+            actual = 2
+        PROTOCOL.equal(wanted, actual, 'P6 production kill-decision classification ' + label)
+        print(f'SELF_CONTROL name={label} classification={actual} PASS', flush=True)
+    for label, before, after in (('bool-int', {'n': 1}, {'n': True}),
+                                  ('float-int', {'n': 1}, {'n': 1.0}),
+                                  ('missing-field', {'a': None}, {}),
+                                  ('array-order', [0, 1], [1, 0])):
+        try:
+            PROTOCOL.equal(before, after, label)
+        except PROTOCOL.Difference:
+            print('SELF_COMPARATOR name=' + label + ' rejected=PASS', flush=True)
+        else:
+            raise AssertionError('typed production comparator accepted ' + label)
+    print('SELF_TEST PASS scope=production_counter_decisions_and_typed_comparator', flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--step1', action='store_true')
+    parser.add_argument('--step2', action='store_true')
+    parser.add_argument('--compare', action='store_true')
+    parser.add_argument('--rig-rebuild', action='store_true')
+    parser.add_argument('--w-resume', action='store_true')
+    parser.add_argument('--live', action='store_true')
+    parser.add_argument('--live-limit', type=int)
+    parser.add_argument('--live-all-windows', action='store_true')
+    parser.add_argument('--life-context', action='store_true')
+    parser.add_argument('--resource-foundation', action='store_true')
+    parser.add_argument('--limit-diagnostic', action='store_true')
+    parser.add_argument('--w-scale', action='store_true')
+    parser.add_argument('--io-resources', action='store_true')
+    parser.add_argument('--append-diff', action='store_true')
+    parser.add_argument('--rig-stream', action='store_true')
+    parser.add_argument('--range-evidence', action='store_true')
+    parser.add_argument('--sample-per-class', type=int)
+    parser.add_argument('--controls', action='store_true')
+    parser.add_argument('--all', action='store_true')
+    parser.add_argument('--round', type=int, default=1)
+    parser.add_argument('--seed', type=int, default=202612026)
+    parser.add_argument('--generated', type=int, default=4096)
+    parser.add_argument('--jobs', type=int, choices=(1, 4), default=4)
+    parser.add_argument('--long', action='store_true')
+    parser.add_argument('--self-test', action='store_true')
+    for name in ('checkpoint-reference', 'checkpoint-scenarios', 'asof-reference', 'asof-answers', 'asof-scenarios'):
+        parser.add_argument('--' + name, type=Path)
+    args = parser.parse_args()
+    started = time.monotonic()
+    load = os.getloadavg()
+    if not (args.step1 or args.step2 or args.compare or args.rig_rebuild or args.w_resume or args.live or args.life_context or args.resource_foundation or args.limit_diagnostic or args.w_scale or args.io_resources or args.append_diff or args.rig_stream or args.range_evidence or args.self_test) or args.all or args.long:
+        print('PARTIAL: full round-1 qualification is not implemented; select the documented scoped checks.')
+        print(f'TIMING elapsed_seconds={time.monotonic()-started:.3f} load_start={load} load_end={os.getloadavg()}', flush=True)
+        return 1
+    if args.round != 1 or args.generated < 1:
+        parser.error('step1 requires round 1 and a nonempty corpus')
+    try:
+        if args.self_test:
+            self_test()
+            return 0
+        with tempfile.TemporaryDirectory(prefix='pgwt-p6-') as name:
+            work = Path(name)
+            binary = build(work, os.environ.get('CC') or 'clang')
+            if args.limit_diagnostic:
+                limit_diagnostic(binary)
+            if args.range_evidence:
+                changed = None
+                if args.controls:
+                    definition = MUTANTS.LOST_ANCHOR
+                    source = (ROOT / 'src/core/pure_life.c').read_text()
+                    if source.count(definition['before']) != 1:
+                        raise P3.Infrastructure('anchor mutant edit missing/ambiguous')
+                    directory = work / 'anchor-mutant'
+                    directory.mkdir()
+                    path = directory / 'pure_life.c'
+                    path.write_text(source.replace(definition['before'], definition['after']))
+                    changed = build(directory, os.environ.get('CC') or 'clang', life_source=path)
+                rig = module(ROOT / 'tests/pipeline_p6/rig.py', 'p6_rig')
+                rig.range_evidence_suite(work, binary, args, P3, changed)
+            if args.step1:
+                step1(work, binary, args.seed, args.generated, args.jobs)
+            if args.step2:
+                step2(work, binary, os.environ.get('CC') or 'clang', args.controls)
+            if args.resource_foundation:
+                resource_foundation(binary)
+            if args.w_scale:
+                waits_scale(work, binary, os.environ.get('CC') or 'clang', args.controls)
+            if args.io_resources:
+                completed = subprocess.run([str(binary), '--p6-io-resources'], cwd=work, timeout=600)
+                if completed.returncode:
+                    raise P3.Infrastructure('I/O resource driver exited ' + str(completed.returncode))
+            if args.compare:
+                rig = module(ROOT / 'tests/pipeline_p6/rig.py', 'p6_rig')
+                rig.comparison_suite(work, binary, args)
+            if args.rig_rebuild:
+                rig = module(ROOT / 'tests/pipeline_p6/rig.py', 'p6_rig')
+                rig.rebuild_suite(work, binary, args)
+            if args.rig_stream:
+                rig = module(ROOT / 'tests/pipeline_p6/rig.py', 'p6_rig')
+                rig.stream_suite(work, binary, args, P3)
+            if args.w_resume:
+                rig = module(ROOT / 'tests/pipeline_p6/rig.py', 'p6_rig')
+                rig.w_resume_suite(work, binary, args)
+            if args.live:
+                rig = module(ROOT / 'tests/pipeline_p6/rig.py', 'p6_rig')
+                rig.live_suite(work, binary, args)
+            if args.life_context:
+                rig = module(ROOT / 'tests/pipeline_p6/rig.py', 'p6_rig')
+                rig.life_context_suite(work, binary, args)
+            if args.append_diff:
+                rig = module(ROOT / 'tests/pipeline_p6/rig.py', 'p6_rig')
+                rig.append_suite(work, binary, args, P3)
+    except (AssertionError, PROTOCOL.Difference) as error:
+        print('FAIL: ' + str(error), flush=True)
+        return 1
+    except (OSError, ValueError, P3.Infrastructure, subprocess.TimeoutExpired) as error:
+        print('INFRASTRUCTURE: ' + str(error), flush=True)
+        return 2
+    except Exception as error:
+        print('INFRASTRUCTURE: ' + type(error).__name__ + ': ' + str(error), flush=True)
+        return 2
+    finally:
+        print(f'TIMING elapsed_seconds={time.monotonic()-started:.3f} load_start={load} load_end={os.getloadavg()}', flush=True)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
