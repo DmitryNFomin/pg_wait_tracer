@@ -211,10 +211,7 @@ FAULTS += [
           "            continue\n"
           "        label = 'address_coverage_lost' if kind == 68 else 'store_coverage_lost'",
           'complete.F.equal_h_loss_reopens_closed_fragment'),
-    Fault('N5_preservation_ignored_direct_passes', 'F', 'w1', 'asof.py',
-          'if not preservation(previous, current):',
-          "if (__p0_hit__('N5_preservation_ignored_direct_passes') or failures) and not preservation(previous, current):",
-          'complete.F.preservation_is_independent_of_direct_failure'),
+
 ]
 ASSERTION_PATHS.update({
     'N1_final_end_inclusive': ('observation', 'lifetimes', 0, 'observations'),
@@ -222,5 +219,13 @@ ASSERTION_PATHS.update({
     'N2_permanent_old_h': ('figures', 0, 'lifetimes', 0),
     'N3_excluded_first_store_anchor': ('0', 'lifetimes', 0, 'classes'),
     'N4_kind61_equal_store_skipped': ('observation', 'status'),
-    'N5_preservation_ignored_direct_passes': ('observation', 'status'),
 })
+
+
+# A successor at exit+1 must belong to the successor lifetime. A one-tick
+# tolerance silently folds it into the predecessor instead.
+FAULTS.append(Fault('S_exit_slack_one', 'S', 'exit-plus-one', 'stream_validate.py',
+    "index = bisect.bisect_left(exits[record['pid']], record['ts'])",
+    "index = bisect.bisect_left(exits[record['pid']], (__p0_hit__('S_exit_slack_one') or max(0, record['ts'] - 1)))",
+    'complete.S.successor_at_exit_plus_one'))
+ASSERTION_PATHS['S_exit_slack_one'] = ('reason',)

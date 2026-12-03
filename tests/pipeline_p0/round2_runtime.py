@@ -12,9 +12,10 @@ from .protocol import equal, first_difference, request, Difference
 REFERENCE = None
 FROZEN = None
 CANDIDATE = None
+LONG = False
 
 
-def split_histories(histories, jobs, stage=None):
+def split_histories(histories, jobs, stage=None, long=False):
     """Longest-work-first partition using input sizes, never evaluated answers."""
     count = min(jobs, len(histories))
     shards, loads = [[] for _ in range(count)], [0] * count
@@ -26,7 +27,17 @@ def split_histories(histories, jobs, stage=None):
         else:
             pids = {r['pid'] for r in records if r.get('pid')}
             work = len(history.fixture['windows']) * max(1, len(pids)) * 256 + len(records) * 64
-            work += history.sources ** 2 * (4 if stage == 'F' else 2)
+            if stage is not None or long:
+                work += history.sources ** 2 * (4 if stage == 'F' else 2)
+            else:
+                # Default omits the quadratic F provenance reconstruction.
+                work += history.sources * 64
+            if stage is None:
+                # Real small-chunk delivery adds many stateless prefix requests.
+                # Account for it before partitioning, using input shape only.
+                for mode in getattr(history, 'stream_modes', ()):
+                    if mode in ('1', '7', '64'):
+                        work += (len(records) * 192 + 1600) * 256 // int(mode)
         weighted.append((work, history.name, history))
     for work, _, history in sorted(weighted, key=lambda row: (-row[0], row[1])):
         target = min(range(count), key=lambda i: (loads[i], i))
@@ -36,12 +47,13 @@ def split_histories(histories, jobs, stage=None):
 
 
 def initialize(root, arguments, expected_tree, candidate_tree):
-    global REFERENCE, FROZEN, CANDIDATE
+    global REFERENCE, FROZEN, CANDIDATE, LONG
     FROZEN = Frozen(Path(root), arguments)
     REFERENCE = References(expected_tree)
     from . import protocol
     protocol.EXPECTED_ROOT = Path(expected_tree).parent
     CANDIDATE = Path(candidate_tree)
+    LONG = arguments.long
 
 
 def coverage():
@@ -72,15 +84,7 @@ def feature_result(refs, fixture, stage):
     return [rig.f_result(context, fixture, s) for s in context.selectors() if type(s) is int]
 
 
-def negative_control(refs, history):
-    negative, stage = corpus.negative(history)
-    if negative is None:
-        return stage, None
-    before = feature_result(refs, history.fixture, stage)
-    after = feature_result(refs, negative, stage)
-    if history.family == corpus.CLASSES[21]:
-        before = [without_unresolved({'result': item})[0]['result'] for item in before]
-        after = [without_unresolved({'result': item})[0]['result'] for item in after]
+def feature_difference(history, stage, before, after):
     c = corpus.CLASSES.index(history.family) + 1
     if stage == 'W' and c in (2, 7, 8, 15, 20, 21):
         def observations(result):
@@ -110,9 +114,80 @@ def negative_control(refs, history):
             difference = first_difference(before.get('reason'), after.get('reason'), '$.reason')
         else:
             difference = first_difference(before, after)
-    # The named result path comes from evaluated W/A/F objects. No labels,
-    # raw-record predicates or the common probe's refusal can satisfy this.
-    return stage, difference
+    return difference
+
+
+def negative_control(refs, history):
+    """Count a feature only at a cut where it actually changes an evaluation.
+
+    Check K on BOTH byte prefixes first. Late records/address gaps cannot earn
+    depth. A prefix validity refusal can qualify only for the classes defining
+    that refusal, when removing the feature changes the stream refusal itself.
+    Other classes must reach an admitted W/A/F evaluation at this exact cut.
+    """
+    import test_pipeline_p0 as rig
+    negative, stage = corpus.negative(history)
+    if negative is None:
+        return stage, None
+    c = corpus.CLASSES.index(history.family) + 1
+    fixtures = [history.fixture, negative]
+    raws = [refs.K.fixture_bytes(f['container']) for f in fixtures]
+    ends = [[end for block, end in zip(f['container']['blocks'], rig.boundaries(raw)[1:])
+             if block['type'] == 'CLEAN'] for f, raw in zip(fixtures, raws)]
+    equal(len(ends[0]), len(ends[1]), history.name + ': negative cut inventory')
+    for checkpoint, (left_end, right_end) in enumerate(zip(*ends), 1):
+        results, reasons = [], []
+        for f, raw, end in zip(fixtures, raws, (left_end, right_end)):
+            prefix = raw[:end]
+            refs.clear()
+            k = refs.K.read_bytes(prefix)
+            reason = k['certificate']['reason']
+            reasons.append(reason)
+            if reason in ('LATE_RECORD', 'ADDRESS_GAP'):
+                break
+            if reason == 'STREAM_PREFIX_INVALID' and c not in (4, 5, 6):
+                break
+            if stage == 'F':
+                context = refs.F.Snapshot(prefix)
+                result = rig.f_result(context, f, 'current')
+                if c == 22:
+                    result = without_unresolved({'result': result})[0]['result']
+            else:
+                records, checkpoints, writer = derived.walk(prefix, k, refs.K)
+                selected = derived.build(records, checkpoints[-1], writer)
+                req = request('feature-control', stage, selected['raw'], source_id=f['id'],
+                              writer=dict(writer_close_status='OK', writer_write_errors=0),
+                              windows=f['windows'] if stage == 'A' else None)
+                result = Evaluator(refs).evaluate(req)['result']
+            results.append(result)
+        if len(results) != 2:
+            continue
+        if 'STREAM_PREFIX_INVALID' in reasons:
+            # Validity is the defining feature of these deliberate-refusal
+            # classes. An unchanged upstream refusal is unrelated masking.
+            if results[0].get('reason') == results[1].get('reason'):
+                continue
+        difference = feature_difference(history, stage, *results)
+        if difference:
+            return stage, f'cut[{checkpoint}]' + difference
+    # Actual FINAL is also a publication cut. Some classes deliberately cannot
+    # enter a live checkpoint (kind 68, or unavailable prefix sequence tails).
+    # They earn depth here only when BOTH finished projectors admit the input;
+    # a historical checkpoint diagnostic is not a finished refusal.
+    if stage != 'F':
+        results = []
+        for f, raw in zip(fixtures, raws):
+            refs.clear()
+            context = refs.F.Snapshot(raw)
+            observation = refs.F.oracle_answer(context, f, 0, 'finished')
+            if observation['status'] not in ('OK', 'FINISHED_OK'):
+                break
+            results.append(Evaluator(refs).evaluate(actual_request(refs, f, stage, 'feature-control'))['result'])
+        if len(results) == 2:
+            difference = feature_difference(history, stage, *results)
+            if difference:
+                return stage, 'cut[finished]' + difference
+    return stage, None
 
 
 def joint_failure_control(refs, history):
@@ -160,6 +235,8 @@ def feature_cross(history):
             if target:
                 found.append((i, ordinal, r))
             ordinal += 1
+    if not found:
+        return None  # The evaluated class-depth gate diagnoses missing features.
     equal(1, len(found), history.name + ': own defining record')
     block, ordinal, record = found[0]
     if c == 22:
@@ -172,7 +249,7 @@ def feature_cross(history):
         first_new, first_record = min(added, key=lambda row: row[0])
         if first_record['pid'] in old or first_new >= ordinal:
             raise Difference(history.name + ': unrelated new pid must precede failing lifetime')
-    prior = max(i for i, b in enumerate(blocks[:block]) if b['type'] == 'CLEAN')
+    prior = next(i for i, b in enumerate(blocks) if b['type'] == 'CLEAN') if c == 17 and history.variant & 4 else max(i for i, b in enumerate(blocks[:block]) if b['type'] == 'CLEAN')
     wcut = next((i for i, b in enumerate(blocks) if b['type'] == 'CLEAN' and b['W'] == 300), None)
     if wcut is None:
         raise Difference(history.name + ': defining stamp has no W=300 cut')
@@ -191,6 +268,8 @@ def generated_shard(histories):
     hashes = []
     unresolved = [0]
     streams = Counter()
+    appends = defaultdict(list)
+    stream_histories = defaultdict(set)
     scheduler_hooks = Counter()
     own_crosses = Counter()
     joint_failures = Counter()
@@ -205,11 +284,13 @@ def generated_shard(histories):
             ends = rig.boundaries(raw)
             end_index = len(ends) - 1
             cross = feature_cross(history)
-            for req, expected, metadata in rig.generated_jobs(frozen, refs, 0, 0, cov, [history]):
+            for req, expected, metadata in rig.generated_jobs(frozen, refs, 0, 0, cov, [history], long=LONG):
                 if metadata is not None and metadata[1] == 'K' and req['op'] == 'append':
                     index = int(req['id'].rsplit(':', 1)[1])
                     stateless = rig.request(history.name + ':K-static:' + str(index), 'K', raw[:ends[index]], source_id=history.name)
                     cache.store(stateless, rig.expected_response(stateless, expected['result']))
+                    if cross is not None and cross['zero_extent'] and index == cross['prior']:
+                        equal(None, expected['result']['certificate']['reason'], history.name + ': zero-extent first cut admitted')
                     if cross is not None and index == cross['wcut'] and not cross['zero_extent']:
                         selected = cross['ordinal'] in expected['result']['cut']['process_records']
                         equal(history.stamp_relation < 0, selected, history.name + ': own record strict W selection')
@@ -217,7 +298,17 @@ def generated_shard(histories):
                 if metadata is not None and metadata[1].startswith('actual-'):
                     cache.store(req, expected)
                 if metadata is not None and metadata[1] == 'F':
-                    if cross is not None and req['id'] == f'{history.name}:F:{cross["prior"]}:batch':
+                    if ':F:' + str(end_index) + ':' in req['id']:
+                        from . import separation, mutants
+                        fault = next(f for f in mutants.FAULTS if f.stage == 'F')
+                        canonical = next(separation.generated_requests(fault, [history], refs))[0]
+                        equal(req, canonical, history.name + ': byte-identical F cache request')
+                        cache.store(req, expected)
+                    if cross is not None and cross['zero_extent'] and req['id'] == f'{history.name}:F:{cross["prior"]}:batch':
+                        observation = expected['result']['selections'][0]['observation']
+                        equal('OK', observation['status'], history.name + ': zero-extent defining checkpoint admitted')
+                        own_crosses[(history.family, 'zero_admitted', 0)] += 1
+                    if cross is not None and not cross['zero_extent'] and req['id'] == f'{history.name}:F:{cross["prior"]}:batch':
                         observation = expected['result']['selections'][0]['observation']
                         equal('OK', observation['status'], history.name + ': own prior cut admitted')
                         lifetime = next(lt for lt in observation['lifetimes'] if lt['pid'] == 7)
@@ -249,10 +340,10 @@ def generated_shard(histories):
                 deep[history.family] += 1
                 path = stage + ':' + difference.split(':')[0]
                 negative_paths[history.family] = min(path, negative_paths.get(history.family, path))
-            mode = getattr(history, 'stream_mode', None)
-            if mode is not None:
-                yield from stream_jobs(refs, history, mode)
+            for mode in getattr(history, 'stream_modes', ()):
+                yield from stream_jobs(refs, history, mode, appends)
                 streams[mode] += 3
+                stream_histories[mode].add((history.family, history.name))
             timings.append((time.monotonic() - start, history.name))
 
     def observe(response, metadata):
@@ -262,7 +353,7 @@ def generated_shard(histories):
 
     rig.pairs(rig.command(CANDIDATE), jobs(), observe, mask_unresolved=True)
     return dict(coverage=cov, deep=deep, negative_paths=negative_paths,
-                cuts=cut_counts, timings=timings, hashes=hashes, unresolved=unresolved[0], streams=streams, scheduler_hooks=scheduler_hooks, own_crosses=own_crosses, joint_failures=joint_failures['cases'])
+                cuts=cut_counts, timings=timings, hashes=hashes, unresolved=unresolved[0], streams=streams, appends=dict(appends), stream_histories=dict(stream_histories), scheduler_hooks=scheduler_hooks, own_crosses=own_crosses, joint_failures=joint_failures['cases'])
 
 
 def without_unresolved(response):
@@ -284,6 +375,8 @@ def merge_reports(reports, count, full=True):
     negative_paths, timings, hashes = {}, [], []
     unresolved = 0
     streams = Counter()
+    appends = defaultdict(list)
+    stream_histories = defaultdict(set)
     guards = coverage()
     scheduler_hooks = Counter()
     own_crosses = Counter()
@@ -305,6 +398,10 @@ def merge_reports(reports, count, full=True):
         hashes += report['hashes']
         unresolved += report['unresolved']
         streams.update(report['streams'])
+        for mode, counts in report['appends'].items():
+            appends[mode].extend(counts)
+        for mode, members in report['stream_histories'].items():
+            stream_histories[mode].update(members)
         scheduler_hooks.update(report['scheduler_hooks'])
         own_crosses.update(report['own_crosses'])
         joint_failures += report['joint_failures']
@@ -329,6 +426,9 @@ def merge_reports(reports, count, full=True):
     for family, reason in [(cases.CLASSES[3], 'LIFETIME_AMBIGUOUS'), (cases.CLASSES[4], 'SEQUENCE_DUPLICATE')]:
         if not guards['refusals'][(family, reason)]:
             raise Difference('missing deliberate refusal: ' + family + '/' + reason)
+    for c in corpus.CLASSES:
+        require_depth(c, histories[c], deep[c])
+        print(f'COVERAGE {c} histories={histories[c]} deep={deep[c]} negative={negative_paths[c]}', flush=True)
     for family in corpus.CLASSES[16:]:
         for domain in ('raw', 'stamp'):
             for relation in (-1, 0, 1):
@@ -336,15 +436,13 @@ def merge_reports(reports, count, full=True):
                     raise Difference(f'own feature cross missing: {family} {domain} {relation}')
     if joint_failures < 8:
         raise Difference('multi-pid direct/preservation leave-one-out controls missing')
+    equal(72, own_crosses[(corpus.CLASSES[16], 'zero_admitted', 0)], 'all zero-extent variants admitted at defining cut')
+    print('COVERAGE zero_extent_admitted=72 PASS', flush=True)
     print(f'COVERAGE multipid_joint_failures={joint_failures} PASS', flush=True)
     print('COVERAGE own_features classes=6 raw_relations=3 stamp_relations=3 PASS', flush=True)
     equal({1, 2, 3, 5, 6}, set(scheduler_hooks), 'all non-hook4 horizons admitted')
     print('COVERAGE scheduler_hooks=' + ','.join(str(k) + ':' + str(v) for k,v in sorted(scheduler_hooks.items())), flush=True)
     print('COVERAGE text_lengths=31,32,33,4096 sources=1,2,4096 tie_records=4096 staging_buffer_records=32', flush=True)
-    for c in corpus.CLASSES:
-        if histories[c] < 72 or deep[c] < 12:
-            raise Difference(f'feature coverage {c}: histories={histories[c]} deep={deep[c]} required=72/12')
-        print(f'COVERAGE {c} histories={histories[c]} deep={deep[c]} negative={negative_paths[c]}', flush=True)
     if cuts[('after', 3, 'OK')] < 576:
         raise Difference('early-closing probe must reach third-cut OK in at least half the 1152 variants: ' + str(cuts[('after', 3, 'OK')]))
     for group in ('before', 'after', 'frontier'):
@@ -353,7 +451,19 @@ def merge_reports(reports, count, full=True):
             print('CUT_STATUS ' + group + ' cut=' + str(cut) + ' ' + ' '.join(k + '=' + str(v) for k,v in counts.items()), flush=True)
     if sum(streams.values()) < 2000 or set(streams) != {'1', '7', '64', '4096', 'blocks'}:
         raise Difference('stream sequence count/modes incomplete: ' + repr(streams))
+    for mode in ('1', '7', '64'):
+        members = stream_histories[mode]
+        if len(members) < 48 or {c for c, _ in members} != set(corpus.CLASSES):
+            raise Difference('stream history/class coverage missing: ' + mode)
+        if not any(n.endswith('-early-close') for _, n in members):
+            raise Difference('early-close stream coverage missing: ' + mode)
     print(f'STREAM sequences={sum(streams.values())} differences=0 modes={dict(sorted(streams.items()))}', flush=True)
+    for mode in sorted(appends):
+        counts = appends[mode]
+        equal(streams[mode], len(counts), 'per-sequence append instrumentation ' + mode)
+        if min(counts) <= 1:
+            raise Difference('single-append chunked sequence: ' + mode)
+        print(f'STREAM_APPENDS mode={mode} sequences={len(counts)} histories={len(stream_histories[mode])} classes={len({c for c, _ in stream_histories[mode]})} early_close={sum(n.endswith('-early-close') for _, n in stream_histories[mode])} min={min(counts)} max={max(counts)} total={sum(counts)}', flush=True)
     print(f'WITNESS_UNRESOLVED cases={unresolved} source=generated', flush=True)
     combined = hashlib.sha256(''.join(n + ':' + h + '\n' for n,h in sorted(hashes)).encode()).hexdigest()
     print(f'GENERATED histories={count} differences=0 sha256={combined}', flush=True)
@@ -369,6 +479,25 @@ def witness_suite(candidate, frozen, refs):
     equal(19, len(fixed), 'fixed witness inventory')
     def jobs():
         for fixture in fixed:
+            from .protocol import loads
+            pin = Path(__file__).parent / 'witnesses' / (fixture['id'] + '.answers.json')
+            kept = loads(pin.read_text())
+            if 'container' in fixture:
+                refs.clear()
+                today, _ = refs.F.evaluate_fixture(fixture)
+                if fixture['id'].split('-')[0] in ('w1', 'w1d'):
+                    def mask(value):
+                        if type(value) is dict:
+                            return {k: mask(v) for k, v in value.items() if not
+                                    (k == 'witness_record' and value.get('status') == 'CERTIFICATE_INVALID')}
+                        if type(value) is list:
+                            return [mask(v) for v in value]
+                        return value
+                    kept, today = mask(kept), mask(today)
+            else:
+                req = rig.stream_request(refs, fixture, 'A', 'pinned:' + fixture['id'])
+                today = Evaluator(refs).evaluate(req)['result']
+            equal(kept, today, 'pinned witness ' + fixture['id'])
             if 'container' not in fixture:
                 for stage in 'SWA':
                     req = rig.stream_request(refs, fixture, stage, 'fixed:' + fixture['id'] + ':' + stage)
@@ -393,12 +522,12 @@ def witness_suite(candidate, frozen, refs):
                         metadata = (None, 'unresolved-F')
                     yield req, expected, metadata
     rig.pairs(rig.command(candidate), jobs(), mask_unresolved=True)
-    print('WITNESSES fixed=19 differences=0', flush=True)
+    print('WITNESSES fixed=19 pinned_answers=19 differences=0', flush=True)
     print(f'WITNESS_UNRESOLVED cases={unresolved[0]} source=fixed', flush=True)
     return unresolved[0]
 
 
-def stream_jobs(refs, history, mode):
+def stream_jobs(refs, history, mode, appends):
     """Append byte chunks, then project empty input against a stateless answer."""
     import test_pipeline_p0 as rig
     for stage in 'WAF':
@@ -423,15 +552,56 @@ def stream_jobs(refs, history, mode):
         else:
             step = int(mode)
             ends = list(range(step, len(raw), step)) + [len(raw)]
+        if mode == '4096' and len(raw) <= 12288:
+            raise Difference(history.name + ': 4096 mode requires >12288 bytes in ' + stage)
+        if len(ends) <= 1:
+            raise Difference(history.name + ': chunked sequence must send multiple appends')
         def job(op, incoming, prefix, index):
             req = dict(base, id=source + ':' + str(index), op=op, input_hex=incoming.hex())
             stateless = dict(req, op='evaluate', input_hex=prefix.hex())
             expected = Evaluator(refs).evaluate(stateless)
             return req, expected, None
         yield job('reset', b'', b'', 'reset')
-        start = 0
+        start, sent = 0, 0
         for i, end in enumerate(ends):
             yield job('append', raw[start:end], raw[:end], i)
+            sent += 1
             start = end
+        equal(len(ends), sent, source + ': number of appends sent')
+        if mode == '4096' and sent < 3:
+            raise Difference(source + ': 4096 mode needs at least three appends')
+        appends[mode].append(sent)
         yield job('project', b'', raw, 'project')
         yield job('close', b'', b'', 'close')
+
+
+def assign_stream_modes(histories, sizes):
+    """Deterministic, balanced small-chunk sample; bulk delivery stays broad."""
+    eligible = [h for h in histories if h.sources <= 2 and not h.tie_records
+                and h.text_length <= 33 and not h.name.startswith('x')]
+    selected = []
+    for family in corpus.CLASSES:
+        members = sorted((h for h in eligible if h.family == family),
+                         key=lambda h: (sizes[h.name], h.name))
+        # Include both probe versions in every original class.
+        for suffix in (False, True) if family in cases.CLASSES else (None, None):
+            pool = [h for h in members if suffix is None or h.name.endswith('-early-close') == suffix]
+            chosen = next(h for h in pool if h not in selected)
+            selected.append(chosen)
+    extras = sorted((h for h in eligible if h not in selected), key=lambda h: (sizes[h.name], h.name))
+    selected += extras[:48 - len(selected)]
+    for h in selected:
+        h.stream_modes = ['1', '7', '64']
+    # 528 additional block histories + 144 small-chunk history/mode pairs +
+    # eight long histories make 2040 W/A/F sequences.
+    remaining = sorted((h for h in eligible if h not in selected), key=lambda h: (sizes[h.name], h.name))
+    for h in remaining[:528]:
+        h.stream_modes = ['blocks']
+    for h in histories:
+        if h.name.startswith('chunk-long-'):
+            h.stream_modes = ['4096']
+
+
+def require_depth(family, histories, deep):
+    if histories < 72 or deep < 12:
+        raise Difference(f'feature coverage {family}: histories={histories} deep={deep} required=72/12')

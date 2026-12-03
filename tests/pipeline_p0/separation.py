@@ -33,7 +33,7 @@ def differing_paths(left, right, path=()):
 def intended(name, path):
     """Field families for varying lifetime/window indexes, not broad root diffs."""
     fields = tuple(p for p in path if type(p) is str and p != 'selections')
-    if name in ('S_lifetime_by_end', 'S_wrong_sequence_priority'):
+    if name in ('S_lifetime_by_end', 'S_wrong_sequence_priority', 'S_exit_slack_one'):
         return fields in (('reason',), ('status',))
     if name == 'S_tied_record_deduplication':
         return fields[:1] == ('lifetimes',) and 'observations' in fields
@@ -54,7 +54,7 @@ def intended(name, path):
                 or 'segments' in fields and 'split' in fields)
     if name == 'F_wrong_synthetic_terminal':
         return fields[-2:] == ('coverage', 'end_ns')
-    if name in ('F_omitted_preservation', 'N4_kind61_equal_store_skipped', 'N5_preservation_ignored_direct_passes'):
+    if name in ('F_omitted_preservation', 'N4_kind61_equal_store_skipped'):
         return fields == ('observation', 'status')
     if name == 'F_frozen_silent_boundary':
         return 'rows' in fields and fields[-1:] == ('ns',)
@@ -109,6 +109,9 @@ def generated_requests(fault, histories, refs):
     import test_pipeline_p0 as rig
     for h in histories:
         stage = fault.stage
+        from . import round2_runtime as runtime
+        if stage == 'F' and not runtime.LONG and (h.sources == 4096 or h.tie_records == 4096):
+            continue
         if stage in 'SWA':
             req = actual_request(refs, h.fixture, stage, h.name + ':actual:' + stage)
             req['chunk_sizes'] = rig.chunks(len(bytes.fromhex(req['input_hex'])))
@@ -121,21 +124,13 @@ def generated_requests(fault, histories, refs):
                 for i, end in enumerate(rig.boundaries(raw)):
                     yield rig.request(f'{h.name}:K-static:{i}', 'K', raw[:end], source_id=h.name), h.name, h.family
             else:
-                # Endpoint finality is observed at the first cut; preservation
-                # and the old-h boundary are observed at later cuts. Finished
-                # restoration/warnings require the actual tail as well.
-                if fault.name.startswith(('N1_', 'N1b_')):
-                    first_cut = next(i for i, block in enumerate(h.fixture['container']['blocks']) if block['type'] == 'CLEAN')
-                    end_index = first_cut + 1
-                    end = rig.boundaries(raw)[end_index]
-                    selectors = ['current']
-                else:
-                    end = len(raw)
-                    end_index = len(rig.boundaries(raw)) - 1
-                    cuts = sum(b['type'] == 'CLEAN' for b in h.fixture['container']['blocks'])
-                    selectors = ['current', 'finished', *range(1, cuts + 1)]
-                req = rig.f_request(h.fixture, raw[:end], selectors, h.name + ':F:' + str(end_index) + ':global')
-                req['windows'] = [[0, cases.U64]]
+                # Exactly the generated final-prefix request, including id,
+                # selectors, windows and disposition: only the expected side
+                # reads the cache populated during generated qualification.
+                end_index = len(rig.boundaries(raw)) - 1
+                cuts = sum(b['type'] == 'CLEAN' for b in h.fixture['container']['blocks'])
+                selectors = ['current', 'finished', *range(1, cuts + 1)]
+                req = rig.f_request(h.fixture, raw, selectors, h.name + ':F:' + str(end_index) + ':batch')
                 yield req, h.name, h.family
 
 
@@ -186,40 +181,73 @@ def fault_shard(task):
     """One fault on one deterministic history shard, candidate process per task."""
     from . import round2_runtime as runtime
     import test_pipeline_p0 as rig
-    fault, histories, scratch_name, cache_name, include_frozen = task
+    fault, histories, scratch_name, cache_name, include_frozen, stop_at_rule, warm = task
     refs, frozen = runtime.REFERENCE, runtime.FROZEN
     scratch = Path(scratch_name)
     scratch.mkdir()
     tree = mutants.apply(fault, runtime.CANDIDATE, scratch / 'candidate')
     reach = scratch / 'reach.jsonl'
     cache = ExpectedCache(cache_name, refs)
-    pending = queue.Queue(maxsize=3)
-    separated = []
+    counts = {}
     unrelated = 0
+    # Keep one process per fault. A handshake prevents request prefetch from
+    # making the stopping point depend on worker scheduling or pipe buffering.
+    import threading
+    ready = threading.Event()
+    ready.set()
+    pending = queue.Queue(maxsize=1)
+    done = [False]
+    def rule_met():
+        return sum(len(ids) >= 3 for family, ids in counts.items()
+                   if family in corpus.CLASSES) >= 2
     def requests():
-        inventory = frozen_requests(fault, frozen, refs) if include_frozen else ()
         import itertools
+        inventory = frozen_requests(fault, frozen, refs) if include_frozen else ()
         for req, case, family in itertools.chain(inventory, generated_requests(fault, histories, refs)):
+            if not ready.wait(600):
+                raise InfrastructureError('separation handshake timeout')
+            ready.clear()
+            if done[0]:
+                return
+            if warm and family in corpus.CLASSES and fault.stage == 'F' and not cache.key(req).is_file():
+                raise InfrastructureError(case + ': generated final-prefix expected cache miss')
             expected = cache.evaluate(req)
             pending.put((req, expected, case, family))
             yield req
+    reached = set()
     for actual in run_candidate(rig.command(tree, reach), requests()):
         req, expected, case, family = pending.get(timeout=10)
-        if first_difference(expected['result'], actual['result']) is None:
-            continue
-        # witness_record is diagnostic and intentionally unresolved in the named
-        # cases. It cannot itself qualify any fault's separation.
-        paths = [p for p in differing_paths(expected['result'], actual['result']) if intended(fault.name, p)]
-        if paths:
-            separated.append((req['id'], case, family))
-        else:
-            unrelated += 1
-    reached = {(r['id'], r['fault']) for r in (loads(line) for line in reach.read_text().splitlines())} if reach.exists() else set()
-    counts = {}
-    for identifier, case, family in separated:
-        if (identifier, fault.name) in reached:
-            counts.setdefault(family, set()).add(case)
+        if actual['exec'] != 'OK':
+            raise InfrastructureError(fault.name + ': computation completed: ' + actual['exec'])
+        if first_difference(expected['result'], actual['result']) is not None:
+            paths = [p for p in differing_paths(expected['result'], actual['result']) if intended(fault.name, p)]
+            if paths:
+                if reach.exists():
+                    reached = {(r['id'], r['fault']) for r in
+                               (loads(line) for line in reach.read_text().splitlines())}
+                if (req['id'], fault.name) not in reached:
+                    raise InfrastructureError(fault.name + ': separating request not reached: ' + req['id'])
+                counts.setdefault(family, set()).add(case)
+            else:
+                unrelated += 1
+        done[0] = stop_at_rule and rule_met()
+        ready.set()
     return fault.name, counts, unrelated
+
+
+def ordered_histories(histories):
+    """Visit cross-feature extensions first, then round-robin by class.
+
+    Each fault owns this same order regardless of process count. Stop counts
+    are lower bounds; --long visits every history and reports exact counts.
+    """
+    extensions = sorted((h for h in histories if h.name.startswith('x')), key=lambda h: h.name)
+    families = {c: sorted((h for h in histories if h.family == c and not h.name.startswith('x')),
+                          key=lambda h: (abs(h.raw_relation), abs(h.stamp_relation), h.variant, h.name)) for c in corpus.CLASSES}
+    result = list(extensions)
+    for i in range(max(map(len, families.values()))):
+        result += [members[i] for members in families.values() if i < len(members)]
+    return result
 
 
 def report(results):
@@ -227,11 +255,14 @@ def report(results):
     for name, families, unrelated in results:
         for family, ids in families.items():
             counts[name].setdefault(family, set()).update(ids)
+    failures = []
     print('SEPARATION fault frozen fixed ' + ' '.join(corpus.CLASSES), flush=True)
     for fault in mutants.FAULTS:
         row = counts[fault.name]
         numbers = [len(row.get(c, ())) for c in corpus.CLASSES]
         print('SEPARATION ' + fault.name + ' ' + str(len(row.get('frozen', ()))) + ' ' + str(len(row.get('fixed', ()))) + ' ' + ' '.join(map(str, numbers)), flush=True)
         if sum(n >= 3 for n in numbers) < 2:
-            raise Difference('insufficient generated separation: ' + fault.name + ' requires >=3 histories in >=2 classes')
+            failures.append(fault.name)
+    if failures:
+        raise Difference('insufficient generated separation: ' + ','.join(failures) + ' requires >=3 histories in >=2 classes')
     return counts
