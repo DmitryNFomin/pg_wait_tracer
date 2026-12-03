@@ -91,9 +91,8 @@ class KnownClassCases(unittest.TestCase):
                                   ("4.18-custom\n", "4.18"), ("4.180.0\n", "4.180"),
                                   ("4.18custom\n", "unknown"), ("unknown\n", "unknown")):
             with self.subTest(release=release), \
-                 patch.object(self.module.subprocess, "check_output", return_value=release) as uname:
+                 patch.object(self.module.os, "uname", return_value=types.SimpleNamespace(release=release)):
                 self.assertEqual(self.module.kernel_major_minor(), expected)
-                uname.assert_called_once_with(["uname", "-r"], text=True)
 
     def test_clean(self):
         self.assertEqual(self.classify(fixture())[0], 0)
@@ -366,7 +365,7 @@ class KnownClassCases(unittest.TestCase):
             return object()
 
         with patch.object(module.subprocess, "Popen", side_effect=process), \
-             patch.object(module.subprocess, "check_output", return_value=f"{kernel}.0-test\n"), \
+             patch.object(module.os, "uname", return_value=types.SimpleNamespace(release=f"{kernel}.0-test\n")), \
              patch.object(module, "wait_for"), patch.object(module, "stop"), \
              patch.object(module, "ctl", side_effect=[before, after]), \
              patch.object(module, "cohort", return_value=pids), \
