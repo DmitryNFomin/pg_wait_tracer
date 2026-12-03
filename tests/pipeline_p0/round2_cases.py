@@ -11,9 +11,18 @@ CLASSES = cases.CLASSES + (
     'kind61_equal_h_closing_store', 'nonhook4_h_scheduler_resegmentation',
     'raw_first_store_anchor_overlap', 'call_overlap_above_h_across_cuts',
     'second_outcome_at_h', 'multipid_direct_and_preservation',
+    'final_point_count_before_stop', 'late_span_watermark_boundary',
+    'final_zero_call_count_before_stop',
 )
 W = 83886081
 EP = 100663297
+
+
+def class_number(family):
+    # 23 and 25 remain reserved for the unreachable word-only and split-only
+    # faults. 27 supplies the second independently deciding count population.
+    return {'final_point_count_before_stop': 24, 'late_span_watermark_boundary': 26,
+            'final_zero_call_count_before_stop': 27}.get(family, CLASSES.index(family) + 1)
 
 
 def witnesses():
@@ -80,10 +89,10 @@ def cut(stamp):
     return dict(type='CLEAN', W=stamp)
 
 
-def fixture(name, blocks):
+def fixture(name, blocks, actual_stop=900):
     # Actual-finish exercises remain distinct from live synthetic-stop paths.
     blocks = copy.deepcopy(blocks)
-    blocks += [data(dict(kind=73, flags=16), dict(kind=78, flags=16, ts=900, end=900, pre1=900)),
+    blocks += [data(dict(kind=73, flags=16), dict(kind=78, flags=16, ts=actual_stop, end=actual_stop, pre1=actual_stop)),
                dict(type='FINAL', close_status='OK', write_errors=0)]
     records = [r for b in blocks for r in b.get('records', [])]
     edges = [r['ts'] for r in records if r['kind'] == 60]
@@ -91,7 +100,7 @@ def fixture(name, blocks):
     return dict(id=name, description='Round-two feature relation',
                 container=dict(id=name, description=name, blocks=blocks),
                 snapshots=list(range(len(blocks) + 1)),
-                windows=cases.evidence_windows(records, 900, edges), source_disposition='live')
+                windows=cases.evidence_windows(records, actual_stop, edges), source_disposition='live')
 
 
 def frontier():
@@ -184,7 +193,7 @@ def negative(history):
     a history as deep. The runner must observe a W/A/F result difference.
     """
     f = copy.deepcopy(history.fixture)
-    c = CLASSES.index(history.family) + 1
+    c = class_number(history.family)
     blocks = f['container']['blocks']
     all_records = [r for b in blocks for r in b.get('records', [])]
     target = lambda r: r.get('pid', 0) < 1000
@@ -207,6 +216,7 @@ def negative(history):
         19: lambda r: r['kind'] in (62, 63),
         21: lambda r: r['kind'] == 20 and r.get('seq') == 4,
         22: lambda r: r['kind'] == 61 or r.get('pid') == 6 and r.get('seq') == 3,
+        26: lambda r: r['kind'] == 20,
     }.get(c)
     if remove:
         for b in blocks:
@@ -217,6 +227,11 @@ def negative(history):
         first = next(r for r in all_records if r.get('pid') == 7 and r.get('seq') == 3)
         second = next(r for r in all_records if r.get('pid') == 7 and r.get('seq') == 4)
         second['ts'] = max(second['ts'], first['end'] + 1)
+    elif c in (24, 27):
+        # Preserve every checkpoint and count record. Only move the actual stop
+        # past the published count, so final-tail count retention is decisive.
+        terminal = next(r for r in all_records if r['kind'] == 78)
+        terminal.update(ts=900, end=900, pre1=900)
     elif c == 5:
         # Break the duplicate/regression relation by repairing sequence numbers.
         pass
@@ -265,7 +280,7 @@ def negative(history):
                 r['flags'] = (r.get('flags', 16) & ~8) | (8 if q == 1 else 0)
     if c != 5 and not feature_changed:
         f = None
-    return f, ('W' if c in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 16, 20, 21) else 'A' if c in (11, 13, 14) else 'F')
+    return f, ('W' if c in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 16, 20, 21, 26) else 'A' if c in (11, 13, 14) else 'F')
 
 
 def separation_extensions(fixtures):
@@ -378,6 +393,46 @@ def chunk_histories():
                   cut(400), cut(600)]
         f = fixture(name, blocks)
         result.append(cases.History(name, CLASSES[5], 0, 0, v, f, text_length=4096))
+    return result
+
+
+def round4_histories():
+    """Counts at actual T-1/T/T+1 and delayed spans at h/W boundaries.
+
+    Classes 24/27 keep all occupation pending in an open store while publishing
+    final point/zero-call counts. An admitted actual stop before the count must
+    warn solely through preservation's old-count subset check. The h-setting
+    failure crosses the first W; subsequent cuts publish it in all relations.
+
+    Class 26's live late-record refusals do not earn depth. Removing the span
+    changes W at an admitted checkpoint or the admitted actual finish.
+    """
+    result = []
+    for c, family in ((24, 'final_point_count_before_stop'), (27, 'final_zero_call_count_before_stop')):
+        for raw in (-1, 0, 1):
+            for stamp in (-1, 0, 1):
+                for v in range(8):
+                    name = f'g{c}-r{raw:+}-s{stamp:+}-v{v}'
+                    count = (cases.point(32, 120, 2, val=W + v % 2) if c == 24
+                             else call(2, 120, 120))
+                    records = [store(1, 100, W), count, cases.failure(3, 200 + stamp, 3),
+                               dict(kind=2, pid=10000, ts=80, end=c * 1000000 +
+                                    (raw + 1) * 10000 + (stamp + 1) * 1000 + v, val=0)]
+                    blocks = [data(*records), cut(200), cut(400), cut(600)]
+                    result.append(cases.History(name, family, raw, stamp, v,
+                                               fixture(name, blocks, actual_stop=120 + raw)))
+    for raw in (-1, 0, 1):
+        for stamp in (-1, 0, 1):
+            for v in range(8):
+                name = f'g26-r{raw:+}-s{stamp:+}-v{v}'
+                records = [store(1, 90), store(2, 150)]
+                records.append(dict(kind=2, pid=10000, ts=80, end=26000000 +
+                                    (raw + 1) * 10000 + (stamp + 1) * 1000 + v, val=0))
+                span = call(3, 150 + raw, 200 + stamp)
+                span['val'] += v % 2
+                blocks = [data(*records), cut(200), data(span, store(4, 350)),
+                          cut(400), cut(600)]
+                result.append(cases.History(name, 'late_span_watermark_boundary', raw, stamp, v, fixture(name, blocks)))
     return result
 
 # Per-class byte identities of the round-two corpus, before authorised changes.

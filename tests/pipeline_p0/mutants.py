@@ -1,4 +1,4 @@
-"""Sixteen candidate-only computational faults, each with a reached witness.
+"""Candidate-only computational faults, each with a reached witness.
 
 No output object is patched to manufacture a difference. Unique source anchors
 are replaced only in a temporary candidate tree, never in the expected tree.
@@ -229,3 +229,17 @@ FAULTS.append(Fault('S_exit_slack_one', 'S', 'exit-plus-one', 'stream_validate.p
     "index = bisect.bisect_left(exits[record['pid']], (__p0_hit__('S_exit_slack_one') or max(0, record['ts'] - 1)))",
     'complete.S.successor_at_exit_plus_one'))
 ASSERTION_PATHS['S_exit_slack_one'] = ('reason',)
+
+# One tick below the accepted watermark is already late, including spans whose
+# raw start is unrelated to their observation stamp.
+FAULTS.append(Fault('NF5_late_W_minus_one', 'K', 'late-W-minus-one', 'checkpoint_reader.py',
+    "S.observation_stamp(f) < candidate['W']:",
+    "(__p0_hit__('NF5_late_W_minus_one') or S.observation_stamp(f) < candidate['W'] - 1):",
+    'complete.K.late_record_at_W_minus_one'))
+ASSERTION_PATHS['NF5_late_W_minus_one'] = ('certificate', 'reason')
+
+FAULTS.append(Fault('NF2_old_counts_ignored', 'F', 'count-before-stop', 'asof.py',
+    "if not old_counts <= set(candidates(new_entry['base'], current['checkpoint'] is None)):",
+    "if (__p0_hit__('NF2_old_counts_ignored') or False):",
+    'complete.F.final_count_retained_at_actual_finish'))
+ASSERTION_PATHS['NF2_old_counts_ignored'] = ('observation', 'live_checkpoint_warning')

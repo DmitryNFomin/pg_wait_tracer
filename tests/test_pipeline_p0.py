@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Stateless differential pipeline rig, feature controls and fault separation (P0 round 3)."""
+"""Stateless differential pipeline rig, feature controls and fault separation (P0 round 4)."""
 
 import argparse
 from collections import Counter, defaultdict
 from dataclasses import replace
 import hashlib
+import os
 from pathlib import Path
 import queue
 import shutil
@@ -180,6 +181,28 @@ def chunks(length, size=97):
     return [size] * (length // size) + ([length % size] if length % size else [])
 
 
+def input_manifest(histories, encoder, phase):
+    from pipeline_p0 import round2_cases as corpus
+    rows, sizes, classes = [], {}, defaultdict(list)
+    for history, raw in cases.encoded_histories(histories, encoder):
+        row = history.name + ':' + hashlib.sha256(raw).hexdigest() + '\n'
+        rows.append(row)
+        classes[history.family].append(row)
+        sizes[history.name] = len(raw)
+    def digest(lines):
+        return hashlib.sha256(''.join(sorted(lines, key=lambda row: row.split(':', 1)[0])).encode()).hexdigest()
+    existing = digest([row for family in corpus.CLASSES[:22] for row in classes[family]])
+    equal('1f6c24db2e546e0a404feced18615ea6e66319277885d6c81de58d97ce543f01',
+          existing, 'unchanged round-three byte corpus')
+    equal(2870, sum(len(classes[c]) for c in corpus.CLASSES[:22]), 'round-three inventory')
+    print(f'ROUND3_{phase.upper()} histories=2870 sha256={existing}', flush=True)
+    hashes = {}
+    for family in corpus.CLASSES:
+        hashes[family] = digest(classes[family])
+        print(f'CORPUS_CLASS phase={phase} id={corpus.class_number(family)} family={family} histories={len(classes[family])} sha256={hashes[family]}', flush=True)
+    return digest(rows), hashes, sizes
+
+
 def generated_jobs(frozen, refs, seed, count, coverage, histories=None, long=False):
     one_corpus = histories is None
     histories = cases.generate(frozen.fixtures, seed, count) if one_corpus else histories
@@ -314,6 +337,16 @@ def observe_generated(coverage, response, metadata):
 
 
 def fault_request(fault, frozen, refs):
+    if fault.witness == 'late-W-minus-one':
+        from pipeline_p0.round2_cases import round4_histories
+        h = next(h for h in round4_histories() if h.family == 'late_span_watermark_boundary'
+                 and h.raw_relation == 0 and h.stamp_relation == -1)
+        return request(fault.name, 'K', refs.K.fixture_bytes(h.fixture['container']), source_id=h.name)
+    if fault.witness == 'count-before-stop':
+        from pipeline_p0.round2_cases import round4_histories
+        h = next(h for h in round4_histories() if h.family == 'final_point_count_before_stop'
+                 and h.raw_relation == -1)
+        return f_request(h.fixture, refs.K.fixture_bytes(h.fixture['container']), 'finished', fault.name)
     if fault.witness == 'exit-plus-one':
         fixture = dict(id='exit-plus-one', description='successor at exit plus one', inputs=dict(writer_close_status='OK', writer_write_errors=0),
                        records=[cases.point(1, 5, 1), cases.point(50, 20, 2),
@@ -391,7 +424,7 @@ def exercise_fault(fault, clean, scratch, frozen, refs, injected=None):
 def faults_suite(clean, scratch, frozen, refs, faults=None, injected=None):
     killed = survived = invalid = 0
     if faults is None:
-        equal(22, len(mutants.FAULTS), 'planted fault inventory')
+        equal(24, len(mutants.FAULTS), 'planted fault inventory')
     faults = mutants.FAULTS if faults is None else faults
     for fault in faults:
         try:
@@ -438,6 +471,13 @@ def self_tests(clean, scratch, frozen, refs):
             'fault_runtime_crash': 'deliberate fault crash',
             'fault_execution_status': 'computation completed: LIMIT',
             'per_request_reach': 'named separating case not reached',
+            'intended_path_rejection': 'unrelated rejection before intended assertion',
+            'separation_two_in_one': 'insufficient generated separation',
+            'separation_one_in_two': 'insufficient generated separation',
+            'separation_three_in_one': 'insufficient generated separation',
+            'separation_two_in_two': 'insufficient generated separation',
+            'separation_unrelated': 'insufficient generated separation',
+            'separation_unreached': 'separating request not reached',
         }
         if name in diagnostics and diagnostics[name] not in child.stderr:
             raise Difference('self-test failed for an unrelated reason: ' + name + ': ' + child.stderr[-1000:])
@@ -509,8 +549,43 @@ def self_tests(clean, scratch, frozen, refs):
     prescribed('syntax_build_failure', compare_job(tree), 2)
     prescribed('crash', compare_job(control='crash'), 2)
     prescribed('hidden_refusal_payload', compare_job(control='hidden-payload'), 1)
-    equal(16, passed, 'self-test control denominator')
-    print('SELF_TEST controls=16 passed=16 injected_exits=1,2,2,2,2,2,2', flush=True)
+    # A semantic refusal replaces the intended nested value with null. It must
+    # be an invalid experiment, never a kill via an artificial absent sentinel.
+    rejected = replace(noop, name='path_rejection',
+                       replacement="return invalid((__p0_hit__('path_rejection') or None))")
+    prescribed('intended_path_rejection', fault_job(rejected, ('reason', 0)), 2)
+
+    from pipeline_p0 import round2_cases as corpus
+    cutoff = next(f for f in mutants.FAULTS if f.name == 'K_inclusive_W')
+    members = []
+    for v in range(4):
+        for family in corpus.CLASSES[:2]:
+            name = 'separation-control-' + family + '-' + str(v)
+            f = corpus.fixture(name, [corpus.data(corpus.store(1, 200, pid=7 + v)),
+                                      corpus.cut(200), corpus.cut(400)])
+            members.append(cases.History(name, family, 0, 0, v, f))
+    def separation_job(label, fault=cutoff, histories=members, expected_counts=None):
+        return dict(kind='separation', tree=str(clean),
+                    scratch=str(scratch / ('separation-control-' + label)),
+                    fault=vars(fault), histories=[vars(h) for h in histories],
+                    expected_counts=expected_counts)
+    prescribed('separation_two_in_one', separation_job('two-in-one', histories=members[::2][:2]), 1)
+    prescribed('separation_one_in_two', separation_job('one-in-two', histories=members[:2]), 1)
+    prescribed('separation_three_in_one', separation_job('three-in-one', histories=members[::2][:3]), 1)
+    prescribed('separation_two_in_two', separation_job('two-in-two', histories=members[:4]), 1)
+    # Real cutoff differences at cut.process_records cannot qualify as a split
+    # latch difference. A blanket intended=True makes this child wrongly pass.
+    unrelated_cutoff = replace(cutoff, name='K_split_latch_reopening',
+        replacement=cutoff.replacement.replace(cutoff.name, 'K_split_latch_reopening'))
+    prescribed('separation_unrelated', separation_job('unrelated', unrelated_cutoff), 1)
+    unreached_cutoff = replace(cutoff,
+        replacement="if f['kind'] in S.PROCESS and S.observation_stamp(f) <= w:")
+    prescribed('separation_unreached', separation_job('unreached', unreached_cutoff), 2)
+    # There is a fourth pair after the exact stopping point. This checks the
+    # production rule_met as well as report, including weakened early stops.
+    prescribed('separation_rule_met', separation_job('rule-met', expected_counts=[3, 3]), 0)
+    equal(24, passed, 'self-test control denominator')
+    print('SELF_TEST controls=24 passed=24 separation_controls=7 intended_rejection=PASS', flush=True)
 
 
 def control_child(path):
@@ -518,6 +593,21 @@ def control_child(path):
     job = loads(Path(path).read_text(encoding='utf-8'))
     from pipeline_p0 import protocol
     protocol.EXPECTED_ROOT = Path(job['expected_root']) if job.get('expected_root') else None
+    if job['kind'] == 'separation':
+        from pipeline_p0 import round2_runtime as runtime, separation, round2_cases as corpus
+        scratch = Path(job['scratch'])
+        scratch.mkdir()
+        runtime.REFERENCE = References(job['tree'])
+        runtime.CANDIDATE = Path(job['tree'])
+        fault = mutants.Fault(**job['fault'])
+        histories = [cases.History(**h) for h in job['histories']]
+        result = separation.fault_shard((fault, histories, str(scratch / 'shard'),
+                                        str(scratch / 'cache'), False, True, False))
+        separation.report([result], [fault])
+        if job['expected_counts'] is not None:
+            equal(job['expected_counts'], [len(result[1].get(c, ())) for c in corpus.CLASSES[:2]],
+                  'separation exact stopping counts')
+        return 0
     if job['kind'] == 'fault-suite':
         scratch = Path(job['scratch'])
         scratch.mkdir()
@@ -582,7 +672,7 @@ def main():
             if value and not Path(value).exists():
                 raise InfrastructureError(name + ': supplied path is missing')
         raise InfrastructureError('optional replay is outside P0; no replay was run')
-    import os
+    print('INTERPRETER version=' + sys.version.split()[0], flush=True)
     print(f'RUNTIME_LOAD jobs={args.jobs} cpus={os.cpu_count()} averages={os.getloadavg()}', flush=True)
     print('SKIP recordings replay: --recordings-list not supplied', flush=True)
     print('SKIP kept checkpoint replay: --checkpoint-root not supplied', flush=True)
@@ -602,7 +692,7 @@ def main():
             now = time.monotonic()
             function()
             timings[name] = time.monotonic() - now
-            print(f'TIMING {name} seconds={timings[name]:.3f}', flush=True)
+            print(f'TIMING {name} seconds={timings[name]:.3f} load_average={os.getloadavg()[0]:.3f}', flush=True)
         # References are always qualified before generated inputs or mutations.
         part('anchors', lambda: pairs(command(candidate), anchor_jobs(frozen, refs)))
         selected = args.section
@@ -628,24 +718,15 @@ def main():
                   'unchanged round-one byte corpus')
             print('ROUND1_BEFORE histories=1152 sha256=' + before, flush=True)
             histories = originals + round2_cases.probe_variants(originals) + round2_cases.frontier() + round2_cases.separation_extensions(frozen.fixtures) + round2_cases.chunk_histories()
+            histories += round2_cases.round4_histories()
             equal(len(histories), len({h.name for h in histories}), 'distinct history names')
-            sizes, input_hashes = {}, []
-            for h, data in cases.encoded_histories(histories, refs.K.fixture_bytes):
-                sizes[h.name] = len(data)
-                input_hashes.append((h.name, hashlib.sha256(data).hexdigest()))
-            print('ROUND2_BEFORE histories=2850 sha256=2635498ad7bda79c715276eb215e0d02cd644cbbdaf7ae812266e68055c300fe', flush=True)
-            class_hashes = {}
-            for family in round2_cases.CLASSES:
-                names = {h.name for h in histories if h.family == family}
-                lines = [n + ':' + digest + '\n' for n, digest in sorted(input_hashes) if n in names]
-                class_hashes[family] = hashlib.sha256(''.join(lines).encode()).hexdigest()
-            changed = [i + 1 for i, family in enumerate(round2_cases.CLASSES)
+            full_hash, class_hashes, sizes = input_manifest(histories, refs.K.fixture_bytes, 'before')
+            changed = [i + 1 for i, family in enumerate(round2_cases.CLASSES[:22])
                        if class_hashes[family] != round2_cases.ROUND2_CLASS_HASHES[family]]
             equal([2, 3, 4, 6, 9, 12, 13, 17, 18], changed, 'only authorised class byte changes')
-            print('CORPUS_CHANGED classes=' + ','.join(map(str, changed)) + ' reasons=3:long-chunks;4:kind61-delivery;6:extension-relations+exit-plus-one', flush=True)
-            full_hash = hashlib.sha256(''.join(n + ':' + digest + '\n' for n, digest in sorted(input_hashes)).encode()).hexdigest()
+            print('ROUND2_TO_ROUND3_CHANGED classes=' + ','.join(map(str, changed)), flush=True)
             print(f'CORPUS_SHA256 histories={len(histories)} sha256={full_hash}', flush=True)
-            print(f'ROUND2_AFTER histories={len(histories)} sha256={full_hash}', flush=True)
+            complete_histories = histories
             round2_runtime.assign_stream_modes(histories, sizes)
             print('ASOF_STRESS histories=4 mode=' + ('included' if args.long else 'long-only') + ' default_stages=S,W,A,K', flush=True)
             if args.sample_per_class is not None:
@@ -666,7 +747,11 @@ def main():
             now = time.monotonic()
             unresolved, corpus_hash = run_generated()
             timings['generated'] = time.monotonic() - now
-            print(f'TIMING generated seconds={timings["generated"]:.3f}', flush=True)
+            print(f'TIMING generated seconds={timings["generated"]:.3f} load_average={os.getloadavg()[0]:.3f}', flush=True)
+            after_full, after_classes, _ = input_manifest(complete_histories, refs.K.fixture_bytes, 'after')
+            equal(full_hash, after_full, 'complete byte corpus before/after')
+            equal(class_hashes, after_classes, 'per-class byte corpus before/after')
+            print('CORPUS_EXISTING_UNCHANGED histories=2870 classes=22 PASS', flush=True)
             after = old_hash()
             equal(before, after, 'round-one byte corpus before/after')
             print('ROUND1_AFTER histories=1152 sha256=' + after, flush=True)
@@ -677,7 +762,7 @@ def main():
             import multiprocessing
             from concurrent.futures import ProcessPoolExecutor
             originals = cases.generate(frozen.fixtures, args.seed, args.generated)
-            history_set = originals + round2_cases.probe_variants(originals) + round2_cases.frontier() + round2_cases.separation_extensions(frozen.fixtures) + round2_cases.chunk_histories()
+            history_set = originals + round2_cases.probe_variants(originals) + round2_cases.frontier() + round2_cases.separation_extensions(frozen.fixtures) + round2_cases.chunk_histories() + round2_cases.round4_histories()
             if args.separation_sample:
                 history_set = [h for h in history_set if h.raw_relation == h.stamp_relation == 0]
                 print(f'SEPARATION_SCOPE development_sample histories={len(history_set)}', flush=True)

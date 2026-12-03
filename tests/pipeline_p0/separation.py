@@ -41,6 +41,10 @@ def intended(name, path):
         return fields[:2] == ('cut', 'process_records')
     if name == 'K_split_latch_reopening':
         return fields == ('split_checked_through',)
+    if name == 'NF5_late_W_minus_one':
+        return fields == ('certificate', 'reason')
+    if name == 'NF2_old_counts_ignored':
+        return fields[:2] == ('observation', 'live_checkpoint_warning')
     if name in ('W_nonunique_failure_matching', 'W_truncated_sources'):
         return fields[:2] == ('lifetimes', 'observations') and fields[-1:] == ('source_seqs',)
     if name == 'W_asymmetric_overlap':
@@ -250,17 +254,23 @@ def ordered_histories(histories):
     return result
 
 
-def report(results):
-    counts = {f.name: {} for f in mutants.FAULTS}
+def report(results, faults=None):
+    faults = mutants.FAULTS if faults is None else faults
+    counts = {f.name: {} for f in faults}
     for name, families, unrelated in results:
         for family, ids in families.items():
             counts[name].setdefault(family, set()).update(ids)
     failures = []
     print('SEPARATION fault frozen fixed ' + ' '.join(corpus.CLASSES), flush=True)
-    for fault in mutants.FAULTS:
+    for fault in faults:
         row = counts[fault.name]
         numbers = [len(row.get(c, ())) for c in corpus.CLASSES]
         print('SEPARATION ' + fault.name + ' ' + str(len(row.get('frozen', ()))) + ' ' + str(len(row.get('fixed', ()))) + ' ' + ' '.join(map(str, numbers)), flush=True)
+        if fault.name in ('NF2_old_counts_ignored', 'NF5_late_W_minus_one'):
+            for family in corpus.CLASSES:
+                if row.get(family):
+                    print('SEPARATING_HISTORIES fault=' + fault.name + ' class=' +
+                          str(corpus.class_number(family)) + ' ids=' + ','.join(sorted(row[family])), flush=True)
         if sum(n >= 3 for n in numbers) < 2:
             failures.append(fault.name)
     if failures:
