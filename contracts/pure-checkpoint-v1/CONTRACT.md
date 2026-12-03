@@ -1,6 +1,6 @@
 # pure-checkpoint-v1
 
-Revision r4, draft for qualification. Refs #1007.
+Revision r5, draft for qualification. Refs #1007.
 
 This contract defines a standalone container, checkpoint evidence, recovery of the validated byte prefix, and final writer evidence. It leaves pure-stream-v1 r3 unchanged. Wait reconstruction, accounting, per-lifetime horizons, pending work, windows and display calculations belong to pure-asof-v1.
 
@@ -784,6 +784,8 @@ The audit policy also refuses the unobservable-audit path at U:42–44. A return
 The writer retains counter-map and program identities and must not reset or replace counters during a capture. Summing into u128 prevents aggregation overflow; it does not detect an unobserved native-counter wrap or an illicit increment-and-reset entirely between observations.
 
 Equal settings at two reads cannot reveal tracing switched off and back on between them. Checkpoints cannot detect hook invocations that never reached any counted recorder path. S's same-number lost exit/entry limitation remains unchanged.
+
+Ring binding is established by the writer's exclusive control of its private map; a privileged external rebinding during capture is not observed at checkpoints, is observed at stop unless a later barrier rewrote that slot, and receipts issued before then stand.
 
 Actual power-loss persistence, directory persistence and post-close receipt behavior require machine/implementation evidence. JSON answer agreement cannot prove them.
 

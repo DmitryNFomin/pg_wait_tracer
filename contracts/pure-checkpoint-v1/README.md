@@ -65,7 +65,8 @@ Agreement between answers is not a passing implementation claim.
   deliberately broken versions (`MUTANTS.md`), evidence limits (`OPEN-POINTS.md`)
   and revision notes are preserved verbatim. Revisions r2 through r4 apply
   findings of an independent challenge and of the reference reader's author;
-  see `REVISION-r2.md` through `REVISION-r4.md`. `BOUNDARY-SCENARIOS.md` preserves
+  see `REVISION-r2.md` through `REVISION-r4.md`. Revision r5 adds one declared
+  limitation approved by the owner on 2026-12-03; see `REVISION-r5.md`. `BOUNDARY-SCENARIOS.md` preserves
   the ten product-level cases approved by the owner on 2026-12-02.
 - `oracle-v1/` preserves the supplied task and independent answers verbatim.
   Set A (`answers-sol/`) was written by gpt-6.1-sol via codex; set B
