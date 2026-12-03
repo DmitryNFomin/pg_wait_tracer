@@ -1,0 +1,1 @@
+{"id":"20-empty-checkpoints","description":"Two checkpoints without process records.","container":{"id":"20","description":"Two empty cuts.","blocks":[{"type":"CLEAN","W":200},{"type":"CLEAN","W":400}]},"snapshots":[1,2],"windows":[[0,200],[190,210],[200,400],[400,500]]}

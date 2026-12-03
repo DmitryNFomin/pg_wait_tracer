@@ -1,0 +1,1 @@
+{"id":"02-finalization-record","description":"A finalization-pending record precedes a checkpoint with a later stamp.","container":{"id":"02-finalization-record","description":"One run record and one checkpoint.","blocks":[{"type":"DATA","records":[{"kind":79,"flags":16,"ts":150,"end":150}]},{"type":"CLEAN","W":200}]},"snapshots":[2],"windows":[[0,200]]}

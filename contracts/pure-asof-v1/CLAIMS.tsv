@@ -1,0 +1,90 @@
+id	claim	witness	status
+C01	K usability does not bypass derived-stream eligibility	01;02;80;CONTRACT.md:R04	NOT_RUN
+C02	Accepted history determines historical selectors	07;08;78;CONTRACT.md:R01-R06	NOT_RUN
+C03	Actual tail records determine finished attribution	05;06;78;82;CONTRACT.md:O6	NOT_RUN
+C04	Synthetic counter and writer evidence are not exposed as observations	03;04;40;41;42;62	NOT_RUN
+C05	Process-cut membership is strict by stamp and physical position	21;22;23	NOT_RUN
+C06	Run evidence uses physical cut membership	02;44;49;80	NOT_RUN
+C07	Unsequenced diagnostics do not advance the horizon	26;27	NOT_RUN
+C08	The horizon tail is pending rather than outside-wait	09;20;26;63	NOT_RUN
+C09	Open-store pending starts at its opening observation	17;28;30;72	NOT_RUN
+C10	Loss masks precede pending classification	12;59;69	NOT_RUN
+C11	Unknown starts and words remain explicit	28;53;60	NOT_RUN
+C12	Annotations are separate from endpoint and occupation finality	31;33;60;74	NOT_RUN
+C13	Checkpoint pending states create no stop disposition count	17;28;30;53	NOT_RUN
+C14	Observed and final count filters include the exit exception	29;31;32;33;74	NOT_RUN
+C15	Scheduler horizon and cursor restrictions have the stated exit exception	35;39;41;64;74	NOT_RUN
+C16	Query cuts create neither snapshots nor proportional triples	39;73	NOT_RUN
+C17	Snapshot conflicts and arithmetic qualifications remain explicit at both segment endpoints	36;37;38;77	NOT_RUN
+C18	Unchanged nonzero missing-wake baselines permit cursor advancement	40;62	NOT_RUN
+C19	Unavailable wake evidence stops split advancement only	41;42	NOT_RUN
+C20	Restored samples and final zero counters do not reopen a stopped latch	43;75	NOT_RUN
+C21	Positive actual wake evidence preserves earlier independently preserved certified triples	44;64;CONTRACT.md:O6	NOT_RUN
+C22	Reach-back uses the narrow hook-4 exception and preservation backstop	08;10;12;14;65;69	NOT_RUN
+C23	Horizon pair comparison is set membership with an identical-pair accept path	16;70;77	NOT_RUN
+C24	K address-loss and counter contradictions retain diagnostic precedence	13;66	NOT_RUN
+C25	Persistent loss does not consume uncertified tail evidence	45;67	NOT_RUN
+C26	Incomplete checks recover while failed audits remain persistent	46;47	NOT_RUN
+C27	Pid reuse preserves lifetime isolation within and across checkpoints	34;71	NOT_RUN
+C28	New lifetimes can add historical content	15	NOT_RUN
+C29	Source disposition changes only its stated metadata and label	54;55;56;68;generated variants of 81-83	NOT_RUN
+C30	Terminal and final writer evidence remain independent	48;49;50;68;81;82;83	NOT_RUN
+C31	Raw finished recordings without checkpoint attempts retain ordinary semantics	51	NOT_RUN
+C32	Actual open-at-stop observations keep their names and unknown ends	52;53	NOT_RUN
+C33	Torn and corrupt suffixes contribute no rejected records	57;58	NOT_RUN
+C34	Selector refusal precedes invalid-window handling; a finished warning is not a refusal	61;76;79;81	NOT_RUN
+C35	Integer arithmetic preserves large stamps and component values	62	NOT_RUN
+C36	Healthy pending tails do not trigger SPLIT_NOT_CHECKED	09;35;40;41	NOT_RUN
+C37	Persistent non-loss failures display CHECKING_ENDED with reasons	47;67	NOT_RUN
+C38	A CLEAN after persistent failure uses CERTIFICATE_INVALID without CHECKPOINT_UNUSABLE	67	NOT_RUN
+C39	All refusals have null boundary and split cursor fields	01;02;08;48;61;76;79;80;81	NOT_RUN
+C40	Horizon segmentation uses no base fields or invented snapshot	73	NOT_RUN
+C41	FINAL without terminal has a disposition-independent recording label	68;generated source-disposition variants	NOT_RUN
+C42	Current selection follows finished acceptance including warning then greatest OK attempt	45;46;47;48;49;67;75;78;80;81;82;83	NOT_RUN
+C43	Observations occur once per snapshot and selector	09;39;60;61;CONTRACT.md:R02	NOT_RUN
+C44	Selected exits close final facts counts annotations and horizon split restrictions	33;74	NOT_RUN
+C45	Whole-valid admitted finishes return full figures despite retrospective contradiction and retain a warning	78;82	NOT_RUN
+C46	Malformed containers have explicit output multiplicity	79	NOT_RUN
+C47	Attempt ordinals count FAILED and CLEAN frames	46;67	NOT_RUN
+C48	Canonical evaluation keys are identical across answer files and evaluators	18;46;51;79;CONTRACT.md:R02	NOT_RUN
+C49	Every K reader certificate reason permits an otherwise admitted finish with retained diagnostics	81;83;generated CHECKPOINT_EVIDENCE ADDRESS_GAP and STREAM_PREFIX_INVALID finishes	NOT_RUN
+C50	Without accepted final writer evidence contradictions retain live fail-closed behavior	78;81;82;83;86;87	NOT_RUN
+C51	Finished warning identifies the first responsible physical attempt and its W without changing certificate diagnostics	78;81;82;83;86;87;CONTRACT.md:O7	NOT_RUN
+C52	Final-tail-only warning names the compared checkpoint while certificate_checkpoint stays null	82;86	NOT_RUN
+C53	Warning fields are conditional and unrelated r2 object shapes remain unchanged	CONTRACT.md:R11;all scenarios	NOT_RUN
+C54	Unequal point-pair halves refuse the as-of projection without mutating upstream results	CONTRACT.md:R04;generated unequal-half point records	NOT_RUN
+C55	Lifetime assignment uses ts and rejects a span crossing its assigned exit	CONTRACT.md:R05;generated span 100-300 with exit 150	NOT_RUN
+C56	Preservation supplies no ordinal; select the minimum direct-test ordinal across lifetimes or null	CONTRACT.md:R06;69;84;85;86;87;88	NOT_RUN
+C57	Accepted FAILED and defective frames count as checkpoint attempts for finished latch policy	CONTRACT.md:R07;CONTRACT.md:O6;generated FAILED-only and defective-only finishes	NOT_RUN
+C58	Final latch scans all semantically valid CLEAN and FAILED attempts and accepted positive kind 73 evidence	64;75;CONTRACT.md:R07;generated FAILED-sample cases	NOT_RUN
+C59	No trusted checkpoint means a null finished split cursor	80;81;83	NOT_RUN
+C60	Eligibility stop does not suppress comparison of admitted finish with the earlier trusted checkpoint	CONTRACT.md:R06;generated eligibility-stop continuation	NOT_RUN
+C61	A raw-only first kind-1 record prevents promotion of a later store to first-store anchor eligibility	CONTRACT.md:R05;generated raw-only first-store case	NOT_RUN
+C62	Fixture ring targets count all preceding process kinds in physical order including kind 65	CONTRACT.md:R02;generated explicit ring-target cases	NOT_RUN
+C63	Warned finish restores no scheduler triple contradicted by actual endpoint or class evidence	CONTRACT.md:O6;generated warned finish with changed prior triple	NOT_RUN
+C64	Invalid finished windows refuse figures while their observation retains the warning and current remains finished	81	NOT_RUN
+C65	Schema-fault warning W is untrusted or unavailable and never becomes a checked boundary	83;generated short checkpoint body	NOT_RUN
+P01	Every output field matches the differential projection	CONTRACT.md:P01;01-88	NOT_RUN
+P02	Occupation partitions each query-clipped envelope	CONTRACT.md:P02;09;12;17;29;59;73;78;81;82;83	NOT_RUN
+P03	Outside-wait excludes horizon tails and open-store pending support	CONTRACT.md:P03;09;17;30;63;72	NOT_RUN
+P04	Previously final class values survive trusted continuation	CONTRACT.md:P04;07;09;12;17;31;69;70	NOT_RUN
+P05	Final class nanoseconds and final counts only grow across trusted checkpoints	CONTRACT.md:P05;09;15;17;32;33;63;71;72	NOT_RUN
+P06	Published checkpoint triples satisfy cursor and lifetime closure bounds	CONTRACT.md:P06;35;41;74	NOT_RUN
+P07	Triples conserve whole segment length and are never interpolated	CONTRACT.md:P07;35;39;73	NOT_RUN
+P08	Count windows and finality follow the explicit boundary rules	CONTRACT.md:P08;29;32;33;52;74	NOT_RUN
+P09	Identical byte prefixes agree under stateless and incremental evaluation	CONTRACT.md:P09;01-88 at every block boundary	NOT_RUN
+P10	Rebatching preserves logical numerical results and warning identity	CONTRACT.md:P10;25;81;82;83;generated rebatchings	NOT_RUN
+P11	Source disposition is numerically inert and FINAL overrides source labels	CONTRACT.md:P11;54-56;68;generated variants of 81-83	NOT_RUN
+P12	Uncontradicted finish preserves final values; warned finish uses full actual evidence and sound restoration only	CONTRACT.md:P12;05;06;33;52;53;64;75;78;81;82;83;86;87	NOT_RUN
+P13	Ordinary suffix failures preserve earlier sound figures	CONTRACT.md:P13;45;48;57;58	NOT_RUN
+P14	New lifetimes may add content without changing prior final values	CONTRACT.md:P14;15;71	NOT_RUN
+P15	Inputs are immutable and arithmetic remains exact	CONTRACT.md:P15;all successful scenarios;62	NOT_RUN
+P16	Ineligible cuts produce no partial figures	CONTRACT.md:P16;01;02;76;80;generated point-pair guard cases	NOT_RUN
+P17	Schema ordering vocabularies and null empty and absent distinctions are closed	CONTRACT.md:P17;01-88	NOT_RUN
+P18	An OK historical selector has identical numerical fields across longer prefixes	CONTRACT.md:P18;05;09;31;45;48;63;71;75;78;82	NOT_RUN
+P19	Current selects warned or uncontradicted finished success before the greatest OK checkpoint	CONTRACT.md:P19;45-49;67;75;78;80;81;82;83;86;87	NOT_RUN
+P20	Observation multiplicity canonical keys and once-only warning payload match the contract	CONTRACT.md:P20;01-88;79	NOT_RUN
+R01	All 86 kept streams and J21-J23 streams receive documented replay	CONTRACT.md:R16;kept-recording manifests	NOT_RUN
+R02	Barrier qualification supports live publication on required kernels	CONTRACT.md:R17;Ubuntu 6.8 and OL9 6.12 operation evidence	NOT_RUN
+R03	Live publication follows successful checkpoint sync	CONTRACT.md:R17;writer operation traces	NOT_RUN
+R04	Recovery retains the last published boundary under storage assumptions	CONTRACT.md:R17;kill and power-loss traces	NOT_RUN

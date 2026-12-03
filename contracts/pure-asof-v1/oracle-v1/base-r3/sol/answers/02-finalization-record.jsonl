@@ -1,0 +1,1 @@
+{"key":"0/1/0","scenario":"02-finalization-record","snapshot_index":0,"checkpoint":1,"status":"ASOF_INELIGIBLE","reason":"FIELD_COMBINATION","refusal_checkpoint":1,"boundary_ns":null,"split_checked_ns":null,"observation_key":"0/1","window_index":0,"window":[0,200],"checked_window_ns":null,"unchecked_window_ns":null,"labels":[],"lifetimes":[],"totals":null}

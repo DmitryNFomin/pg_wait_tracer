@@ -1,0 +1,1 @@
+{"id":"27-diagnostic-lifetime","description":"A lifetime contains only unsequenced diagnostics.","container":{"id":"27","description":"No sequenced record for the pid.","blocks":[{"type":"DATA","records":[{"kind":2,"pid":7,"ts":100,"end":4096,"val":83886081},{"kind":40,"pid":7,"ts":150,"end":150}]},{"type":"CLEAN","W":200}]},"snapshots":[2],"windows":[[0,200]]}

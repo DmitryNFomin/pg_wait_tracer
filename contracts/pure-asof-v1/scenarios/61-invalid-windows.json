@@ -1,0 +1,1 @@
+{"id":"61-invalid-windows","description":"An eligible empty cut is queried with several window representations.","container":{"id":"61","description":"One empty CLEAN.","blocks":[{"type":"CLEAN","W":200}]},"snapshots":[1],"windows":[[0,200],[100,100],[200,100],[-1,100],[false,100],[0,"200"],[0,200,300],null,[0,18446744073709551616]]}
