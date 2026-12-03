@@ -51,6 +51,11 @@ static struct stat p8_identity;
 static uint64_t p8_written;
 static uLong p8_written_crc;
 static unsigned long p8_barrier_ns,p8_fsync_ns,p8_directory_ns;
+/* Main-thread attempt instrumentation only; no new writer operation or clock
+ * evidence. Intervals 6/7/8 are the writer's existing evidence/encode boundaries. */
+static unsigned long p8_drain_wait_ns,p8_copied_wait_ns,p8_target_drain_ns;
+static unsigned long p8_evidence_ns,p8_encode_write_ns;
+static uint64_t p8_phase_stamp;
 static struct bpf_program *p8_attached[4096];
 static unsigned p8_nattached;
 static void p8_note_program(struct bpf_program *bp,struct bpf_link *link)
@@ -1100,6 +1105,11 @@ static int p8_sample(void *ctx,pgwt_cp_sample_kind kind,uint32_t id,unsigned com
         }
         uint64_t stamp=0;
         if (p8_now(CLOCK_MONOTONIC,&stamp)) return -3;
+        if (component==6) p8_phase_stamp=stamp;
+        else if (component==7) {
+            p8_evidence_ns=(unsigned long)(stamp-p8_phase_stamp);
+            p8_phase_stamp=stamp;
+        } else if (component==8) p8_encode_write_ns=(unsigned long)(stamp-p8_phase_stamp);
         *out=(pgwt_waits_optional){
             true,stamp
         };
@@ -1286,9 +1296,13 @@ static int p8_operation(void *ctx,pgwt_cp_operation op)
         if (!p8_no_barrier) rc=bpf_map_update_elem(p8_barrier_outer,&key,&inner,BPF_ANY);
         p8_barrier_ns=mono_ns()-start;
     }
-    else if (op==PGWT_CP_DRAIN_LOCK) rc=pthread_mutex_lock(&p8_drain_mutex);
+    else if (op==PGWT_CP_DRAIN_LOCK) {
+        rc=pthread_mutex_lock(&p8_drain_mutex);
+        p8_drain_wait_ns=mono_ns()-start;
+    }
     else if (op==PGWT_CP_WAIT_WRITES) {
         /* workers flush copied batches under the exclusion mutex */
+        p8_copied_wait_ns=mono_ns()-start;
     }
     else if (op==PGWT_CP_DRAIN_UNLOCK) rc=pthread_mutex_unlock(&p8_drain_mutex);
     else if (op==PGWT_CP_FLUSH) rc=o ? fflush(o):-1;
@@ -1325,8 +1339,10 @@ static int p8_drain(void *ctx,const pgwt_waits_optional *targets,size_t n,pgwt_c
 {
     (void)ctx;
     (void)writer;
+    unsigned long start=mono_ns();
     unsigned char *buf=malloc(1u<<20);
     if (!buf) {
+        p8_target_drain_ns=mono_ns()-start;
         p8_reader_failed();
         return -3;
     }
@@ -1354,6 +1370,7 @@ static int p8_drain(void *ctx,const pgwt_waits_optional *targets,size_t n,pgwt_c
         /* BUSY below target is retried, never accepted as empty. */
     }
     free(buf);
+    p8_target_drain_ns=mono_ns()-start;
     return rc;
 }
 static int p8_synced(void *ctx,uint64_t ordinal,uint64_t B,uint64_t E,uint64_t W)
@@ -1573,11 +1590,17 @@ static int p8_tick(void)
     if (now<next) return 0;
     unsigned long start=mono_ns();
     p8_barrier_ns=p8_fsync_ns=p8_directory_ns=0;
+    p8_drain_wait_ns=p8_copied_wait_ns=p8_target_drain_ns=0;
+    p8_evidence_ns=p8_encode_write_ns=0;
+    p8_phase_stamp=0;
     int rc=pgwt_cp_writer_attempt(p8_writer);
     unsigned long end=mono_ns();
     next=end+ms*1000000UL;
     /* no fabricated W or catch-up attempts */
-    printf("CP_COST barrier_ns=%lu fsync_ns=%lu directory_ns=%lu whole_ns=%lu\n",p8_barrier_ns,p8_fsync_ns,p8_directory_ns,end-start);
+    printf("CP_COST barrier_ns=%lu fsync_ns=%lu directory_ns=%lu whole_ns=%lu "
+    "drain_wait_ns=%lu copied_wait_ns=%lu target_drain_ns=%lu evidence_ns=%lu encode_write_ns=%lu\n",
+    p8_barrier_ns,p8_fsync_ns,p8_directory_ns,end-start,p8_drain_wait_ns,p8_copied_wait_ns,
+    p8_target_drain_ns,p8_evidence_ns,p8_encode_write_ns);
     fflush(stdout);
     return rc;
 }

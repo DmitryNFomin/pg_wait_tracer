@@ -3,7 +3,7 @@
 
 No SSH, provisioning, package installation, machine creation or lock override.
 All identities, local commands and failed evidence are retained. The self-test
-uses synthetic bytes and operation traces only; it performs no Linux action.
+uses synthetic bytes, operation traces and owned ordinary subprocesses.
 """
 import argparse
 import copy
@@ -26,11 +26,18 @@ import zlib
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import cases
+import receipt_checks
+import receipt_validator
+import children
+import child_launch
+import signal_regression
+
+subprocess=children.Launches()
 
 ROOT=Path(__file__).resolve().parents[2]
 KERNELS={'el8-4.18':('4.18.','el8'),'ubuntu-6.8':('6.8.','ubuntu'),'uek-6.12':('6.12.','el9')}
 RECEIPT=re.compile(r'^CP_SYNCED checkpoint=(\d+) B=(\d+) E=(\d+) W=(\d+)$',re.M)
-COST=re.compile(r'^CP_COST barrier_ns=(\d+) fsync_ns=(\d+) directory_ns=(\d+) whole_ns=(\d+)$',re.M)
+COST=re.compile(r'^CP_COST barrier_ns=(\d+) fsync_ns=(\d+) directory_ns=(\d+) whole_ns=(\d+) drain_wait_ns=(\d+) copied_wait_ns=(\d+) target_drain_ns=(\d+) evidence_ns=(\d+) encode_write_ns=(\d+)$',re.M)
 
 
 def require(value,message):
@@ -55,11 +62,11 @@ def plan():
     # Historical object labels come from the approved artifact manifest. They
     # are printed separately from regression names Test A/Test B and barrier.
     for obj in ('widened','unmodified'):
-        for barrier in (True,False):
+        for barrier in (False,True):
             for load in ('select1','tpcb-like'):
                 for repetition in range(5):
                     rows.append(dict(name=f'{obj}-{int(barrier)}-{load}-{repetition}',kind='matrix',
-                                     object=obj,barrier=barrier,load=load,seconds=60,sessions=32,ms=100))
+                                     object=obj,barrier=barrier,load=load,seconds=120,sessions=32,ms=100))
     for obj in ('widened','unmodified'):
         for load in ('select1','tpcb-like'):
             for repetition in range(3):
@@ -214,31 +221,51 @@ def validate_receipts(summary,log,barrier):
     return len(receipts)
 
 
-def confirm_receipts(path,log,ref):
-    """Ask the contract reader about the actual bytes through EACH receipt E.
+CLEANUP_RESERVE=120
 
-    This is a prefix/reader check on a completed capture, not a power-loss test.
-    No synthetic model result can satisfy this check. Unreceipted negative arms
-    explicitly report zero confirmations.
+
+def confirm_receipts(path,log,ref,*,deadline=None,small=False):
+    """Supervise independent validation, preserving cleanup/report time.
+
+    k=4 is fixed from the measured frozen-reader cost, never reduced to fit a
+    run. All small-stream receipts use both validators. Timeout is INCOMPLETE.
     """
+    del ref  # the worker imports and hash-checks the frozen oracle itself
+    deadline=deadline if deadline is not None else time.monotonic()+300
+    until=deadline-CLEANUP_RESERVE
+    remaining=until-time.monotonic()
+    if remaining<=0:
+        raise receipt_validator.Incomplete('INCOMPLETE receipt worker cleanup reserve')
     receipts=[tuple(map(int,m)) for m in RECEIPT.findall(log)]
-    with Path(path).open('rb') as container:
-        size=os.fstat(container.fileno()).st_size
-        for ordinal,B,E,W in receipts:
-            require(0<B<E<=size,'receipt prefix range')
-            container.seek(0)
-            raw=container.read(E)
-            require(len(raw)==E,'receipt prefix read')
-            clean=ref.read_bytes(raw)['last_clean']
-            require(clean is not None and
-                    (clean['checkpoint'],clean['offset'],clean['end'],clean['W'])==(ordinal,B,E,W),
-                    'receipt-reader-confirmation: checkpoint is not last_clean at receipt E')
-    return len(receipts)
+    request=dict(path=str(Path(path).resolve()),receipts=receipts,deadline=until,small=small)
+    try:
+        process=subprocess.Popen([sys.executable,'-B',str(Path(__file__).with_name('receipt_checks.py'))],
+            stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True,launch_deadline=until)
+    except subprocess.TimeoutExpired:
+        raise receipt_validator.Incomplete('INCOMPLETE supervised receipt worker startup timeout') from None
+    try:
+        output,error=process.communicate(json.dumps(request),timeout=max(0,until-time.monotonic()))
+    except BaseException as error:
+        try: os.killpg(process.pid,signal.SIGKILL)
+        except ProcessLookupError: pass
+        process.communicate()
+        if isinstance(error,subprocess.TimeoutExpired):
+            raise receipt_validator.Incomplete('INCOMPLETE supervised receipt worker timeout') from None
+        raise
+    result=json.loads(output)
+    if process.returncode:
+        if result.get('error')=='Incomplete':
+            raise receipt_validator.Incomplete(result['message'])
+        raise AssertionError(result.get('message',error))
+    require(result['validator']==len(receipts),'incomplete receipt validation')
+    expected_reference=len(receipts) if small else min(receipt_checks.REFERENCE_K,len(receipts))
+    require(result['reference']==expected_reference,'incomplete frozen-reference confirmation')
+    return result
 
 
-def receipt_line(kernel,run,receipts,confirmed):
-    require(receipts==confirmed,'unconfirmed receipts')
-    return f'PERSISTENCE_RECEIPTS kernel={kernel} run={run} receipts={receipts} confirmed={confirmed}'
+def receipt_line(kernel,run,receipts,validated,reference):
+    require(receipts==validated and 0<=reference<=receipts,'incomplete receipt checks')
+    return f'RECEIPTS kernel={kernel} run={run} receipts={receipts} validator={validated} reference={reference}'
 
 
 def matrix_verdict(rows):
@@ -265,9 +292,9 @@ def cost_lines(rows,kernel):
         cells=[r for r in rows if r['kind']=='cost' and r['load']==load]
         require(len(cells)==3,'cost repetitions')
         samples=[sample for cell in cells for sample in cell['costs']]
-        require(samples and all(len(sample)==4 and min(sample)>=0 for sample in samples),'cost samples')
+        require(samples and all(len(sample)==9 and min(sample)>=0 for sample in samples),'cost samples')
         fields=[]
-        for i,name in ((0,'barrier'),(1,'fsync'),(3,'whole')):
+        for i,name in ((0,'barrier'),(1,'fsync'),(3,'whole'),(4,'drain_wait'),(5,'copied_wait'),(6,'target_drain'),(7,'evidence'),(8,'encode_write')):
             values=[s[i] for s in samples]
             fields += [f'{name}_median_ns={int(statistics.median(values))}',f'{name}_max_ns={max(values)}']
         lines.append(f'CHECKPOINT_COST kernel={kernel} load={load} n={len(samples)} '+' '.join(fields)+f' load_average={os.getloadavg()}')
@@ -313,6 +340,11 @@ def persistence_model(raw,trace,ref):
 
 def self_test():
     ref=cases.oracle()
+    receipt_checks.self_test(ref)
+    matrix=plan()[:40]
+    require(all(row['seconds']==120 for row in matrix),'matrix duration')
+    require(all(row['object']=='widened' and not row['barrier'] for row in matrix[:10]),'negative controls must run first')
+    signal_regression.regression(subprocess,Path(__file__).resolve())
     with tempfile.TemporaryDirectory(prefix='p8-qualify-self-') as tmp:
         raw=cases.expected(cases.fixed(ref)[0],ref)
         path=Path(tmp)/'container'
@@ -320,7 +352,14 @@ def self_test():
         s=score(path,ref)
         cp=s['attempts'][0]
         log=f"CP_SYNCED checkpoint={cp['ordinal']} B={cp['B']} E={cp['E']} W={cp['W']}"
-        require(confirm_receipts(path,log,ref)==1,'real-prefix receipt confirmation')
+        require(confirm_receipts(path,log,ref)['validator']==1,'real-prefix receipt confirmation')
+        for extra in (-1,.001):
+            try:
+                confirm_receipts(path,log,ref,deadline=time.monotonic()+CLEANUP_RESERVE+extra)
+            except receipt_validator.Incomplete:
+                print('RECEIPT_WORKER INCOMPLETE exhausted=CAUGHT mode='+('reserve' if extra<0 else 'supervised'))
+            else:
+                raise AssertionError('exhausted receipt worker passed')
         require(s['late_records']==0 and s['checkpoints']==1 and s['audit_min']==1,'scorer clean')
         descriptor=s['descriptor']
         expected={k:descriptor[k].hex() for k in ref.DIGESTS}
@@ -379,7 +418,7 @@ def self_test():
         fake=[]
         for p in plan():
             fake.append(dict(p,checkpoints=550,process_records=550,late_records=int(p['kind']=='matrix' and not p['barrier'] and p['object']=='widened'),
-                             audit_min=1,audit_successes=550,receipts=550,stream_validated=True,costs=[[10,20,5,40],[11,22,0,45]]))
+                             audit_min=1,audit_successes=550,receipts=550,stream_validated=True,costs=[[10,20,5,40,1,0,1,1,2],[11,22,0,45,2,0,1,1,2]]))
         config_log='F7 verifier PASS mode=160 capacity=2048 reader=1 record_bytes=64 ring_bytes=33554432\nF7 R1 threads=2 policy=SCHED_OTHER\nK16G_TEST_SETTINGS test=1 hook=0 every=0 stage=0 store_end=0 drop_failure=0 skip_every=0 mode_mutant=0\nCP_POLICY qualified=1 interval_ms=100 no_barrier=0'
         validate_loader_configuration(config_log,160,100,True)
         for before,after in (('interval_ms=100','interval_ms=1'),('no_barrier=0','no_barrier=1'),('capacity=2048','capacity=2')):
@@ -398,18 +437,23 @@ def self_test():
             raise AssertionError('audit attribution control survived')
         matrix_verdict(fake)
         cost_lines(fake,'self-test')
-        for change in ('late','audit','control','validation','omission','empty-A','empty-B'):
+        for change in ('late','audit','control','validation','omission','empty-A','empty-B','count-A','count-B'):
             bad=copy.deepcopy(fake)
-            if change=='late': bad[0]['late_records']=1
-            elif change=='audit': bad[0]['audit_min']=0
+            if change=='late': next(r for r in bad if r['barrier'])['late_records']=1
+            elif change=='audit': next(r for r in bad if r['barrier'])['audit_min']=0
             elif change=='control': next(r for r in bad if not r['barrier'] and r['object']=='widened')['late_records']=0
             elif change=='validation': next(r for r in bad if r['kind']=='small')['stream_validated']=False
-            elif change=='empty-A': bad[0]['process_records']=empty_summary['process_records']
+            elif change=='count-A': next(r for r in bad if r['barrier'])['checkpoints']=499
+            elif change=='count-B': next(r for r in bad if not r['barrier'] and r['object']=='widened')['checkpoints']=499
+            elif change=='empty-A': next(r for r in bad if r['barrier'])['process_records']=empty_summary['process_records']
             elif change=='empty-B': next(r for r in bad if not r['barrier'] and r['object']=='widened')['process_records']=0
             else: bad.pop(0)
             try:
                 matrix_verdict(bad)
             except AssertionError as error:
+                if change.startswith('count-'):
+                    require(str(error)=='fewer than 500 checkpoints/run','wrong checkpoint floor failure')
+                    print('SELF_TEST_CONTROL '+change+' CAUGHT '+str(error))
                 if change.startswith('empty-'):
                     require(str(error).startswith('Test '+change[-1]+': empty/insufficient process capture'),'wrong empty-capture failure')
                     print('SELF_TEST_CONTROL '+change+' CAUGHT '+str(error))
@@ -534,6 +578,8 @@ def capture(h,life,step,config,ref):
             require(opened is not None,'gate/reader attachment timeout')
             validate_loader_configuration(text,32|identity['table_mode'],step['ms'],step['barrier'])
             verify_reader_policy(rec.pid)
+            for process in processes:
+                life.record_process(h.directory,process.pid,'capture-ready')
             until=opened/1e9+step['seconds']
             while time.monotonic()<until:
                 h.guard()
@@ -558,20 +604,25 @@ def capture(h,life,step,config,ref):
     require(not any(new.values()),'unsafe cleanup: BPF remnants')
     text=(h.directory/'recorder.log').read_text()
     validate_audit_owner(text,rec.pid)
-    result=score(raw,ref,validate=step['kind']=='small')
+    result=score(raw,ref)
     require(result['qualified']==1,'unqualified descriptor')
     descriptor=result.pop('descriptor')
     expected_digests=dict(recorder=obj['sha256'],loader=config['loader_sha256'],postgres=identity['postgres'],sites=identity['table'],
                           kernel=digest(config['kernel_manifest']),qualification=digest(config['barrier_dossier']))
     descriptor_identity(descriptor,expected_digests,metadata['boot_id'])
     result['receipts']=validate_receipts(result,text,step['barrier'])
-    result['confirmed_receipts']=confirm_receipts(raw,text,ref)
+    result['receipt_validation']=confirm_receipts(raw,text,ref,deadline=h.deadline,small=step['kind']=='small')
+    result['stream_validated']=step['kind']=='small'
     result['costs']=[list(map(int,m)) for m in COST.findall(text)]
     require(len(result['costs'])==result['checkpoints'],'attempt cost count')
     result.update(step,historical_object_label=obj['historical_label'])
     dump(h.directory/'result.json',result)
     h.event(dict(event='p8_capture_end',step=step['name'],result=result))
-    print(receipt_line(h.p8_kernel, step['name'], result['receipts'], result['confirmed_receipts']),flush=True)
+    print(receipt_line(h.p8_kernel,step['name'],result['receipts'],result['receipt_validation']['validator'],result['receipt_validation']['reference']),flush=True)
+    print('RECEIPT_WORK '+cases.canonical(dict(run=step['name'],**result['receipt_validation'])),flush=True)
+    if step['kind']=='matrix' and step['object']=='widened' and not step['barrier']:
+        require(result['checkpoints']>=500 and result['process_records']>=result['checkpoints'] and result['late_records']>0,'Test B: widened no-barrier control unexercised')
+        print(f"NEGATIVE_CONTROL run={step['name']} scoring=RED late_records={result['late_records']}",flush=True)
     print(('ARM ' if step['kind']=='matrix' else 'CAPTURE ')+cases.canonical({k:result[k] for k in ('name','object','historical_object_label','barrier','checkpoints','records','process_records','late_records','equal_records','audit_min')}),flush=True)
     return result
 
@@ -604,16 +655,20 @@ def box_live(args):
     dossier=json.loads(Path(config['barrier_dossier']).read_text())
     require(dossier['loader_sha256']==config['loader_sha256'] and dossier['objects']['unmodified']==obj['sha256'] and
             dossier['kernel_manifest_sha256']==digest(config['kernel_manifest']),'approved exact qualification identities')
+    life=load_lifecycle(config)
+    parent=safe_external(os.environ.get('PGWT_P8_LIVE_EVIDENCE_ROOT','/tmp'))
+    evidence=Path(tempfile.mkdtemp(prefix='pgwt-p8-live-',dir=parent))
+    preflight=evidence/'preflight'
+    preflight.mkdir()
+    subprocess.directory=preflight
     sys.path.insert(0,str(ROOT/'tests'))
     spec=importlib.util.spec_from_file_location('p8_b1_live',ROOT/'tests/test_pure_recorder_live.py')
     b1=importlib.util.module_from_spec(spec)
     spec.loader.exec_module(b1)
+    b1.subprocess=subprocess
     server=b1.supported_server(args.pid)
     env,pgbench=b1.connection(server)
     require(server[1].parent.resolve()==Path(config['pg_bin_dir']).resolve(),'box server binary differs from qualified binary')
-    life=load_lifecycle(config)
-    parent=safe_external(os.environ.get('PGWT_P8_LIVE_EVIDENCE_ROOT','/tmp'))
-    evidence=Path(tempfile.mkdtemp(prefix='pgwt-p8-live-',dir=parent))
     owned_config=dict(config,data_dir=str(evidence/'unowned-cluster-placeholder'))
     h=life.Harness(argparse.Namespace(source_dir=Path(config['source_dir']),evidence_dir=evidence),owned_config)
     h.origin=args.origin
@@ -622,6 +677,7 @@ def box_live(args):
     h.current=dict(name='box-live')
     h.directory=evidence/'box-live'
     h.directory.mkdir()
+    children.attach(life,h,subprocess)
     h.identities()
     dump(evidence/'preflight.json',h.bpf_snapshot())
     script=h.directory/'workload.sql'
@@ -670,11 +726,11 @@ def box_live(args):
             stop_owned(rec)
             require(rec.returncode==0,'live loader exit')
         validate_audit_owner((h.directory/'recorder.log').read_text(),rec.pid)
-        summary=score(raw,ref,validate=True)
+        summary=score(raw,ref)
         require(summary['checkpoints']>=50,'live checkpoint count')
         receipts=validate_receipts(summary,(h.directory/'recorder.log').read_text(),True)
-        confirmed=confirm_receipts(raw,(h.directory/'recorder.log').read_text(),ref)
-        print(receipt_line(os.uname().release,'box-live',receipts,confirmed),flush=True)
+        checked=confirm_receipts(raw,(h.directory/'recorder.log').read_text(),ref,deadline=h.deadline,small=True)
+        print(receipt_line(os.uname().release,'box-live',receipts,checked['validator'],checked['reference']),flush=True)
         descriptor_identity(summary.pop('descriptor'),dict(recorder=obj['sha256'],loader=config['loader_sha256'],postgres=digest(binary),
                             sites=digest(table),kernel=digest(config['kernel_manifest']),qualification=digest(config['barrier_dossier'])),
                             Path('/proc/sys/kernel/random/boot_id').read_text().strip())
@@ -749,6 +805,7 @@ def linux_run(args):
     h.current=dict(name='preflight')
     h.directory=evidence/'preflight'
     h.directory.mkdir()
+    children.attach(life,h,subprocess)
     rows=[]
     failed=None
     ref=cases.oracle()
@@ -765,12 +822,12 @@ def linux_run(args):
             h.guard()
             rows.append(capture(h,life,step,config,ref))
         receipts=sum(r['receipts'] for r in rows)
-        confirmed=sum(r['confirmed_receipts'] for r in rows)
-        require(receipts>0 and receipts==confirmed,'kernel receipt confirmation not exercised')
-        print(receipt_line(args.kernel,'ALL',receipts,confirmed)+f' runs={len(rows)}',flush=True)
+        validated=sum(r['receipt_validation']['validator'] for r in rows)
+        reference=sum(r['receipt_validation']['reference'] for r in rows)
+        require(receipts>0 and receipts==validated and reference>0,'kernel receipt validation not exercised')
+        print(receipt_line(args.kernel,'ALL',receipts,validated,reference)+f' runs={len(rows)}',flush=True)
         for line in matrix_verdict(rows)+cost_lines(rows,args.kernel):
             print(line,flush=True)
-        dump(evidence/'matrix-result.json',dict(rows=rows,verdict='PASS'))
     except BaseException as error:
         failed=error
         dump(evidence/'matrix-result.json',dict(rows=rows,verdict='PARTIAL',error=repr(error)))
@@ -785,7 +842,11 @@ def linux_run(args):
         fcntl.flock(lock,fcntl.LOCK_UN)
         lock.close()
     if failed:
+        dump(evidence/'matrix-result.json',dict(rows=rows,verdict='PARTIAL',error=repr(failed)))
         raise failed
+    # Cleanup is part of qualification: a postflight failure or exhausted
+    # cleanup budget must never leave a successful matrix artifact behind.
+    dump(evidence/'matrix-result.json',dict(rows=rows,verdict='PASS'))
     print('BOX_CHECK_REQUIRED '+shlex.join(['make','box-check','OS='+KERNELS[args.kernel][1],'PG=17'])+'; P8 live invocation must be registered and passed',flush=True)
     return 0
 
@@ -794,6 +855,7 @@ def main():
     start=time.monotonic()
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--self-test',action='store_true')
+    parser.add_argument('--signal-probe',type=Path,help=argparse.SUPPRESS)
     parser.add_argument('--matrix',choices=('checkpoint-v1',))
     parser.add_argument('--box-live',action='store_true')
     parser.add_argument('--pid',type=int)
@@ -804,13 +866,16 @@ def main():
     args=parser.parse_args()
     args.origin=start
     try:
+        def cancel(sig,frame):
+            raise KeyboardInterrupt('signal '+str(sig))
+        inherited=child_launch.state() if args.signal_probe else None
+        child_launch.normalize_self(cancel)
+        signal.signal(signal.SIGHUP,cancel)
+        if args.signal_probe:
+            return signal_regression.probe(args.signal_probe,subprocess,stop_owned,inherited)
         if args.self_test:
             self_test()
             return 0
-        def cancel(sig,frame):
-            raise KeyboardInterrupt('signal '+str(sig))
-        signal.signal(signal.SIGTERM,cancel)
-        signal.signal(signal.SIGHUP,cancel)
         if args.box_live:
             return box_live(args)
         require(args.matrix and args.kernel and args.machine_config and args.evidence_dir,'matrix/kernel/config/evidence required')

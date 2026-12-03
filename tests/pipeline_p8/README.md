@@ -263,12 +263,42 @@ individual counters, and checks the actual loader PID against the BSS audit owne
 
 Compilation/linking/attachment on the three kernels are unrun.
 
+Before each kernel's matrix, run the portable gate there too:
+
+```sh
+python3 -B tests/pipeline_p8/qualify.py --self-test
+```
+
+It must exit 0 and print these lines, including the literal Linux launcher:
+
+```text
+VALIDATOR_BYPASS CAUGHT validator-equivalence selected-prefix
+VALIDATOR_BUDGET INCOMPLETE exhausted=CAUGHT
+VALIDATOR_WORK_BOUND INCOMPLETE exhausted=CAUGHT
+VALIDATOR_EQUIVALENCE frozen=137 malformed_no_bytes=1 small_streams=12 byte_prefixes=14380 adversarial_histories=710 differences=0 reference_k=4
+SIGNAL_REGRESSION PASS launcher=setsid nohup ignored=INT,QUIT blocked=INT,QUIT stop=graceful cleanup=verified children=1
+RECEIPT_WORKER INCOMPLETE exhausted=CAUGHT mode=reserve
+RECEIPT_WORKER INCOMPLETE exhausted=CAUGHT mode=supervised
+SELF_TEST_CONTROL count-A CAUGHT fewer than 500 checkpoints/run
+SELF_TEST_CONTROL count-B CAUGHT fewer than 500 checkpoints/run
+SELF_TEST PASS strict/equal stamps matrix audit controls validation omission identity cost persistence empty-capture receipt-confirmation
+```
+
 The adapter imports the existing L lifecycle from an external staged copy, not a
 new remote runner. It reuses L's ordinary machine lock, identified source/table
 checks, owned-cluster setup/stop, process birth registry, kernel-fault checks,
 BPF-ID cleanup and postflight. All capture processes are local and explicitly
-owned. Failed evidence is retained and never retried into PASS. SIGINT/SIGTERM/
-SIGHUP run cleanup. Existing L disk guards remain in effect. There is no SSH,
+owned. Failed evidence is retained and never retried into PASS. Before any lock,
+evidence directory or child exists, P8 installs INT/QUIT/TERM cancellation
+handlers and clears its signal mask, refusing if it cannot establish ownership.
+SIGINT/SIGQUIT/SIGTERM/SIGHUP run cleanup. Every direct P8 child, including
+all four imported L modules' subprocess calls and nice-0 hogs, goes through
+`child_launch.py`: default INT/QUIT/TERM dispositions and an empty mask before
+target exec. A ready/go handshake records `/proc/<pid>/status` SigIgn/SigBlk,
+nice, RLIMIT_MEMLOCK, affinity, cgroup, umask and process birth in
+`processes.jsonl` before even a short command can disappear. Observed process
+records retain L's birth identity and add the same state; capture readiness
+records the effective recorder/hog state after target configuration. Existing L disk guards remain in effect. There is no SSH,
 provisioning, VM creation, installation or machine setting change.
 
 Supply the common L machine configuration plus these P8 fields (all real paths
@@ -312,7 +342,9 @@ external to the checkout; replace the placeholders):
 ```
 
 The four L module hashes above identify commit `c264a0d9`; an independently accepted
-later L version can be supplied with its exact four hashes. J25 remains the
+later L version can be supplied with its exact four hashes. **UEK/OL9 requires
+that separately accepted new L version admitting its build-id/table pair.** P8
+does not change L's files, derive a new allowlist or patch its identity guards. J25 remains the
 existing staged source/object-ID helper bundle required by L, and its own guards
 are preserved. The PG table qualification has `postgres_sha256`, `build_id`,
 `table_path`, `table_sha256`. The kernel manifest has actual `release` and
@@ -331,30 +363,49 @@ python3 -B tests/pipeline_p8/qualify.py --matrix checkpoint-v1 --kernel uek-6.12
 ```
 
 The 2×2 matrix is widened/unmodified object × barrier on/off. Each arm uses
-SELECT 1 and TPC-B-like, 32 sessions, 60 seconds, five repetitions and 100-ms
+SELECT 1 and TPC-B-like, 32 sessions, **120 seconds on every kernel**, five repetitions and 100-ms
 attempts. Unmodified arms also run twice-vCPU nice-0 hogs. Historical object
 labels and barrier state are printed separately from regression Test A/Test B.
+The widened no-barrier arms run first: each must print `NEGATIVE_CONTROL ...
+scoring=RED late_records=L` with L > 0 before any barrier/zero-lateness arm.
 Test A needs 20/20 barrier runs, at least 500 checkpoints each, zero strict late
 records and audit rise for every successful barrier. Every Test A and Test B run
 also requires process records >= checkpoints; total records including terminal
 or other run records cannot satisfy this floor. Test B needs all ten widened
-no-barrier runs to contain real strict late records; synthetic moved bytes never
+no-barrier runs to have at least 500 checkpoints and contain real strict late records; synthetic moved bytes never
 substitute. Unmodified no-barrier counts are reported without requiring a race.
 Equality is scored separately from `<W`; span observation stamps use end.
+The >=500 floor is unchanged and independent of the measured rate (also retained
+for unmodified no-barrier arms). Attempts retain the writer's existing 100-ms
+delay **after completion**. The first 60-second EL8 capture exercised only 369;
+120 seconds projects about 740 at that rate but is never a substitute for the
+floor. Fewer than 500 kills qualification; no adaptive threshold or retry.
 
 Twelve additional eight-session/ten-second streams receive complete independent
 container and S validation. The 30-second/100-ms audit is repeated. At 1 Hz,
 three 60-second repetitions for each load report the single file-sync cost,
-barrier, whole-attempt and separate creation-directory costs. Required result
+barrier, whole-attempt and separate creation-directory costs. Each attempt's
+`CP_COST` now additionally reports `drain_wait_ns`, `copied_wait_ns`,
+`target_drain_ns`, `evidence_ns`, `encode_write_ns`. Drain wait is acquisition of
+the existing exclusion mutex, which also waits for workers' copied batches;
+the separate copied-write callback is currently a no-op, so its timer measures
+that callback only. Target drain includes its allocation, retries, DATA encoding
+and writes; evidence spans existing clock components 6..7; checkpoint frame
+encode/write (including its flush and append-lock wait) spans 7..8. These are
+disjoint measured intervals, not a subtraction of medians. Main-thread timing
+variables add no operation, second sync or scheduling change to the writer.
+The cost summaries print median/max for all five new fields. Required result
 lines on **each** kernel are:
 
 ```text
 TEST_A runs=20 passed=20 late_records=0 audit_min>=1
 TEST_B widened_runs=10 late_runs=10
 SMALL_STREAMS valid=12/12
-PERSISTENCE_RECEIPTS kernel=K run=RUN receipts=N confirmed=N
-PERSISTENCE_RECEIPTS kernel=K run=ALL receipts=N confirmed=N runs=59
-CHECKPOINT_COST kernel=... load=... n=... barrier_median_ns=... barrier_max_ns=... fsync_median_ns=... fsync_max_ns=... whole_median_ns=... whole_max_ns=...
+NEGATIVE_CONTROL run=widened-0-... scoring=RED late_records=L
+RECEIPTS kernel=K run=RUN receipts=N validator=N reference=R
+RECEIPT_WORK {"run":"RUN",..."byte_visits":...,"record_visits":...,"state_visits":...,"validator_elapsed_seconds":...,"reference_elapsed_seconds":...,"elapsed_seconds":...,"load_average":[...]}
+RECEIPTS kernel=K run=ALL receipts=N validator=N reference=R runs=59
+CHECKPOINT_COST kernel=... load=... n=... barrier_median_ns=... barrier_max_ns=... fsync_median_ns=... fsync_max_ns=... whole_median_ns=... whole_max_ns=... drain_wait_median_ns=... drain_wait_max_ns=... copied_wait_median_ns=... copied_wait_max_ns=... target_drain_median_ns=... target_drain_max_ns=... evidence_median_ns=... evidence_max_ns=... encode_write_median_ns=... encode_write_max_ns=...
 DIRECTORY_COST kernel=... load=... n=... median_ns=... max_ns=...
 POSTFLIGHT_UNIT_CLEAN
 ```
@@ -362,16 +413,59 @@ POSTFLIGHT_UNIT_CLEAN
 There are 40 `ARM` lines for the matrix and 19 `CAPTURE` lines for small,
 audit and cost runs. Each prints actual checkpoints, total records,
 `process_records`, strict late/equal records and audit minimum. Every run also
-prints `PERSISTENCE_RECEIPTS` with its kernel label and run name; its N is the
-actual receipt count (zero for negative arms without receipts). The ALL line
-sums the 59 real runs and must have N > 0. For every receipt the immutable
-contract reference reader receives exactly the actual capture bytes `[:E]`
-and must return that checkpoint's ordinal, B, E and W as `last_clean`.
-The reader may rescan large prefixes; qualification budgets include that work.
+prints `RECEIPTS` with its kernel label and run name; N is the actual receipt
+count (zero for negative arms without receipts). The ALL line sums 59 real runs
+and must have N > 0. `validator=N` checks every receipt at its own E against the
+incremental certificate validator. `reference=R` separately counts frozen-reader
+calls: **all receipts of every small stream, first k=4 receipts of every other
+run** (or all if fewer). k is fixed in advance: retained measurements cost
+14–16 seconds at receipt 4 versus 62–64 at receipt 8 and 249–259 at receipt 16.
+No `confirmed=` count combines the two authorities. Each required call must
+return precisely (ordinal,B,E,W) as `last_clean` on actual bytes `[:E]`.
+
+`receipt_validator.py` imports neither writer nor C reader. Hash-checked frozen
+primitives supply framing schema, checkpoint decoding/evidence predicates and
+the local S grammar. It compiles just that grammar's first record loop once,
+without S's whole-stream passes or trace hooks. Incremental text, terminal and
+selected-lifetime summaries supply the remaining prefix validity. A valid
+candidate compacts sequences; a later record able to alter a compacted lifetime
+has a stamp below that candidate's W and invalidates it through the independent
+late-record rule. A fixed-width radix queue activates excluded future stamps
+once (at most 64 moves per record); fixed-width exit sorting and sequence maps
+avoid rewalking old lifetimes. One backward suffix-minimum pass per DATA frame
+checks trusted observation stamps against earlier candidates; address-gap minima
+also apply to future candidates. Surviving candidates form a monotone stack:
+each is pushed once and popped at most once, and each receipt query is O(1).
+Semantic/evidence failures and first-invalid
+certificate ordinals persist. Queries use their own accepted-frame prefix,
+so a later suffix never changes an earlier receipt answer.
+
+Byte, record and logical state visits are counted with monotonic deadline
+checks inside processing. Limits are 2,000,000,000 combined visits, 1,000,000
+pending observations/lifetime summaries, 200,000 candidates and 1 MiB per metadata
+message. Exceeding any bound returns INCOMPLETE. The whole worker, including
+frozen-reader calls and full small-stream validation, is supervised until the
+remaining harness deadline **minus 120 seconds for cleanup/reporting**; timeout
+kills/reaps the worker and returns INCOMPLETE/PARTIAL. Missing requested oracle
+calls can never pass. Failed containers/logs and process records remain.
+Linux workers also cap address space at 4 GiB (or a stricter inherited limit),
+bounding the frozen reader's caches; memory exhaustion returns INCOMPLETE.
+The final matrix artifact receives PASS only after verified postflight; cleanup
+failure or exhaustion writes PARTIAL and exits unsuccessfully.
+
+The portable `--self-test` compares all frozen scenarios, every byte prefix of
+12 short frozen streams, fixed/seeded/adversarial histories, and a deliberately
+bypassed selected-prefix validator (must turn red on the gap-prefix receipt).
+It tests both in-loop exhaustion and supervised-worker exhaustion. Its hostile
+launch fixture reproduces `setsid nohup ... &` with ignored/blocked INT/QUIT on
+Linux; macOS uses the identical setsid(2)/nohup/exec operations because its CLI
+has no `setsid`. Both require graceful cancellation and verified child cleanup.
+
 No synthetic `PERSISTENCE_MODEL` line is emitted by the Linux matrix. The
 portable crash model remains a Mac/self-test check; hardware power-loss
 durability is unmeasured. Wrong identities, missing/failed evidence, failed
-validation, a barrier late record, unexercised widened control, unsafe cleanup,
+validation, fewer than 500 matrix checkpoints, a barrier late record, unexercised
+widened control, incomplete validator/reference work, unsafe cleanup,
 kernel fault or missing required arm prevents qualification.
 
 After registration and external machine configuration staging, the lead must run:
@@ -404,6 +498,240 @@ non-PG17 cells explicitly, while every required PG17/kernel cell must pass rathe
 than be excluded. Wire the live evidence directory/configuration through the
 existing box lifecycle if different paths are desired. No registration file,
 frozen target or original live test is changed by P8.
+
+## Round 3: qualification harness evidence (787f63ac)
+
+Preconditions passed: HEAD and `git rev-parse 787f63ac` both printed
+`787f63ac4ac0412d51b3dd6692dd5a0458746736`; `gcc-16 --version` printed
+`gcc-16 (Homebrew GCC 16.2.0) 16.2.0`. Work stayed on
+`agent/1007-pipeline-p8`. The supplied brief excludes running brief/report gates;
+the dispatch wrapper's exact-brief validation remains its responsibility.
+
+The five changes are the bounded incremental receipt authority and qualified
+oracle sampling, harness/child signal ownership with process-state records,
+120-second matrix arms with the independent >=500 floor, five loader phase
+costs, and real widened no-barrier controls first. All frozen files, writer
+C/header, contracts, core, registration and L lifecycle files are unchanged.
+Linux compilation, attachment, new phase measurements and the actual three-kernel
+matrix remain UNRUN. Validation below reads retained Linux bytes on the Mac.
+
+### Portable Done commands (both exit 0)
+
+```sh
+env CC=clang PYENV_VERSION=3.11.7 CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python3 -B tests/test_pipeline_p8.py --all --seed 202612028 --generated 1024 --jobs 4 --reader-command auto
+env CC=/opt/homebrew/bin/gcc-16 PYENV_VERSION=3.11.7 CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python3 -B tests/test_pipeline_p8.py --all --seed 202612028 --generated 1024 --jobs 4 --reader-command auto
+```
+
+All output lines below are common to both commands, after normalizing only the
+temporary C-reader executable path. The unchanged P5 reader command is shown.
+Compiler runtimes and load averages were:
+
+| compiler | elapsed seconds | load average (1/5/15 min) | exit |
+|---|---:|---|---:|
+| clang | 145.984 | 8.34228515625 / 8.123046875 / 7.91748046875 | 0 |
+| gcc-16 | 196.973 | 8.2783203125 / 8.451171875 / 8.13525390625 | 0 |
+
+```text
+REFERENCE scenarios=137 matched=137
+BATCHING records=128 independent_full_objects=PASS semantic_projection=IDENTICAL
+WRITER histories=1024 differences=0 corpus_sha256=f93b92913cdd6b82dfa3c3a5215f5ffbeed205be9f25b49ca93598ad36305feb jobs=1/4
+CONTAINER reference=PASS
+COVERAGE required_zero=0 counters={"BUSY":2,"CLEAN":38,"NOT_COMPLETED":12,"PERSISTENT":31,"actual-close-failure":1,"copied-batch":1,"hotplug":1,"identity-0":1,"identity-1":1,"identity-2":1,"identity-3":1,"incomplete-recovery":10,"missing-cancellation":1,"operation-failure-5":1,"operation-failure-6":1,"persistent-nonrecovery":20,"raw":1,"reason-1":3,"reason-10":1,"reason-11":1,"reason-12":1,"reason-13":1,"reason-14":2,"reason-15":1,"reason-16":1,"reason-17":1,"reason-18":1,"reason-19":4,"reason-20":6,"reason-21":1,"reason-25":16,"reason-26":6,"reason-27":1,"reason-3":7,"reason-4":1,"reason-5":5,"reason-6":3,"reason-7":9,"reason-8":3,"reason-9":1,"receipt":34,"split-stopped":2,"sync-concurrent-drain":1}
+P01 containers=71 prefixes=115487 violations=0
+P02 containers=71 prefixes=114648 violations=0
+P03 containers=43 prefixes=60 violations=0
+P04 containers=3 prefixes=3 violations=0
+P05 containers=71 prefixes=115487 violations=0
+P06 containers=1 prefixes=489 violations=0
+P07 containers=1 prefixes=1 violations=0
+P08 containers=71 prefixes=71 violations=0
+P09 containers=67 prefixes=67 violations=0
+P10 containers=4 prefixes=4 violations=0
+P11 containers=2 prefixes=2 violations=0
+P12 containers=5 prefixes=5 violations=0
+P13 containers=67 prefixes=67 violations=0
+P14 containers=70 prefixes=600 violations=0
+P15 containers=71 prefixes=115487 violations=0
+P16 containers=1 prefixes=1 violations=0
+P17 containers=2 prefixes=2 violations=0
+P18 containers=66 prefixes=105 violations=0
+P19 containers=71 prefixes=71 violations=0
+P20 containers=1 prefixes=1 violations=0
+PROPERTIES writer_bytes/corrupt/truncate P01-P20 violations=0
+FAULTS PASS allocation clock counter setting inventory barrier drain short partial flush sync directory close reopen FINAL maxima
+MUTANT M13/0 KILLED assertion=dependencies request=pending
+MUTANT M14/0 KILLED assertion=writer-does-not-parse request=prefix-gap
+MUTANT M16/0 KILLED assertion=assignment-ignored request=assignment-5
+MUTANT M16/1 KILLED assertion=assignment-ignored request=assignment-6
+MUTANT M27/0 KILLED assertion=inventory request=identity-change-0
+MUTANT M27/1 KILLED assertion=inventory request=identity-change-1
+MUTANT M27/2 KILLED assertion=inventory request=identity-change-2
+MUTANT M27/3 KILLED assertion=inventory request=identity-change-3
+MUTANT M41/0 KILLED assertion=W-before-barrier request=clean
+MUTANT_TRACE M42/0 FAIL barrier missing
+MUTANT M42/0 KILLED assertion=barrier request=clean
+MUTANT_TRACE M43/0 FAIL BUSY target drain missing
+MUTANT M43/0 KILLED assertion=BUSY request=busy
+MUTANT_TRACE M43/1 FAIL dependencies: copied writes not waited
+MUTANT M43/1 KILLED assertion=dependencies request=pending
+MUTANT M44/0 KILLED assertion=release-before-sync request=slow-sync
+MUTANT M45/0 KILLED assertion=publish-after-sync request=clean
+MUTANT M46/0 KILLED assertion=actual-close request=close-error
+MUTANT M47/0 KILLED assertion=directory-before-publish request=clean
+MUTANT M52/0 KILLED assertion=audit-retry request=audit-transient-after
+MUTANT M52/1 KILLED assertion=audit-retry request=audit-transient-before
+MUTANT M52/2 KILLED assertion=audit-retry request=audit-transient-rise
+MUTANT M54/0 KILLED assertion=attempt-represented request=counter-recovery
+MUTANT M54/1 KILLED assertion=attempt-represented request=setting-recovery
+MUTANT M54/2 KILLED assertion=attempt-represented request=call-recovery
+MUTANT M54/3 KILLED assertion=attempt-represented request=drain-recovery
+MUTANT M58/0 KILLED assertion=hotplug request=hotplug
+MUTANT identity/0 KILLED assertion=descriptor request=clean
+MUTANT data/0 KILLED assertion=data request=clean
+MUTANT torn-continuation/0 KILLED assertion=torn-chain request=torn-write
+MUTANT rebase/0 KILLED assertion=baseline request=loss-0
+MUTANT u64/0 KILLED assertion=wide-sum request=wide
+MUTANT reason/0 KILLED assertion=all-reasons request=unsafe
+MUTANT self-receipt/0 KILLED assertion=prior-receipt request=empty
+CONTROL added-file-sync FAIL one-sync: file sync before checkpoint or wrong count
+MUTANT extra-sync/0 KILLED assertion=one-sync request=clean
+MUTANT ignore-sync/0 KILLED assertion=failed-sync request=sync-error
+MUTANT predicted-close/0 KILLED assertion=actual-close request=close-error
+MUTANT_TRACE P11/0 FAIL publication-clean-frame: receipt must name CLEAN in this attempt
+MUTANT P11/0 KILLED assertion=publication-clean-frame request=counter-recovery
+MUTANT_TRACE P12/0 FAIL publication-no-errors: write/flush/operation error since checkpoint frame
+MUTANT P12/0 KILLED assertion=publication-no-errors request=flush-error
+MUTANT_TRACE P12/1 FAIL publication-no-errors: write/flush/operation error since checkpoint frame
+MUTANT P12/1 KILLED assertion=publication-no-errors request=checkpoint-short-write
+TRACE ids=14 killed=14 survived=0 invalid=0
+PRODUCT_MUTANTS killed=12 survived=0 invalid=0
+SCALE DATA-100000 total_work=25722711<=416386688 crc=12805534<=12812116 descriptor_calls=252<=912 bytes=6406026 write_calls=125 short_writes=0
+SCALE DATA-1000000 total_work=257167779<=4163481472 crc=128049494<=128108828 descriptor_calls=2450<=7952 bytes=64054382 write_calls=1224 short_writes=0
+SCALE idle-1000 total_work=1797608<=25835136 crc=392654<=793380 descriptor_calls=47009<=224184 bytes=396658 write_calls=1003 short_writes=0
+SCALE idle-10000 total_work=17916608<=257963136 crc=3920654<=7921380 descriptor_calls=470009<=2240616 bytes=3960658 write_calls=10003 short_writes=0
+SCALE inventory-1-1 total_work=12304<=125888 crc=1915<=3934 descriptor_calls=157<=648 bytes=1935 write_calls=7 short_writes=0
+SCALE inventory-256-4096 total_work=2688896<=26221568 crc=391240<=782584 descriptor_calls=25717<=590128 bytes=391260 write_calls=7 short_writes=0
+SCALE slow-drain-queue total_work=25721847<=416344896 crc=12804966<=12810796 descriptor_calls=380<=1136 bytes=6405366 write_calls=102 short_writes=0
+SCALE short-fragmentation total_work=75048<=1142720 crc=33944<=35216 descriptor_calls=327<=360 bytes=17576 write_calls=137 short_writes=131
+SCALE_COUNTERS PASS repeated-descriptor=CAUGHT buffer-shrink=CAUGHT CRC-repeat=CAUGHT
+SELF_TEST PASS survivor crash unrelated wrong-request controls=4
+HARNESS_CONTROLS corruptions=4 rejected=4
+LOADER_SYNTAX compiler=clang std=c11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+LOADER_SYNTAX compiler=clang std=gnu11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+LOADER_SYNTAX compiler=/opt/homebrew/bin/gcc-16 std=c11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+LOADER_SYNTAX compiler=/opt/homebrew/bin/gcc-16 std=gnu11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+LOADER_HASH_HELPER SHA256 vectors=9 differences=0 Linux-build=UNRUN
+LOADER_UUID cases=8 PASS
+LOADER_CPU_INVENTORY parser_cases=18 identity_cases=9 reader_errors=17 PASS Linux-build=UNRUN
+PERSISTENCE_MODEL PASS crash_prefixes=51438 late_delivery_controls=2
+C_READER command=<temporary>/c-reader/driver '<external-scratch>'
+C_READER prefixes=ALL differences=0 checked=319369 occurrences=1552480 unique_containers=228 schedules=1/7/64/4096/frames
+CLEAN_TRACE DATA -> W -> AUDIT_BEFORE -> BARRIER -> AUDIT_AFTER -> DRAIN_LOCK -> WAIT_WRITES -> PRODUCER(1) -> PRODUCER(2) -> DRAIN_TARGETS -> DRAIN_UNLOCK -> CHECKPOINT_CLEAN -> FLUSH -> SYNC_CHECKPOINT -> SYNC_CHECKPOINT.return=0 -> SYNC_DIRECTORY -> SYNC_DIRECTORY.return=0 -> SYNC_RECEIPT
+```
+
+```sh
+python3 -B tests/pipeline_p8/qualify.py --self-test
+```
+
+Exit 0; the signal regression is portable-process evidence, with the exact
+Linux launcher still owed on each kernel:
+
+```text
+VALIDATOR_BYPASS CAUGHT validator-equivalence selected-prefix
+VALIDATOR_BUDGET INCOMPLETE exhausted=CAUGHT
+VALIDATOR_WORK_BOUND INCOMPLETE exhausted=CAUGHT
+VALIDATOR_EQUIVALENCE frozen=137 malformed_no_bytes=1 small_streams=12 byte_prefixes=14380 adversarial_histories=710 differences=0 reference_k=4
+SIGNAL_REGRESSION PASS launcher=setsid(2) nohup portable ignored=INT,QUIT blocked=INT,QUIT stop=graceful cleanup=verified children=1
+RECEIPT_WORKER INCOMPLETE exhausted=CAUGHT mode=reserve
+RECEIPT_WORKER INCOMPLETE exhausted=CAUGHT mode=supervised
+SELF_TEST_CONTROL unconfirmed-receipt CAUGHT receipt-reader-confirmation
+SELF_TEST_CONTROL empty-A CAUGHT Test A: empty/insufficient process capture
+SELF_TEST_CONTROL empty-B CAUGHT Test B: empty/insufficient process capture
+SELF_TEST_CONTROL count-A CAUGHT fewer than 500 checkpoints/run
+SELF_TEST_CONTROL count-B CAUGHT fewer than 500 checkpoints/run
+PERSISTENCE_MODEL PASS missing-file-sync=CAUGHT missing-directory-sync=CAUGHT
+SELF_TEST PASS strict/equal stamps matrix audit controls validation omission identity cost persistence empty-capture receipt-confirmation
+TIMING elapsed_seconds=21.623 load_average=(14.462890625, 14.17041015625, 11.4296875)
+```
+
+`bash -n tests/pipeline_p8/build.sh` and `git diff --check` exited 0.
+A separate invocation of `loader_syntax()` also exited 0 for clang and gcc-16,
+with both c11 and gnu11 and the same warning/stub flags as the full commands.
+Stubs still establish syntax/warnings only; native libbpf behavior is UNRUN.
+
+### Retained first-run receipts
+
+k=4 was fixed before these measurements. The complete independent validator
+and the frozen reference prefix calls run in the same supervised worker, with
+separate counts and timings. Byte visits count requested source reads, record
+visits count local checks and suffix-minimum visits, and state visits count
+radix-queue moves/searches, exit sorting and selected/evidence history visits.
+They are logical work counters, not a CPU-instruction count.
+
+```text
+RECEIPTS kernel=el8-4.18 run=retained-attempt1 receipts=369 validator=369 reference=4
+RECEIPT_WORK {"kernel": "el8-4.18", "validator": 369, "reference": 4, "reference_k": 4, "byte_visits": 288521610, "record_visits": 8999330, "state_visits": 123896331, "validator_elapsed_seconds": 112.45779095916077, "reference_elapsed_seconds": 98.07458337489516, "elapsed_seconds": 210.53237583395094, "load_average": [16.095703125, 14.10302734375, 11.1298828125]}
+TIMING elapsed_seconds= 210.83549325028434 load_average= (16.095703125, 14.10302734375, 11.1298828125)
+RECEIPTS kernel=ubuntu-6.8 run=retained-attempt1 receipts=550 validator=550 reference=4
+RECEIPT_WORK {"kernel": "ubuntu-6.8", "validator": 550, "reference": 4, "reference_k": 4, "byte_visits": 221959991, "record_visits": 6914760, "state_visits": 93821887, "validator_elapsed_seconds": 97.55337008321658, "reference_elapsed_seconds": 37.852278833743185, "elapsed_seconds": 135.40565033303574, "load_average": [12.3427734375, 13.59619140625, 11.38427734375]}
+TIMING elapsed_seconds= 135.73374620825052 load_average= (12.3427734375, 13.59619140625, 11.38427734375)
+```
+
+To repeat, set `P8_RETAINED_ROOT` to the external retained qualification root:
+
+```sh
+python3 -B -u - <<'PYCODE'
+import json, os, sys, time
+from pathlib import Path
+sys.path.insert(0, 'tests/pipeline_p8')
+import qualify
+for kernel in ('el8-4.18', 'ubuntu-6.8'):
+    folder = Path(os.environ['P8_RETAINED_ROOT']) / kernel / 'evidence-attempt1-launcher-sigign/widened-1-select1-0'
+    result = qualify.confirm_receipts(folder/'capture.container', (folder/'recorder.log').read_text(), None, deadline=time.monotonic()+1200)
+    print(qualify.receipt_line(kernel, 'retained-attempt1', result['validator'], result['validator'], result['reference']), flush=True)
+    print('RECEIPT_WORK '+json.dumps(dict(kernel=kernel, **result)), flush=True)
+PYCODE
+```
+
+A manual staged-L check used the
+unchanged four modules from `c264a0d9`: its actual `Harness.command()` and
+`Harness.output()` both launched ordinary Python targets through the facade.
+Both targets checked unblocked/default termination state, and both process
+records were present: `LIFECYCLE_LAUNCH commands=2 four_module_facades=PASS
+state_records=2 defaults=PASS`, 0.157 seconds at load
+5.2998046875 / 8.783203125 / 8.888671875, exit 0. No cluster or BPF was started.
+
+### Writer compatibility and scope
+
+The old/new byte check built `git show 787f63ac:src/pure_capture_checkpoint.c`
+and the working-tree writer with the current mock driver, then gave both the
+same `cases.generated(ref, 202612028, 1024)` requests and compared each output
+file byte for byte: `OLD_NEW histories=1024 bytes_differences=0`, exit 0,
+2.191 seconds at load 7.6474609375 / 7.85009765625 / 7.79150390625. The writer
+source and header also hash identically to that commit:
+
+```text
+src/pure_capture_checkpoint.c 5e07c51a5af1b8151745f2a33bb1f81bf880a80141bcbe7732a921df4fcc90b9
+src/pure_capture_checkpoint.h 1c358669258e2b6df2af36059023e333bfb91355bd5308643813bd7151edd9e9
+src/bpf/pure_recorder.bpf.c 9593516deda457403b3feec5ab8c732056252da884225ddf91a268e36bce4d10
+src/bpf/stretch.h d658fd4721c1eef0ad983cc25245336028a27c5df4978018a3789061d5ae7ac6
+tests/pure_recorder/k22.c 4e460d39196e77f549255d4a805dfb2fe0b845937266574ca10529286952d782
+tests/test_pure_recorder_live.py 8ae2cf29cc20a0a071deabf96abd9db1caf6e3f205def22312de2e3d7fc4d694
+```
+
+Each hash was computed with SHA-256 on current bytes and compared to
+`git show 787f63ac:PATH`, with equality asserted. These scope checks exited 0:
+
+```sh
+git diff --exit-code 787f63ac -- contracts src/core src/bpf tests/pure_recorder tests/test_pure_recorder_live.py Makefile tests/run_all.sh scripts/check.sh tests/unit_tests.list
+rg -l '/User[s]/' src/pure_capture_checkpoint.c src/pure_capture_checkpoint.h src/pure_capture_loader.c tests/pipeline_p8 tests/test_pipeline_p8.py | wc -l
+```
+
+The first command printed nothing; the second printed 0. The final stat/status
+are reported at hand-back; new files appear in status rather than unstaged diff
+statistics. No local commit, push or PR was made. Registration remains the
+separate lead-owned work described above. The existing loader adaptation diff
+below is historical; the round-3 loader delta is instrumentation only.
 
 ## Correction round (e7be4520)
 
