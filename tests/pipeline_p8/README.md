@@ -1,8 +1,331 @@
 # P8: checkpoint writer, loader adaptation and qualification
 
-Refs #1007. Contract `pure-checkpoint-v1` r4. Linux qualification is **UNRUN**.
+Refs #1007. Contract `pure-checkpoint-v1` r4. Corrected loader qualification is
+**UNRUN ON LINUX**; attempt 2 remains PARTIAL on all three kernels.
 The portable gate builds real C, compares independently encoded bytes and complete
 reader objects, and checks operations. Synthetic checks do not qualify a kernel.
+
+## Round 6: loader quiescence and validator work bound
+
+Current correction starts at `b3be083f`. Qualification attempt 2 remains on
+record: EL8, Ubuntu and UEK all ended PARTIAL; none qualified. The corrected
+loader is **UNRUN ON LINUX**. Offline receipt checks below concern the retained
+attempt-2 bytes only and cannot qualify the corrected loader. Earlier measured
+blocks in this README are historical evidence for their named rounds.
+
+The decisive EL8 microtest on `4.18.0-553.190.1.el8_10` measured one
+`synchronize_rcu` per ARRAY_OF_MAPS lookup, about 6 ms, with stack
+`synchronize_rcu <- bpf_map_copy_value <- __sys_bpf`. The same-ring update also
+synchronizes. Ring `get_info`, ordinary arrays and per-CPU array lookups do not.
+Ubuntu 6.8 outer lookup took about 4 us without a grace period. Attempt 2's EL8
+negative arm therefore still synchronized once inside its barrier callback and
+eight more times in inventory. It recorded 0 late records in 757 attempts; that
+intervention could not test the failure it was supposed to expose. Its evidence
+phase median was 47,737,461 ns, approximately eight grace periods.
+
+The loader exclusively owns/writes the outer map. `p8_installed_ring` snapshots
+its bindings at attach; held inner FDs keep the IDs live. Inventory compares the
+held ring's ID/type/capacity and outer capacity to that state, preserving
+unavailable versus changed status and the possible-CPU/program guards. No outer
+lookup runs while recording. A final-stop snapshot checks the actual bindings
+again. The audited barrier checks held identities **before** its first audit
+read, then performs exactly `audit read -> one outer update -> audit read`.
+The successful same-FD update records the verified installed ID. Timing uses
+the writer's existing interval-1/2 clocks outside the audit reads, with no
+extra clock syscall inside them. `barrier_ns` now covers that whole existing
+interval, including the pre-audit identity checks.
+
+The qualification-only negative callbacks omit all post-W quiescence syscalls,
+including identity and audit reads, and return the deliberately non-rising
+`0 -> 0` test tuple. This is a negative intervention, never a successful audit
+measurement or a publishable receipt. Inventory still runs afterwards using
+non-synchronizing calls. Neither the writer procedure nor its single file sync
+changes. On EL8 the corrected evidence cost should lose the eight-grace-period
+component; `evidence_median_ns`/`evidence_max_ns` must be measured and reported
+alongside barrier, drain, encode/write and sync costs. There is no new elapsed
+time acceptance threshold or assumed numerical latency.
+
+`loader_checks.py` compiles the actual loader identity, sample, update, operation
+and inventory functions with traced libbpf stubs. The stubs record every executed outer lookup/update, audit read, map/program
+info call and clock call in those callback paths, including attach/final-stop
+lookups. The EL8 stub makes an outer lookup itself increment the audit counter.
+`trace_check` enforces the narrow update window, the recording lookup ban and
+an empty negative quiescence interval. Three compiled loader product edits must
+execute successfully and fail exactly these assertions:
+
+```text
+MUTANT outer-lookup-barrier KILLED assertion=audit-update-only execution=SUCCESS
+MUTANT outer-lookup-inventory KILLED assertion=no-outer-lookup-recording execution=SUCCESS
+MUTANT negative-still-quiesces KILLED assertion=negative-omits-quiescence execution=SUCCESS
+PRODUCT_MUTANTS killed=15 survived=0 invalid=0
+```
+
+The original 14 writer trace IDs and 12 product mutants remain required. The
+loader checks also exercise ten identity/unavailability guards, including a
+changed held ring that the final-stop snapshot must reject. All stub execution
+is ordinary Mac C code; native libbpf behavior still requires Linux qualification.
+
+### Size-derived validator bound
+
+Before reading any bytes, the validator obtains `B` from the byte input length
+or file extent, validates ordered receipt prefix offsets within `[0,B]`, and
+chooses conservative `N=B//64`, since every DATA record occupies 64 bytes. `Q`
+is the number of requested prefix answers, including duplicates. It uses
+
+```text
+L = 2*B + 256*N + 128*Q + 2**20 + 1024
+```
+
+This bounds the existing **counted** operations rather than fitting a larger
+constant to attempt 2. Derivation by counter:
+
+- Byte visits: forward header/frame reads charge each accepted byte once. A
+  malformed short header can request up to `2**20` bytes; that fixed allowance
+  covers it even for empty input. Torn-frame head/tail requests stay within the
+  validated input extent. The byte term is at most `B + 2**20`.
+- Record visits: one DATA visit and at most one trusted suffix-minimum visit,
+  at most `2*N`.
+- State visits per record: radix insertion plus at most 64 redistributions
+  (`65*N`), at most 65 bucket-minimum probes per removed record (`65*N`),
+  selection (`N`), batch grouping (`N`), fixed-width exit sorting (at most
+  `32*N`, or eight passes for larger groups), and bucket/lifetime visits
+  (at most `3*N`). These use at most `167*N`, leaving room within `256*N`
+  including the two record visits. Future pending records are never rescanned
+  by an ordinary CLEAN.
+- Per-checkpoint state visits: an unsuccessful queue probe scans at most 65
+  cached minima. Descriptor-component visits and one amortized candidate-stack
+  pop are charged to that checkpoint's encoded bytes. The minimum valid
+  checkpoint and its inventory encoding cover these charges within the second
+  `B` term. Each candidate is pushed once and popped at most once.
+- Each query receives one counted answer visit; `128*Q` conservatively covers
+  prefix bookkeeping. Range/order checking uses a linear adjacent-pair walk.
+  The remaining `1024` covers fixed initialization. No record count measured by
+  this validator can enlarge its allowance; an explicit test limit can only
+  tighten `L`.
+
+Monotonic deadlines are still checked on every visit; worker supervision keeps
+its 120-second cleanup reserve and the independent memory caps. Work-bound,
+deadline and memory exhaustion have distinct messages and all remain
+INCOMPLETE/PARTIAL. Worker results now include `work_bound`, validator peak RSS
+and whole-worker peak RSS in bytes, alongside all three visit counts and timings.
+The superlinear product edit actually walks every pending record at each CLEAN.
+On the approximately 1 MB fixture (8,192 records, 1,200 CLEANs), baseline visits
+are 1,051,168 against `L=7,050,620`; the edit reaches 756 CLEANs and fails at
+visit 7,050,621. This is a work-bound kill, never a timeout or crash. The ordinary
+adversarial queue/exit, sparse-checkpoint, many-query, malformed-input and frozen
+reader equivalence corpus remains required.
+
+### Third Linux attempt: pre-registered full qualification
+
+Run a **fresh full matrix on all three kernels** with the corrected loader,
+new artifact hashes and new evidence directories. No attempt-2 cell is carried
+forward to qualify this changed capture behavior. Retain attempt 2 and its
+PARTIAL results, including the two offline validations, without overwriting it.
+The order is fixed by `plan()`: ten widened/no-barrier runs first; ten widened
+barrier runs; ten unmodified/no-barrier runs; ten unmodified barrier runs; twelve
+small streams; the 30-second audit; then three 1-Hz cost repetitions per load.
+Each matrix cell lasts 120 seconds, has 32 sessions and requires at least 500
+checkpoints. Unmodified cells retain twice-vCPU hogs. Loads are SELECT 1 and
+TPC-B-like, five repetitions per object/barrier/load cell; no retries/tolerances.
+
+```sh
+python3 -B tests/pipeline_p8/qualify.py --matrix checkpoint-v1 --kernel el8-4.18 --machine-config CFG_EL8 --evidence-dir EVID_ATTEMPT3_EL8 --budget-seconds 28800
+python3 -B tests/pipeline_p8/qualify.py --matrix checkpoint-v1 --kernel ubuntu-6.8 --machine-config CFG_UBUNTU --evidence-dir EVID_ATTEMPT3_UBUNTU --budget-seconds 28800
+python3 -B tests/pipeline_p8/qualify.py --matrix checkpoint-v1 --kernel uek-6.12 --machine-config CFG_UEK --evidence-dir EVID_ATTEMPT3_UEK --budget-seconds 28800
+```
+
+For **each** kernel K, require the following exact lines/patterns (N/L/n are
+measured integers, with constraints stated here):
+
+```text
+NEGATIVE_CONTROL run=widened-0-... scoring=RED late_records=L
+RECEIPTS kernel=K run=<barrier-run> receipts=N validator=N reference=4
+RECEIPTS kernel=K run=<no-barrier-run> receipts=0 validator=0 reference=0
+SMALL_STREAM_ATTEMPTS run=small-... attempts=n stop_target=8 max=12
+SMALL_STREAM_COST ... max_attempts=12 ... decision=START
+RECEIPTS kernel=K run=small-... receipts=n validator=n reference=n
+RECEIPTS kernel=K run=ALL ... runs=59
+TEST_A runs=20 passed=20 late_records=0 audit_min>=1
+TEST_B widened_runs=10 late_runs=10
+SMALL_STREAMS valid=12/12
+CHECKPOINT_COST kernel=K load=select1 ... evidence_median_ns=... evidence_max_ns=...
+DIRECTORY_COST kernel=K load=select1 ...
+CHECKPOINT_COST kernel=K load=tpcb-like ... evidence_median_ns=... evidence_max_ns=...
+DIRECTORY_COST kernel=K load=tpcb-like ...
+POSTFLIGHT_UNIT_CLEAN
+BOX_CHECK_REQUIRED
+```
+
+All ten widened negative runs require `L>0`; unmodified negatives report their
+late counts without a race floor. All twenty barrier runs require zero strict
+lateness, rising attributed audit on every attempt, no failed/omitted attempt,
+and `receipts=validator=checkpoints`, with reference=4. Every one of all 59 runs
+prints its own RECEIPTS line plus `RECEIPT_WORK` containing the computed work
+bound and actual visits. The twelve small streams target eight attempts, accept
+1..12 (report 9..12), and reference-check every receipt plus FINAL. Their one
+cost preflight uses actual sizes after all captures and before any small-stream
+reference call; above one quarter of remaining time is PARTIAL. The 30-second
+audit must rise on every barrier. All existing identity, persistence, lifecycle,
+signal, kernel-health and postflight guards stay mandatory. `PERSISTENCE_MODEL
+PASS` is the Mac self-test line; Linux `BOX_CHECK_REQUIRED` hands off to the
+lead's separately authorised box checks and is not their result.
+
+### Round-6 measured Mac evidence (2026-12-03)
+
+The exact dispatched brief hash was
+`f78e214b7ec4909d55193a245f222d76fa7adad45b2123fe61a038bc1181998f`;
+the dispatch pass record matches it. The live comments command above was run
+again and returned the same five IDs/prefixes. HEAD matched
+`b3be083ffb9c6be325a8a030b712d99b98ea6afc`, and gcc-16 printed 16.2.0.
+
+Commands run from the repository root (the existing pyenv installation selects
+Python 3.11.7 explicitly):
+
+```sh
+env CC=clang PYENV_VERSION=3.11.7 CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' pyenv exec python3 -B tests/test_pipeline_p8.py --all --seed 202612028 --generated 1024 --jobs 4 --reader-command auto
+env CC=/opt/homebrew/bin/gcc-16 PYENV_VERSION=3.11.7 CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' pyenv exec python3 -B tests/test_pipeline_p8.py --all --seed 202612028 --generated 1024 --jobs 4 --reader-command auto
+```
+
+Both exited 0 and printed these identical deterministic summaries, including
+the counted scale values and bounds:
+
+```text
+REFERENCE scenarios=137 matched=137
+WRITER histories=1024 differences=0 corpus_sha256=f93b92913cdd6b82dfa3c3a5215f5ffbeed205be9f25b49ca93598ad36305feb jobs=1/4
+CONTAINER reference=PASS
+COVERAGE required_zero=0 counters={"BUSY":2,"CLEAN":38,"NOT_COMPLETED":12,"PERSISTENT":31,"actual-close-failure":1,"copied-batch":1,"hotplug":1,"identity-0":1,"identity-1":1,"identity-2":1,"identity-3":1,"incomplete-recovery":10,"missing-cancellation":1,"operation-failure-5":1,"operation-failure-6":1,"persistent-nonrecovery":20,"raw":1,"reason-1":3,"reason-10":1,"reason-11":1,"reason-12":1,"reason-13":1,"reason-14":2,"reason-15":1,"reason-16":1,"reason-17":1,"reason-18":1,"reason-19":4,"reason-20":6,"reason-21":1,"reason-25":16,"reason-26":6,"reason-27":1,"reason-3":7,"reason-4":1,"reason-5":5,"reason-6":3,"reason-7":9,"reason-8":3,"reason-9":1,"receipt":34,"split-stopped":2,"sync-concurrent-drain":1}
+FAULTS PASS allocation clock counter setting inventory barrier drain short partial flush sync directory close reopen FINAL maxima
+LOADER_OPERATIONS PASS positive=update-only negative=no-syscalls inventory_guards=10 outer_calls=ALL
+TRACE ids=14 killed=14 survived=0 invalid=0
+PRODUCT_MUTANTS killed=15 survived=0 invalid=0
+SCALE DATA-100000 total_work=25722711<=416386688 crc=12805534<=12812116 descriptor_calls=252<=912 bytes=6406026 write_calls=125 short_writes=0
+SCALE DATA-1000000 total_work=257167779<=4163481472 crc=128049494<=128108828 descriptor_calls=2450<=7952 bytes=64054382 write_calls=1224 short_writes=0
+SCALE idle-1000 total_work=1797608<=25835136 crc=392654<=793380 descriptor_calls=47009<=224184 bytes=396658 write_calls=1003 short_writes=0
+SCALE idle-10000 total_work=17916608<=257963136 crc=3920654<=7921380 descriptor_calls=470009<=2240616 bytes=3960658 write_calls=10003 short_writes=0
+SCALE inventory-1-1 total_work=12304<=125888 crc=1915<=3934 descriptor_calls=157<=648 bytes=1935 write_calls=7 short_writes=0
+SCALE inventory-256-4096 total_work=2688896<=26221568 crc=391240<=782584 descriptor_calls=25717<=590128 bytes=391260 write_calls=7 short_writes=0
+SCALE slow-drain-queue total_work=25721847<=416344896 crc=12804966<=12810796 descriptor_calls=380<=1136 bytes=6405366 write_calls=102 short_writes=0
+SCALE short-fragmentation total_work=75048<=1142720 crc=33944<=35216 descriptor_calls=327<=360 bytes=17576 write_calls=137 short_writes=131
+SCALE_COUNTERS PASS repeated-descriptor=CAUGHT buffer-shrink=CAUGHT CRC-repeat=CAUGHT
+SELF_TEST PASS survivor crash unrelated wrong-request controls=4
+LOADER_SYNTAX compiler=clang std=c11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+LOADER_SYNTAX compiler=clang std=gnu11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+LOADER_SYNTAX compiler=/opt/homebrew/bin/gcc-16 std=c11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+LOADER_SYNTAX compiler=/opt/homebrew/bin/gcc-16 std=gnu11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+C_READER prefixes=ALL differences=0 checked=319369 occurrences=1552480 unique_containers=228 schedules=1/7/64/4096/frames
+CLEAN_TRACE DATA -> W -> AUDIT_BEFORE -> BARRIER -> AUDIT_AFTER -> DRAIN_LOCK -> WAIT_WRITES -> PRODUCER(1) -> PRODUCER(2) -> DRAIN_TARGETS -> DRAIN_UNLOCK -> CHECKPOINT_CLEAN -> FLUSH -> SYNC_CHECKPOINT -> SYNC_CHECKPOINT.return=0 -> SYNC_DIRECTORY -> SYNC_DIRECTORY.return=0 -> SYNC_RECEIPT
+```
+
+The C-reader command was the runner's automatically compiled, unchanged P5
+`<temporary>/c-reader/driver <external-scratch>`, using schedules
+`1/7/64/4096/frames` for every writer-produced prefix. Timings (in command order):
+
+```text
+clang: TIMING elapsed_seconds=82.320 load_average=(5.09130859375, 4.67333984375, 5.763671875)
+gcc-16: TIMING elapsed_seconds=119.655 load_average=(7.1259765625, 5.4931640625, 5.8076171875)
+```
+
+The actual loader mutant assertion lines, observed under both compilers:
+
+```text
+CONTROL added-file-sync FAIL one-sync: file sync before checkpoint or wrong count
+MUTANT_TRACE outer-lookup-barrier FAIL audit-update-only: syscall other than the one outer update
+MUTANT_TRACE outer-lookup-inventory FAIL no-outer-lookup-recording: outer lookup between attach and final stop
+MUTANT_TRACE outer-lookup-inventory FAIL no-outer-lookup-recording: outer lookup between attach and final stop
+MUTANT_TRACE negative-still-quiesces FAIL negative-omits-quiescence: post-W syscall in negative arm
+```
+
+`bash -n tests/pipeline_p8/build.sh` exited 0. The full runs also syntax-compiled
+the whole loader with both compilers in c11 and gnu11, as the four lines above
+state. Native loader execution is UNRUN ON LINUX.
+
+```sh
+PYENV_VERSION=3.11.7 pyenv exec python3 -B tests/pipeline_p8/qualify.py --self-test
+```
+
+Exit 0; selected final self-test lines:
+
+```text
+VALIDATOR_M1 PASS exact_open_lifetime reference=(1,830,1226,20)
+VALIDATOR_DEADLINE INCOMPLETE exhausted=CAUGHT
+VALIDATOR_WORK_BOUND INCOMPLETE exhausted=CAUGHT
+VALIDATOR_SUPERLINEAR KILLED records=8192 checkpoints=1200 bytes=1000190 baseline_visits=1051168 L=7050620 reaches=756 INCOMPLETE receipt validation work-bound exhausted visits=7050621 limit=7050620
+VALIDATOR_MEMORY INCOMPLETE exhausted=CAUGHT
+VALIDATOR_SIZE_BOUND PASS B=1000190 N=15627 Q=1 visits=1051168 L=7050620 prefix_ranges=4
+VALIDATOR_RULE_MUTANTS killed=27 survived=0 redundant=6
+VALIDATOR_EQUIVALENCE frozen=137 malformed_no_bytes=1 small_streams=12 byte_prefixes=14380 adversarial_histories=710 reviewer_witnesses=20 malformed_reviewer=1 rule_witnesses=9 witness_byte_prefixes=40235 differences=0 reference_k=4
+SMALL_STREAM_COST_REFUSAL PARTIAL reference_calls=0 exhausted=CAUGHT
+SMALL_STREAM_CAP PARTIAL attempts=13 max=12 exhausted=CAUGHT
+SIGNAL_REGRESSION PASS launcher=setsid(2) nohup portable ignored=INT,QUIT blocked=INT,QUIT signal=SIGTERM stop=graceful cleanup=verified children=1
+SIGNAL_REGRESSION PASS launcher=setsid(2) nohup portable ignored=INT,QUIT blocked=INT,QUIT signal=SIGINT stop=graceful cleanup=verified children=1
+SMALL_STREAM_PHASE_REFUSAL PARTIAL reference_workers=0 reference_calls=0 exhausted=CAUGHT
+SMALL_STREAM_PHASE PASS streams=12 receipts=96 validator=96 reference=96 final_validations=12
+SMALL_STREAM_LATE_STOP PASS attempts=9 validator=9 reference=9 final_validations=1
+SMALL_STREAM_LATE_STOP PASS attempts=12 validator=12 reference=12 final_validations=1
+SMALL_STREAM_PHASE_CAP PARTIAL attempts=13 max=12 reference_workers=0 reference_calls=0 exhausted=CAUGHT
+PERSISTENCE_MODEL PASS missing-file-sync=CAUGHT missing-directory-sync=CAUGHT
+SELF_TEST PASS strict/equal stamps matrix audit controls validation omission identity cost persistence empty-capture receipt-confirmation
+TIMING elapsed_seconds=57.402 load_average=(6.51416015625, 5.08056640625, 5.69921875)
+```
+
+An initial development offline worker completed its Ubuntu scan but failed in
+the new RSS reporting code (`UnboundLocalError` from an inner `resource`
+import). That scoping defect was corrected before the final self-test and the
+offline results below. No kernel qualification was run or retried on this Mac.
+
+### Round-6 offline retained-container evidence
+
+The existing `zstd` decompressor wrote each retained container into its own
+`TemporaryDirectory(dir='/private/tmp')`. Sources were attempt 2's
+`ubuntu-6.8/evidence/unmodified-1-select1-2/capture.container.zst` and
+`uek-6.12/evidence/unmodified-1-select1-0/capture.container.zst`; receipt tuples
+came directly from each adjacent `recorder.log`. Both workers exited 0.
+Commands and worker protocol, with the supplied retained root represented by
+`P8_RETAINED` and the per-run scratch path by `P8_TEMP`:
+
+```sh
+zstd -q -d "$P8_RETAINED/ubuntu-6.8/evidence/unmodified-1-select1-2/capture.container.zst" -o "$P8_TEMP/capture.container"
+# Repeat for uek-6.12/evidence/unmodified-1-select1-0 in a fresh temporary directory.
+PYENV_VERSION=3.11.7 pyenv exec python3 -B tests/pipeline_p8/receipt_checks.py < "$P8_TEMP/request.json"
+```
+
+The temporary request used `path=<decompressed container>`, all tuples parsed by
+`^CP_SYNCED checkpoint=(\d+) B=(\d+) E=(\d+) W=(\d+)$`,
+`deadline=time.monotonic()+3600`, and `small=false`. Thus the production worker
+validated every receipt in a single pass and invoked the unchanged frozen
+reference on exactly the first four prefixes. It used the full file extent for
+`B`, even though the last requested receipt precedes FINAL. The original source
+files were never edited. Selected exact output:
+
+```text
+RECEIPTS kernel=ubuntu-6.8 run=unmodified-1-select1-2 receipts=1100 validator=1100 reference=4
+OFFLINE elapsed_seconds=272.535 validator_seconds=229.041 reference_seconds=42.069 visits=2009392022 L=8364053450 validator_memory_bytes=54558720 peak_memory_bytes=309297152 load=(6.4912109375, 5.65869140625, 5.8037109375)
+OFFLINE_CLEANUP decompressed_exists=False
+RECEIPTS kernel=uek-6.12 run=unmodified-1-select1-0 receipts=1067 validator=1067 reference=4
+OFFLINE elapsed_seconds=275.965 validator_seconds=233.897 reference_seconds=39.614 visits=2406095722 L=10029391960 validator_memory_bytes=61669376 peak_memory_bytes=294518784 load=(7.25390625, 6.18115234375, 5.98974609375)
+OFFLINE_CLEANUP decompressed_exists=False
+```
+
+The individual counted visits (byte / record / state) were:
+
+```text
+ubuntu-6.8: 1393766797 / 43493286 / 572131939
+uek-6.12: 1670867808 / 52146710 / 683081204
+```
+
+Reference prefix 1/2/3/4 call times and their measured load averages:
+
+```text
+ubuntu-6.8 [{"ordinal":1,"bytes":1159594,"seconds":1.7971092080697417,"load_average":[6.013671875,5.46826171875,5.74853515625]},{"ordinal":2,"bytes":2383995,"seconds":6.179542125202715,"load_average":[6.33251953125,5.54345703125,5.7734375]},{"ordinal":3,"bytes":3622496,"seconds":12.60102454200387,"load_average":[6.197265625,5.54931640625,5.7705078125]},{"ordinal":4,"bytes":4878213,"seconds":21.49104291666299,"load_average":[6.4912109375,5.65869140625,5.8037109375]}]
+uek-6.12 [{"ordinal":1,"bytes":1282740,"seconds":1.6371906669810414,"load_average":[5.67333984375,5.82421875,5.8642578125]},{"ordinal":2,"bytes":2654888,"seconds":5.759588500019163,"load_average":[5.6494140625,5.81298828125,5.859375]},{"ordinal":3,"bytes":4026224,"seconds":11.72485962510109,"load_average":[6.66357421875,6.01806640625,5.9306640625]},{"ordinal":4,"bytes":5381924,"seconds":20.491826083045453,"load_average":[7.25390625,6.18115234375,5.98974609375]}]
+```
+
+Elapsed includes decompression; validator/reference times exclude it. Memory is
+peak RSS in bytes, reported separately at validator completion and after the
+reference calls. Both total visit counts exceed the removed fixed 2-billion
+ceiling and remain below their independently chosen input-size bounds. Both
+decompressed copies were deleted, as the two `decompressed_exists=False` lines
+show. These are receipt checks of historical containers, not a Linux rerun.
 
 ## Authorization and boundary
 
@@ -478,8 +801,9 @@ certificate ordinals persist. Queries use their own accepted-frame prefix,
 so a later suffix never changes an earlier receipt answer.
 
 Byte, record and logical state visits are counted with monotonic deadline
-checks inside processing. Limits are 2,000,000,000 combined visits, 1,000,000
-pending observations/lifetime summaries, 200,000 candidates and 1 MiB per metadata
+checks inside processing. The combined visit limit is the pre-scan size-derived
+`L` documented in round 6 above. Other limits are 1,000,000 pending
+observations/lifetime summaries, 200,000 candidates and 1 MiB per metadata
 message. Exceeding any bound returns INCOMPLETE. The whole worker, including
 frozen-reader calls and full small-stream validation, is supervised until the
 remaining harness deadline **minus 120 seconds for cleanup/reporting**; timeout

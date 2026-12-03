@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tests/pipeline_p8'))
 import cases
 import mutants
+import loader_checks
 
 
 class Infrastructure(RuntimeError):
@@ -91,6 +92,35 @@ def units(raw):
 
 def trace_check(answer, expected, raw_mode=False):
     trace = answer['trace']
+    if any(e[0]=='attach.begin' for e in trace):
+        # Loader traces include EVERY syscall from the actual callbacks. Check
+        # the narrow audit window first so an incidental synchronizing lookup
+        # is killed at attribution, rather than a byte or generic order check.
+        start=None
+        recording=False
+        for i,e in enumerate(trace):
+            if e[0]=='quiescence.begin':
+                start=i
+            elif e[0]=='quiescence.end':
+                require(start is not None,'quiescence trace start')
+                part=trace[start+1:i]
+                if e[1]:
+                    require(not part,'negative-omits-quiescence: post-W syscall in negative arm')
+                else:
+                    reads=[j for j,v in enumerate(part) if v[0]=='audit.read']
+                    require(len(reads)==2,'audit-update-only: expected two audit reads')
+                    require([v[0] for v in part[reads[0]+1:reads[1]]]==['outer.update'],
+                            'audit-update-only: syscall other than the one outer update')
+                start=None
+        for e in trace:
+            if e[0]=='attach.end':
+                recording=True
+            elif e[0]=='final.stop':
+                recording=False
+            require(not (recording and e[0]=='outer.lookup'),
+                    'no-outer-lookup-recording: outer lookup between attach and final stop')
+        require(start is None,'quiescence trace end')
+        return
     # Each attempt is delimited by real CLOCK W acquisition and action return.
     start = 0
     directory_ok = False
@@ -279,6 +309,7 @@ def qualify_mutants(work, binary, fixed, ref):
             result='INVALID' if 'INVALID' in alternatives else 'SURVIVED' if 'SURVIVED' in alternatives else 'KILLED'
             results.append(result)
         totals.append(results)
+    totals[1].extend(loader_checks.gate(work,trace_check,Infrastructure))
     for label, results in zip(('TRACE ids=14', 'PRODUCT_MUTANTS'), totals):
         print(f'{label} killed={results.count("KILLED")} survived={results.count("SURVIVED")} invalid={results.count("INVALID")}', flush=True)
         require(all(r=='KILLED' for r in results), label+' mutants not killed')

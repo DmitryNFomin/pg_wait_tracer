@@ -45,6 +45,9 @@ static unsigned p8_cpu_ids[256],p8_cpu_rank[256];
 static unsigned p8_identity_status,p8_identity_checked,p8_barrier_inventory_status;
 static unsigned long p8_interval_ms=1000;
 static unsigned p8_no_barrier;
+/* Private outer map: this loader is its only writer. Held inner FDs keep these
+ * identities alive; never read ARRAY_OF_MAPS while recording (EL8 lookup RCU). */
+static unsigned p8_installed_ring[256],p8_barrier_ring;
 static const char *p8_path;
 static int p8_dir=-1;
 static struct stat p8_identity;
@@ -1090,6 +1093,57 @@ static int p8_now(clockid_t clock_id,uint64_t *value)
     *value=seconds*1000000000+nanos;
     return 0;
 }
+/* Verify held FDs against the loader-owned bindings. Outer lookups occur only
+ * when establishing the attach snapshot or checking it after final stop. */
+static unsigned p8_ring_identity(bool attach,bool final_stop)
+{
+    struct bpf_map_info outer={0};
+    unsigned outer_size=sizeof outer;
+    if (bpf_obj_get_info_by_fd(p8_barrier_outer,&outer,&outer_size)) return 1;
+    if (outer.max_entries<p8_ncpu) return 2;
+    for (unsigned i=0;i<p8_ncpu;++i) {
+        unsigned key=p8_cpu_ids[i],id=p8_installed_ring[i];
+        struct bpf_map_info info={0};
+        unsigned size=sizeof info;
+        if (bpf_obj_get_info_by_fd(mr[i].fd,&info,&size)) return 1;
+        if (attach || final_stop) {
+            if (bpf_map_lookup_elem(p8_barrier_outer,&key,&id)) return errno==ENOENT ? 2:1;
+        }
+        if (id!=info.id || info.max_entries!=mr[i].size || info.type!=BPF_MAP_TYPE_RINGBUF) return 2;
+        if (attach) p8_installed_ring[i]=id;
+    }
+    return 0;
+}
+static int p8_quiescence_audit(unsigned component,pgwt_waits_optional *out)
+{
+    *out=(pgwt_waits_optional){false,0};
+    /* Qualification-only negative intervention: skip the WHOLE post-W step,
+     * including identity and audit syscalls, as in the accepted race gate. */
+    if (p8_no_barrier) {
+        *out=(pgwt_waits_optional){true,0};
+        return 0;
+    }
+    if (!component) {
+        p8_barrier_inventory_status=p8_ring_identity(false,false);
+        if (p8_barrier_inventory_status) return 0;
+        p8_barrier_ring=p8_installed_ring[0];
+    }
+    unsigned key=0;
+    unsigned long value=0;
+    if (!bpf_map_lookup_elem(sync_audit_fd,&key,&value)) *out=(pgwt_waits_optional){true,value};
+    return 0;
+}
+static int p8_quiescence_update(void)
+{
+    if (p8_no_barrier) return 0;
+    unsigned key=p8_cpu_ids[0];
+    int inner=mr[0].fd;
+    /* Between audit reads: ONLY this syscall. Identity checks precede the
+     * first read. A successful same-FD update preserves the installed ID. */
+    int rc=bpf_map_update_elem(p8_barrier_outer,&key,&inner,BPF_ANY);
+    if (!rc) p8_installed_ring[0]=p8_barrier_ring;
+    return rc;
+}
 static int p8_sample(void *ctx,pgwt_cp_sample_kind kind,uint32_t id,unsigned component,pgwt_waits_optional *out)
 {
     (void)ctx;
@@ -1105,7 +1159,9 @@ static int p8_sample(void *ctx,pgwt_cp_sample_kind kind,uint32_t id,unsigned com
         }
         uint64_t stamp=0;
         if (p8_now(CLOCK_MONOTONIC,&stamp)) return -3;
-        if (component==6) p8_phase_stamp=stamp;
+        if (component==1) p8_phase_stamp=stamp;
+        else if (component==2) p8_barrier_ns=(unsigned long)(stamp-p8_phase_stamp);
+        else if (component==6) p8_phase_stamp=stamp;
         else if (component==7) {
             p8_evidence_ns=(unsigned long)(stamp-p8_phase_stamp);
             p8_phase_stamp=stamp;
@@ -1114,13 +1170,7 @@ static int p8_sample(void *ctx,pgwt_cp_sample_kind kind,uint32_t id,unsigned com
             true,stamp
         };
     }
-    else if (kind==PGWT_CP_AUDIT) {
-        unsigned key=0;
-        unsigned long value=0;
-        if (!bpf_map_lookup_elem(sync_audit_fd,&key,&value)) *out=(pgwt_waits_optional){
-            true,value
-        };
-    }
+    else if (kind==PGWT_CP_AUDIT) return p8_quiescence_audit(component,out);
     else if (kind==PGWT_CP_CPU) *out=p8_counter(id,component);
     else if (kind==PGWT_CP_SETTING) *out=p8_setting(component);
     else if (kind==PGWT_CP_READER_ERRORS) *out=(pgwt_waits_optional){
@@ -1170,32 +1220,8 @@ static int p8_inventory(void *ctx,unsigned *status)
         *status=1;
         return 0;
     }
-    for (unsigned i=0;i<p8_ncpu;++i) {
-        unsigned key=p8_cpu_ids[i];
-        unsigned id=0;
-        struct bpf_map_info info={
-            0
-        };
-        unsigned size=sizeof info;
-        struct bpf_map_info outer={
-            0
-        };
-        unsigned outer_size=sizeof outer;
-        if (bpf_obj_get_info_by_fd(p8_barrier_outer,&outer,&outer_size) ||
-        bpf_obj_get_info_by_fd(mr[i].fd,&info,&size)) {
-            *status=1;
-            return 0;
-        }
-        if (bpf_map_lookup_elem(p8_barrier_outer,&key,&id)) {
-            *status=errno==ENOENT ? 2:1;
-            return 0;
-        }
-        if (id!=info.id || info.max_entries!=mr[i].size || info.type!=BPF_MAP_TYPE_RINGBUF ||
-        outer.max_entries< p8_ncpu) {
-            *status=2;
-            return 0;
-        }
-    }
+    *status=p8_ring_identity(false,false);
+    if (*status) return 0;
     for (unsigned i=0;i<p8_nprograms;++i) {
         struct bpf_prog_info info={
             0
@@ -1266,37 +1292,10 @@ static int p8_verify(int fd)
 static int p8_operation(void *ctx,pgwt_cp_operation op)
 {
     (void)ctx;
+    if (op==PGWT_CP_BARRIER) return p8_quiescence_update();
     unsigned long start=mono_ns();
     int rc=0;
-    if (op==PGWT_CP_BARRIER) {
-        unsigned key=p8_cpu_ids[0];
-        int inner=mr[0].fd;
-        unsigned current=0;
-        struct bpf_map_info info={
-            0
-        };
-        unsigned size=sizeof info;
-        if (bpf_obj_get_info_by_fd(inner,&info,&size)) {
-            p8_barrier_inventory_status=1;
-            p8_barrier_ns=mono_ns()-start;
-            return -3;
-        }
-        if (bpf_map_lookup_elem(p8_barrier_outer,&key,&current)) {
-            p8_barrier_inventory_status=errno==ENOENT ? 2:1;
-            p8_barrier_ns=mono_ns()-start;
-            return -3;
-        }
-        if (current!=info.id) {
-            /* Never restore an old binding and erase its observed change. */
-            p8_barrier_inventory_status=2;
-            p8_barrier_ns=mono_ns()-start;
-            return -3;
-        }
-        /* Qualification-only negative arm. Never enabled outside K16G_TEST. */
-        if (!p8_no_barrier) rc=bpf_map_update_elem(p8_barrier_outer,&key,&inner,BPF_ANY);
-        p8_barrier_ns=mono_ns()-start;
-    }
-    else if (op==PGWT_CP_DRAIN_LOCK) {
+    if (op==PGWT_CP_DRAIN_LOCK) {
         rc=pthread_mutex_lock(&p8_drain_mutex);
         p8_drain_wait_ns=mono_ns()-start;
     }
@@ -1437,6 +1436,7 @@ static int p8_open(struct bpf_object *ob,int outer,unsigned cpus,const char *pat
     free(initial);
     if (reader_error) return -1;
     if (!o || !cpus || cpus>256 || !p8_nattached || p8_nattached>4096 || fstat(fileno(o),&p8_identity)) return -1;
+    if (p8_ring_identity(true,false)) return -1;
     const char *manifest=getenv("PGWT_CP_KERNEL_MANIFEST"),*dossier=getenv("PGWT_CP_QUALIFICATION");
     bool qualified=manifest && dossier;
     if ((manifest!=NULL)!=(dossier!=NULL)) return -1;
@@ -2029,6 +2029,10 @@ static int capture_main(int argc, char **argv) {
         return 1;
     }
     unsigned long t_stop=coverage.stop_ns;
+    if (p8_ring_identity(false,true)) {
+        fprintf(stderr,"FINAL_RING_IDENTITY REFUSED\n");
+        return 1;
+    }
     stop_evidence(t_stop);
     for (int i = 0; i < n_sys; i++) drop_link(i);
     for (int i = n_sys + n_sched; i < nlinks; i++) drop_link(i);

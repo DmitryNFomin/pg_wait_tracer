@@ -10,6 +10,7 @@ lateness independent of the number of earlier checkpoint candidates.
 import ast
 import bisect
 import io
+import os
 from pathlib import Path
 import struct
 import time
@@ -20,15 +21,40 @@ class Incomplete(RuntimeError):
     pass
 
 
+def work_bound(container_bytes, queries):
+    """Pre-scan bound; B//64 conservatively bounds all DATA records.
+
+    See README round 6 for the counted-operation derivation. No scan-derived
+    observation or elapsed measurement chooses the allowance.
+    """
+    return 2*container_bytes+256*(container_bytes//64)+128*queries+2**20+1024
+
+
+def input_extent(source):
+    if not hasattr(source,'read'):
+        return len(source)
+    # Preserve the caller's position. No container bytes are read to size it.
+    try:
+        return os.fstat(source.fileno()).st_size
+    except (AttributeError,io.UnsupportedOperation):
+        at=source.tell()
+        size=source.seek(0,io.SEEK_END)
+        source.seek(at)
+        return size
+
+
 class Work:
-    def __init__(self, deadline, limit=2_000_000_000, pending_limit=1_000_000):
+    def __init__(self, deadline, limit, pending_limit=1_000_000):
         self.deadline, self.limit, self.pending_limit = deadline, limit, pending_limit
         self.bytes = self.records = self.states = 0
 
     def tick(self, name='states', n=1):
         setattr(self, name, getattr(self, name)+n)
-        if self.bytes+self.records+self.states > self.limit or time.monotonic() >= self.deadline:
-            raise Incomplete('INCOMPLETE receipt validation work/deadline exhausted')
+        visits=self.bytes+self.records+self.states
+        if visits > self.limit:
+            raise Incomplete(f'INCOMPLETE receipt validation work-bound exhausted visits={visits} limit={self.limit}')
+        if time.monotonic() >= self.deadline:
+            raise Incomplete('INCOMPLETE receipt validation deadline exhausted')
 
     def counts(self):
         return dict(byte_visits=self.bytes, record_visits=self.records, state_visits=self.states)
@@ -155,7 +181,7 @@ class Stream:
             if stamp>=max(self.watermark,self.pending.last):
                 self.pending.add((stamp,uid,f))
             if len(self.pending)>self.work.pending_limit:
-                raise Incomplete('INCOMPLETE pending observation memory bound')
+                raise Incomplete('INCOMPLETE pending observation memory exhausted')
         elif k in self.ref.S.RUN:
             self.selected(uid,f)
         return good,stamp,k,f['ts']
@@ -184,7 +210,7 @@ class Stream:
         nul=raw.find(b'\0')
         if nul<0:
             if expected>1048576:
-                raise Incomplete('INCOMPLETE metadata memory bound')
+                raise Incomplete('INCOMPLETE metadata memory exhausted')
             chunks.append(raw)
             self.active[key]=(expected+32,chunks)
         else:
@@ -264,7 +290,7 @@ class Stream:
                     state=dict(exit=end,n=0,stamp=0,exact=None,mixed=False)
             self.groups[pid]=state
             if len(self.groups)>self.work.pending_limit:
-                raise Incomplete('INCOMPLETE lifetime summary memory bound')
+                raise Incomplete('INCOMPLETE lifetime summary memory exhausted')
         self.watermark=w
         if self.bad or self.active or len(self.terminals)>1:
             return False
@@ -275,18 +301,22 @@ class Stream:
         return True
 
 
-def validate(source, ends, ref, *, deadline, limit=2_000_000_000):
+def validate(source, ends, ref, *, deadline, limit=None):
     """Return reference-equivalent last_clean tuples at ordered byte prefixes.
 
     A malformed/torn suffix stops frame acceptance, retaining earlier evidence,
     just as the reference does. Each query is evaluated at its own prefix, never
     against contradictions in a later prefix. FINAL cannot change last_clean.
     """
-    work=Work(deadline,limit)
-    work.tick()
+    size=input_extent(source)
     queries=list(ends)
-    if queries!=sorted(queries) or any(type(e) is not int or e<0 for e in queries):
-        raise ValueError('ordered nonnegative prefix offsets required')
+    if (any(type(e) is not int or not 0<=e<=size for e in queries) or
+            any(a>b for a,b in zip(queries,queries[1:]))):
+        raise ValueError('ordered prefix offsets within input extent required')
+    derived=work_bound(size,len(queries))
+    # A caller may tighten the bound for a control, never enlarge it.
+    work=Work(deadline,derived if limit is None else min(limit,derived))
+    work.tick()
     stream=source if hasattr(source,'read') else io.BytesIO(source)
     answers=[]
     candidates=[]
@@ -405,7 +435,7 @@ def validate(source, ends, ref, *, deadline, limit=2_000_000_000):
                     elif kind==2:
                         if not writer_failed and not reader_failed and first_bad>ordinal:
                             if len(candidates)>=200000:
-                                raise Incomplete('INCOMPLETE checkpoint memory bound')
+                                raise Incomplete('INCOMPLETE checkpoint memory exhausted')
                             if gap_min<max_w or not S.valid(max_w):
                                 first_bad=ordinal
                             else:

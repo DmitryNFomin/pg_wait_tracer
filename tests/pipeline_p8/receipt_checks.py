@@ -3,6 +3,8 @@ import json
 import os
 from pathlib import Path
 import random
+import resource
+import types
 import sys
 import time
 
@@ -157,27 +159,83 @@ def self_test(ref):
         validator.Stream.valid=original
     try:
         validator.validate(raw,[len(raw)],ref,deadline=time.monotonic()-1)
-    except validator.Incomplete:
-        print('VALIDATOR_BUDGET INCOMPLETE exhausted=CAUGHT')
+    except validator.Incomplete as error:
+        if 'deadline exhausted' not in str(error):
+            raise
+        print('VALIDATOR_DEADLINE INCOMPLETE exhausted=CAUGHT')
     else:
         raise AssertionError('exhausted validator budget passed')
     _,visits=validator.validate(raw,[len(raw)],ref,deadline=time.monotonic()+1)
     try:
         validator.validate(raw,[len(raw)],ref,deadline=time.monotonic()+1,limit=sum(visits.values())-1)
-    except validator.Incomplete:
+    except validator.Incomplete as error:
+        if 'work-bound exhausted' not in str(error):
+            raise
         print('VALIDATOR_WORK_BOUND INCOMPLETE exhausted=CAUGHT')
     else:
         raise AssertionError('exhausted visit bound passed')
+    bound_controls(ref)
     import validator_mutants
     validator_mutants.gate(ref,corpus,equivalent,EquivalenceError)
     print(f'VALIDATOR_EQUIVALENCE frozen={frozen} malformed_no_bytes={malformed} small_streams={len(small)} byte_prefixes={prefixes} adversarial_histories={histories} reviewer_witnesses=20 malformed_reviewer=1 rule_witnesses={len(witnesses)-21} witness_byte_prefixes={witness_prefixes} differences=0 reference_k={REFERENCE_K}')
+
+
+def bound_controls(ref):
+    # Mid-size, valid history: future observations remain pending through many
+    # CLEANs. A repeated pending scan reaches the same real CLEAN acceptance
+    # path as the baseline, and must fail its computed work invariant.
+    n,q=8192,1200
+    rows=[dict(kind=32,ts=10000+i,end=10000+i,pid=7,seq=i+1,
+               flags=24 if i==0 else 16) for i in range(n)]
+    raw=ref.fixture_bytes(dict(id='work-bound-pending',description='deferred pending queue',blocks=[
+        dict(type='DATA',records=rows),*[dict(type='CLEAN',W=i+1) for i in range(q)]]))
+    ends=[len(raw)]
+    baseline,counts=validator.validate(raw,ends,ref,deadline=time.monotonic()+120)
+    bound=validator.work_bound(len(raw),len(ends))
+    visits=sum(counts.values())
+    if baseline[0] is None or baseline[0][0]!=q or visits>bound:
+        raise AssertionError('linear work-bound fixture did not qualify')
+    source=Path(validator.__file__).read_text()
+    old='    def valid(self,w):\n        batches={}'
+    new='    def valid(self,w):\n        global rescan_reaches\n        rescan_reaches+=1\n        for bucket in self.pending.buckets:\n            for item in bucket:\n                self.work.tick()\n        batches={}'
+    if source.count(old)!=1:
+        raise AssertionError('INVALID superlinear edit')
+    mutant=types.ModuleType('superlinear_validator')
+    mutant.__file__=validator.__file__
+    mutant.rescan_reaches=0
+    exec(compile(source.replace(old,new),mutant.__file__,'exec'),vars(mutant))
+    try:
+        mutant.validate(raw,ends,ref,deadline=time.monotonic()+120)
+    except mutant.Incomplete as error:
+        if not mutant.rescan_reaches or 'work-bound exhausted' not in str(error):
+            raise AssertionError('INVALID superlinear control '+str(error)) from error
+        print(f'VALIDATOR_SUPERLINEAR KILLED records={n} checkpoints={q} bytes={len(raw)} baseline_visits={visits} L={bound} reaches={mutant.rescan_reaches} '+str(error))
+    else:
+        raise AssertionError('superlinear validator survived size-derived bound')
+    for ends in ([-1],[len(raw)+1],[1,0],[False]):
+        try:
+            validator.validate(raw,ends,ref,deadline=time.monotonic()+1)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('invalid prefix range accepted')
+    # Exercise the actual observation memory guard, independently of work/time.
+    stream=validator.Stream(ref,validator.Work(time.monotonic()+1,bound,pending_limit=0))
+    try:
+        stream.add(ref.S.WIRE.unpack(raw[int.from_bytes(raw[12:16],'little')+40:int.from_bytes(raw[12:16],'little')+104]))
+    except validator.Incomplete as error:
+        if 'memory exhausted' not in str(error):
+            raise
+        print('VALIDATOR_MEMORY INCOMPLETE exhausted=CAUGHT')
+    else:
+        raise AssertionError('memory guard survived')
+    print(f'VALIDATOR_SIZE_BOUND PASS B={len(raw)} N={len(raw)//64} Q=1 visits={visits} L={bound} prefix_ranges=4')
 
 
 def worker(request):
     # Bound the frozen reader's caches as well as our own incremental state.
     # This applies only to the supervised worker, never the recorder or host.
     if sys.platform.startswith('linux'):
-        import resource
         soft,hard=resource.getrlimit(resource.RLIMIT_AS)
         ceiling=4*1024**3
         finite=[v for v in (soft,hard,ceiling) if v!=resource.RLIM_INFINITY]
@@ -199,6 +257,7 @@ def worker(request):
     if actual!=receipts:
         raise AssertionError('receipt-reader-confirmation: checkpoint is not last_clean at receipt E')
     validator_elapsed=time.monotonic()-start
+    validator_memory=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*(1 if sys.platform=='darwin' else 1024)
     validated=len(actual)
     reference=0
     samples=[]
@@ -226,6 +285,8 @@ def worker(request):
                 answer['stream']==dict(status='VALID',reason=None) and answer['certificate']['status']=='CHECKED'):
             raise AssertionError('independent small-stream validation')
     return dict(receipts=len(receipts),validator=validated,reference=reference,reference_k=REFERENCE_K,reference_samples=samples,**counts,
+                work_bound=validator.work_bound(size,len(receipts)),validator_memory_peak_bytes=validator_memory,
+                memory_peak_bytes=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*(1 if sys.platform=='darwin' else 1024),
                 validator_elapsed_seconds=validator_elapsed,reference_elapsed_seconds=time.monotonic()-start-validator_elapsed,
                 elapsed_seconds=time.monotonic()-start,load_average=os.getloadavg())
 
@@ -234,7 +295,7 @@ if __name__=='__main__':
     try:
         print(json.dumps(worker(json.load(sys.stdin))))
     except MemoryError:
-        print(json.dumps(dict(error='Incomplete',message='INCOMPLETE receipt worker memory bound')))
+        print(json.dumps(dict(error='Incomplete',message='INCOMPLETE receipt worker memory exhausted')))
         sys.exit(1)
     except Exception as error:
         print(json.dumps(dict(error=type(error).__name__,message=str(error))))

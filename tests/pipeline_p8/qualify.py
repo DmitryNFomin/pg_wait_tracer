@@ -249,7 +249,7 @@ def confirm_receipts(path,log,ref,*,deadline=None,small=False,reference_coeffici
         process=subprocess.Popen([sys.executable,'-B',str(Path(__file__).with_name('receipt_checks.py'))],
             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True,launch_deadline=until)
     except subprocess.TimeoutExpired:
-        raise receipt_validator.Incomplete('INCOMPLETE supervised receipt worker startup timeout') from None
+        raise receipt_validator.Incomplete('INCOMPLETE receipt worker deadline exhausted during startup') from None
     try:
         output,error=process.communicate(json.dumps(request),timeout=max(0,until-time.monotonic()))
     except BaseException as error:
@@ -257,7 +257,7 @@ def confirm_receipts(path,log,ref,*,deadline=None,small=False,reference_coeffici
         except ProcessLookupError: pass
         process.communicate()
         if isinstance(error,subprocess.TimeoutExpired):
-            raise receipt_validator.Incomplete('INCOMPLETE supervised receipt worker timeout') from None
+            raise receipt_validator.Incomplete('INCOMPLETE receipt worker deadline exhausted during supervision') from None
         raise
     result=json.loads(output)
     if process.returncode:
