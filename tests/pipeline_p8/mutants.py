@@ -88,6 +88,12 @@ def product():
              'int sync_rc=operation(w,PGWT_CP_SYNC_CHECKPOINT);\n    sync_rc=0;'),
         edit('predicted-close', 110, 'close-error', 'actual-close',
              'p[0]=close_rc ? 2:1;', 'p[0]=1;'),
+        edit('P11', 111, 'counter-recovery', 'publication-clean-frame',
+             'if (!sync_rc && w->directory_synced && !class_id && atomic_load(&w->errors)==writer.value) {',
+             'if (!sync_rc && w->directory_synced && atomic_load(&w->errors)==writer.value) {'),
+        edit('P12', 112, 'flush-error', 'publication-no-errors',
+             'if (!sync_rc && w->directory_synced && !class_id && atomic_load(&w->errors)==writer.value) {',
+             'if (!sync_rc && w->directory_synced && !class_id) {'),
     ]
 
 
@@ -107,6 +113,8 @@ def materialize(source, item):
 
 
 def variants(item):
+    if item.name=='P12':
+        return [item, replace(item, witness='checkpoint-short-write')]
     if item.name=='M16':
         return [replace(item,witness='assignment-5'),replace(item,witness='assignment-6')]
     if item.name=='M27':

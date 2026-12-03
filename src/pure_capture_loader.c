@@ -95,6 +95,8 @@ static int ring_create(unsigned size) {
 static int sync_audit_fd=-1;
 static int audit_observable=1;
 static int quiesce(int outer,int inner) {
+    /* x86 possible CPUs include 0: the first ring key also addresses the
+     * single-entry sync_calls audit map at key 0. */
     unsigned key=p8_cpu_ids[0];
     unsigned long before=0,after=0;
     if(sync_audit_fd>=0 && bpf_map_lookup_elem(sync_audit_fd,&key,&before)) return -1;
@@ -559,7 +561,7 @@ static int same_binary(unsigned pm,const char *bin,unsigned long *bias) {
     snprintf(proc,sizeof proc,"/proc/%u/maps",pm);
     FILE *f=fopen(proc,"r");
     if(!f) return -1;
-    char line[PATH_MAX+256],mapped[PATH_MAX],perms[8];
+    char line[PATH_MAX+256],mapped[4096],perms[8];
     unsigned long start,end,off;
     unsigned maj,min;
     unsigned long ino;
@@ -1980,7 +1982,7 @@ static int capture_main(int argc, char **argv) {
     signal(SIGINT, on_int);
     signal(SIGTERM, on_int);
     if(r1) {
-        reader_threads=getenv("K16_THREADS") ? strtoul(getenv("K16_THREADS"),0,0) : (ncpu+7)/8;
+        reader_threads=getenv("K16_THREADS") ? strtoul(getenv("K16_THREADS"),0,0) : ((unsigned long)ncpu+7)/8;
         if(!reader_threads || reader_threads>(unsigned)ncpu || reader_threads>256 || start_readers(rings)) {
             fprintf(stderr,"F7 reader start failed\n");
             return 1;

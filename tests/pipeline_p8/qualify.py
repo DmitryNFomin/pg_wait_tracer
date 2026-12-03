@@ -92,7 +92,7 @@ def score(path,ref,*,validate=False):
         previous_crc=int.from_bytes(rest[-4:],'little')
         previous=0
         at=H
-        sequence=ordinal=previous_cp=max_w=records=late=equal=0
+        sequence=ordinal=previous_cp=max_w=records=process_records=late=equal=0
         history=dict(counters=ref.loss_baselines(d)+[p['skip'] for p in d['programs']],
                      rings=[dict(target=r['producer'],reached=r['consumer']) for r in d['rings']])
         writer_failed=False
@@ -122,6 +122,7 @@ def score(path,ref,*,validate=False):
                     records+=1
                     k=row[9]
                     if k in ref.S.PROCESS:
+                        process_records+=1
                         stamp=row[1] if k in (20,22,53,54,61,62,63,66,68) else row[0]
                         late+=bool(max_w and stamp<max_w)
                         equal+=stamp in Ws
@@ -158,7 +159,7 @@ def score(path,ref,*,validate=False):
             previous,at,sequence,previous_crc=at,at+L,seq,int.from_bytes(tail[-4:],'little')
     require(final is not None and final==dict(close=1,errors=0),'missing/failed actual close or write errors')
     require(checkpoints,'no attempts')
-    result=dict(checkpoints=len(checkpoints),records=records,late_records=late,equal_records=equal,
+    result=dict(checkpoints=len(checkpoints),records=records,process_records=process_records,late_records=late,equal_records=equal,
                 audit_min=min(audits) if audits else None,audit_successes=len(audits),attempts=checkpoints,
                 qualified=d['qualified'],descriptor=d,stream_validated=False)
     if validate:
@@ -194,7 +195,10 @@ def validate_audit_owner(log,pid):
 def validate_receipts(summary,log,barrier):
     receipts=[tuple(map(int,m)) for m in RECEIPT.findall(log)]
     attempts={a['ordinal']:a for a in summary['attempts']}
+    previous=0
     for ordinal,B,E,W in receipts:
+        require(ordinal>previous,'duplicate/out-of-order receipt')
+        previous=ordinal
         require(ordinal in attempts,'receipt for omitted attempt')
         cp=attempts[ordinal]
         require((B,E,W)==(cp['B'],cp['E'],cp['W']) and cp['class_id']==0,'receipt identity/class')
@@ -210,12 +214,41 @@ def validate_receipts(summary,log,barrier):
     return len(receipts)
 
 
+def confirm_receipts(path,log,ref):
+    """Ask the contract reader about the actual bytes through EACH receipt E.
+
+    This is a prefix/reader check on a completed capture, not a power-loss test.
+    No synthetic model result can satisfy this check. Unreceipted negative arms
+    explicitly report zero confirmations.
+    """
+    receipts=[tuple(map(int,m)) for m in RECEIPT.findall(log)]
+    with Path(path).open('rb') as container:
+        size=os.fstat(container.fileno()).st_size
+        for ordinal,B,E,W in receipts:
+            require(0<B<E<=size,'receipt prefix range')
+            container.seek(0)
+            raw=container.read(E)
+            require(len(raw)==E,'receipt prefix read')
+            clean=ref.read_bytes(raw)['last_clean']
+            require(clean is not None and
+                    (clean['checkpoint'],clean['offset'],clean['end'],clean['W'])==(ordinal,B,E,W),
+                    'receipt-reader-confirmation: checkpoint is not last_clean at receipt E')
+    return len(receipts)
+
+
+def receipt_line(kernel,run,receipts,confirmed):
+    require(receipts==confirmed,'unconfirmed receipts')
+    return f'PERSISTENCE_RECEIPTS kernel={kernel} run={run} receipts={receipts} confirmed={confirmed}'
+
+
 def matrix_verdict(rows):
     matrix=[r for r in rows if r['kind']=='matrix']
     A=[r for r in matrix if r['barrier']]
     B=[r for r in matrix if not r['barrier'] and r['object']=='widened']
     require(len(A)==20 and len(B)==10 and len(matrix)==40,'unexercised 2x2 matrix')
     require(all(r['checkpoints']>=500 for r in matrix),'fewer than 500 checkpoints/run')
+    require(all(r['process_records']>=r['checkpoints'] for r in A),'Test A: empty/insufficient process capture')
+    require(all(r['process_records']>=r['checkpoints'] for r in B),'Test B: empty/insufficient process capture')
     require(all(r['late_records']==0 and r['audit_min'] is not None and r['audit_min']>=1 and r['receipts']==r['checkpoints'] for r in A),'Test A')
     require(all(r['late_records']>=1 for r in B),'Test B: widened no-barrier control unexercised')
     small=[r for r in rows if r['kind']=='small']
@@ -285,6 +318,9 @@ def self_test():
         path=Path(tmp)/'container'
         path.write_bytes(raw)
         s=score(path,ref)
+        cp=s['attempts'][0]
+        log=f"CP_SYNCED checkpoint={cp['ordinal']} B={cp['B']} E={cp['E']} W={cp['W']}"
+        require(confirm_receipts(path,log,ref)==1,'real-prefix receipt confirmation')
         require(s['late_records']==0 and s['checkpoints']==1 and s['audit_min']==1,'scorer clean')
         descriptor=s['descriptor']
         expected={k:descriptor[k].hex() for k in ref.DIGESTS}
@@ -309,6 +345,26 @@ def self_test():
             path.write_bytes(ref.fixture_bytes(f))
             got=score(path,ref)
             require(got['late_records']==wanted and got['equal_records']==int(stamp==10),'strict scorer')
+            require(got['process_records']==1 and got['records']==2,'process population excludes run records')
+        # A schema-valid CLEAN claim over a sequence gap is unusable to the
+        # independent reader, even though its receipt agrees with its frame.
+        unconfirmed=cases.expected(next(c for c in cases.fixed(ref) if c['name']=='prefix-gap'),ref)
+        path.write_bytes(unconfirmed)
+        bad_summary=score(path,ref)
+        cp=bad_summary['attempts'][0]
+        bad_log=f"CP_SYNCED checkpoint={cp['ordinal']} B={cp['B']} E={cp['E']} W={cp['W']}"
+        validate_receipts(bad_summary,bad_log,True)
+        try:
+            confirm_receipts(path,bad_log,ref)
+        except AssertionError as error:
+            require(str(error).startswith('receipt-reader-confirmation:'),'wrong confirmation failure')
+        else:
+            raise AssertionError('unconfirmed receipt survived')
+        print('SELF_TEST_CONTROL unconfirmed-receipt CAUGHT receipt-reader-confirmation')
+        empty=cases.expected(next(c for c in cases.fixed(ref) if c['name']=='empty'),ref)
+        path.write_bytes(empty)
+        empty_summary=score(path,ref)
+        require(empty_summary['process_records']==0,'empty capture control population')
         negative=dict(checkpoints=1,attempts=[dict(ordinal=1,B=658,E=1054,W=10,class_id=2,
                       reasons=[3,26],barrier=1,update=0,audit=1,audit_before=0,audit_after=0)])
         validate_receipts(negative,'',False)
@@ -322,7 +378,7 @@ def self_test():
             raise AssertionError('unrelated negative-arm failure survived')
         fake=[]
         for p in plan():
-            fake.append(dict(p,checkpoints=550,late_records=int(p['kind']=='matrix' and not p['barrier'] and p['object']=='widened'),
+            fake.append(dict(p,checkpoints=550,process_records=550,late_records=int(p['kind']=='matrix' and not p['barrier'] and p['object']=='widened'),
                              audit_min=1,audit_successes=550,receipts=550,stream_validated=True,costs=[[10,20,5,40],[11,22,0,45]]))
         config_log='F7 verifier PASS mode=160 capacity=2048 reader=1 record_bytes=64 ring_bytes=33554432\nF7 R1 threads=2 policy=SCHED_OTHER\nK16G_TEST_SETTINGS test=1 hook=0 every=0 stage=0 store_end=0 drop_failure=0 skip_every=0 mode_mutant=0\nCP_POLICY qualified=1 interval_ms=100 no_barrier=0'
         validate_loader_configuration(config_log,160,100,True)
@@ -342,17 +398,21 @@ def self_test():
             raise AssertionError('audit attribution control survived')
         matrix_verdict(fake)
         cost_lines(fake,'self-test')
-        for change in ('late','audit','control','validation','omission'):
+        for change in ('late','audit','control','validation','omission','empty-A','empty-B'):
             bad=copy.deepcopy(fake)
             if change=='late': bad[0]['late_records']=1
             elif change=='audit': bad[0]['audit_min']=0
             elif change=='control': next(r for r in bad if not r['barrier'] and r['object']=='widened')['late_records']=0
             elif change=='validation': next(r for r in bad if r['kind']=='small')['stream_validated']=False
+            elif change=='empty-A': bad[0]['process_records']=empty_summary['process_records']
+            elif change=='empty-B': next(r for r in bad if not r['barrier'] and r['object']=='widened')['process_records']=0
             else: bad.pop(0)
             try:
                 matrix_verdict(bad)
-            except AssertionError:
-                pass
+            except AssertionError as error:
+                if change.startswith('empty-'):
+                    require(str(error).startswith('Test '+change[-1]+': empty/insufficient process capture'),'wrong empty-capture failure')
+                    print('SELF_TEST_CONTROL '+change+' CAUGHT '+str(error))
             else:
                 raise AssertionError('qualification corruption survived '+change)
         trace=[['write.end',len(raw),len(raw),0],['op.end',5,0,0],['op.end',6,0,0],['synced',1,101,0]]
@@ -366,7 +426,7 @@ def self_test():
             else:
                 raise AssertionError('persistence ordering control survived')
     print('PERSISTENCE_MODEL PASS missing-file-sync=CAUGHT missing-directory-sync=CAUGHT')
-    print('SELF_TEST PASS strict/equal stamps matrix audit controls validation omission identity cost persistence')
+    print('SELF_TEST PASS strict/equal stamps matrix audit controls validation omission identity cost persistence empty-capture receipt-confirmation')
 
 
 def load_lifecycle(config):
@@ -505,12 +565,14 @@ def capture(h,life,step,config,ref):
                           kernel=digest(config['kernel_manifest']),qualification=digest(config['barrier_dossier']))
     descriptor_identity(descriptor,expected_digests,metadata['boot_id'])
     result['receipts']=validate_receipts(result,text,step['barrier'])
+    result['confirmed_receipts']=confirm_receipts(raw,text,ref)
     result['costs']=[list(map(int,m)) for m in COST.findall(text)]
     require(len(result['costs'])==result['checkpoints'],'attempt cost count')
     result.update(step,historical_object_label=obj['historical_label'])
     dump(h.directory/'result.json',result)
     h.event(dict(event='p8_capture_end',step=step['name'],result=result))
-    print('ARM '+cases.canonical({k:result[k] for k in ('name','object','historical_object_label','barrier','checkpoints','records','late_records','equal_records','audit_min')}),flush=True)
+    print(receipt_line(h.p8_kernel, step['name'], result['receipts'], result['confirmed_receipts']),flush=True)
+    print(('ARM ' if step['kind']=='matrix' else 'CAPTURE ')+cases.canonical({k:result[k] for k in ('name','object','historical_object_label','barrier','checkpoints','records','process_records','late_records','equal_records','audit_min')}),flush=True)
     return result
 
 
@@ -611,6 +673,8 @@ def box_live(args):
         summary=score(raw,ref,validate=True)
         require(summary['checkpoints']>=50,'live checkpoint count')
         receipts=validate_receipts(summary,(h.directory/'recorder.log').read_text(),True)
+        confirmed=confirm_receipts(raw,(h.directory/'recorder.log').read_text(),ref)
+        print(receipt_line(os.uname().release,'box-live',receipts,confirmed),flush=True)
         descriptor_identity(summary.pop('descriptor'),dict(recorder=obj['sha256'],loader=config['loader_sha256'],postgres=digest(binary),
                             sites=digest(table),kernel=digest(config['kernel_manifest']),qualification=digest(config['barrier_dossier'])),
                             Path('/proc/sys/kernel/random/boot_id').read_text().strip())
@@ -678,6 +742,7 @@ def linux_run(args):
     evidence.mkdir(parents=True)
     namespace=argparse.Namespace(source_dir=Path(config['source_dir']),evidence_dir=evidence)
     h=life.Harness(namespace,config)
+    h.p8_kernel=args.kernel
     h.origin=args.origin
     h.deadline=args.origin+args.budget_seconds
     h.reserve=False
@@ -699,9 +764,10 @@ def linux_run(args):
         for step in plan():
             h.guard()
             rows.append(capture(h,life,step,config,ref))
-        # The portable model's actual writer traces are exercised by the Mac
-        # gate; this gate also runs its independent corruption controls.
-        self_test()
+        receipts=sum(r['receipts'] for r in rows)
+        confirmed=sum(r['confirmed_receipts'] for r in rows)
+        require(receipts>0 and receipts==confirmed,'kernel receipt confirmation not exercised')
+        print(receipt_line(args.kernel,'ALL',receipts,confirmed)+f' runs={len(rows)}',flush=True)
         for line in matrix_verdict(rows)+cost_lines(rows,args.kernel):
             print(line,flush=True)
         dump(evidence/'matrix-result.json',dict(rows=rows,verdict='PASS'))

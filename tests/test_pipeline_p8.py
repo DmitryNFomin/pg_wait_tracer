@@ -91,17 +91,27 @@ def units(raw):
 
 def trace_check(answer, expected, raw_mode=False):
     trace = answer['trace']
-    expected_frames = [kind for _, kind, _ in units(expected)]
-    actual_frames = [e[1] for e in trace if e[0]=='frame']
-    require(actual_frames==expected_frames, 'frame-order/classes: '+str((actual_frames, expected_frames)))
-    expected_classes = [p[92] for _, kind, p in units(expected) if kind in (2, 3)]
-    actual_classes = [e[1] for e in trace if e[0]=='checkpoint.class']
-    require(actual_classes==expected_classes, 'evidence-class: '+str((actual_classes, expected_classes)))
     # Each attempt is delimited by real CLOCK W acquisition and action return.
     start = 0
     directory_ok = False
     last_sync_ok = False
+    current_frame = None
+    frame_errors = False
+    write_requested = 0
+    actual_checkpoints = {at: (kind, p, at+len(p)+44)
+                          for at, kind, p in units(answer['raw']) if kind in (2, 3)}
     for i, e in enumerate(trace):
+        if e[0]=='frame' and e[1] in (2, 3):
+            current_frame = (e[1], e[2])
+            frame_errors = False
+            last_sync_ok = False
+        if e[0]=='write.begin':
+            write_requested = e[1]
+        if current_frame is not None:
+            if e[0]=='write.end' and (e[3]!=0 or e[1]<write_requested):
+                frame_errors = True
+            if e[0]=='op.end' and e[3]!=0:
+                frame_errors = True
         if e[0]=='op.end' and e[1]==6 and e[3]==0:
             directory_ok = True
         if e[0]=='op.end' and e[1]==5:
@@ -109,6 +119,16 @@ def trace_check(answer, expected, raw_mode=False):
         if e[0]=='synced':
             require(last_sync_ok, 'publish-after-successful-sync')
             require(directory_ok, 'directory-before-publish')
+            require(current_frame is not None and current_frame[0]==2,
+                    'publication-clean-frame: receipt must name CLEAN in this attempt')
+            cp = actual_checkpoints.get(current_frame[1])
+            require(cp is not None and cp[0]==2 and
+                    int.from_bytes(cp[1][0:8], 'little')==e[1] and
+                    int.from_bytes(cp[1][8:16], 'little')==e[2] and
+                    i+1<len(trace) and trace[i+1]==['synced.range', current_frame[1], cp[2], 0],
+                    'publication-same-attempt: receipt identity/range')
+            require(not frame_errors,
+                    'publication-no-errors: write/flush/operation error since checkpoint frame')
         if e[0]=='action.end':
             if e[1]==2 and not raw_mode:
                 part = trace[start:i]
@@ -136,6 +156,14 @@ def trace_check(answer, expected, raw_mode=False):
                 require(all(j>syncs[0] for j, v in enumerate(part) if v[0]=='synced'), 'publish-after-sync')
                 require(not any(v[0]=='sample.begin' and v[1]==2 and (v[2]&0xffffffff) in (5,6) for v in part), 'ordinary-assignment-predicate')
             start = i+1
+            current_frame = None
+            last_sync_ok = False
+    expected_frames = [kind for _, kind, _ in units(expected)]
+    actual_frames = [e[1] for e in trace if e[0]=='frame']
+    require(actual_frames==expected_frames, 'frame-order/classes: '+str((actual_frames, expected_frames)))
+    expected_classes = [p[92] for _, kind, p in units(expected) if kind in (2, 3)]
+    actual_classes = [e[1] for e in trace if e[0]=='checkpoint.class']
+    require(actual_classes==expected_classes, 'evidence-class: '+str((actual_classes, expected_classes)))
     closes = [e for e in trace if e[0]=='op.end' and e[1]==7]
     finals = [e for e in trace if e[0]=='final.close']
     if finals:
@@ -173,13 +201,9 @@ def intended(item, answer, expected):
     t = answer['trace']
     if item.assertion=='audit-retry':
         return sum(e[0]=='sample.begin' and e[1]==1 and e[2]==0 for e in t)>sum(e[0]=='action.end' and e[1]==2 for e in t)
-    if item.assertion=='BUSY':
-        return not any(e[0]=='drain.begin' for e in t)
-    if item.assertion=='barrier':
-        return not any(e[0]=='op.begin' and e[1]==0 for e in t)
     if item.assertion in ('W-before-barrier', 'barrier', 'dependencies', 'BUSY', 'release-before-sync',
                            'publish-after-sync', 'directory-before-publish', 'actual-close', 'attempt-represented',
-                           'assignment-ignored', 'writer-does-not-parse', 'inventory', 'audit-persistent', 'hotplug', 'one-sync'):
+                           'assignment-ignored', 'writer-does-not-parse', 'inventory', 'audit-persistent', 'hotplug', 'one-sync', 'publication-clean-frame', 'publication-no-errors'):
         try:
             trace_check(answer, expected)
         except AssertionError as error:
@@ -194,6 +218,8 @@ def intended(item, answer, expected):
                 'writer-does-not-parse': ('frame-order','evidence-class'),
                 'inventory': ('frame-order','evidence-class'), 'audit-persistent': ('evidence-class','frame-order'),
                 'hotplug': ('frame-order','evidence-class'), 'one-sync': ('one-sync',),
+                'publication-clean-frame': ('publication-clean-frame',),
+                'publication-no-errors': ('publication-no-errors',),
             }[item.assertion]
             return any(message.startswith(prefix) for prefix in allowed)
         return False
@@ -242,11 +268,12 @@ def qualify_mutants(work, binary, fixed, ref):
                 mutant = build(work/suffix, changed)
                 answer = run(mutant, [c], ref, work/(suffix+'-output'))[0]
                 result = kill(item, answer, expected, intended)
-                if item.name=='extra-sync':
+                if item.name in ('extra-sync','P11','P12','M42','M43'):
                     try:
                         trace_check(answer,expected)
                     except AssertionError as error:
-                        print('CONTROL added-file-sync FAIL '+str(error),flush=True)
+                        label='CONTROL added-file-sync' if item.name=='extra-sync' else 'MUTANT_TRACE '+item.name+'/'+str(index)
+                        print(label+' FAIL '+str(error),flush=True)
                 print(f'MUTANT {item.name}/{index} {result} assertion={item.assertion} request={c["name"]}', flush=True)
                 alternatives.append(result)
             result='INVALID' if 'INVALID' in alternatives else 'SURVIVED' if 'SURVIVED' in alternatives else 'KILLED'
@@ -553,6 +580,26 @@ def harness_controls():
     print('HARNESS_CONTROLS corruptions=4 rejected=4',flush=True)
 
 
+def loader_syntax():
+    """Compile the entire adapter; stubs establish syntax/warnings, not behavior."""
+    compilers = [shlex.split(os.environ.get('CC', 'clang'))]
+    if sys.platform == 'darwin':
+        compilers = [['clang'], [shutil.which('gcc-16') or '/opt/homebrew/bin/gcc-16']]
+    stubs = ROOT/'tests/pipeline_p8/stubs'
+    for compiler in compilers:
+        for standard in ('c11', 'gnu11'):
+            # build.sh's exact host flags, plus syntax-only and stub includes.
+            command = compiler+['-fsyntax-only', '-std='+standard, '-O2', '-g',
+                                '-Wall', '-Wextra', '-Werror', '-pedantic', '-pthread',
+                                '-I'+str(stubs), '-include', str(stubs/'platform.h'),
+                                '-I'+str(ROOT/'src'), str(ROOT/'src/pure_capture_loader.c')]
+            proc = subprocess.run(command, capture_output=True, text=True, timeout=90)
+            if proc.returncode or proc.stderr:
+                raise Infrastructure('LOADER_SYNTAX '+shlex.join(command)+'\n'+proc.stdout+proc.stderr)
+            print('LOADER_SYNTAX compiler='+shlex.join(compiler)+' std='+standard+
+                  ' PASS stubs=syntax-and-warnings-only behavior=UNRUN', flush=True)
+
+
 def loader_hash_helpers(work):
     source=(ROOT/'src/pure_capture_loader.c').read_text()
     start=source.index('struct p8_sha {')
@@ -802,6 +849,7 @@ def main():
                 scales(work,binary,ref)
                 self_test()
                 harness_controls()
+                loader_syntax()
                 loader_hash_helpers(work)
                 loader_inventory_helpers(work)
                 spec=importlib.util.spec_from_file_location('p8_qualification',ROOT/'tests/pipeline_p8/qualify.py')

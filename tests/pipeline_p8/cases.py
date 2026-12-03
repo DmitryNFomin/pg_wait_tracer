@@ -109,6 +109,8 @@ def fixed(ref):
             case('sync-error', [fault(5), A(2), A(2), A(3)]),
             case('directory-error', [fault(6), A(2), A(2), A(3)]),
             case('flush-error', [fault(4), A(2), A(2), A(3)]),
+            case('checkpoint-short-write', [A(8,41), A(2), A(8,0), A(3)]),
+            case('directory-second-call', [fault(6,2), A(2), A(2), A(3)]),
             case('close-error', [fault(7), A(1, record()), A(2), A(3)]),
             case('wide', [override(2, 0, 0, 2**63), override(2, 1, 0, 2**63), A(2), A(3)]),
             case('missing-wake', [A(2), override(2, 0, 2, 1), A(2), A(5), A(2), A(3)]),
@@ -184,6 +186,7 @@ def expected(c, ref):
     clock, audit, errors, write_cap = 100, 0, d['writer_baseline'] or 0, 0
     operation_calls, op_fault, overrides = [0]*11, (0, 0), {}
     inventory, pending, during, drain_fail = 0, b'', b'', False
+    directory_synced = False
     reserved=b''
     producers=[r['producer'] for r in d['rings']]
     consumers=[r['consumer'] for r in d['rings']]
@@ -312,11 +315,11 @@ def expected(c, ref):
             if during:
                 data(during)
                 during = b''
-            if not sync_fail and operation_calls[6]==0:
-                errors += op(6)
-            # Directory failures are retried on later syncs.
-            elif not sync_fail and op_fault[0]==7 and operation_calls[6]==1:
-                errors += op(6)
+            # Retry a failed directory sync; never repeat a successful one.
+            if not sync_fail and not directory_synced:
+                directory_error = op(6)
+                errors += directory_error
+                directory_synced = not directory_error
             clock += 10
         elif code==3:
             errors += op(4)

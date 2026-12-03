@@ -6,13 +6,15 @@ reader objects, and checks operations. Synthetic checks do not qualify a kernel.
 
 ## Authorization and boundary
 
-The supplied live comment listing on #1007 was:
+Live comments fetched again for the correction round on #1007:
 
-```text
+```console
+gh api repos/DmitryNFomin/pg_wait_tracer/issues/1007/comments --paginate --jq '.[] | (.id|tostring)+" "+(.body|split("\n")[0]|.[0:80])'
 7245366437 **Owner scope decision** (posted by the lead session on the owner's instruction;
 7292048943 ## Owner decisions A–E for the pure-tracing MVP
 7357412213 **Owner decisions of 2026-12-02 on the pure-tracing MVP** (given in the lead ses
 7374098306 Owner decisions of 2026-12-03 (given in session after review with Neon; recorded
+7377008483 Owner decisions of 2026-12-03, second set (given in session; recorded verbatim b
 ```
 
 Owner comment 7357412213: “Decision 4 (Pipeline r2 plan): GO — start P0, P1,
@@ -29,7 +31,7 @@ correction. `PGWT_CP_SYNC_DATA` does not exist. One file sync follows each compl
 checkpoint and its flush. Directory persistence is separate. A failed checkpoint
 sync is represented by the next attempt's receipt and cumulative errors.
 
-Starting HEAD was `980fe3250a82a7a75789840beece1deccf84fd71`. Required files existed.
+The first implementation started at `980fe3250a82a7a75789840beece1deccf84fd71`. Required files existed.
 The exact precondition command was:
 
 ```sh
@@ -174,10 +176,17 @@ missing reach or an unrelated difference cannot count as a kill.
 | M58 | CPU online/offline state does not replace possible-CPU identity |
 
 These are 14 IDs and 24 executable alternatives. No byte-reader rejection
-substitutes for an owed operation-trace kill. Ten separate product edits cover
+substitutes for an owed operation-trace kill. Twelve separate product edits cover
 identity, DATA alteration, append beyond a torn frame, baseline rebasing, u64
 summation, omitted reasons, self-sync receipt, forbidden pre-checkpoint file sync,
-ignored checkpoint-sync failure and predicted successful close.
+ignored checkpoint-sync failure and predicted successful close, plus P11 (publishing
+FAILED) and P12 (publishing after a checkpoint flush error or short checkpoint
+write). Both P12 alternatives must fail `publication-no-errors`; P11 must fail
+`publication-clean-frame`. The receipt trace also checks the same attempt's
+ordinal, W, B and E, its own successful sync, and prior directory persistence.
+Short writes count as errors even if later writes complete the frame. M42 and
+M43 now fail the actual `barrier missing` and `BUSY target drain missing` trace
+assertions before the resulting frame/class differences are compared.
 
 Required coverage comes from resulting classes/reasons, recovered or latched
 histories, sync/creation/close results, actual receipt calls, BUSY/copy/concurrent
@@ -326,7 +335,9 @@ SELECT 1 and TPC-B-like, 32 sessions, 60 seconds, five repetitions and 100-ms
 attempts. Unmodified arms also run twice-vCPU nice-0 hogs. Historical object
 labels and barrier state are printed separately from regression Test A/Test B.
 Test A needs 20/20 barrier runs, at least 500 checkpoints each, zero strict late
-records and audit rise for every successful barrier. Test B needs all ten widened
+records and audit rise for every successful barrier. Every Test A and Test B run
+also requires process records >= checkpoints; total records including terminal
+or other run records cannot satisfy this floor. Test B needs all ten widened
 no-barrier runs to contain real strict late records; synthetic moved bytes never
 substitute. Unmodified no-barrier counts are reported without requiring a race.
 Equality is scored separately from `<W`; span observation stamps use end.
@@ -341,14 +352,25 @@ lines on **each** kernel are:
 TEST_A runs=20 passed=20 late_records=0 audit_min>=1
 TEST_B widened_runs=10 late_runs=10
 SMALL_STREAMS valid=12/12
-PERSISTENCE_MODEL PASS
+PERSISTENCE_RECEIPTS kernel=K run=RUN receipts=N confirmed=N
+PERSISTENCE_RECEIPTS kernel=K run=ALL receipts=N confirmed=N runs=59
 CHECKPOINT_COST kernel=... load=... n=... barrier_median_ns=... barrier_max_ns=... fsync_median_ns=... fsync_max_ns=... whole_median_ns=... whole_max_ns=...
 DIRECTORY_COST kernel=... load=... n=... median_ns=... max_ns=...
 POSTFLIGHT_UNIT_CLEAN
 ```
 
-Every `ARM` line also records actual checkpoints, records, strict late/equal
-records and audit minimum. Wrong identities, missing/failed evidence, failed
+There are 40 `ARM` lines for the matrix and 19 `CAPTURE` lines for small,
+audit and cost runs. Each prints actual checkpoints, total records,
+`process_records`, strict late/equal records and audit minimum. Every run also
+prints `PERSISTENCE_RECEIPTS` with its kernel label and run name; its N is the
+actual receipt count (zero for negative arms without receipts). The ALL line
+sums the 59 real runs and must have N > 0. For every receipt the immutable
+contract reference reader receives exactly the actual capture bytes `[:E]`
+and must return that checkpoint's ordinal, B, E and W as `last_clean`.
+The reader may rescan large prefixes; qualification budgets include that work.
+No synthetic `PERSISTENCE_MODEL` line is emitted by the Linux matrix. The
+portable crash model remains a Mac/self-test check; hardware power-loss
+durability is unmeasured. Wrong identities, missing/failed evidence, failed
 validation, a barrier late record, unexercised widened control, unsafe cleanup,
 kernel fault or missing required arm prevents qualification.
 
@@ -383,113 +405,142 @@ than be excluded. Wire the live evidence directory/configuration through the
 existing box lifecycle if different paths are desired. No registration file,
 frozen target or original live test is changed by P8.
 
-## Measured Mac Done evidence
+## Correction round (e7be4520)
 
-All four complete commands below exited 0 on the final implementation.
-Compiler diagnostics are errors; both sanitizers were enabled. These are shared-
-machine measurements; idle/core-count conditions were not verified and no
-elapsed time determined a pass. Output excerpts retain every required result,
-all measured scale bounds and the final lines of each command.
+The correction precondition HEAD and `git rev-parse e7be4520` both returned
+`e7be4520b0a9ad3f3c6666381dd8db80ba40d656`; `gcc-16 --version` returned
+`gcc-16 (Homebrew GCC 16.2.0) 16.2.0`. The lead's exact correction-brief
+SHA-256 is `4cec4e6151f71494395acf1a70747309d5aae7f82b0f64e16cd44c46a5b976ff`,
+matching its recorded wrapper gate pass. No brief/report gate was rerun here.
+This is the one correction round; kernel builds and execution remain UNRUN.
 
-### clang
+The full adapter now compiles with both clang and GCC 16 under the host flags
+from `build.sh`: `-std=c11 -O2 -g -Wall -Wextra -Werror -pedantic -pthread`.
+The default portable runner checks both compilers on macOS, with both `c11`
+and `gnu11`, using `-fsyntax-only`. No warnings are disabled. The complete
+translation unit is checked, including code not reached by portable helpers.
+The signed default thread count is converted to unsigned long before the
+conditional expression; existing count guards remain. The fixed `%4095s`
+scan now has a 4096-byte destination on macOS too (Linux's size is unchanged).
+The quiesce key's existing x86 CPU-0 premise is documented without changing it.
 
-```sh
-env CC=clang PYENV_VERSION=3.11.7 CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python3 -B tests/test_pipeline_p8.py --all --seed 202612028 --generated 1024 --jobs 4
-```
+The new minimal headers are `stubs/bpf/{libbpf.h,bpf.h}`,
+`stubs/linux/bpf.h`, `stubs/sys/epoll.h` and `stubs/gelf.h`.
+`stubs/platform.h` supplies `environ` and the Linux syscall declaration/number
+while avoiding Darwin's deprecated syscall interface. Other standard/POSIX
+headers come from the host SDK. These declarations prove **syntax and warnings
+only**, not ABI compatibility, libbpf behavior, Linux linkage, attachment or
+runtime behavior; the stubs are never used by the Linux build.
 
-Exit 0.
-
-```text
-REFERENCE scenarios=137 matched=137
-BATCHING records=128 independent_full_objects=PASS semantic_projection=IDENTICAL
-WRITER histories=1024 differences=0 corpus_sha256=9b3fcf94990335d68b1b64a4f18d662285a810bb65ba71663a37cb418e68e003 jobs=1/4
-CONTAINER reference=PASS
-COVERAGE required_zero=0 counters={"BUSY":2,"CLEAN":36,"NOT_COMPLETED":12,"PERSISTENT":31,"actual-close-failure":1,"copied-batch":1,"hotplug":1,"identity-0":1,"identity-1":1,"identity-2":1,"identity-3":1,"incomplete-recovery":10,"missing-cancellation":1,"operation-failure-5":1,"operation-failure-6":1,"persistent-nonrecovery":20,"raw":1,"reason-1":3,"reason-10":1,"reason-11":1,"reason-12":1,"reason-13":1,"reason-14":2,"reason-15":1,"reason-16":1,"reason-17":1,"reason-18":1,"reason-19":4,"reason-20":6,"reason-21":1,"reason-25":16,"reason-26":6,"reason-27":1,"reason-3":7,"reason-4":1,"reason-5":5,"reason-6":3,"reason-7":9,"reason-8":3,"reason-9":1,"receipt":33,"split-stopped":2,"sync-concurrent-drain":1}
-PROPERTIES writer_bytes/corrupt/truncate P01-P20 violations=0
-FAULTS PASS allocation clock counter setting inventory barrier drain short partial flush sync directory close reopen FINAL maxima
-CONTROL added-file-sync FAIL one-sync: file sync before checkpoint or wrong count
-TRACE ids=14 killed=14 survived=0 invalid=0
-PRODUCT_MUTANTS killed=10 survived=0 invalid=0
-SCALE DATA-100000 total_work=25722711<=416386688 crc=12805534<=12812116 descriptor_calls=252<=912 bytes=6406026 write_calls=125 short_writes=0
-SCALE DATA-1000000 total_work=257167779<=4163481472 crc=128049494<=128108828 descriptor_calls=2450<=7952 bytes=64054382 write_calls=1224 short_writes=0
-SCALE idle-1000 total_work=1797608<=25835136 crc=392654<=793380 descriptor_calls=47009<=224184 bytes=396658 write_calls=1003 short_writes=0
-SCALE idle-10000 total_work=17916608<=257963136 crc=3920654<=7921380 descriptor_calls=470009<=2240616 bytes=3960658 write_calls=10003 short_writes=0
-SCALE inventory-1-1 total_work=12304<=125888 crc=1915<=3934 descriptor_calls=157<=648 bytes=1935 write_calls=7 short_writes=0
-SCALE inventory-256-4096 total_work=2688896<=26221568 crc=391240<=782584 descriptor_calls=25717<=590128 bytes=391260 write_calls=7 short_writes=0
-SCALE slow-drain-queue total_work=25721847<=416344896 crc=12804966<=12810796 descriptor_calls=380<=1136 bytes=6405366 write_calls=102 short_writes=0
-SCALE short-fragmentation total_work=75048<=1142720 crc=33944<=35216 descriptor_calls=327<=360 bytes=17576 write_calls=137 short_writes=131
-SCALE_COUNTERS PASS repeated-descriptor=CAUGHT buffer-shrink=CAUGHT CRC-repeat=CAUGHT
-SELF_TEST PASS survivor crash unrelated wrong-request controls=4
-HARNESS_CONTROLS corruptions=4 rejected=4
-LOADER_HASH_HELPER SHA256 vectors=9 differences=0 Linux-build=UNRUN
-LOADER_UUID cases=8 PASS
-LOADER_CPU_INVENTORY parser_cases=18 identity_cases=9 reader_errors=17 PASS Linux-build=UNRUN
-PERSISTENCE_MODEL PASS crash_prefixes=48212 late_delivery_controls=2
-C_READER command=/var/folders/tf/4mlc41nx3zsbx0v4x8wy4hl00000gn/T/pgwt-p8-jrt2wycr/c-reader/driver '<external-scratch>'
-C_READER prefixes=ALL differences=0 checked=333416 occurrences=1539560 unique_containers=242 schedules=1/7/64/4096/frames
-CLEAN_TRACE DATA -> W -> AUDIT_BEFORE -> BARRIER -> AUDIT_AFTER -> DRAIN_LOCK -> WAIT_WRITES -> PRODUCER(1) -> PRODUCER(2) -> DRAIN_TARGETS -> DRAIN_UNLOCK -> CHECKPOINT_CLEAN -> FLUSH -> SYNC_CHECKPOINT -> SYNC_CHECKPOINT.return=0 -> SYNC_DIRECTORY -> SYNC_DIRECTORY.return=0 -> SYNC_RECEIPT
-TIMING elapsed_seconds=118.929 load_average=(11.404296875, 13.5693359375, 16.00048828125)
-```
-
-### gcc
+Direct commands (exit 0 after the correction):
 
 ```sh
-env CC=/opt/homebrew/bin/gcc-16 PYENV_VERSION=3.11.7 CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python3 -B tests/test_pipeline_p8.py --all --seed 202612028 --generated 1024 --jobs 4
+/opt/homebrew/bin/gcc-16 -fsyntax-only -std=gnu11 -O2 -g -Wall -Wextra -Werror -pedantic -pthread -Itests/pipeline_p8/stubs -include tests/pipeline_p8/stubs/platform.h -Isrc src/pure_capture_loader.c
+clang -fsyntax-only -std=gnu11 -O2 -g -Wall -Wextra -Werror -pedantic -pthread -Itests/pipeline_p8/stubs -include tests/pipeline_p8/stubs/platform.h -Isrc src/pure_capture_loader.c
 ```
 
-Exit 0.
+The same GCC command against the old loader failed with exit 1, before the fix:
 
 ```text
-REFERENCE scenarios=137 matched=137
-BATCHING records=128 independent_full_objects=PASS semantic_projection=IDENTICAL
-WRITER histories=1024 differences=0 corpus_sha256=9b3fcf94990335d68b1b64a4f18d662285a810bb65ba71663a37cb418e68e003 jobs=1/4
-CONTAINER reference=PASS
-COVERAGE required_zero=0 counters={"BUSY":2,"CLEAN":36,"NOT_COMPLETED":12,"PERSISTENT":31,"actual-close-failure":1,"copied-batch":1,"hotplug":1,"identity-0":1,"identity-1":1,"identity-2":1,"identity-3":1,"incomplete-recovery":10,"missing-cancellation":1,"operation-failure-5":1,"operation-failure-6":1,"persistent-nonrecovery":20,"raw":1,"reason-1":3,"reason-10":1,"reason-11":1,"reason-12":1,"reason-13":1,"reason-14":2,"reason-15":1,"reason-16":1,"reason-17":1,"reason-18":1,"reason-19":4,"reason-20":6,"reason-21":1,"reason-25":16,"reason-26":6,"reason-27":1,"reason-3":7,"reason-4":1,"reason-5":5,"reason-6":3,"reason-7":9,"reason-8":3,"reason-9":1,"receipt":33,"split-stopped":2,"sync-concurrent-drain":1}
-PROPERTIES writer_bytes/corrupt/truncate P01-P20 violations=0
-FAULTS PASS allocation clock counter setting inventory barrier drain short partial flush sync directory close reopen FINAL maxima
-CONTROL added-file-sync FAIL one-sync: file sync before checkpoint or wrong count
-TRACE ids=14 killed=14 survived=0 invalid=0
-PRODUCT_MUTANTS killed=10 survived=0 invalid=0
-SCALE DATA-100000 total_work=25722711<=416386688 crc=12805534<=12812116 descriptor_calls=252<=912 bytes=6406026 write_calls=125 short_writes=0
-SCALE DATA-1000000 total_work=257167779<=4163481472 crc=128049494<=128108828 descriptor_calls=2450<=7952 bytes=64054382 write_calls=1224 short_writes=0
-SCALE idle-1000 total_work=1797608<=25835136 crc=392654<=793380 descriptor_calls=47009<=224184 bytes=396658 write_calls=1003 short_writes=0
-SCALE idle-10000 total_work=17916608<=257963136 crc=3920654<=7921380 descriptor_calls=470009<=2240616 bytes=3960658 write_calls=10003 short_writes=0
-SCALE inventory-1-1 total_work=12304<=125888 crc=1915<=3934 descriptor_calls=157<=648 bytes=1935 write_calls=7 short_writes=0
-SCALE inventory-256-4096 total_work=2688896<=26221568 crc=391240<=782584 descriptor_calls=25717<=590128 bytes=391260 write_calls=7 short_writes=0
-SCALE slow-drain-queue total_work=25721847<=416344896 crc=12804966<=12810796 descriptor_calls=380<=1136 bytes=6405366 write_calls=102 short_writes=0
-SCALE short-fragmentation total_work=75048<=1142720 crc=33944<=35216 descriptor_calls=327<=360 bytes=17576 write_calls=137 short_writes=131
-SCALE_COUNTERS PASS repeated-descriptor=CAUGHT buffer-shrink=CAUGHT CRC-repeat=CAUGHT
-SELF_TEST PASS survivor crash unrelated wrong-request controls=4
-HARNESS_CONTROLS corruptions=4 rejected=4
-LOADER_HASH_HELPER SHA256 vectors=9 differences=0 Linux-build=UNRUN
-LOADER_UUID cases=8 PASS
-LOADER_CPU_INVENTORY parser_cases=18 identity_cases=9 reader_errors=17 PASS Linux-build=UNRUN
-PERSISTENCE_MODEL PASS crash_prefixes=48212 late_delivery_controls=2
-C_READER command=/var/folders/tf/4mlc41nx3zsbx0v4x8wy4hl00000gn/T/pgwt-p8-kyrof4x0/c-reader/driver '<external-scratch>'
-C_READER prefixes=ALL differences=0 checked=333416 occurrences=1539560 unique_containers=242 schedules=1/7/64/4096/frames
-CLEAN_TRACE DATA -> W -> AUDIT_BEFORE -> BARRIER -> AUDIT_AFTER -> DRAIN_LOCK -> WAIT_WRITES -> PRODUCER(1) -> PRODUCER(2) -> DRAIN_TARGETS -> DRAIN_UNLOCK -> CHECKPOINT_CLEAN -> FLUSH -> SYNC_CHECKPOINT -> SYNC_CHECKPOINT.return=0 -> SYNC_DIRECTORY -> SYNC_DIRECTORY.return=0 -> SYNC_RECEIPT
-TIMING elapsed_seconds=164.034 load_average=(11.35400390625, 12.23193359375, 15.0)
+src/pure_capture_loader.c:1983:85: error: operand of '?:' changes signedness from 'int' to 'long unsigned int' due to unsignedness of other operand [-Werror=sign-compare]
+1983 | reader_threads=getenv("K16_THREADS") ? strtoul(getenv("K16_THREADS"),0,0) : (ncpu+7)/8;
 ```
 
-### clang-reader
+The whole loader was checked, rather than only the reported expression.
+Native GCC 8.5/13 and the real Linux headers/libraries are still lead-run
+obligations; the Mac GCC 16 compile cannot substitute for them.
+
+The directory-sync model now retries only while no successful directory sync
+has happened, matching the unchanged writer. Fixed witnesses cover a first-call
+failure and an injected second-call failure that must never be reached after
+first-call success. Writer C and its public header remain byte-identical to
+`e7be4520`; no second file sync or other writer procedure change was made.
+
+### Measured correction evidence
+
+Both complete runs exited 0, sequentially, with ASan and UBSan enabled.
+The machine was shared; no idle-machine or wall-clock pass is claimed.
+The default C reader is `auto`; the actual command uses the temporary P5
+driver and an external scratch directory, normalized below.
 
 ```sh
 env CC=clang PYENV_VERSION=3.11.7 CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python3 -B tests/test_pipeline_p8.py --all --seed 202612028 --generated 1024 --jobs 4 --reader-command auto
 ```
 
-Exit 0.
-
 ```text
 REFERENCE scenarios=137 matched=137
 BATCHING records=128 independent_full_objects=PASS semantic_projection=IDENTICAL
-WRITER histories=1024 differences=0 corpus_sha256=9b3fcf94990335d68b1b64a4f18d662285a810bb65ba71663a37cb418e68e003 jobs=1/4
+WRITER histories=1024 differences=0 corpus_sha256=f93b92913cdd6b82dfa3c3a5215f5ffbeed205be9f25b49ca93598ad36305feb jobs=1/4
 CONTAINER reference=PASS
-COVERAGE required_zero=0 counters={"BUSY":2,"CLEAN":36,"NOT_COMPLETED":12,"PERSISTENT":31,"actual-close-failure":1,"copied-batch":1,"hotplug":1,"identity-0":1,"identity-1":1,"identity-2":1,"identity-3":1,"incomplete-recovery":10,"missing-cancellation":1,"operation-failure-5":1,"operation-failure-6":1,"persistent-nonrecovery":20,"raw":1,"reason-1":3,"reason-10":1,"reason-11":1,"reason-12":1,"reason-13":1,"reason-14":2,"reason-15":1,"reason-16":1,"reason-17":1,"reason-18":1,"reason-19":4,"reason-20":6,"reason-21":1,"reason-25":16,"reason-26":6,"reason-27":1,"reason-3":7,"reason-4":1,"reason-5":5,"reason-6":3,"reason-7":9,"reason-8":3,"reason-9":1,"receipt":33,"split-stopped":2,"sync-concurrent-drain":1}
+COVERAGE required_zero=0 counters={"BUSY":2,"CLEAN":38,"NOT_COMPLETED":12,"PERSISTENT":31,"actual-close-failure":1,"copied-batch":1,"hotplug":1,"identity-0":1,"identity-1":1,"identity-2":1,"identity-3":1,"incomplete-recovery":10,"missing-cancellation":1,"operation-failure-5":1,"operation-failure-6":1,"persistent-nonrecovery":20,"raw":1,"reason-1":3,"reason-10":1,"reason-11":1,"reason-12":1,"reason-13":1,"reason-14":2,"reason-15":1,"reason-16":1,"reason-17":1,"reason-18":1,"reason-19":4,"reason-20":6,"reason-21":1,"reason-25":16,"reason-26":6,"reason-27":1,"reason-3":7,"reason-4":1,"reason-5":5,"reason-6":3,"reason-7":9,"reason-8":3,"reason-9":1,"receipt":34,"split-stopped":2,"sync-concurrent-drain":1}
+P01 containers=71 prefixes=115487 violations=0
+P02 containers=71 prefixes=114648 violations=0
+P03 containers=43 prefixes=60 violations=0
+P04 containers=3 prefixes=3 violations=0
+P05 containers=71 prefixes=115487 violations=0
+P06 containers=1 prefixes=489 violations=0
+P07 containers=1 prefixes=1 violations=0
+P08 containers=71 prefixes=71 violations=0
+P09 containers=67 prefixes=67 violations=0
+P10 containers=4 prefixes=4 violations=0
+P11 containers=2 prefixes=2 violations=0
+P12 containers=5 prefixes=5 violations=0
+P13 containers=67 prefixes=67 violations=0
+P14 containers=70 prefixes=600 violations=0
+P15 containers=71 prefixes=115487 violations=0
+P16 containers=1 prefixes=1 violations=0
+P17 containers=2 prefixes=2 violations=0
+P18 containers=66 prefixes=105 violations=0
+P19 containers=71 prefixes=71 violations=0
+P20 containers=1 prefixes=1 violations=0
 PROPERTIES writer_bytes/corrupt/truncate P01-P20 violations=0
 FAULTS PASS allocation clock counter setting inventory barrier drain short partial flush sync directory close reopen FINAL maxima
+MUTANT M13/0 KILLED assertion=dependencies request=pending
+MUTANT M14/0 KILLED assertion=writer-does-not-parse request=prefix-gap
+MUTANT M16/0 KILLED assertion=assignment-ignored request=assignment-5
+MUTANT M16/1 KILLED assertion=assignment-ignored request=assignment-6
+MUTANT M27/0 KILLED assertion=inventory request=identity-change-0
+MUTANT M27/1 KILLED assertion=inventory request=identity-change-1
+MUTANT M27/2 KILLED assertion=inventory request=identity-change-2
+MUTANT M27/3 KILLED assertion=inventory request=identity-change-3
+MUTANT M41/0 KILLED assertion=W-before-barrier request=clean
+MUTANT_TRACE M42/0 FAIL barrier missing
+MUTANT M42/0 KILLED assertion=barrier request=clean
+MUTANT_TRACE M43/0 FAIL BUSY target drain missing
+MUTANT M43/0 KILLED assertion=BUSY request=busy
+MUTANT_TRACE M43/1 FAIL dependencies: copied writes not waited
+MUTANT M43/1 KILLED assertion=dependencies request=pending
+MUTANT M44/0 KILLED assertion=release-before-sync request=slow-sync
+MUTANT M45/0 KILLED assertion=publish-after-sync request=clean
+MUTANT M46/0 KILLED assertion=actual-close request=close-error
+MUTANT M47/0 KILLED assertion=directory-before-publish request=clean
+MUTANT M52/0 KILLED assertion=audit-retry request=audit-transient-after
+MUTANT M52/1 KILLED assertion=audit-retry request=audit-transient-before
+MUTANT M52/2 KILLED assertion=audit-retry request=audit-transient-rise
+MUTANT M54/0 KILLED assertion=attempt-represented request=counter-recovery
+MUTANT M54/1 KILLED assertion=attempt-represented request=setting-recovery
+MUTANT M54/2 KILLED assertion=attempt-represented request=call-recovery
+MUTANT M54/3 KILLED assertion=attempt-represented request=drain-recovery
+MUTANT M58/0 KILLED assertion=hotplug request=hotplug
+MUTANT identity/0 KILLED assertion=descriptor request=clean
+MUTANT data/0 KILLED assertion=data request=clean
+MUTANT torn-continuation/0 KILLED assertion=torn-chain request=torn-write
+MUTANT rebase/0 KILLED assertion=baseline request=loss-0
+MUTANT u64/0 KILLED assertion=wide-sum request=wide
+MUTANT reason/0 KILLED assertion=all-reasons request=unsafe
+MUTANT self-receipt/0 KILLED assertion=prior-receipt request=empty
 CONTROL added-file-sync FAIL one-sync: file sync before checkpoint or wrong count
+MUTANT extra-sync/0 KILLED assertion=one-sync request=clean
+MUTANT ignore-sync/0 KILLED assertion=failed-sync request=sync-error
+MUTANT predicted-close/0 KILLED assertion=actual-close request=close-error
+MUTANT_TRACE P11/0 FAIL publication-clean-frame: receipt must name CLEAN in this attempt
+MUTANT P11/0 KILLED assertion=publication-clean-frame request=counter-recovery
+MUTANT_TRACE P12/0 FAIL publication-no-errors: write/flush/operation error since checkpoint frame
+MUTANT P12/0 KILLED assertion=publication-no-errors request=flush-error
+MUTANT_TRACE P12/1 FAIL publication-no-errors: write/flush/operation error since checkpoint frame
+MUTANT P12/1 KILLED assertion=publication-no-errors request=checkpoint-short-write
 TRACE ids=14 killed=14 survived=0 invalid=0
-PRODUCT_MUTANTS killed=10 survived=0 invalid=0
+PRODUCT_MUTANTS killed=12 survived=0 invalid=0
 SCALE DATA-100000 total_work=25722711<=416386688 crc=12805534<=12812116 descriptor_calls=252<=912 bytes=6406026 write_calls=125 short_writes=0
 SCALE DATA-1000000 total_work=257167779<=4163481472 crc=128049494<=128108828 descriptor_calls=2450<=7952 bytes=64054382 write_calls=1224 short_writes=0
 SCALE idle-1000 total_work=1797608<=25835136 crc=392654<=793380 descriptor_calls=47009<=224184 bytes=396658 write_calls=1003 short_writes=0
@@ -501,35 +552,99 @@ SCALE short-fragmentation total_work=75048<=1142720 crc=33944<=35216 descriptor_
 SCALE_COUNTERS PASS repeated-descriptor=CAUGHT buffer-shrink=CAUGHT CRC-repeat=CAUGHT
 SELF_TEST PASS survivor crash unrelated wrong-request controls=4
 HARNESS_CONTROLS corruptions=4 rejected=4
+LOADER_SYNTAX compiler=clang std=c11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+LOADER_SYNTAX compiler=clang std=gnu11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+LOADER_SYNTAX compiler=/opt/homebrew/bin/gcc-16 std=c11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+LOADER_SYNTAX compiler=/opt/homebrew/bin/gcc-16 std=gnu11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
 LOADER_HASH_HELPER SHA256 vectors=9 differences=0 Linux-build=UNRUN
 LOADER_UUID cases=8 PASS
 LOADER_CPU_INVENTORY parser_cases=18 identity_cases=9 reader_errors=17 PASS Linux-build=UNRUN
-PERSISTENCE_MODEL PASS crash_prefixes=48212 late_delivery_controls=2
-C_READER command=/var/folders/tf/4mlc41nx3zsbx0v4x8wy4hl00000gn/T/pgwt-p8-whwtc2nq/c-reader/driver '<external-scratch>'
-C_READER prefixes=ALL differences=0 checked=333416 occurrences=1539560 unique_containers=242 schedules=1/7/64/4096/frames
+PERSISTENCE_MODEL PASS crash_prefixes=51438 late_delivery_controls=2
+C_READER command=<temporary>/c-reader/driver '<external-scratch>'
+C_READER prefixes=ALL differences=0 checked=319369 occurrences=1552480 unique_containers=228 schedules=1/7/64/4096/frames
 CLEAN_TRACE DATA -> W -> AUDIT_BEFORE -> BARRIER -> AUDIT_AFTER -> DRAIN_LOCK -> WAIT_WRITES -> PRODUCER(1) -> PRODUCER(2) -> DRAIN_TARGETS -> DRAIN_UNLOCK -> CHECKPOINT_CLEAN -> FLUSH -> SYNC_CHECKPOINT -> SYNC_CHECKPOINT.return=0 -> SYNC_DIRECTORY -> SYNC_DIRECTORY.return=0 -> SYNC_RECEIPT
-TIMING elapsed_seconds=143.284 load_average=(15.5263671875, 13.50732421875, 15.06640625)
+TIMING elapsed_seconds=205.125 load_average=(68.16357421875, 52.49267578125, 31.29052734375)
+exit_status=0
 ```
-
-### gcc-reader
 
 ```sh
 env CC=/opt/homebrew/bin/gcc-16 PYENV_VERSION=3.11.7 CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python3 -B tests/test_pipeline_p8.py --all --seed 202612028 --generated 1024 --jobs 4 --reader-command auto
 ```
 
-Exit 0.
-
 ```text
 REFERENCE scenarios=137 matched=137
 BATCHING records=128 independent_full_objects=PASS semantic_projection=IDENTICAL
-WRITER histories=1024 differences=0 corpus_sha256=9b3fcf94990335d68b1b64a4f18d662285a810bb65ba71663a37cb418e68e003 jobs=1/4
+WRITER histories=1024 differences=0 corpus_sha256=f93b92913cdd6b82dfa3c3a5215f5ffbeed205be9f25b49ca93598ad36305feb jobs=1/4
 CONTAINER reference=PASS
-COVERAGE required_zero=0 counters={"BUSY":2,"CLEAN":36,"NOT_COMPLETED":12,"PERSISTENT":31,"actual-close-failure":1,"copied-batch":1,"hotplug":1,"identity-0":1,"identity-1":1,"identity-2":1,"identity-3":1,"incomplete-recovery":10,"missing-cancellation":1,"operation-failure-5":1,"operation-failure-6":1,"persistent-nonrecovery":20,"raw":1,"reason-1":3,"reason-10":1,"reason-11":1,"reason-12":1,"reason-13":1,"reason-14":2,"reason-15":1,"reason-16":1,"reason-17":1,"reason-18":1,"reason-19":4,"reason-20":6,"reason-21":1,"reason-25":16,"reason-26":6,"reason-27":1,"reason-3":7,"reason-4":1,"reason-5":5,"reason-6":3,"reason-7":9,"reason-8":3,"reason-9":1,"receipt":33,"split-stopped":2,"sync-concurrent-drain":1}
+COVERAGE required_zero=0 counters={"BUSY":2,"CLEAN":38,"NOT_COMPLETED":12,"PERSISTENT":31,"actual-close-failure":1,"copied-batch":1,"hotplug":1,"identity-0":1,"identity-1":1,"identity-2":1,"identity-3":1,"incomplete-recovery":10,"missing-cancellation":1,"operation-failure-5":1,"operation-failure-6":1,"persistent-nonrecovery":20,"raw":1,"reason-1":3,"reason-10":1,"reason-11":1,"reason-12":1,"reason-13":1,"reason-14":2,"reason-15":1,"reason-16":1,"reason-17":1,"reason-18":1,"reason-19":4,"reason-20":6,"reason-21":1,"reason-25":16,"reason-26":6,"reason-27":1,"reason-3":7,"reason-4":1,"reason-5":5,"reason-6":3,"reason-7":9,"reason-8":3,"reason-9":1,"receipt":34,"split-stopped":2,"sync-concurrent-drain":1}
+P01 containers=71 prefixes=115487 violations=0
+P02 containers=71 prefixes=114648 violations=0
+P03 containers=43 prefixes=60 violations=0
+P04 containers=3 prefixes=3 violations=0
+P05 containers=71 prefixes=115487 violations=0
+P06 containers=1 prefixes=489 violations=0
+P07 containers=1 prefixes=1 violations=0
+P08 containers=71 prefixes=71 violations=0
+P09 containers=67 prefixes=67 violations=0
+P10 containers=4 prefixes=4 violations=0
+P11 containers=2 prefixes=2 violations=0
+P12 containers=5 prefixes=5 violations=0
+P13 containers=67 prefixes=67 violations=0
+P14 containers=70 prefixes=600 violations=0
+P15 containers=71 prefixes=115487 violations=0
+P16 containers=1 prefixes=1 violations=0
+P17 containers=2 prefixes=2 violations=0
+P18 containers=66 prefixes=105 violations=0
+P19 containers=71 prefixes=71 violations=0
+P20 containers=1 prefixes=1 violations=0
 PROPERTIES writer_bytes/corrupt/truncate P01-P20 violations=0
 FAULTS PASS allocation clock counter setting inventory barrier drain short partial flush sync directory close reopen FINAL maxima
+MUTANT M13/0 KILLED assertion=dependencies request=pending
+MUTANT M14/0 KILLED assertion=writer-does-not-parse request=prefix-gap
+MUTANT M16/0 KILLED assertion=assignment-ignored request=assignment-5
+MUTANT M16/1 KILLED assertion=assignment-ignored request=assignment-6
+MUTANT M27/0 KILLED assertion=inventory request=identity-change-0
+MUTANT M27/1 KILLED assertion=inventory request=identity-change-1
+MUTANT M27/2 KILLED assertion=inventory request=identity-change-2
+MUTANT M27/3 KILLED assertion=inventory request=identity-change-3
+MUTANT M41/0 KILLED assertion=W-before-barrier request=clean
+MUTANT_TRACE M42/0 FAIL barrier missing
+MUTANT M42/0 KILLED assertion=barrier request=clean
+MUTANT_TRACE M43/0 FAIL BUSY target drain missing
+MUTANT M43/0 KILLED assertion=BUSY request=busy
+MUTANT_TRACE M43/1 FAIL dependencies: copied writes not waited
+MUTANT M43/1 KILLED assertion=dependencies request=pending
+MUTANT M44/0 KILLED assertion=release-before-sync request=slow-sync
+MUTANT M45/0 KILLED assertion=publish-after-sync request=clean
+MUTANT M46/0 KILLED assertion=actual-close request=close-error
+MUTANT M47/0 KILLED assertion=directory-before-publish request=clean
+MUTANT M52/0 KILLED assertion=audit-retry request=audit-transient-after
+MUTANT M52/1 KILLED assertion=audit-retry request=audit-transient-before
+MUTANT M52/2 KILLED assertion=audit-retry request=audit-transient-rise
+MUTANT M54/0 KILLED assertion=attempt-represented request=counter-recovery
+MUTANT M54/1 KILLED assertion=attempt-represented request=setting-recovery
+MUTANT M54/2 KILLED assertion=attempt-represented request=call-recovery
+MUTANT M54/3 KILLED assertion=attempt-represented request=drain-recovery
+MUTANT M58/0 KILLED assertion=hotplug request=hotplug
+MUTANT identity/0 KILLED assertion=descriptor request=clean
+MUTANT data/0 KILLED assertion=data request=clean
+MUTANT torn-continuation/0 KILLED assertion=torn-chain request=torn-write
+MUTANT rebase/0 KILLED assertion=baseline request=loss-0
+MUTANT u64/0 KILLED assertion=wide-sum request=wide
+MUTANT reason/0 KILLED assertion=all-reasons request=unsafe
+MUTANT self-receipt/0 KILLED assertion=prior-receipt request=empty
 CONTROL added-file-sync FAIL one-sync: file sync before checkpoint or wrong count
+MUTANT extra-sync/0 KILLED assertion=one-sync request=clean
+MUTANT ignore-sync/0 KILLED assertion=failed-sync request=sync-error
+MUTANT predicted-close/0 KILLED assertion=actual-close request=close-error
+MUTANT_TRACE P11/0 FAIL publication-clean-frame: receipt must name CLEAN in this attempt
+MUTANT P11/0 KILLED assertion=publication-clean-frame request=counter-recovery
+MUTANT_TRACE P12/0 FAIL publication-no-errors: write/flush/operation error since checkpoint frame
+MUTANT P12/0 KILLED assertion=publication-no-errors request=flush-error
+MUTANT_TRACE P12/1 FAIL publication-no-errors: write/flush/operation error since checkpoint frame
+MUTANT P12/1 KILLED assertion=publication-no-errors request=checkpoint-short-write
 TRACE ids=14 killed=14 survived=0 invalid=0
-PRODUCT_MUTANTS killed=10 survived=0 invalid=0
+PRODUCT_MUTANTS killed=12 survived=0 invalid=0
 SCALE DATA-100000 total_work=25722711<=416386688 crc=12805534<=12812116 descriptor_calls=252<=912 bytes=6406026 write_calls=125 short_writes=0
 SCALE DATA-1000000 total_work=257167779<=4163481472 crc=128049494<=128108828 descriptor_calls=2450<=7952 bytes=64054382 write_calls=1224 short_writes=0
 SCALE idle-1000 total_work=1797608<=25835136 crc=392654<=793380 descriptor_calls=47009<=224184 bytes=396658 write_calls=1003 short_writes=0
@@ -541,100 +656,173 @@ SCALE short-fragmentation total_work=75048<=1142720 crc=33944<=35216 descriptor_
 SCALE_COUNTERS PASS repeated-descriptor=CAUGHT buffer-shrink=CAUGHT CRC-repeat=CAUGHT
 SELF_TEST PASS survivor crash unrelated wrong-request controls=4
 HARNESS_CONTROLS corruptions=4 rejected=4
+LOADER_SYNTAX compiler=clang std=c11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+LOADER_SYNTAX compiler=clang std=gnu11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+LOADER_SYNTAX compiler=/opt/homebrew/bin/gcc-16 std=c11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
+LOADER_SYNTAX compiler=/opt/homebrew/bin/gcc-16 std=gnu11 PASS stubs=syntax-and-warnings-only behavior=UNRUN
 LOADER_HASH_HELPER SHA256 vectors=9 differences=0 Linux-build=UNRUN
 LOADER_UUID cases=8 PASS
 LOADER_CPU_INVENTORY parser_cases=18 identity_cases=9 reader_errors=17 PASS Linux-build=UNRUN
-PERSISTENCE_MODEL PASS crash_prefixes=48212 late_delivery_controls=2
-C_READER command=/var/folders/tf/4mlc41nx3zsbx0v4x8wy4hl00000gn/T/pgwt-p8-b1lj_wc7/c-reader/driver '<external-scratch>'
-C_READER prefixes=ALL differences=0 checked=333416 occurrences=1539560 unique_containers=242 schedules=1/7/64/4096/frames
+PERSISTENCE_MODEL PASS crash_prefixes=51438 late_delivery_controls=2
+C_READER command=<temporary>/c-reader/driver '<external-scratch>'
+C_READER prefixes=ALL differences=0 checked=319369 occurrences=1552480 unique_containers=228 schedules=1/7/64/4096/frames
 CLEAN_TRACE DATA -> W -> AUDIT_BEFORE -> BARRIER -> AUDIT_AFTER -> DRAIN_LOCK -> WAIT_WRITES -> PRODUCER(1) -> PRODUCER(2) -> DRAIN_TARGETS -> DRAIN_UNLOCK -> CHECKPOINT_CLEAN -> FLUSH -> SYNC_CHECKPOINT -> SYNC_CHECKPOINT.return=0 -> SYNC_DIRECTORY -> SYNC_DIRECTORY.return=0 -> SYNC_RECEIPT
-TIMING elapsed_seconds=291.770 load_average=(15.30224609375, 14.64501953125, 15.1630859375)
+TIMING elapsed_seconds=143.230 load_average=(16.68701171875, 39.54736328125, 29.66357421875)
+exit_status=0
 ```
 
-### Additional Done checks
-
-```sh
-env PYENV_VERSION=3.11.7 python3 --version
-```
-
-Exit 0; last lines:
-
-```text
-Python 3.11.7
-```
-
-```sh
-bash -n tests/pipeline_p8/build.sh
-```
-
-Exit 0; no output.
+Qualification harness self-test (exit 0):
 
 ```sh
 python3 -B tests/pipeline_p8/qualify.py --self-test
 ```
 
-Exit 0; last lines:
-
 ```text
+SELF_TEST_CONTROL unconfirmed-receipt CAUGHT receipt-reader-confirmation
+SELF_TEST_CONTROL empty-A CAUGHT Test A: empty/insufficient process capture
+SELF_TEST_CONTROL empty-B CAUGHT Test B: empty/insufficient process capture
 PERSISTENCE_MODEL PASS missing-file-sync=CAUGHT missing-directory-sync=CAUGHT
-SELF_TEST PASS strict/equal stamps matrix audit controls validation omission identity cost persistence
-TIMING elapsed_seconds=0.069 load_average=(13.99169921875, 14.384765625, 15.060546875)
+SELF_TEST PASS strict/equal stamps matrix audit controls validation omission identity cost persistence empty-capture receipt-confirmation
+TIMING elapsed_seconds=0.135 load_average=(59.3994140625, 51.90185546875, 31.92041015625)
+exit_status=0
 ```
+
+This also checks that a process plus a terminal record counts as one process
+record, and that successful real-byte receipt confirmation is reached before
+the unconfirmed-receipt control is exercised.
+
+
+
+### Old/new and scope evidence
+
+The writer C is unchanged. For the requested one migration run, both the old
+and current writer were nevertheless built and executed on the union of the
+old/new 1,024 seeded histories and both fixed corpora. Every byte, callback trace
+and execution outcome (except scratch filenames) agreed. This is a migration
+check; the independent reference remains the authority in the full gates above.
+The external script was run once, then removed during cleanup:
 
 ```sh
-clang -std=c11 -Wall -Wextra -Werror -pedantic -Isrc -c src/pure_capture_checkpoint.c -o /private/tmp/p8-final-writer-clang.o
+env CC=clang PYENV_VERSION=3.11.7 CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python3 -B /private/tmp/p8-correction-old-new.py
 ```
 
-Exit 0; no output.
+```python
+import importlib.util
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+import types
 
-```sh
-/opt/homebrew/bin/gcc-16 -std=c11 -Wall -Wextra -Werror -pedantic -Isrc -c src/pure_capture_checkpoint.c -o /private/tmp/p8-final-writer-gcc.o
+started=time.monotonic()
+root=Path.cwd()
+spec=importlib.util.spec_from_file_location('p8_migration',root/'tests/test_pipeline_p8.py')
+p8=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(p8)
+ref=p8.cases.oracle()
+old_source=subprocess.check_output(['git','show','e7be4520:src/pure_capture_checkpoint.c'],text=True)
+assert old_source==(root/'src/pure_capture_checkpoint.c').read_text()
+old_cases=types.ModuleType('old_p8_cases')
+old_cases.__file__=str(root/'tests/pipeline_p8/cases.py')
+exec(compile(subprocess.check_output(['git','show','e7be4520:tests/pipeline_p8/cases.py'],text=True),old_cases.__file__,'exec'),old_cases.__dict__)
+old_rows=list(old_cases.generated(ref,202612028,1024))
+new_rows=list(p8.cases.generated(ref,202612028,1024))
+fixed=old_cases.fixed(ref)+p8.cases.fixed(ref)
+rows=old_rows+new_rows+fixed
+with tempfile.TemporaryDirectory(prefix='p8-old-new-') as scratch:
+    work=Path(scratch)
+    old=p8.build(work/'old',old_source)
+    new=p8.build(work/'new')
+    before=p8.run(old,rows,ref,work/'before')
+    after=p8.run(new,rows,ref,work/'after')
+    for c,a,b in zip(rows,before,after):
+        assert a['raw']==b['raw'],c['name']+' byte migration'
+        assert {k:v for k,v in a.items() if k!='file'}=={k:v for k,v in b.items() if k!='file'},c['name']+' execution/trace migration'
+print(f'OLD_NEW writer_source=IDENTICAL old_histories=1024 new_histories=1024 fixed={len(fixed)} comparisons={len(rows)} bytes_differences=0 execution_trace_differences=0')
+print(f'TIMING elapsed_seconds={time.monotonic()-started:.3f} load_average={os.getloadavg()}')
 ```
-
-Exit 0; no output.
-
-```sh
-git diff 980fe325 --stat -- src/bpf tests/pure_recorder tests/test_pure_recorder_live.py src/core | tail -1
-```
-
-Exit 0; no output.
-
-```sh
-git status --short
-```
-
-Exit 0; last lines:
 
 ```text
-?? src/pure_capture_checkpoint.c
-?? src/pure_capture_checkpoint.h
-?? src/pure_capture_loader.c
-?? tests/pipeline_p8/
-?? tests/test_pipeline_p8.py
+OLD_NEW writer_source=IDENTICAL old_histories=1024 new_histories=1024 fixed=134 comparisons=2182 bytes_differences=0 execution_trace_differences=0
+TIMING elapsed_seconds=3.284 load_average=(11.9521484375, 35.05029296875, 28.5126953125)
+exit_status=0
 ```
+
+Final scope/check commands:
 
 ```sh
-grep -rl "/[U]sers/" src/pure_capture_checkpoint.c src/pure_capture_checkpoint.h src/pure_capture_loader.c tests/pipeline_p8 tests/test_pipeline_p8.py | wc -l
+bash -n tests/pipeline_p8/build.sh
+git diff --check
+git diff e7be4520 -- src/pure_capture_checkpoint.c src/pure_capture_checkpoint.h src/bpf tests/pure_recorder tests/test_pure_recorder_live.py src/core contracts Makefile tests/run_all.sh tests/unit_tests.list scripts
+shasum -a 256 src/bpf/pure_recorder.bpf.c src/bpf/stretch.h tests/pure_recorder/k22.c
 ```
 
-Exit 0; last lines:
+The first three each exited 0 with zero output bytes. Frozen-file hashes:
 
 ```text
-       0
+9593516deda457403b3feec5ab8c732056252da884225ddf91a268e36bce4d10  src/bpf/pure_recorder.bpf.c
+d658fd4721c1eef0ad983cc25245336028a27c5df4978018a3789061d5ae7ac6  src/bpf/stretch.h
+4e460d39196e77f549255d4a805dfb2fe0b845937266574ca10529286952d782  tests/pure_recorder/k22.c
 ```
 
-The literal home-prefix grep requested by the brief also returned 0 matches;
-the equivalent bracketed regex above avoids recording that forbidden literal
-in this tracked report. Status contains only the eleven authorized new files;
-the wrapper-only commit message is prepared. No frozen/core/contract file changed.
+`ast.parse(..., feature_version=(3,11))` passed for the P8 runner and every P8
+Python module. The final literal home-prefix grep returned 0; this equivalent
+regex keeps the forbidden literal out of the report itself:
 
-Linux builds, attachment, kernel regression tests, hardware durability and box
-gates are UNRUN. The exact lead commands, required lines and pending registration
-are given above. This is one implementation round; no PR or push was performed.
+```sh
+grep -rl '[/]Users/' src/pure_capture_checkpoint.c src/pure_capture_checkpoint.h src/pure_capture_loader.c tests/pipeline_p8 tests/test_pipeline_p8.py | wc -l
+```
+
+```text
+0
+```
+
+The final handoff also ran `git diff e7be4520 --stat` and `git status --short`.
+The changed paths are the adapter, P8 cases/mutants/qualification/runner/README
+and the new syntax stub headers. No registration, core, contract, frozen file
+or writer change is included. The wrapper's message is `.codex-commit-msg`.
+
+The following small correction diff supplements the original adaptation
+artifact below (which remains the reviewed snapshot at e7be4520):
+
+```diff
+diff --git a/src/pure_capture_loader.c b/src/pure_capture_loader.c
+index 6c8cf4b1..a4c332f2 100644
+--- a/src/pure_capture_loader.c
++++ b/src/pure_capture_loader.c
+@@ -95,6 +95,8 @@ static int ring_create(unsigned size) {
+ static int sync_audit_fd=-1;
+ static int audit_observable=1;
+ static int quiesce(int outer,int inner) {
++    /* x86 possible CPUs include 0: the first ring key also addresses the
++     * single-entry sync_calls audit map at key 0. */
+     unsigned key=p8_cpu_ids[0];
+     unsigned long before=0,after=0;
+     if(sync_audit_fd>=0 && bpf_map_lookup_elem(sync_audit_fd,&key,&before)) return -1;
+@@ -559,7 +561,7 @@ static int same_binary(unsigned pm,const char *bin,unsigned long *bias) {
+     snprintf(proc,sizeof proc,"/proc/%u/maps",pm);
+     FILE *f=fopen(proc,"r");
+     if(!f) return -1;
+-    char line[PATH_MAX+256],mapped[PATH_MAX],perms[8];
++    char line[PATH_MAX+256],mapped[4096],perms[8];
+     unsigned long start,end,off;
+     unsigned maj,min;
+     unsigned long ino;
+@@ -1980,7 +1982,7 @@ static int capture_main(int argc, char **argv) {
+     signal(SIGINT, on_int);
+     signal(SIGTERM, on_int);
+     if(r1) {
+-        reader_threads=getenv("K16_THREADS") ? strtoul(getenv("K16_THREADS"),0,0) : (ncpu+7)/8;
++        reader_threads=getenv("K16_THREADS") ? strtoul(getenv("K16_THREADS"),0,0) : ((unsigned long)ncpu+7)/8;
+         if(!reader_threads || reader_threads>(unsigned)ncpu || reader_threads>256 || start_readers(rings)) {
+             fprintf(stderr,"F7 reader start failed\n");
+             return 1;
+```
 
 ## Loader adaptation diff for review
 
-The complete diff below normalizes C statement layout and removes blank lines
+The original e7be4520 adaptation diff below normalizes C statement layout and removes blank lines
 on both sides, so frozen formatting does not hide the adaptation. The actual
 frozen file remains byte-identical. The new source retains its F8 attribution.
 This is a review artifact; independent Linux review/build/attachment is UNRUN.
