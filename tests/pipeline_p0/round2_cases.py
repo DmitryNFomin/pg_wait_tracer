@@ -17,7 +17,7 @@ EP = 100663297
 
 
 def witnesses():
-    paths = sorted((Path(__file__).parent / 'witnesses').glob('*.json'))
+    paths = sorted(p for p in (Path(__file__).parent / 'witnesses').glob('*.json') if not p.name.endswith('.answers.json'))
     inventory = hashlib.sha256()
     payloads = []
     for path in paths:
@@ -115,7 +115,15 @@ def frontier():
                         end = 150 + raw if v & 4 else 300 + stamp
                         loss = cases.point(61, 150 + raw, q + 1, end=end,
                                            val=1, pre0=1, pre1=1, slp0=1)
-                        blocks = [data(*main), cut(200), data(loss, store(q + 2, max(320, end))), cut(300), cut(600)]
+                        if v & 4:
+                            if raw < 0:
+                                loss['seq'], main[-1]['seq'] = q, q + 1
+                            # Zero extent cannot be newly delivered at old h:
+                            # deliver it with the stores before the first cut.
+                            blocks = [data(*main, loss), cut(200),
+                                      data(store(q + 2, 320)), cut(300), cut(600)]
+                        else:
+                            blocks = [data(*main), cut(200), data(loss, store(q + 2, max(320, end))), cut(300), cut(600)]
                     elif c == 18:
                         hook = (1, 2, 3, 5, 6)[v % 5]
                         fail = cases.failure(hook, 100 + raw, 2)
@@ -291,9 +299,86 @@ def separation_extensions(fixtures):
                     records += [dict(kind=20, pid=17, seq=1, flags=24, ts=30, end=30, val=W)]
                 blocks = [data(*records), cut(200), cut(400), cut(600)]
             blocks = copy.deepcopy(blocks)
+            raw_relation = (-1, 0, 1)[v % 3]
+            stamp_relation = (-1, 0, 1)[v // 2]
+            records = [r for b in blocks for r in b.get('records', [])]
+            if tag == 'anchor':
+                span = next(r for r in records if r['kind'] == 20)
+                # Prior cut has h at the first store, W at the next cut.
+                first_store = next(r for r in records if r['kind'] == 1)
+                span['ts'] = first_store['ts'] + raw_relation
+                span['end'] = 400 + stamp_relation
+                records[-1]['ts'] = 450
+            elif tag in ('old-h', 'latch'):
+                fail = next(r for r in records if r['kind'] == 60)
+                fail['ts'] += raw_relation
+                closing = [r for r in records if r['kind'] == 1][-1]
+                closing['ts'] = 400 + stamp_relation
+            elif tag == 'loss-anchor':
+                span = next(r for r in records if r['kind'] == 61)
+                # Latest-read anchor is 10; the first watermark is 15.
+                span['ts'] = 10 + raw_relation
+                span['end'] = 15 + stamp_relation
+                next(b for b in blocks if b['type'] == 'CLEAN')['W'] = 15
+            elif tag == 'priority':
+                # Point-only sequence faults cannot independently cross raw and
+                # observation stamps. Translate their equal stamps together.
+                point = next(r for r in records if r.get('pid') and r.get('seq'))
+                delta = 200 + stamp_relation - point['ts']
+                for r in records:
+                    if r.get('pid') and r.get('seq'):
+                        if r.get('ts', 0):
+                            r['ts'] += delta
+                        if r.get('end', 0) and r['kind'] in (20, 22, 30, 31, 32, 50, 53, 54, 61, 62, 63, 66, 67, 68):
+                            r['end'] += delta
+            else:
+                # Exit crossing remains; the successor now starts at exit+1
+                # in three distinct histories per class (slack-one witness).
+                exit_stamp = 20 + 10 * v
+                records[1].update(ts=exit_stamp + raw_relation, end=exit_stamp + 10 + stamp_relation)
+                next(b for b in blocks if b['type'] == 'CLEAN')['W'] = exit_stamp + 10
+                records[2].update(ts=exit_stamp, end=exit_stamp)
+                records[3].update(ts=exit_stamp + (1 if v < 3 else 2),
+                                  end=exit_stamp + (1 if v < 3 else 2))
             if sum(b['type'] == 'CLEAN' for b in blocks) < 3:
                 blocks.append(cut(600))
             blocks[0]['records'].append(dict(kind=2, pid=10000, ts=80,
                                             end=90000000 + c * 100 + v, val=0))
-            result.append(cases.History(name, CLASSES[c-1], 0, 0, v, fixture(name, blocks)))
+            result.append(cases.History(name, CLASSES[c-1], raw_relation, stamp_relation, v, fixture(name, blocks)))
+    for c in (3, 12):
+        for v in range(6):
+            name = f'x{c:02}-exit-plus-one-v{v}'
+            exit_stamp = 100 + v * 5
+            predecessor = [store(1, 50), cases.point(50, exit_stamp, 2)]
+            successor = call(1, exit_stamp + 1, exit_stamp + 1 if c == 12 else 300 + v % 3 - 1)
+            if c == 12:
+                blocks = [data(*predecessor, successor), cut(200), data(store(2, 350))]
+            else:
+                blocks = [data(*predecessor), cut(200), data(successor, store(2, 350))]
+            blocks += [cut(300), cut(600)]
+            result.append(cases.History(name, CLASSES[c-1], 0, v % 3 - 1, v, fixture(name, blocks)))
     return result
+
+
+def chunk_histories():
+    """Long transport histories: >12 KiB in W, A and container modes.
+
+    Several lifetimes, many records and a complete long text message; these
+    additions leave all pre-existing history bytes untouched.
+    """
+    result = []
+    for v in range(8):
+        name = f'chunk-long-v{v}'
+        records = cases.text_records(4096, v)
+        for pid in (71, 72, 73):
+            records += [store(1, 50, pid=pid), store(2, 100, W, pid=pid),
+                        store(3, 150, pid=pid)]
+        records += [dict(kind=2, pid=9000 + v, ts=80, end=i, val=0) for i in range(80)]
+        blocks = [data(*records), cut(200), data(store(4, 350, pid=71)),
+                  cut(400), cut(600)]
+        f = fixture(name, blocks)
+        result.append(cases.History(name, CLASSES[5], 0, 0, v, f, text_length=4096))
+    return result
+
+# Per-class byte identities of the round-two corpus, before authorised changes.
+ROUND2_CLASS_HASHES = {'conformant_calls_points': 'b8cb70f66410a97967aac59fd90f86af36a57eb6d9c8c813bed101ac1db0664f', 'overlapping_calls_stores': '63f7ffc5d1bd7dfcb2f83add86a4069860f92886f68471f40fbbb18cf3ff53b9', 'permutations_pid_reuse_late_exits': '05880fa9e512e7b9bd31e31b113f399239715e1952e50a24a5f1bac5e49de76f', 'equal_stamp_multiplicity_ambiguity': 'a5960b104cce24ce96ae441a6517f74366e6e2642d4ac40d6f11f994246f2de4', 'combined_sequence_faults_priority': '22dd4692a29f6fe0927c9c39849da64529af483bc49e248ff63b13fc4d48688f', 'interleaved_long_text': 'b777150619dfbbf36c64ac2258c3c0a961b3379e2ab791bf35028ee45aef6db1', 'duplicated_failure_candidates': 'd099b11243113775845eb5876e72ddc3cf1ed44a22b36a9ec2c4d54515f4bd7a', 'same_word_stores_retry_provenance': '7376f1b008a10a64d1ba1db993ad50a878a9f4d4d571962edbf9bdab9b7c701a', 'old_hook4_kind61_closures': '5b0719b3ce2000a12fd057b87c971f80e88d6208dd9d8bd01b0773f46f40f3a0', 'kind68_address_gaps': '35cc589ab076fc999c3a209f462239206220d1903488fe6f2274f2c647bee4ca', 'raw_only_62_63_conflicts': 'db518215a38adc1bd34483df96ed3d1a9abfdacf3e47e8e905080bfd44941f6d', 'zero_length_touching_supports': '905eda4ccd1a8afb1b4407ba2bcffaeda1be461b10be3fe458cfcc132f74b307', 'absent_agreeing_conflicting_snapshots': '3be6f66a9cf703a782f7f0f04562a6986fbad161a716cbb5705659f091d9563d', 'maximum_width_arithmetic': '582baeee541ac120a8c828d9a98e5c963fb86c57a82f3178e53868a4fe3b81fc', 'first_store_latest_read_raw_only': '2bbbe0ebe676f97c365fdf23e9d72a858b0e29296cce40baaed7518523a9e28c', 'silent_lifetimes_latches_warned_finishes': '43a24dd2b43f65659df1b166ad2f54259a1fb869c7efba1fd723ae2658142722', 'kind61_equal_h_closing_store': '8f50e2936a14eb5939937a27b68d6bb0d518991fb90a65aa52e458ef451f4fc9', 'nonhook4_h_scheduler_resegmentation': '7256e1a6d8ddfe1499f1f2f1391ac5b834d2cbbeee05a786f4fb722725d6d4af', 'raw_first_store_anchor_overlap': 'cc1d4c7119f68f810357f09baea5d03c2af158f5506a1b9b85f3663d704e5ab5', 'call_overlap_above_h_across_cuts': 'e09adafd6d4c6e6c022d9f99787893b19df3f0208c9333adf75a3ad34b0ee7d0', 'second_outcome_at_h': 'a2601025726e623c5aa5f11888396b597100e2693df8f287e1b78fca5ddbd727', 'multipid_direct_and_preservation': '514e7d7d4ae81b238df36a528f7967ec63a24eebe285990fcb24edea3ef6fca8'}

@@ -22,7 +22,7 @@ def main():
     parser.add_argument('--reference-tree', required=True)
     parser.add_argument('--reach-file')
     parser.add_argument('--buffer-records', type=int, default=32)
-    parser.add_argument('--control', choices=('crash', 'hidden-payload'))
+    parser.add_argument('--control', choices=('crash', 'hidden-payload', 'execution-status'))
     args = parser.parse_args()
     current = [None]
     reached = set()
@@ -48,6 +48,8 @@ def main():
         if args.control == 'crash':
             raise RuntimeError('deliberate child crash')
         result = evaluator.evaluate(req)
+        if args.control == 'execution-status':
+            result.update(exec='LIMIT', result=None)
         if args.control == 'hidden-payload':
             result.update(exec='LIMIT', result={'secret': 1})
         print(dumps(result), flush=True)
