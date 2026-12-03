@@ -225,7 +225,7 @@ m35['after'] = [m35['after'], 'size_t begin=0;']
 # Round 2: decisions absent from this unit are explicitly recorded, rather
 # than replaced by an unrelated field edit. They remain unqualified here.
 UNEXPRESSIBLE = {
-    'M59.1': 'Physical delivery order is erased by A1 before this cursor; canonical test ordinals cannot recover it.',
+    'M59.1': 'equivalent at this boundary; covered upstream by pure-stream M37',
     'M61': 'Scenario id/description is absent from both the wire and the C evaluator interface; 02 and 61 are byte-identical.',
     'M74': 'Missing writer count has no wire representation; the reviewed logical adapter rejects it before C.',
 }

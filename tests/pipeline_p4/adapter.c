@@ -99,7 +99,8 @@ static int replay(adapter *a, pgwt_normalize *session, bool run, uint64_t index)
     rc=cursor.rewind(cursor.ctx);
     while (!rc) {
         rc=cursor.next(cursor.ctx,&record,&ordinal,&eof);if (rc || eof) break;
-        if (!first) rc=write_text(a,",");first=false;
+        if (!first) rc=write_text(a,",");
+        first=false;
         if (!rc) rc=raw_json(a,&record);
     }
     int close=pgwt_normalize_cursor_close(lease);if (!rc) rc=close;
@@ -131,13 +132,15 @@ static int secondary_json(adapter *a, const pgwt_stream_result *result)
         TRY(optional(a,(pgwt_waits_optional){life->has_exit,life->exit_stamp}));
         TRY(write_text(a,",\"observations\":["));
         for (size_t j=0;j<life->observation_count;++j) {
-            if (j) TRY(write_text(a,","));TRY(raw_json(a,&life->observations[j]));
+            if (j) TRY(write_text(a,","));
+            TRY(raw_json(a,&life->observations[j]));
         }
         TRY(write_text(a,"]}"));
     }
     TRY(run_start(a,result->writer,result->nice_opt_in,result->test_only_kinds_present));
     for (size_t i=0;i<result->run_record_count;++i) {
-        if (i) TRY(write_text(a,","));TRY(raw_json(a,&result->run_records[i]));
+        if (i) TRY(write_text(a,","));
+        TRY(raw_json(a,&result->run_records[i]));
     }
     return write_text(a,"]}}");
 }

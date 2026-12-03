@@ -556,3 +556,28 @@ def checkpoint_pairs():
     stop = dict(kind=66,pid=7,seq=1,flags=24|32|1024,ts=1,end=20,val=1)
     exit_record = dict(kind=50,pid=7,seq=2,flags=16,ts=21,end=21)
     yield 'R08_6_optional_exit_dependency',given([stop],22),given([stop,exit_record],22)
+
+
+def loaded_block_cases():
+    """Exceptional lifetimes separated by ordinary ranges in the records tape.
+
+    Inputs only: expected verdicts are obtained from the stream reference.
+    The first named case has 463 entries (48,152 bytes), within one 64-KiB
+    block. The boundary cases also exhaust a partially consumed block.
+    """
+    for first, gap, tail, width in ((3,5,400,10), (3,1,400,12), (3,2,400,16),
+                                    (3,5,0,10), (600,10,400,10), (620,5,400,10)):
+        rows = []
+        pid = 1
+        def life(sequences):
+            nonlocal pid
+            rows.extend(point(pid, seq, at+1, seq == 1) for at, seq in enumerate(sequences))
+            pid += 1
+        life([1,3,2] + list(range(4,first+1)))
+        for _ in range(gap):
+            life(range(1,width+1))
+        life([1,3,2,4,5,6,7,8,9,1])
+        for _ in range(tail):
+            life([1])
+        name = f'loaded-skip-{first}-{gap}-{tail}-{width}'
+        yield fixture(rows + [terminal()], name=name)

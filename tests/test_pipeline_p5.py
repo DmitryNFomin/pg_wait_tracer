@@ -112,11 +112,11 @@ def validate(answer,inspect=True):
     if answer['exec']=='OK' and type(answer['result']) is not list: raise Infrastructure('MALFORMED_OUTPUT result')
     return answer
 
-def run(binary,inputs,*,limit=1073741824,fail_at=MAX,alloc_code=2,chunk=0,mode=0,io_kind=0,io_index=1,io_mode=0,buffer=8388608,fan_in=16,inspect=False,held=False,lists=None,scale=False,check=True,rendered=False):
+def run(binary,inputs,*,limit=1073741824,fail_at=MAX,alloc_code=2,chunk=0,mode=0,io_kind=0,io_index=1,io_mode=0,buffer=8388608,fan_in=16,inspect=False,held=False,lists=None,scale=False,check=True,rendered=False,projects=0):
     wire=bytearray()
     for i,data in enumerate(inputs):
         chunks=[] if lists is None else lists[i]
-        h=[len(data),limit,fail_at,alloc_code,chunk,io_kind,io_index,io_mode,mode,buffer,fan_in,inspect,held,len(chunks),scale,0]
+        h=[len(data),limit,fail_at,alloc_code,chunk,io_kind,io_index,io_mode,mode,buffer,fan_in,inspect,held,len(chunks),scale,projects]
         wire+=struct.pack('<16Q',*h)+struct.pack('<'+'Q'*len(chunks),*chunks)+data
     with tempfile.TemporaryDirectory(prefix='call-',dir=binary.parent/'scratch') as scratch:
         proc=subprocess.run([str(binary),scratch],input=wire,capture_output=True,timeout=240)
@@ -562,6 +562,7 @@ def scales(binary,oracle,*,control=False,long=False):
         scale_assert(answer,0,n,len(raw),'empty-checkpoints')
         print(f'SCALE_TIME shape=empty-checkpoints C={n} seconds={time.monotonic()-start:.3f} load_average={os.getloadavg()}',flush=True)
         interleaved_scales(binary,oracle)
+        contradiction_scales(binary,oracle)
     print('SCALE_COUNTERS PASS',flush=True)
 
 
@@ -573,6 +574,30 @@ def interleaved_scales(binary,oracle,sizes=(1000,10000)):
         compare(answer,[scale_expected(n,n,'interleaved')],'SCALE interleaved')
         scale_assert(answer,n,n,len(raw),'interleaved')
         print(f'SCALE_TIME shape=interleaved N={n} C={n} seconds={time.monotonic()-start:.3f} load_average={os.getloadavg()}',flush=True)
+
+
+def contradiction_expected(n):
+    result=scale_expected(0,n,'empty')
+    result['prefix'].update(end=658+396*n+44+64*n,blocks=n+1)
+    result.update(last_clean=None,split_checked_through=None)
+    result['certificate']=dict(status='CERTIFICATE_INVALID',reason='LATE_RECORD',
+                               witness_record=0,invalidated_checkpoints=list(range(1,n+1)))
+    result['cut']=dict(checkpoint=None,process_records=[],run_records=[])
+    return result
+
+
+def contradiction_scales(binary,oracle,n=10000):
+    # The small shape qualifies the arithmetic expected construction against
+    # the independent reader before it is used for the expensive scale shape.
+    raw=CASES.contradiction_heavy(4,oracle)
+    require(canonical(reference(raw,oracle))==canonical(contradiction_expected(4)),
+            'contradiction-heavy expected shape/reference')
+    start=time.monotonic();raw=CASES.contradiction_heavy(n,oracle)
+    answer=run(binary,[raw],projects=n)[0]
+    compare(answer,[contradiction_expected(n)],'SCALE contradiction-heavy')
+    scale_assert(answer,n,n,len(raw),'contradiction-heavy')
+    print(f'SCALE_TIME shape=contradiction-heavy N={n} C={n} projects={n} '
+          f'seconds={time.monotonic()-start:.3f} load_average={os.getloadavg()}',flush=True)
 
 
 def old_new(work,binary,encoded,oracle,args):
@@ -649,6 +674,19 @@ def control(work,name,fixtures,expected,encoded,oracle,binary,args):
             after='(void)first_candidate;uint64_t i=0;\n    while (i<s->ncandidates && s->attempts[s->candidates[i]].a.W.value<=stamp) { '+REACHED+'COUNT(2,1);++i; }')
         candidate=mutate(work/name,base);interleaved_scales(candidate,oracle,(10000,))
         raise Infrastructure('linear index control escaped')
+    elif name in ('retraction-all-later','surviving-linear'):
+        if name=='retraction-all-later':
+            before='if (i<s->ncandidates) set_fault(s,s->attempts[s->candidates[i]].a.checkpoint,2,ordinal,sub,reason);'
+            after=('if (i<s->ncandidates) { '
+                   'for (uint64_t j=i;j<s->ncandidates;++j) { COUNT(2,1); (void)s->attempts[s->candidates[j]]; } '
+                   'set_fault(s,s->attempts[s->candidates[i]].a.checkpoint,2,ordinal,sub,reason); }')
+        else:
+            before='    uint64_t lo=0,hi=s->ncandidates;\n    while (lo<hi) { COUNT(2,1);uint64_t mid=lo+(hi-lo)/2;uint64_t ordinal=s->candidates[mid]+1;'
+            after=before.replace('    while (lo<hi)',
+                '    for (uint64_t q=0;q<s->ncandidates;++q) COUNT(2,1);\n    while (lo<hi)',1)
+        base.update(before=before,after=after)
+        candidate=mutate(work/name,base);contradiction_scales(candidate,oracle)
+        raise Infrastructure(name+' control escaped')
     elif name=='removal-late':
         input_controls(binary,oracle,disabled='late')
         raise Infrastructure('input removal control escaped')
@@ -671,17 +709,35 @@ def self_test(args):
         ('unreachable',2,'UNREACHED'),('unrelated',2,'UNRELATED'),('charging',1,'RESOURCE cleanup/accounting'),('partial-output',1,'partial output on failure'),
         ('bad-metadata',2,'MALFORMED_OUTPUT cleanup'),('crc',1,'CHECKPOINT '),('chain',1,'CHECKPOINT '),('scale',1,'SCALE_COUNTERS descriptor bound'),
         ('linear-index',1,'SCALE_COUNTERS contradiction index bound'),
+        ('retraction-all-later',1,'contradiction-heavy SCALE_COUNTERS contradiction index bound'),
+        ('surviving-linear',1,'contradiction-heavy SCALE_COUNTERS contradiction index bound'),
         ('removal-late',1,'INPUT_REMOVAL late named result did not change'),('generated-feature',1,'COVERAGE zero=generated:firstflag-excluded')]
-    for name,want,marker in controls:
-        command=[sys.executable,'-B',str(Path(__file__).resolve()),'--control',name]
+    def evaluate_control(item):
+        name,want,marker=item
+        command=[sys.executable,'-B',str(Path(__file__).resolve()),'--control',name,'--workers','1']
         for flag in ('checkpoint-contract','checkpoint-reference','checkpoint-answers'): command += ['--'+flag,str(getattr(args,flag.replace('-','_')))]
         proc=subprocess.run(command,capture_output=True,text=True,timeout=120,cwd=ROOT)
         require(proc.returncode==want and marker in proc.stdout and ' KILLED ' not in proc.stdout,
             f'SELF_TEST {name} wanted={want} actual={proc.returncode}: '+proc.stdout+proc.stderr)
-        if name in ('scale','linear-index','removal-late','generated-feature'):
+        lines=[]
+        if name in ('scale','linear-index','retraction-all-later','surviving-linear','removal-late','generated-feature'):
             for line in proc.stdout.splitlines():
-                if line.startswith(('SCALE ','FAIL ')): print('CONTROL '+name+' '+line,flush=True)
-        print(f'CONTROL {name} exit={proc.returncode} PASS',flush=True)
+                if line.startswith(('SCALE ','FAIL ')): lines.append('CONTROL '+name+' '+line)
+        lines.append(f'CONTROL {name} exit={proc.returncode} PASS')
+        return lines
+    # Children own separate candidate builds, reference state and scratch.
+    # Four compiler workers fit alongside the other qualification arms.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        # Start the expensive interleaved projection first so its runtime
+        # overlaps the short compiler/refusal controls. Keep reporting in the
+        # original order regardless of completion order.
+        expensive={'linear-index','generated-feature','retraction-all-later','surviving-linear'}
+        pending={item[0]:pool.submit(evaluate_control,item)
+                 for item in sorted(controls,key=lambda item:item[0] not in expensive)}
+        for item in controls:
+            lines=pending[item[0]].result()
+            for line in lines:
+                print(line,flush=True)
     print('SELF_TEST PASS',flush=True)
 
 
@@ -766,6 +822,44 @@ def protocol_check(encoded,oracle):
     print('PROTOCOL stage=K evaluate/reset/append/project/close=PASS mandatory_checks=PASS',flush=True)
 
 
+def full_qualification(work,binary,inputs,oracle,fixtures,encoded,properties,args):
+    def arm(flag):
+        command=[sys.executable,'-B',str(Path(__file__).resolve()),flag,
+                 '--round',str(args.round),'--seed',str(args.seed),'--generated',str(args.generated),
+                 '--workers',str(args.workers)]
+        for name in ('checkpoint-contract','checkpoint-reference','checkpoint-answers'):
+            command += ['--'+name,str(getattr(args,name.replace('-','_')))]
+        if args.long: command.append('--long')
+        proc=subprocess.run(command,capture_output=True,text=True,cwd=ROOT)
+        return flag,proc
+    # These are independent qualifications, each using its own candidate build
+    # and scratch. The main arm retains all semantic, property and fault checks;
+    # compiling the mutation variants must not serialize those checks.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        pending=[pool.submit(arm,flag) for flag in ('--scales-only','--self-test','--mutants-only')]
+        targeted(binary,inputs,oracle)
+        histories=prefixes(binary,encoded,oracle,args.workers,properties)
+        generated,counts=differential(binary,args.seed,args.generated,oracle,args.workers,args.long,properties=properties)
+        histories += generated
+        histories.append([oracle.initial_result('MALFORMED_FIXTURE')])
+        counts.update(input_controls(binary,oracle))
+        coverage(histories,counts)
+        if properties:
+            properties.qualify(binary,CASES,STREAM,run,compare,args.seed,args.long)
+            properties.stress(binary,CASES,run,compare,args.long)
+            properties.report()
+        protocol_check(encoded,oracle)
+        resources(binary,inputs,oracle)
+        for future in pending:
+            flag,proc=future.result()
+            print('SHARD '+flag+' BEGIN',flush=True)
+            print(proc.stdout,end='',flush=True)
+            if proc.stderr: sys.stderr.write(proc.stderr)
+            if proc.returncode==1: raise AssertionError('SHARD '+flag+' exit=1')
+            if proc.returncode: raise Infrastructure('SHARD '+flag+' exit='+str(proc.returncode))
+            print('SHARD '+flag+' exit=0 PASS',flush=True)
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--all',action='store_true');parser.add_argument('--round',type=int,choices=(1,2),default=2)
@@ -820,25 +914,10 @@ def main(argv=None):
             elif args.protocol_only: protocol_check(encoded,oracle)
             elif args.mutants_only: mutants(work,binary,inputs,oracle,fixtures,args.round)
             elif args.resources_only: resources(binary,inputs,oracle)
-            elif args.scales_only: scales(binary,oracle)
+            elif args.scales_only: scales(binary,oracle,long=args.long)
             elif not args.fixtures:
                 require(args.generated==(16384 if args.long else 1024),'generated count must match qualification mode')
-                targeted(binary,inputs,oracle)
-                histories=prefixes(binary,encoded,oracle,args.workers,properties)
-                generated,counts=differential(binary,args.seed,args.generated,oracle,args.workers,args.long,properties=properties)
-                histories += generated
-                histories.append([oracle.initial_result('MALFORMED_FIXTURE')])
-                counts.update(input_controls(binary,oracle))
-                coverage(histories,counts)
-                if properties:
-                    properties.qualify(binary,CASES,STREAM,run,compare,args.seed,args.long)
-                    properties.stress(binary,CASES,run,compare,args.long)
-                    properties.report()
-                protocol_check(encoded,oracle)
-                resources(binary,inputs,oracle)
-                mutants(work,binary,inputs,oracle,fixtures,args.round)
-                scales(binary,oracle,long=args.long)
-                self_test(args)
+                full_qualification(work,binary,inputs,oracle,fixtures,encoded,properties,args)
         print(f'WALL_CLOCK seconds={time.monotonic()-start:.3f} load_average={os.getloadavg()}',flush=True)
         return 0
     except AssertionError as error: print('FAIL '+str(error),flush=True);return 1

@@ -1,4 +1,4 @@
-"""Mutation manifest: all 191 contract IDs (215 variants) and 13 product faults.
+"""Mutation manifest: all 191 contract IDs (215 variants) and 15 product faults.
 
 Every candidate has unique edit anchors, a reached marker and a named intended
 assertion against the frozen complete object. M45/M161 exercise the logical
@@ -808,3 +808,15 @@ for mutant in MUTANTS:
 PRODUCT.append(definition('P13.local-first-flag',LOCAL_FIRST,'pgwt_p4_mutant_reached();',
                           'excluded-first-flag'))
 PRODUCT[-1]['options']=dict(mode=1,W=15,secondary=False)
+
+
+PRODUCT += [
+    definition('P14.skip-position',
+        'if (skip<=records->loaded-records->position) records->position+=(size_t)skip;',
+        'if (skip<=records->loaded-records->position) { pgwt_p4_mutant_reached(); }',
+        'loaded-skip-3-5-400-10'),
+    definition('P15.skip-loaded-bound',
+        'if (skip<=records->loaded-records->position) records->position+=(size_t)skip;',
+        'if (skip<=records->loaded) { pgwt_p4_mutant_reached();records->position+=(size_t)skip; }',
+        'loaded-skip-600-10-400-10'),
+]

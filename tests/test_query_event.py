@@ -38,7 +38,7 @@ tests_passed = 0
 tests_failed = 0
 failed_checks = []
 
-# run_all's EL8 4.18 and Ubuntu 6.8 entries accept this status (issues 871 and 998).
+# run_all's EL8 4.18 entry accepts this status (issue 871).
 # Every PG major is eligible; remove with the legacy ring-drop defect/entry.
 RING_DROP_EXIT = 81
 

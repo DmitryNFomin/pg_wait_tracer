@@ -141,9 +141,10 @@ minimum address witness, descriptor u128 carry, split restoration, the reduced
 1759 shape and a single trailing byte after FINAL. Expected objects come only
 from the reference.
 
-A quarter of generated inputs deliberately inject first-flag/local faults on
-W-excluded or post-candidate records. The remaining original RNG draws are
-preserved, including container 1759. Positive counters require the intended
+Of the 1,024 generated slots, 256 are constant probes: repetitions of eight
+named containers (D3a/b/c, local-excluded, T1/T1b, local-post and T2), rather
+than 256 additional random histories. The other 768 slots retain the original
+RNG draws, including container 1759 in long mode. Positive counters require the intended
 rendered certificate/cut, not just a generated kind or internal fault bit.
 The default 1,024-container counters are 128/32/64/32 for firstflag-excluded,
 local-excluded, firstflag-post and local-post.
@@ -209,7 +210,7 @@ enum. Other round-2 IDs have one edit. M33 verifies every extracted byte, origin
 global ordinal, original offset and complete selection population. M38/M62 test
 the R19 fixture adapter, not an invented Boolean wire encoding.
 
-| Product ID | Distinct machinery fault |
+| Product ID | Machinery fault |
 |---|---|
 | P02/P03 | Resume a permanent framing stop / poison recoverable truncation |
 | P04/P05 | Stop framing at semantic fault / poison valid counter history |
@@ -221,18 +222,21 @@ the R19 fixture adapter, not an invented Boolean wire encoding.
 
 P01, P06 and P07 are removed from the product count because their edits were
 textually identical to M02, M15 and M25, respectively. Those contract alternatives
-remain executed. Ten distinct product edits remain.
+remain executed. Ten product edits remain; P03 is a narrower form of M63,
+and P04 duplicates M55 behavior at a different anchor. Thus eight additional
+behaviors, rather than ten independent behaviors, are claimed.
 
 Writer-only IDs M13, M41–M47 and M54 are not byte-test kills. The operation-trace
 parts of M14/M16/M27/M52/M58 remain owed by P8. In particular M58's byte witness
 covers the initially offline CPU with a preallocated possible-CPU ring; it does
 not simulate a kernel hotplug observation.
 
-Nineteen self-test controls exercise the actual loader, comparator, mutation
+Twenty-one self-test controls exercise the actual loader, comparator, mutation
 decision and gates: clean; no-op; wrong expected field; empty corpus; missing/
 duplicate anchors; build failure; crash; unreachable/unrelated edit; disabled
 charging; partial output; malformed metadata; CRC/chain edits; small-cache system
-calls; linear index; no-op input removal; removed generated feature.
+calls; linear index; quadratic retraction and surviving-candidate scans;
+no-op input removal; removed generated feature.
 
 Resource checks inject each reachable allocation refusal and I/O/render failure,
 short transfers, EINTR and zero transfers. Exact fit and one byte below are
@@ -247,6 +251,33 @@ execution failures must publish no staged result.
 - Wait reconstruction, scheduler figures, as-of eligibility/preservation, the coordinator, live throughput or hour-scale memory/latency.
 - Linux execution, remote machines, retained real-capture replay, integration registration or the rest of P4's qualification.
 - Writer operation-trace components listed above.
+
+## Registered execution and contradiction-heavy scale
+
+The default command is `python3 -B tests/test_pipeline_p5.py --all --seed
+202612025 --generated 1024`. It retains every semantic, prefix, property,
+mutation, resource, scale and self-test check. To keep the registered step
+within its time budget, `--scales-only`, `--self-test` and `--mutants-only` execute in three
+independent subprocess shards alongside the semantic/property arm. Each uses
+its own candidate build and scratch; CC/CFLAGS and reference locations are
+forwarded. Output is printed in deterministic shard order, and any failing
+shard fails the complete command. Standalone shard commands remain available.
+Self-test children run four at a time, starting the expensive index/coverage
+controls first, with ordered output and exact status/marker checks; their build, reference
+and scratch state remain separate.
+The check step also invokes the standalone self-test explicitly.
+
+The new contradiction-heavy shape has N=C=10,000. All candidates precede
+10,000 trusted late records, each contradicting candidate 1. The driver also
+projects the unchanged final state 10,000 times, checking the public retraction
+facts of each view without rendering the same 10,000 invalidated IDs repeatedly.
+The complete final object is compared, with the expected construction first
+qualified against the independent reference at N=C=4. All index visits use the
+existing product counter and its unchanged `64(N+C+1)ceil(log2(C+2))` bound;
+normalization must still run exactly twice. Two self-test edits reproduce the
+review: scan every later candidate on each contradiction, or scan every
+candidate in `surviving`. Both must fail that index bound with status 1.
+No product hook was added.
 
 ## Commands and measured evidence
 
@@ -361,7 +392,8 @@ WALL_CLOCK seconds=159.192 load_average=(4.8037109375, 4.7109375, 4.486328125)
 ```
 
 Both final gates ran on arm64 macOS, with 10 reported logical CPUs.
-The sanitizer gate completed below five minutes under its reported shared-machine load.
+That implementation run took 296.760 seconds; the independent review took
+317.7 seconds at load 5.6 to 4.2. These are load-dependent measurements.
 
 ### Product properties, descriptor bounds and history
 

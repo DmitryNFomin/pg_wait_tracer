@@ -6,8 +6,16 @@
  * Accountant stack and protocol scalars are caller control, not engine buffers.
  */
 #include "adapter.c"
-static uint64_t evaluation_work;
-void pgwt_p2_work(uint64_t n) { evaluation_work+=n; }
+static uint64_t evaluation_work,work_limit=UINT64_MAX;
+void pgwt_p2_work(uint64_t n)
+{
+    evaluation_work+=n;
+    if (evaluation_work>work_limit) {
+        fprintf(stderr,"WORK_LIMIT work=%llu bound=%llu\n",
+                (unsigned long long)evaluation_work,(unsigned long long)work_limit);
+        exit(1);
+    }
+}
 static bool mutant_reached;
 void pgwt_p2_mutant_reached(void) { mutant_reached=true; }
 static uint64_t get64(const unsigned char *p)
@@ -73,7 +81,9 @@ static int scale_test(const char *shape, const char *number, bool objects)
     if (!tail || *tail || parsed<4 || parsed>UINT32_MAX) return 2;
     size_t n=(size_t)parsed;
     bool calls=!strcmp(shape,"calls");
-    if (!calls && strcmp(shape,"store_reads")) return 2;
+    bool indexed=!strcmp(shape,"indexed_conflicts");
+    if (!calls && !indexed && strcmp(shape,"store_reads")) return 2;
+    if (indexed && n%8) return 2;
     if (n>SIZE_MAX/sizeof(pgwt_stream_record)) return 2;
     pgwt_stream_record *records=calloc(n,sizeof(*records));if (!records) return 2;
     uint32_t seq=0;
@@ -83,6 +93,22 @@ static int scale_test(const char *shape, const char *number, bool objects)
         r->end=calls ? r->ts+1 : 4096;r->val=UINT32_C(0x05000001);
         if (!calls && (i==0 || i==n-1)) r->val=0;
         if (r->kind!=2) { r->seq=++seq;r->flags=16|(seq==1 ? 8 : 0); }
+        if (indexed) {
+            uint64_t t=(i/8)*16;
+            static const unsigned kinds[8]={1,60,1,20,1,61,60,32};
+            static const unsigned stamps[8]={1,2,3,2,7,8,10,11};
+            r->kind=(uint16_t)kinds[i%8];r->ts=t+stamps[i%8];
+            r->seq=(uint32_t)i+1;r->flags=16|(i==0 ? 8:0);
+            r->end=r->ts;r->val=0;
+            if (r->kind==1) { r->end=4096;r->val=i%8==2 ? UINT32_C(0x05000001):0; }
+            if (r->kind==60) {
+                r->end=4096;r->val=1|(2u<<8);r->pre0=UINT64_MAX-13;
+                r->pre1=1;r->slp0=232u<<8;r->slp1=4096;
+            }
+            if (r->kind==20) { r->end=t+6;r->flags|=256; }
+            if (r->kind==61) { r->end=t+9;r->val=1; }
+            if (r->kind==32) r->val=UINT32_C(0x05000001);
+        }
     }
     pgwt_stream_lifetime life={7,0,false,0,records,n};
     pgwt_stream_record terminal={0};terminal.kind=78;terminal.flags=16;
@@ -111,7 +137,8 @@ static int scale_test(const char *shape, const char *number, bool objects)
         size_t *totals=output->totals;pgwt_waits_sink sink={output,scale_sink};pgwt_waits_result out;
         rc=pgwt_waits_evaluate(&in,&cursor,&memory,&sink,&out);
         if (!rc && (out.verdict!=PGWT_STREAM_VALID || out.source_token!=&stream ||
-            totals[1]!=(calls ? n : 1) || totals[2]!=(calls ? n : n/2))) rc=-4;
+            totals[1]!=(indexed ? n*3/8 : calls ? n : 1) ||
+            totals[2]!=(indexed ? n : calls ? n : n/2))) rc=-4;
         if (!rc) printf("{\"charged_bytes\":%zu,\"observations\":%zu,\"sources\":%zu,\"work\":%llu}\n",
                         account.peak,totals[1],totals[2],(unsigned long long)evaluation_work);
     }
@@ -148,8 +175,13 @@ static int direct_resource(adapter *a, const pgwt_stream_result *stream)
 int main(int argc, char **argv)
 {
     if (argc==2 && !strcmp(argv[1],"--api-test")) return api_test();
-    if ((argc==4 || argc==5) && !strcmp(argv[1],"--scale"))
+    if ((argc==4 || argc==5) && !strcmp(argv[1],"--scale")) {
+        if (argc==5 && strcmp(argv[4],"--objects")) {
+            char *end=NULL;work_limit=strtoull(argv[4],&end,10);
+            if (!end || *end || !work_limit) return 2;
+        }
         return scale_test(argv[2],argv[3],argc==5 && !strcmp(argv[4],"--objects"));
+    }
     bool direct=argc==2 && !strcmp(argv[1],"--direct-resource");
     if (argc!=1 && !direct) return 2;
     setvbuf(stdin,NULL,_IONBF,0);setvbuf(stdout,NULL,_IONBF,0);

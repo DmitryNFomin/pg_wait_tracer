@@ -262,3 +262,13 @@ def interleaved(n,oracle):
             if kind==2: cp_previous=offset
             previous=offset;offset+=len(raw);crc=zlib.crc32(raw[:-4])
     return b''.join(parts)
+
+
+
+def contradiction_heavy(n, oracle):
+    """All C=N candidates precede N trusted records contradicting candidate 1."""
+    head = empty_attempts(n, oracle)
+    previous = len(head)-396
+    payload = b''.join(struct.pack('<6Q3I2H',0,0,0,0,0,0,7,0,i+1,30,
+                                   24 if i==0 else 16) for i in range(n))
+    return head + frame(payload,1,n+1,len(head),previous,zlib.crc32(head[previous:-4]))

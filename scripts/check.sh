@@ -245,6 +245,51 @@ run env CFLAGS="$core_cflags" python3 -B tests/test_pure_stream.py --self-test
 }
 slow_step "pure-stream-v1 C11 validator, differential and mutants M01-M191 (check_slow_23)" 'src/core/pure_stream* tests/pure_stream/* tests/test_pure_stream.py contracts/pure-stream-v1/*' check_slow_23
 
+# Step 24 belongs to the sites enumerator. Steps 31-34 are reserved.
+# BEGIN pipeline rig tripwire
+check_slow_25() {
+    if [[ -d contracts/pure-asof-v1 ]]; then
+        echo "FAIL: STEP 25 pipeline rig must now be registered: contracts/pure-asof-v1 exists"
+        return 1
+    fi
+    echo "STEP 25 pipeline rig NOT REGISTERED: contracts/pure-asof-v1 not on master"
+}
+# Always run, including a fast check with no changed paths.
+step "pipeline rig registration tripwire (step 25)"
+run check_slow_25
+# END pipeline rig tripwire
+run python3 -B tests/test_pipeline_rig_tripwire.py
+
+check_slow_26() {
+run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p1.py --all --seed 202612021 --generated 4096
+run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p1.py --self-test
+}
+slow_step "pipeline sorter (check_slow_26)" 'tests/test_pipeline_p1.py tests/pipeline_p1/* src/core/pure_sort.* scripts/check.sh tests/unit_tests.list' check_slow_26
+
+check_slow_27() {
+run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p2.py --all --seed 202612022 --generated 4608
+run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p2.py --self-test
+}
+slow_step "pipeline waits (check_slow_27)" 'tests/test_pipeline_p2.py tests/pipeline_p2/* tests/pure_stream/* src/core/pure_stream.* src/core/pure_waits.* contracts/pure-stream-v1/* contracts/pure-waits-v1/* scripts/check.sh tests/unit_tests.list' check_slow_27
+
+check_slow_28() {
+run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p3.py --all --seed 202612023 --generated 4096
+run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p3.py --self-test
+}
+slow_step "pipeline accounting (check_slow_28)" 'tests/test_pipeline_p3.py tests/pipeline_p3/* tests/pipeline_p2/cases.py tests/pure_stream/* src/core/pure_stream.* src/core/pure_waits.* src/core/pure_accounting.* contracts/pure-stream-v1/* contracts/pure-waits-v1/* contracts/pure-accounting-v1/* scripts/check.sh tests/unit_tests.list' check_slow_28
+
+check_slow_29() {
+run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p4.py --all --seed 202612024 --generated 4096 --checkpoint-reference contracts/pure-checkpoint-v1/reference
+run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p4.py --self-test
+}
+slow_step "pipeline normaliser (check_slow_29)" 'tests/test_pipeline_p4.py tests/pipeline_p4/* src/core/pure_stream.* src/core/pure_sort.* src/core/pure_waits.h src/core/pure_normalize.* contracts/pure-stream-v1/* contracts/pure-checkpoint-v1/* scripts/check.sh tests/unit_tests.list' check_slow_29
+
+check_slow_30() {
+run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p5.py --all --seed 202612025 --generated 1024
+run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p5.py --self-test
+}
+slow_step "pipeline checkpoint reader (check_slow_30)" 'tests/test_pipeline_p5.py tests/pipeline_p5/* tests/pipeline_p4/cases.py src/core/pure_stream.* src/core/pure_sort.* src/core/pure_waits.h src/core/pure_normalize.* src/core/pure_checkpoint.* contracts/pure-stream-v1/* contracts/pure-checkpoint-v1/* scripts/check.sh tests/unit_tests.list' check_slow_30
+
 step "U1b transport wire golden bytes and registered A1/B seams (host C)"
 if transport_check_dir=$(mktemp -d "${TMPDIR:-/tmp}/pgwt-transport-check.XXXXXX"); then
     for suite in transport_wire transport_producers percpu_transport; do

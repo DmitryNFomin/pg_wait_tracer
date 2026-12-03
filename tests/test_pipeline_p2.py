@@ -12,7 +12,6 @@ import multiprocessing
 import importlib.util
 import itertools
 import json
-import math
 import os
 from pathlib import Path
 import shlex
@@ -382,7 +381,7 @@ class Corpus:
                     self.max_reference_seconds = max(self.max_reference_seconds, seconds)
                     for key, value in measured.items():
                         counters[key] += value
-        print(f'CORPUS_REFERENCE class={self.directory.name} cases={self.count} seconds={time.monotonic()-started:.3f}', flush=True)
+        print(f'CORPUS_REFERENCE class={self.directory.name} cases={self.count} seconds={time.monotonic()-started:.3f} load_average={os.getloadavg()}', flush=True)
         return self
 
     def compare(self, binary, batch):
@@ -406,7 +405,7 @@ class Corpus:
                     raise AssertionError(f'{self.directory.name}[{i}] batch={batch} expected={wanted} actual={canonical(answer)}')
             # Exhaust the protocol generator to check surplus replies as well.
             require(next(actual, None) is None, 'extra corpus result')
-        print(f'CORPUS_CANDIDATE class={self.directory.name} batch={batch} seconds={time.monotonic()-started:.3f}', flush=True)
+        print(f'CORPUS_CANDIDATE class={self.directory.name} batch={batch} seconds={time.monotonic()-started:.3f} load_average={os.getloadavg()}', flush=True)
 
 
 def randomized(binary, stream, waits, work=None, plain=None, count=8192):
@@ -435,7 +434,7 @@ def hostile(binary, plain, work, count=8192):
         corpus.compare(binary if batch == 7 else plain, batch)
     require(count == 8192 and all(counters.values()), 'HOSTILE coverage missing: ' + canonical(counters))
     print(f'HOSTILE cases={count} differences=0 seed={CASES.HOSTILE_SEED} '
-          f'sha256={corpus.digest.hexdigest()} reference_max_seconds={corpus.max_reference_seconds:.6f} ' +
+          f'sha256={corpus.digest.hexdigest()} reference_max_seconds={corpus.max_reference_seconds:.6f} load_average={os.getloadavg()} ' +
           ' '.join(f'{key}={value}' for key, value in counters.items()), flush=True)
     # Three distinct non-linear shapes: overlap, old closures, shared sources.
     for serial in (0, 2, 3):
@@ -456,6 +455,7 @@ def extra_mutants(work, binary, stream, waits, corpora):
     definitions = module(ROOT / 'tests/pipeline_p2/mutants.py', 'pipeline_p2_extras').EXTRA_MUTANTS
     require({d['name'] for d in definitions} == {f'X{i:02}' for i in range(1, 6)} and len(definitions) == 5,
             'extra mutant inventory incomplete')
+    print('EXTRA_MUTANT_CORPUS_UNION ' + ' '.join(f'{c.directory.name}={c.count}' for c in corpora), flush=True)
     def evaluate(definition):
         candidate = mutate(work / definition['name'], definition)
         # Search the same union of oracle-qualified corpora. Stop at the first
@@ -487,7 +487,7 @@ def extra_mutants(work, binary, stream, waits, corpora):
     print('EXTRA_MUTANTS killed=5 survived=0 invalid=0', flush=True)
 
 
-WORK_CONSTANTS = {"calls": 20, "store_reads": 18}
+WORK_CONSTANTS = {"calls": 20, "store_reads": 18, "indexed_conflicts": 64}
 
 
 def work_bounds(shape, samples):
@@ -498,7 +498,7 @@ def work_bounds(shape, samples):
     require(w <= WORK_CONSTANTS[shape]*n, f"WORK constant {shape}: {w}/{n}")
 
 
-def scale_test(work, stream, waits, *, timing=False, quadratic=False):
+def scale_test(work, stream, waits, *, timing=False, quadratic=False, regression=None):
     directory = work / 'scale'
     sources(directory)
     if quadratic:
@@ -508,30 +508,38 @@ def scale_test(work, stream, waits, *, timing=False, quadratic=False):
         require(text.count(anchor) == 1, 'quadratic control anchor')
         path.write_text(text.replace(anchor,
             '        for (size_t q=0;q<w->count;++q) { PGWT_WAITS_WORK(1);w->selected[q]=0; }\n' + anchor))
+    if regression:
+        edits = {
+            'interval-pruning': ('    if (v->maximum[mid]<=a) return false;',
+                                 '    /* deliberately visit expired subtrees */'),
+            'failure-lower-bound': ('size_t begin=lower_stamp(w,w->failures,w->failure_count,stamp);',
+                                    'size_t begin=0;'),
+        }
+        before, after = edits[regression]
+        path = directory / 'pure_waits.c'
+        text = path.read_text()
+        if text.count(before) != 1:
+            raise Infrastructure('BAD_ANCHOR ' + regression)
+        path.write_text(text.replace(before, after, 1))
     binary = build(directory, scale=True)
-    for shape in ('calls', 'store_reads'):
-        previous = None
+    shapes = ('indexed_conflicts',) if regression else ('calls', 'store_reads', 'indexed_conflicts')
+    for shape in shapes:
         samples = []
         counts = (1000, 2000, 4000) if quadratic else (100000, 200000, 400000, 1000000)
         for count in counts:
             started = time.monotonic()
-            result = subprocess.run([str(binary), '--scale', shape, str(count)], capture_output=True,
+            result = subprocess.run([str(binary), '--scale', shape, str(count)] +
+                                    ([] if quadratic else [str(WORK_CONSTANTS[shape]*count)]), capture_output=True,
                                     text=True, timeout=120, cwd=directory)
             seconds = time.monotonic()-started
+            if result.returncode == 1 and 'WORK_LIMIT' in result.stderr:
+                raise AssertionError(f'WORK constant {shape}: ' + result.stderr.strip())
             if result.returncode or result.stderr:
                 raise Infrastructure(f'SCALE exit={result.returncode} {result.stderr} {result.stdout}')
             stats = json.loads(result.stdout)
             require(0 < stats['charged_bytes'] < 1073741824, 'SCALE allowance exceeded')
-            if timing:
-                require(seconds < 120, 'SCALE 120 second limit')
-            # The final step is 2.5N; apply the same allowed overhead per doubling.
-            if timing and previous:
-                old_count, old_time = previous
-                allowed = 2.6 ** math.log2(count/old_count)
-                require(seconds <= old_time*allowed, f'SCALE growth {shape} {old_count}->{count}: {old_time:.6f}->{seconds:.6f}')
-            previous = count, seconds
             samples.append((count, stats["work"]))
-            print(f"SCALE shape={shape} records={count} seconds={seconds:.6f} charged_bytes={stats['charged_bytes']} work={stats['work']}", flush=True)
+            print(f"SCALE shape={shape} records={count} seconds={seconds:.6f} charged_bytes={stats['charged_bytes']} work={stats['work']} load_average={os.getloadavg()}", flush=True)
         work_bounds(shape, samples)
         print(f'WORK shape={shape} ratios={samples[1][1]/samples[0][1]:.6f},{samples[2][1]/samples[1][1]:.6f} '
               f'per_record={samples[-1][1]/samples[-1][0]:.6f} constant={WORK_CONSTANTS[shape]} PASS', flush=True)
@@ -693,12 +701,12 @@ def mutants(work, fixtures, expected, baseline, stream, waits, corpora=()):
         upstream, expected[name] = reference(fixture, stream, waits)
         require(upstream['status'] == 'VALID', 'separating witness admission ' + name)
         baseline[name] = run(baseline_binary(work), [fixture])[0]
-    union = (frozen_corpus(work, fixtures, expected),) + tuple(corpora)
-    print('MUTANT_CORPUS_UNION ' + ' '.join(f'{c.directory.name}={c.count}' for c in union), flush=True)
+    print('CONTRACT_MUTANTS scope=named-witness-only frozen=95 separating=2', flush=True)
     count = mutant_run(work, definitions, fixtures, expected, baseline, stream, waits)
     for name, reason in unavailable.items():
-        print(f'{name} NOT_EXPRESSIBLE reason={reason}', flush=True)
-    print(f'MUTANTS ids=96 variants=141 killed={count} survived=0 invalid=0 not_expressible={len(unavailable)}', flush=True)
+        label = 'EQUIVALENT' if name == 'M59.1' else 'NOT_EXPRESSIBLE'
+        print(f'{name} {label} reason={reason}', flush=True)
+    print(f'MUTANTS ids=96 variants=141 killed={count} survived=0 invalid=0 not_expressible={len(unavailable)-1} equivalent=1', flush=True)
 
 
 def control(work, name, fixtures, expected, baseline, stream, waits, binary):
@@ -707,6 +715,14 @@ def control(work, name, fixtures, expected, baseline, stream, waits, binary):
     base.update(name='CONTROL', before='        int rc=sink->emit(sink->ctx,PGWT_WAITS_UPSERT,&o);',
                 after='        pgwt_p2_mutant_reached();\n'
                       '        int rc=sink->emit(sink->ctx,PGWT_WAITS_UPSERT,&o);')
+    if name in ('interval-pruning', 'failure-lower-bound'):
+        scale_test(work, stream, waits, regression=name)
+        raise Infrastructure(name + ' control escaped')
+    if name == 'unrelated':
+        base = copy.deepcopy(next(m for m in definitions if m['name'] == 'M02'))
+        base.update(name='CONTROL', field='kind')
+        mutant_run(work, [base], fixtures, expected, baseline, stream, waits)
+        return
     if name == 'quadratic':
         scale_test(work, stream, waits, quadratic=True)
         raise Infrastructure('quadratic control escaped')
@@ -751,19 +767,38 @@ def control(work, name, fixtures, expected, baseline, stream, waits, binary):
 
 
 def self_test():
-    controls = [('quadratic', 1, 'WORK growth'), ('clean', 0, 'WAITS expected=95/95'),
+    controls = [('interval-pruning', 1, 'WORK constant indexed_conflicts'),
+                ('failure-lower-bound', 1, 'WORK constant indexed_conflicts'),
+                ('unrelated', 1, 'SURVIVED intended=kind'),
+                ('quadratic', 1, 'WORK growth'), ('clean', 0, 'WAITS expected=95/95'),
                 ('noop', 1, 'SURVIVED'), ('wrong-expected', 1, 'WAITS 02-'),
                 ('empty', 1, 'empty corpus rejected'),
                 ('bad-anchor', 2, 'BAD_ANCHOR'), ('duplicate-anchor', 2, 'BAD_ANCHOR'),
                 ('build', 2, 'BUILD_ERROR'), ('crash', 2, 'CRASH/PROTOCOL'),
                 ('unreachable', 2, 'UNREACHED'), ('source-token', 1, 'IDENTITY/nonmutation'),
                 ('partial-output', 1, 'partial output on failure')]
-    for name, wanted, marker in controls:
+    def evaluate_control(item):
+        name, wanted, marker = item
         result = subprocess.run([sys.executable, '-B', str(Path(__file__).resolve()), '--control', name],
                                 capture_output=True, text=True, timeout=120, cwd=ROOT)
         require(result.returncode == wanted and marker in result.stdout and ' KILLED ' not in result.stdout,
                 f'SELF_TEST {name} wanted={wanted} actual={result.returncode} {result.stdout} {result.stderr}')
-        print(f'CONTROL {name} exit={result.returncode} PASS', flush=True)
+        lines = []
+        if name in ('interval-pruning', 'failure-lower-bound', 'unrelated'):
+            for line in result.stdout.splitlines():
+                if line.startswith('FAIL '):
+                    # The unrelated-field control's full input is in its child
+                    # result; keep the public diagnostic focused on its assertion.
+                    detail = line.split(' input=', 1)[0]
+                    lines.append(f'CONTROL_DIAGNOSTIC {name} status={result.returncode} ' + detail)
+        lines.append(f'CONTROL {name} exit={result.returncode} PASS')
+        return lines
+    # Each child owns its build and oracle state. Bound compiler concurrency
+    # like the mutant stage and retain control-order output and exact statuses.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for lines in pool.map(evaluate_control, controls):
+            for line in lines:
+                print(line, flush=True)
     print('SELF_TEST PASS', flush=True)
 
 

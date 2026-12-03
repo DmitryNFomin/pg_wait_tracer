@@ -264,6 +264,20 @@ static int request(const uint64_t *h,unsigned char *bytes,const uint64_t *chunks
         if (take_>h[0]-pos) take_=(size_t)h[0]-pos;
         rc=pgwt_checkpoint_feed(reader,bytes+pos,take_);pos+=take_;
     }
+    /* Scale-only repeated projects reuse the unchanged normalized state.
+     * Inspect every view's public retraction facts without rendering C IDs
+     * N times; the complete final rendering above remains compared in Python. */
+    for (uint64_t project=1;project<h[15] && !rc;++project) {
+        pgwt_checkpoint_view *v=NULL;pgwt_checkpoint_info info;
+        rc=pgwt_checkpoint_snapshot(reader,&v);
+        if (!rc) rc=pgwt_checkpoint_info_get(v,&info);
+        if (!rc) identity &= info.records==record_count && info.attempts==attempt_count &&
+            !info.last_clean.present && !info.split_checked_through.present &&
+            info.first_invalid.present && info.first_invalid.value==1 &&
+            info.witness_record.present && info.witness_record.value==0 &&
+            info.certificate_reason && !strcmp(info.certificate_reason,"LATE_RECORD");
+        if (v) pgwt_checkpoint_view_close(v);
+    }
     if (!rc && held) {
         adapter replay={.memory=config.memory};pgwt_checkpoint_json json={&replay,render_write};
         rc=pgwt_checkpoint_render(held,&json);

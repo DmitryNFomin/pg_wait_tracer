@@ -151,15 +151,18 @@ are hash-pinned and their hashes are printed before any build:
 Use `--checkpoint-reference DIR`. The default is
 `contracts/pure-checkpoint-v1/reference` when present. Without a usable location,
 every run including prefix qualification or its product mutant exits 2 and
-names the missing reference; it never skips this stage. References stay outside
-this checkout until the checkpoint contract lands.
+names the missing reference; it never skips this stage. The checkpoint reference is present in the integrated checkout.
 
 The stage checks 8,192 independently generated histories at seed 202612024,
 with random W and random complete-record cut positions, plus 16 named paired
 feature-removal controls (8,224 cases total). Every preceding record's product
 local mask must match the checkpoint reference's collected local faults and
 its `locally_valid` trust decision. Coverage counts derive from actual mask
-separation after repairing the feature, never generator labels alone. They
+separation after repairing the feature, never generator labels alone. Only
+the 8,192 random cases contribute to these counters; the 16 named pairs are
+checked independently and cannot satisfy random coverage. A self-test replaces
+all random inputs with empty valid prefixes, retains every named pair, and
+requires status 1 from this coverage gate. They
 cover both first-flag polarities inside/outside selection, excluded kind/field/
 reserved-bit faults, complete/cut text and present/absent terminals. Named
 R08_1 through R08_6 cases exercise all six whole-stream/prefix rule differences,
@@ -262,7 +265,7 @@ checkpoint verdict and per-record trust qualification is mandatory in the gate.
 ## Mutants and self-tests
 
 All M01–M191 are expressed and killed: 215 separately built contract variants
-and 13 product variants. No ID is equivalent, unexpressed or not applicable.
+and 15 product variants. No ID is equivalent, unexpressed or not applicable.
 M45 and M161 exercise the logical fixture adapter; M38 exercises the null-session
 refusal interface. All remaining mutations edit the candidate normaliser,
 output adapter or the candidate-only sorter copy as specified.
@@ -277,6 +280,7 @@ output adapter or the candidate-only sorter copy as specified.
 | All other IDs | 1 each | Named frozen witness from MUTANTS.md |
 | P01–P10 | 10 | Original product faults rerun |
 | P11 / P12 / P13 | 1 / 1 / 1 | Missing setting-length comparison / signed-difference uint64 comparator / missing local first flag |
+| P14 / P15 | 1 / 1 | Loaded-block skip fails to advance position / uses loaded instead of loaded minus position |
 
 The original product faults exercise raw-start assignment, a truncated tie,
 omitted ordinal order, duplicate loss at a sorter spill, local-only duplicate
@@ -286,7 +290,7 @@ P13 removes only the new local first-flag check. It is killed through K_PREFIX
 with the W-excluded seq=4/flags=24 exit, whose checkpoint-reference fault set is
 exactly `{FIRST_FLAG}`. M07, M08 and M191 suppress the new local enforcement as
 well as their original canonical guard so their named contract defects remain
-observable. All 215 contract variants and all 13 product variants must die.
+observable. All 215 contract variants and all 15 product variants must die.
 
 Every patch anchor must occur exactly once. A successful build, reached changed
 production statement/expression and intended complete-object difference are
@@ -300,6 +304,27 @@ build failure and crash return 2. Disabled charging and partial publication
 must fail their actual production checks with exit 1. A unique text edit reducing
 `BLOCK_BYTES` from 65,536 to 128 must make the actual descriptor-call scale
 assertion fail with exit 1; this is also a self-test control.
+Independent self-test children run four at a time with ordered output and
+unchanged status/marker assertions, using the same isolation as mutant builds.
+The integration adapter also splits three statements for GCC warning errors;
+its behavior and serialized objects are unchanged. Temporary C mutants
+use the accounting runner's lexical statement-line formatting convention so
+GCC warning errors still compile every intended edit. Strings, comments, macros
+and for-loop headers are preserved; no warning is suppressed.
+
+## Loaded-block skip cases
+
+Six named cases compare complete objects with the unmodified stream reference
+at buffers/fan-ins 224/2, 4096/3 and 8 MiB/16. The first has a regressing
+three-record lifetime, five ordinary ten-record lifetimes, a regressing
+ten-record lifetime with a nonadjacent duplicate, and 400 ordinary one-record
+lifetimes: 463 entries (48,152 bytes), all within one records block. Variations
+change the gaps and trailing population. Two larger cases skip beyond the
+remaining bytes of a partially consumed 64-KiB block. P14 omits position
+advancement; P15 compares skip with `loaded` rather than `loaded-position`.
+Both must build, reach the edit, and change the reference's SEQUENCE_DUPLICATE
+verdict. Self-test controls also run these edits through the gated named corpus
+and require status 1 at the intended complete-object assertion.
 
 ## Scale and resource checks
 
@@ -740,3 +765,15 @@ $ git diff --check
 Round cost: one implementation round, approximately 21 minutes including reading,
 implementation and evidence; no gate-box hours. Token cost is unmeasured. The wrapper owns the
 commit; `.codex-commit-msg` contains the requested subject and a short body.
+
+
+## Integration scheduling
+
+The default full command retains every existing check. Its scale-only and
+self-test commands run in separate subprocess arms alongside the semantic,
+mutation and fault checks. Each arm has its own build, reference state and
+scratch, inherits CC/CFLAGS, and must return success; output is printed in
+fixed arm order. Explicit long qualification keeps its original sequential
+orchestration. The registered step also runs the standalone self-test.
+Temporary C mutants remove indentation only outside protected tokens,
+avoiding GCC misleading-indentation errors after statement splitting.
