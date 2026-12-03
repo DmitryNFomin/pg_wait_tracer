@@ -1,0 +1,21 @@
+{
+  "id":"53-member-bounds",
+  "description":"An array-member address and indexed stores with different index definitions.",
+  "functions":[{"name":"f","ranges":[["1000","101b"]]}],
+  "entries":["1000"],
+  "instructions":[["1000","488b05f91f0000","movq","0x1ff9(%rip),%rax"],["1007","c70000000000","movl","$0,(%rax)"],["100d","b901000000","movl","$1,%ecx"],["1012","c7048f00000000","movl","$0,(%rdi,%rcx,4)"],["1019","90","nop",""],["101a","c3","ret",""]],
+  "transfers":[],
+  "requested_checks":["census"],
+  "census_input":{
+    "schema":1,"scope":{"ranges":[["1000","101b"]],"entries":["1000"]},
+    "types":[{"id":"PGPROC","size":32,"members":[{"id":"slots","offset":0,"size":8,"kind":"array"},{"id":"link","offset":8,"size":8,"kind":"aggregate"},{"id":"wait_event_info","offset":16,"size":4,"kind":"scalar"}]}],
+    "objects":[{"id":"proc","type":"PGPROC","base":["const",20480],"size":32,"storage":"shared"}],
+    "seeds":[{"pc":"1000","expr":["reg","rdi"],"object":"proc.slots","kind":"typed_member","source":null}],
+    "frames":[],"locations":[],"transfers":[],"extents":[],"lifecycle":[],"reconciliation":[]
+  },
+  "variants":[
+    {"name":"index-const-1","changes":{}},
+    {"name":"index-entry-register","changes":{"instructions":[["1000","488b05f91f0000","movq","0x1ff9(%rip),%rax"],["1007","c70000000000","movl","$0,(%rax)"],["100d","c7048f00000000","movl","$0,(%rdi,%rcx,4)"],["1014","90","nop",""],["1015","c3","ret",""]],"functions.0.ranges":[["1000","1016"]],"census_input.scope.ranges":[["1000","1016"]]}},
+    {"name":"index-const-4","changes":{"instructions.100d":["100d","b904000000","movl","$4,%ecx"]}}
+  ]
+}

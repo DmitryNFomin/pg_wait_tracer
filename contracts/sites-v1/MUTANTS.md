@@ -104,6 +104,28 @@ Compare complete normalized evaluation objects in T1, including their evaluation
 | M94 | Let incomplete backing hide a known incompatible code delta and return image-only or unproven instead of unrepresentable. | Scenario 45 `pie-nonzero-delta` and `fixed-zero-delta`, including both applicable mapping blockers. |
 | M95 | Treat seven file-backed initializer bytes as eight, or use synthetic/default bytes to extend the file extent. | Scenario 45 `initializer-unbacked` initializer evidence, pointer offset and file-range blocker assertions. |
 | M96 | Ignore or misparse an accepted address-object symbol, treat its explicit address as the inherited default, or restore the default after explicit null. | Scenario 46 string/object equivalence, object-address conflict, candidate precedence and null-removal assertions. |
+| M97 | Drop, duplicate or exchange a population identity while preserving totals. | Exact population identity-set and partition comparison. |
+| M98 | Omit an A1 member or its premise ledger entry, or relabel it proven unrelated without evidence. | Population class, exact A1 site set, count and assumption-sidecar comparison. |
+| M99 | Seed an address from an arbitrary integer, retain overwritten provenance or propagate a fact outside its justified range. | Root propagation, kill and PC-range assertions. |
+| M100 | Lose an established root through a cast, followed spill/reload or location, suppress an unknown-call escape, or omit a stored-root dependency. | Root/effect/escape obligations and full-evidence ROOT_COPIES_STORED identity-set assertions in their applicable tiers. |
+| M101 | Lose an interior offset or array-element stride. | Complete object-relative destination-range and overlap comparison. |
+| M102 | Invent an index bound, apply A2 to a whole-object writer or report an unapplied A2 as falsified for a known index. | Member eligibility, actual byte-range, premise-site-set and blocker assertions. |
+| M103 | Treat one loop/string iteration as the full effect or accept an unestablished count, stride, direction or wraparound bound. | Full-extent and unresolved-extent assertions. |
+| M104 | Omit a bulk effect, duplicate its PLT identity, use transfer encoding length as write width or invent a supported bulk recording recipe. | Transfer population, complete extent, primary refusal and sidecar assertions. |
+| M105 | Exclude a writer by function name alone or accept a declaration without its resolving source citation or independent machine extent. | Lifecycle admissibility, primary membership and applied-A3 assertions. |
+| M106 | Classify a pointer helper from its name or one caller while ignoring another caller. | Assignment identity, assigned-address role and caller-reconciliation assertions. |
+| M107 | Cross a census-mode assumed or declaration-dependent data write, or carry a preceding probe on a bulk writer. | Ordered placement and immediate-next/carrier restriction assertions. |
+| M108 | Describe the static executable census as enumerating instructions inside libraries, extensions or generated code. | Production scope-report assertion against the contract's executable/effect boundary; runtime unmapped-hit alternatives belong to the watchpoint unit. |
+| M111 | Omit startup/linker-stub effects or silently close an undecoded code interval. | Whole-domain population and exact code-obligation assertions. |
+| M112 | Omit census when requested, or emit census or census:null when it is unrequested. | Exact evaluation-object key-set assertion. |
+| M113 | Emit or suppress an unknown-origin primary refusal under the wrong assessment mode. | Scoped-r4 versus requested-census row, sidecar and blocker assertions. |
+| M114 | Omit an external transfer or indirect CALL from D because its data-write effect is unknown or summarized as none. | Transfer population identity and disposition assertions. |
+| M115 | Omit a modeled bulk tail JMP or count its dispatch twice. | Originating transfer identity, bulk effect and partition assertions. |
+| M117 | Discharge an entry expression without an evaluable entry-covering record, omit a residual absence or treat source-linked unresolved accesses as recovered locations. | Exact absent/reconciled sets and location/root obligations. |
+| M118 | Infer a frame proof from RBP alone or from an indexed access without a bound. | Frame site-set, population disposition and placement assertions. |
+| M120 | Emit WAIT_EFFECTS_UNPROVEN instead of BULK_WRITE_EFFECT for a recognized memory-operation transfer, or omit WAIT_EFFECTS_UNPROVEN for an unsummarized census transfer. | Exact call-reason sidecar comparison. |
+
+M109, M110, M116 and M119 have no retained static alternative and are moved entirely to later:watchpoint: respectively, invalid watchpoint pass despite unmatched hits/missing controls/loss/gaps/known-site-only discovery; successful skipping of unavailable registers; acceptance of an unexercised A3 writer; and ambiguous REP/tail attribution or guessed pointer state. The unmapped-hit alternative of M108 also moves there; its static scope-report alternative remains above. Exercise each alternative independently. None is marked passing by static T1. Full-evidence/reporting alternatives of M100 and M108 belong to production checks, not invented fields in the synthetic comparison object.
 
 For M48–M51 and M62, the later table checker derives valid fragments from independently frozen T1 answers, then applies the specified single corruption or serialization defect. It must not derive correct rows from product output. Capacity cases repeat independent synthetic identities; duplicate-identity cases deliberately reuse one.
 
@@ -115,4 +137,4 @@ M52 and M53 have later-tier obligations. M59 and migration portions of M39 and M
 
 M73–M96 are new r4 obligations. Their scenario references identify intended distinguishing inputs, not executed or passing tests. M74 must leave the evidence list superficially correct while changing the local-word proof result, so evidence-list comparison alone cannot satisfy it.
 
-The settled r4 rules are mandatory. A further ambiguity requires contract clarification and new independent answers before testing the affected behavior; product output cannot select the reading.
+The settled r5 rules are mandatory. A further ambiguity requires contract clarification and new independent answers before testing the affected behavior; product output cannot select the reading.

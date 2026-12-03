@@ -1,0 +1,25 @@
+{
+  "id":"50-bulk-extents",
+  "description":"Counted scalar loops and string stores with direction and count inputs.",
+  "functions":[{"name":"f","ranges":[["1000","100b"]]}],
+  "entries":["1000"],
+  "instructions":[["1000","31c0","xorl","%eax,%eax"],["1002","b908000000","movl","$8,%ecx"],["1007","fc","cld",""],["1008","f3ab","rep stosl","%eax,%es:(%rdi)"],["100a","c3","ret",""]],
+  "transfers":[],
+  "requested_checks":["census"],
+  "census_input":{
+    "schema":1,"scope":{"ranges":[["1000","100b"]],"entries":["1000"]},
+    "types":[{"id":"PGPROC","size":32,"members":[{"id":"slots","offset":0,"size":8,"kind":"array"},{"id":"link","offset":8,"size":8,"kind":"aggregate"},{"id":"wait_event_info","offset":16,"size":4,"kind":"scalar"}]}],
+    "objects":[{"id":"proc","type":"PGPROC","base":["const",20480],"size":32,"storage":"shared"}],
+    "seeds":[{"pc":"1000","expr":["reg","rdi"],"object":"proc","kind":"typed_variable","source":null}],
+    "frames":[],"locations":[],"transfers":[],
+    "extents":[{"site":"1008","destination":["object","proc"],"width":4,"count":["const",8],"stride":4,"witness_sites":["1002","1007","1008"]}],
+    "lifecycle":[],"reconciliation":[]
+  },
+  "variants":[
+    {"name":"inline-loop","changes":{"instructions":[["1000","b908000000","movl","$8,%ecx"],["1005","31c0","xorl","%eax,%eax"],["1007","8907","movl","%eax,(%rdi)"],["1009","4883c704","addq","$4,%rdi"],["100d","ffc9","decl","%ecx"],["100f","75f6","jne","1007"],["1011","c3","ret",""]],"functions.0.ranges":[["1000","1012"]],"census_input.scope.ranges":[["1000","1012"]],"transfers":[["100f","1007"]],"census_input.extents":[{"site":"1007","destination":["object","proc"],"width":4,"count":["const",8],"stride":4,"witness_sites":["1000","1007","1009","100d","100f"]}]}},
+    {"name":"forward-rep","changes":{}},
+    {"name":"backward-rep","changes":{"instructions":[["1000","4883c71c","addq","$28,%rdi"],["1004","31c0","xorl","%eax,%eax"],["1006","b908000000","movl","$8,%ecx"],["100b","fd","std",""],["100c","f3ab","rep stosl","%eax,%es:(%rdi)"],["100e","fc","cld",""],["100f","c3","ret",""]],"functions.0.ranges":[["1000","1010"]],"census_input.scope.ranges":[["1000","1010"]],"census_input.extents":[{"site":"100c","destination":["add",["object","proc"],["const",28]],"width":4,"count":["const",8],"stride":-4,"witness_sites":["1000","1006","100b","100c"]}]}},
+    {"name":"rep-without-count-load","changes":{"instructions":[["1000","31c0","xorl","%eax,%eax"],["1002","fc","cld",""],["1003","f3ab","rep stosl","%eax,%es:(%rdi)"],["1005","c3","ret",""]],"functions.0.ranges":[["1000","1006"]],"census_input.scope.ranges":[["1000","1006"]],"census_input.extents":[{"site":"1003","destination":["object","proc"],"width":4,"count":null,"stride":4,"witness_sites":["1002","1003"]}]}},
+    {"name":"loop-without-count-load","changes":{"instructions":[["1000","31c0","xorl","%eax,%eax"],["1002","8907","movl","%eax,(%rdi)"],["1004","4883c704","addq","$4,%rdi"],["1008","ffc9","decl","%ecx"],["100a","75f6","jne","1002"],["100c","c3","ret",""]],"functions.0.ranges":[["1000","100d"]],"census_input.scope.ranges":[["1000","100d"]],"transfers":[["100a","1002"]],"census_input.extents":[{"site":"1002","destination":["object","proc"],"width":4,"count":null,"stride":4,"witness_sites":["1002","1004","1008","100a"]}]}}
+  ]
+}

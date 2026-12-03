@@ -1,16 +1,18 @@
 # sites-v1 — site inventory and table contract
 
-Status: proposed contract increment C0, revision r4. No expected answers or qualification results accompany this bundle. Refs #1007.
+Status: proposed contract increment C0, revision r5. Revision-r4 answers alone do not certify the revised census or runtime qualification. Refs #1007.
 
-This contract defines facts U2 must discover and rules U3 must verify. Route selection, placement implementation, table emission, and product code are outside C0. Independent answer-writers receive only this file, `scenarios/`, and `TASK.md`.
+This contract defines facts U2 must discover and rules U3 must verify. Route selection, placement implementation, table emission and product code are outside C0. Independent answer-writers receive exactly the isolated packet listed in oracle-v1/TASK-r5.md; CONTRACT.md and PREMISES-r5.md supply its normative rules.
 
-The immediate-next-instruction fallback remains available. The stricter K16/F census is not the placement specification. Revision r4 settles missing-image defaults, initializer interpretation, code-mapping scope, storage conflicts, load derivation, and explicit local-word symbol shapes. The independent answer round must be repeated against r4.
+The immediate-next-instruction fallback remains available. The stricter K16/F census is not the placement specification. Revision r5 defines typed writer identities, exhaustive counted dispositions, bulk-transfer effects and independent runtime corroboration. Complete the limited independent answer round specified by this revision before tool implementation.
 
 ## 1. Domain and site definitions
 
 ### 1.1 Identity and population
 
 The domain is an identified little-endian x86-64 PostgreSQL executable. A physical site is one machine instruction, identified by `(executable build-id, ELF virtual address)`, with its decoded length and exact bytes.
+
+A writer site is a data-writing instruction or an executable CALL or tail JMP representing a summarized write effect. Preserve its executable build-id, transfer VA, exact bytes and decoded length, separately from destination, write extent and callee evidence. Static coverage concerns the identified executable and modeled transfer effects; it does not enumerate instructions inside libc, extensions or generated code.
 
 A site address is not a probe address, a file offset, or a relocated runtime address.
 
@@ -24,7 +26,7 @@ The inventory includes:
 - Suspected members whose destination, value, decoding, or support cannot be established.
 - Direct writers that are inventory members under §1.7.
 
-Separately reported: every write of any width whose bytes overlap the underlying wait word without going through the pointer. Section 1.7 determines which also receives a primary inventory row.
+Separately report overlapping scalar, vector, atomic, loop, repeated and summarized-transfer writes reached through §1.8’s roots; §1.7 decides primary-row membership.
 
 The inventory is static. A store that has not executed in a test remains a site. A candidate writer that one analysis reports and another drops is explained or kept as refused.
 
@@ -152,19 +154,61 @@ A refused site retains its address, known role or candidate class, reason code, 
 
 A required refused site blocks qualification. Unknown function boundaries, missing source relationships, unresolved writers, conflicting decoding, unsupported extraction, and contradictory identity cannot become successful empty inventories.
 
-A known unrelated memory instruction may be excluded with a sidecar explanation. An unresolved possible writer must remain visible.
+Every decoded write receives a disposition. Proven disjointness, exclusion under a printed premise, and unresolved rooted effects are distinct. Missing root provenance does not permit omission.
 
 ### 1.7 Direct writers
 
-A direct writer proven to run only while the pointer designates another word is listed in the sidecar and has no row. Apply this exclusion before testing wait-store width or placement support.
+An overlapping direct writer whose destination is established to be undesignated throughout its effect, by machine evidence or an admissible declared lifecycle premise under §1.8, is OTHER_WORD_ONLY and sidecar-only. Record which basis applies; apply this exclusion before width or instruction support checks.
 
-Any other direct writer is an inventory member. If its relation to the pointer is unproven, use `R <site> direct-word DIRECT_WRITER_UNPROVEN`. Otherwise a supported four-byte immediate or register store receives the role its value gives and follows §2; an unsupported width receives `R <site> direct-word UNSUPPORTED_WAIT_WIDTH`.
+Other direct candidates are required inventory members. After decoding conflicts are assessed, a direct-word candidate with unestablished rooted overlap receives only `DIRECT_OVERLAP_UNPROVEN`, and one with established overlap but unestablished designation receives only `DIRECT_WRITER_UNPROVEN`; either has role `UNRESOLVED` and source determined by its operand, with `NOT_APPLICABLE` for string and bulk writers. Width, instruction and value refusals become applicable only after overlap and designation are established. Then scalar writers follow the ordinary support/value rules, while a REP string writer or summarized bulk CALL/tail JMP receives `UNSUPPORTED_WAIT_INSTRUCTION`. A transfer's encoding length is never its write width. An unknown transfer with rooted parameters but no established write destination follows §7.4's effect/escape rule and receives no primary row solely for that transfer.
 
 Supported-width direct writers remain subject to instruction, value, placement, binding, and refusal rules. An unknown value is not exempt from §1.2, and a register source is not an on-store extraction capability.
 
 Enumerate overlapping writes by their entire byte range, not only an exact destination offset or four-byte width. Preserve the instruction, overlap, pointer/lifecycle relationship, and reason for including or excluding its primary row.
 
-The located `pgstat_report_activity` write writes the word the pointer designates and is an inventory member. The located `InitProcess` initialization write overlaps the shared word before pointer installation, while the pointer still designates the local word; list it in the sidecar without a row.
+Establish the union of destination bytes over every loop/string iteration, including count, stride, direction and wraparound. For bulk transfers establish destination and length at the boundary, resolve operation and PLT/wrapper relationships, and account for all effects. Unknown rooted extent or an unfollowed escape remains blocking.
+
+The located pgstat_report_activity writer targets the designated word and is an inventory member. The located InitProcess initialization writer has the declared premise that pointer and recorder still designate the local word; it is sidecar-only before width checks. Census mode records this declaration under §1.8 and requires machine overlap evidence and later runtime exercise; it does not demand an additional whole-program proof.
+
+### 1.8 Typed census and counted premises
+
+R1 is the eight-byte my_wait_event_info variable and its address-taking uses. R2 comprises values loaded from R1 and independently established local/shared wait-word objects. R3 comprises typed PGPROC objects/bases from matching variable and parameter locations, aggregate members, MyProc/allProcs seeds, allocation relationships and array arithmetic using matching sizes and offsets.
+
+Use an independent may-analysis over every executable region, including startup, cold fragments and linker stubs, without helper-range or first-enumerator filtering. Preserve roots and offsets through copies, casts, followed spills/reloads, joins, aggregate loads, analyzed calls and returns. An arbitrary integer constant is not an address seed; require independently established address use/storage. Overwrites kill obsolete facts; losing equality must not erase a still-possible rooted alias. Non-stack storage of a rooted pointer follows the explicit ROOT_COPIES_STORED boundary below; this boundary never permits discarding an already established root at a later access.
+
+After the required seed/location search, an address has root provenance iff may-analysis reaches it from R1–R3. Unless a disjointness proof applies, an address with no root fact—including an argument, call result or heap load of unseen origin—is ASSUMED_UNTYPED. A known root with unestablished offset, extent or lifecycle is UNRESOLVED. A rooted value passed to an unknown or unsummarized transfer creates one `escape:<site>` obligation as well as its effect obligation. A rooted value stored to non-stack memory other than the pointer variable creates no escape obligation merely because it was stored: classify that store by its own destination, retain its identity and copied-root evidence in the full sidecar, and print `ROOT_COPIES_STORED n=<count>` with its exact unique site set as an A1 dependency. Follow recoverable reloads; a later reload through an untyped path that cannot be linked back to a root is covered only by A1, whose first clause assumes that such a path never writes the protected bytes. An observed contrary write falsifies A1 and withdraws completeness. Unsupported propagation of an already known root remains blocking.
+
+For an otherwise unrooted write whose entire destination is a fixed address range, synthetic disjointness is established iff every supplied object's base resolves to a fixed address and the complete range misses P, the local word and every supplied object; otherwise it is ASSUMED_UNTYPED. The synthetic object list is complete. In production, a fixed-range proof must place the whole range in the executable's own data storage and prove it disjoint from P, the local word and any identified static PGPROC storage; a numeric address alone supplies no such proof.
+
+D contains unique executable instruction identities with explicit data writes, implicit string-data writes, summarized write effects, every direct transfer to external code, and every indirect call. Resolve PLT dispatch when identifying external transfers. Include each instruction once regardless of operands, iterations, targets or discovery paths; a PLT relationship must not duplicate the originating site. Unmodeled transfer effects are UNRESOLVED when rooted, otherwise ASSUMED_UNTYPED. Proven effect summaries may establish disjointness.
+
+PUSH/CALL stack effects appear once in implicit_stack_sites and frame.sites and do not themselves create D members; an external direct transfer or indirect CALL nevertheless belongs to D once for its separately enumerated transfer effect, even when a `none` summary makes that effect PROVEN_UNRELATED. An internal direct CALL with no independently summarized write effect contributes only its stack site, while writes in its listed callee are counted at their own instructions. An indirect JMP used only as dispatch by listed transfers, with resolved supplied targets and no address in `entries`, is not another population member; a separately entered dispatch means its instruction address is in `entries` and its external effect is counted there. Preserve code obligations for undecoded regions and unfollowed possible external transfers.
+
+Each D member has exactly one class: POINTER_WRITE, WAIT_POINTER_WRITE, ACTIVE_WORD, OTHER_WORD_ONLY, PROVEN_UNRELATED, ASSUMED_IN_BOUNDS, ASSUMED_UNTYPED or UNRESOLVED. These respectively identify R1 writes, R2 writes, designated direct-word writes, lifecycle-excluded direct-word writes, disjoint writes, A2 exclusions, A1 exclusions and unresolved effects. Account for all effects before classification; incompatible relevant destinations or an unexplained additional effect make the instruction UNRESOLVED. Require exact identity-set equality and `|D| = sum(class_counts)`.
+
+A1_NO_STRAY_OR_TYPE_PUNNED_WRITE: Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1–R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes.
+
+Apply A1 only after required root search, explicit residual-location accounting and escape analysis. Print exact text, count and affected-site set, including zero. A demonstrated forbidden overlap falsifies A1; missing analysis of a known root is an obligation, not an A1 exclusion.
+
+A2_MEMBER_ARRAY_BOUNDS: Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound. ASSUMED_IN_BOUNDS requires that entire member to miss the wait word. Unknown member identity and whole-object writes are ineligible. An access whose index machine evidence establishes is classified by its actual byte range, applies no A2 and raises no ASSUMPTION_FALSIFIED merely for exceeding the member; contradiction of an actually applied A2 premise does raise that blocker.
+
+FRAME_STACK: Assume RSP designates the current thread’s stack, disjoint from the pointer variable and wait-word storage. Under this printed premise, stores at established constant offsets within the function’s own frame and the stack effects of PUSH/CALL are PROVEN_UNRELATED and are not placement barriers. RBP requires a demonstrated frame relationship; indexed or unestablished frame extents do not receive this rule. Print the frame-site count/set separately, including separately enumerated implicit stack sites.
+
+A3_DECLARED_LIFECYCLE, instantiated separately per site: During this writer's entire effect, no live backend's wait-event pointer and no recorder designate any wait word in its destination range. Each declaration identifies the build/site, object/allocation, lifecycle phase and matching source citation. The tool must prove destination identity and full extent independently. Print each instantiated declaration as its own counted line and retain its machine witnesses. A fresh qualification run must exercise every applied machine writer on an independently watched affected word while the observed live-pointer streams designate other words; an eligible minor build may instead meet this prerequisite through the declaration-bearing W mapping in its §3.4 reuse certificate.
+
+Maintain reviewed lifecycle declarations in a versioned declarations file keyed by qualified source function, declared object/allocation and lifecycle phase, with normalized token hashes of the declared write statement, its ordering anchor statement when one is named, and its citation anchor; neither machine addresses nor a function-body hash is a declaration key. PREMISES-r5.md defines the closed record and token normalization.
+
+For each build, automatically match those declarations to the prepared matching source and then, through matching debug locations and source-instance relationships, to every corresponding machine writer, generating build-specific sites and exact source citations while independently proving destination identity and full write extent.
+
+Versioned source-keyed reconciliation records for residual absent locations live in the same declarations file, keyed by qualified source function and variable name and matched automatically to each build's matching source, debug records and machine accesses. Generate build-specific Reconciliation records and retain their matching evidence; an unmatched or ambiguous residual refuses completion instead of requesting routine per-build annotation.
+
+Names, zero pid values and address order alone establish no lifecycle exclusion. A declaration without its source citation or machine extent is inadmissible; contradiction falsifies it. A1/A2 cannot exclude known whole-object overlaps. Admissible A3 permits static completion under declared premises while runtime corroboration remains pending; qualification requires either the fresh-run exercise or the eligible reuse certificate specified in §3.4.
+
+Relative to the last qualified build of the same PostgreSQL major and distributor, a missing or ambiguous declaration/reconciliation match, changed declared statement or anchor, changed set of source functions containing pointer assignments, newly discovered whole-object writer or newly discovered typed overlap causes a nonzero automated refusal naming the affected identities and evidence. Other edits to a declaring function are logged and do not refuse. Human maintenance is required only after a named refusal or failed required check; source-line movement, new inlined instances of an unchanged wait-pointer operation and changed counts of assumed/frame/unrelated writes are not refusal triggers.
+
+Print every premise and its exact affected identities, including zero counts; separately count root, location, escape, code and effect obligations. `complete_under_model=true` requires an exact partition and no unresolved static census obligation. Complete classification also requires source, pointer-role, latch, route and reconciliation closure. Runtime qualification is separate.
+
+Every build runs the complete static census, classification, source reconciliation, declaration matching, premise counting and writer-set comparison automatically inside the existing less-than-24-hour package-to-table job, without a routine human approval or annotation step.
 
 ## 2. Placement rule
 
@@ -199,12 +243,14 @@ Every instruction after the store through the candidate, inclusive, must lack an
 Stop before crossing:
 
 - A call, branch, return, trap, or other control-transfer boundary.
-- Another inventory member: a wait-word store, a pointer-variable assignment, or a write whose destination is not proven unrelated. A memory write proven unrelated is crossed.
+- An inventory write or unresolved relevant write is a barrier. In census mode, A1/A2 data-write exclusions and declaration-dependent lifecycle exclusions also remain barriers. Proven-disjoint writes, FRAME_STACK writes and machine-proven OTHER_WORD_ONLY writes may be crossed. Bulk-writer CALLs/tail JMPs are always barriers and cannot carry a preceding probe. Implicit CALL stack traffic alone is not a barrier.
 - A function-fragment boundary.
 - A gap or undecoded instruction.
 - An independent entry.
 
 An eligible terminating direct call or branch can itself carry the probe. Do not continue beyond it.
+
+The terminating-transfer carrier permission excludes modeled bulk writers and census-mode assumed/unresolved write effects, even when encoded by e8/e9/eb or excluded under A3. This also applies to immediate-next and pointer-continuation selection. Ordinary scoped r4 calls retain their existing carrier behavior.
 
 A target inside an instruction is a decoding conflict, not a harmless block boundary. Refuse qualification of the affected decoding region. Preserve conditional facts from the supplied decode without certifying that decode.
 
@@ -214,7 +260,7 @@ An unresolved indirect jump, or a jump table whose full extent and index bound a
 
 If no eligible emulated instruction exists, consider only the instruction whose address equals `store_address + decoded_store_length`.
 
-It need not be emulated. It must be decoded in the same block, have no independent entry, and not itself be an inventory-write barrier; a proven-unrelated memory write is eligible. The unresolved-function restriction still applies. It may be a return, indirect call or indirect jump. It may not be a trap (`ud2`, `int3`, `hlt`, `int`); then the choice is on-store.
+It need not be emulated. It must be decoded in the same block, have no independent entry and pass §2.1’s write-barrier/carrier rules; a proven-disjoint memory write remains eligible. The unresolved-function restriction still applies. It may be a return, indirect call or indirect jump. It may not be a trap (`ud2`, `int3`, `hlt`, `int`); then the choice is on-store.
 
 Do not search for a different non-emulated instruction. Do not let a later target retroactively invalidate a safe immediate successor that precedes that target.
 
@@ -253,7 +299,13 @@ New qualification requires:
 - Supported table fields and bindings.
 - Resolution of relevant direct-writer obligations.
 
+Qualification additionally requires the complete typed census and premise ledger, pinned matching source evidence, and independent hardware write-watchpoint corroboration under §3.4. Require a fresh run for each newly qualified PostgreSQL major and kernel identity, and thereafter when the writer set changes or equivalence to the exercised set cannot be established; an eligible minor build may instead use the §3.4 reuse certificate.
+
 A missing DIE is an obligation to explain with independent source, line, and machine evidence, not automatically proof of a missing store or permission to ignore one. Proximity alone is not a mapping.
+
+Evaluate PC-scoped DWARF locations with location/value semantics, including register-relative offsets, frame-base/CFA, dereferences, arithmetic, entry values and pieces. Discharge an entry-value range iff the same variable has an evaluable location covering function entry; propagate that entry value rather than substituting the current register. DW_AT_const_value needs no location. NULL supplies no nonnull root.
+
+Print `R3_LOCATION_ABSENT n=<count>` with exact DIE/range identities for residual absent/unrecoverable locations. Reconcile each against matching source and machine accesses; explained residual absence remains visible as an A1 dependency, while unexplained relevant access or unsupported known-root propagation blocks completion.
 
 An already qualified, exactly identified table may be used on a customer host without debug data or a disassembler. An unknown build-id or mismatched table must be refused.
 
@@ -344,7 +396,41 @@ The full qualification sidecar contains:
 - The `copy_file` tail-dispatch evidence required by §4.4.
 - Static qualification separately from executed-site evidence.
 
+The full sidecar contains the partition, premises, residual locations, object/range witnesses and raw runtime artifacts. Static analysis binds executable/debug/source hashes and analysis revision; final qualification also binds the exact table SHA-256.
+
+Only after the applicable static and runtime prerequisites pass, print: “This inventory is complete through the wait-event pointer and tracked PGPROC accesses in the identified postgres executable, conditional on the printed no-stray/type-punning premise covering N further writes, member-bounds premise covering B writes, frame premise covering F sites and lifecycle declarations covering L sites. A1 additionally depends on C stored-root-copy sites and R reconciled residual locations. Loaded-library instructions are not statically enumerated; runtime corroboration covers exercised paths or the explicitly identified source/effect equivalence classes of a reuse certificate.” Substitute measured counts and identify which runtime basis applies.
+
 A report with unresolved required obligations cannot authorize attachment. This contract does not prescribe the full production sidecar serialization. Section 7 defines the mandatory comparison projection for synthetic hand answers; the surrounding hand derivation preserves detailed witnesses.
+
+### 3.4 Independent watchpoint corroboration and reuse
+
+Require a fresh independent watchpoint run for each newly qualified PostgreSQL major and kernel identity, and thereafter whenever W changes or its equivalence to the exercised W cannot be established. In each fresh run, independently watch the local four-byte wait word and selected shared PGPROC words through startup, installation, waits, reset and teardown. Include prepared-transaction slots and newly allocated startup slots, and every process able to write them. Exercise backend creation/exit, ordinary waits, PREPARE/completion and the track_activities activity clear. Eligible minor builds use the certificate below instead of another full run.
+
+A qualification kernel identity is the distributor kernel release line plus the versioned breakpoint collection/interpretation mechanism. Preserve the exact kernel build-id, image hash and configuration hash as run evidence. An errata kernel within the same release line requires only automated register-smoke, same-value and inheritance controls on that kernel; failure invalidates reuse. A changed release line or mechanism requires a fresh full run. A PostgreSQL minor update on an unchanged kernel/mechanism requires no kernel controls merely because PostgreSQL changed.
+
+W is the set of tuples `(class, abstract_origin, outer_function, object_range, effect, declaration)` for POINTER_WRITE, WAIT_POINTER_WRITE, ACTIVE_WORD and OTHER_WORD_ONLY population members and modeled bulk transfers with a rooted destination that are not proven unrelated. `abstract_origin` is the qualified source function owning the source operation before inlining; `outer_function` is null for WAIT_POINTER_WRITE and otherwise the qualified outermost containing source function. `object_range` is the source object/allocation or containing type/member identity and its byte range; `effect` contains the scalar width or normalized full iteration/transfer extent and operation; `declaration` is its declaration id or null. Equal tuples collapse as a set. Two statically complete builds of the same major and distributor are writer-equivalent iff their W sets are equal and all referenced declarations/reconciliation records still match. Assumed, frame, root-copy and proven-unrelated site sets are printed but are not W components. Addresses, registers, machine multiplicity, build-id and line numbers do not participate. Missing source identity or an unnormalizable relevant effect makes equivalence unestablished, never guessed.
+
+A minor-release build with writer equivalence, valid declaration/reconciliation matches and unchanged qualification kernel/mechanism automatically reuses the recorded watchpoint corroboration. A changed or unestablished W, changed pointer-assigning source-function set, newly discovered direct overlap or whole-object writer requires a fresh full run before qualification. Changed statement/anchor or reconciliation evidence first requires resolving the named static refusal; after resolution, a full run is required only if those runtime triggers fire. New machine instances of an unchanged W tuple do not by themselves require another run.
+
+Disable address randomisation for qualification runs and perform a learning run using matching symbols/types and allocation observation, without consulting the inventory’s writer list. Record local/pointer addresses and shared allocation/slot addresses; verify identical mappings and allocation layout on each measurement run. Arm watches before the relevant clearing operations; a changed layout invalidates the run.
+
+Use hardware write breakpoints at period 1, for example `perf record -e mem:0xADDR/4:w -c 1 -- <controlled-launch>`, with inherited observation, timestamps, pid/tid, sampled user registers and user-stack bytes configured and verified. Install the complete event set before the controlled workload. Rate-limit workloads until required windows contain zero lost records, zero throttling/multiplexing gaps and no unwatched writer process.
+
+Watch the eight-byte pointer variable too. Establish its initial value independently, inherit state at fork, and reconstruct each pointer update from the recovered writing instruction and sampled operands/registers. Order these updates per process lifetime to derive pointer values at word hits; do not pretend perf sampled arbitrary memory. Missing or ambiguous pointer reconstruction makes lifecycle exercise incomplete.
+
+One debug register covers one watched address in each inheriting process; a shared word at the same virtual address does not consume one register per backend. Budget four registers: pointer variable, local word and two shared slots. Use separate complete runs for further slots, validating addresses and fork coverage each time; report actual capacity and windows.
+
+Candidates are a REP string instruction at the reported PC and the validated instruction ending there. Reconstruct the written byte range, accounting for post-instruction register changes and REP progress; require exactly one candidate covering the watched bytes. Ambiguous or late samples are unmapped, never resolved by arbitrary subtraction.
+
+For a library writer, use the sampled stack’s return address and the executable CALL ending there, with validated wrapper/PLT relationships. A tail JMP leaves no caller return address: require independently captured transfer/branch evidence connecting that JMP to the hit, or report an unmapped writer. A library symbol or guessed caller is insufficient.
+
+Required for pass: machine/kernel and image identities, observation windows/process lifetimes, watched object/address/lifetime, timestamp, raw PC, sufficient registers/stack evidence, recovered writer/range, derived pointer state and justified inventory/sidecar mapping. Capture at least 16 user-stack bytes and enlarge when attribution needs more. Record old/new data values and richer call chains when available; these optional values cannot replace required identity/range evidence.
+
+Require every workload phase, a same-value-write control, complete loss-free windows, every applied A3 site exercised on an undesignated watched word, and a justified mapping for every hit. A forbidden overlap falsifies its premise; an unmatched hit falsifies the inventory. Clean runs corroborate exercised paths only and remove no static assumption. Known-site uprobes are not the independent discovery check.
+
+Reuse produces an auditable certificate binding the old run artifacts, both W sets and their equality, the physical-site-to-W mapping for each build, valid declaration/reconciliation matches, kernel/mechanism identity, any required errata controls, and the new executable/debug/source/table hashes. Every new A3 instance must map to a declaration-bearing W tuple exercised in the original run. The certificate reuses corroboration of that source/effect class; it never represents old samples as observations of the new binary and never removes a printed premise.
+
+First watch a static word written N controlled times, including same-value writes, and require exactly N hits with valid writer recovery; test inheritance as well. A breakpoint-open error or failed control means that box has not demonstrated usable debug registers. Run on the dedicated qualification box with the same kernel/build, or leave qualification pending. Retain commands, identities, raw samples, losses, mappings and verdict hashes.
 
 ## 4. Table grammar and meaning
 
@@ -453,7 +539,7 @@ The following lists are closed and ordered:
 |---|---|
 | `wait` | `DECODE_CONFLICT`, `DESTINATION_UNPROVEN`, `UNSUPPORTED_WAIT_WIDTH`, `UNSUPPORTED_WAIT_INSTRUCTION`, `VALUE_UNPROVEN`, `UNSUPPORTED_ONSTORE_REGISTER` |
 | `pointer` | `DECODE_CONFLICT`, `POINTER_VALUE_UNPROVEN`, `UNSUPPORTED_POINTER_WIDTH`, `UNSUPPORTED_POINTER_INSTRUCTION`, `UNSUPPORTED_POINTER_REGISTER`, `UNSAFE_POINTER_CONTINUATION` |
-| `direct-word` | `DECODE_CONFLICT`, `DIRECT_WRITER_UNPROVEN`, `UNSUPPORTED_WAIT_WIDTH`, `UNSUPPORTED_WAIT_INSTRUCTION`, `VALUE_UNPROVEN`, `UNSUPPORTED_ONSTORE_REGISTER` |
+| `direct-word` | `DECODE_CONFLICT`, `DIRECT_OVERLAP_UNPROVEN`, `DIRECT_WRITER_UNPROVEN`, `UNSUPPORTED_WAIT_WIDTH`, `UNSUPPORTED_WAIT_INSTRUCTION`, `VALUE_UNPROVEN`, `UNSUPPORTED_ONSTORE_REGISTER` |
 | `latch` | `DECODE_CONFLICT`, `LATCH_CONTROL_UNPROVEN`, `LATCH_REGISTER_UNPROVEN`, `UNSUPPORTED_LATCH_REGISTER` |
 
 Applicability is decided before precedence. Preserve every independently applicable reason, including the selected reason, in the §7 sidecar projection. Do not add a hypothetical fallback failure when that fallback is not required. In particular, a covered register-source start does not acquire an on-store-register refusal.
@@ -461,6 +547,8 @@ Applicability is decided before precedence. Preserve every independently applica
 For a four-byte immediate write to the low half of `P` with no proof of its resulting full pointer value, the applicable pointer reasons are `POINTER_VALUE_UNPROVEN`, `UNSUPPORTED_POINTER_WIDTH`, and `UNSUPPORTED_POINTER_INSTRUCTION`; the first determines `R.reason`.
 
 Production has exactly one primary inventory record per wait store: `H`, `C`, or `R`. Pointer assignments have `P` or `R`. Latch controls add `H` rows. Direct writers follow §1.7, including its sidecar-only exclusion.
+
+Bulk CALL/tail-JMP effects have no r5 H/O/C/P recording recipe. Established lifecycle exclusions are sidecar-only; other rooted bulk candidates receive one applicable R row. Census A1/A2 exclusions alone create no primary row.
 
 `O` rows are a separate diagnostic projection over the same site identities, not additional stores. They never discharge production coverage. Their placements and bindings require separate validation; the old all-store recorder is not an independent truth source.
 
@@ -520,6 +608,8 @@ T2–T4 are later work, not seven complete hand inventories in C0. Kept scanner 
 
 All real-binary tiers require the identity-checked cache in `MANIFEST.json`. Missing cache entries, absent required package hashes, mismatched extraction hashes, or missing matching debug data, including supplementary files, produce a failing tier, never a successful skip.
 
+The existing package-fetch step also acquires and hash-checks the matching PostgreSQL source package and distributor patch inputs, records the source files actually used and their hashes, and binds them to the executable/debug identities. Source is required for typed-access reconciliation, residual-location reconciliation, lifecycle declarations and source-to-machine correspondence. Debug paths or package names alone do not supply source. Static completion requires verified matching source for every relied-on citation; full reproducible source preparation is a qualification prerequisite, not a prerequisite for the first static implementer round. A missing pin, unavailable cited file, mismatched source identity or unapplied patch affecting a relied-on citation fails the corresponding check.
+
 ## 6. Synthetic scenario interchange
 
 Each JSON file is an input graph, not an expected answer.
@@ -548,6 +638,10 @@ An omitted key retains its default. Explicit null removes that evidence. The def
 Explicit data bytes replace default bytes at overlapping addresses. Where ELF segments are supplied, a default zero local word in a segment’s memory-only tail denotes zero-initialized storage, not extra file bytes.
 
 `entry_facts`, `call_summaries`, `source_facts`, `jump_tables`, `data`, and `debug` are evidence, not classifications. Contradictions must be reported.
+
+Without a census request retain r4 classification/placement behavior; without a watchpoint request impose no runtime-evidence blocker. With census requested, apply §1.8: a no-fact A1 candidate receives no primary DESTINATION_UNPROVEN row solely for absent provenance. Known-root uncertainty remains visible and blocking. New census/watchpoint premises use the closed structured forms below; prose fields never supply their semantics.
+
+PREMISES-r5.md is the normative closed grammar for census_input, watchpoint_input, production declarations and the census projection. Its validation, citation, location, transfer and canonical-identifier rules replace the abbreviated r5 record descriptions. New prose fields supply no semantic facts. The static reference validates watchpoint syntax but returns an explicit unsupported-assessment error for requested runtime verdict evaluation; the offline watchpoint verifier owns that evaluation.
 
 | Additional key | Meaning |
 |---|---|
@@ -583,7 +677,7 @@ An interior-byte target is intentional adversarial evidence in scenario 15. Do n
 
 ### 7.1 Evaluation object
 
-Each evaluation has exactly one JSON object with exactly these six keys:
+Each evaluation has exactly six keys—rows, header, sidecar, blockers, input_conflicts, ambiguous—and a seventh, census, if and only if `requested_checks` contains census. Do not emit `census:null` for unrequested checks.
 
 ```text
 rows
@@ -602,6 +696,8 @@ Types:
 - `blockers`: array of closed-list codes.
 - `input_conflicts`: array of closed-list codes.
 - `ambiguous`: boolean.
+
+Census contains exactly `population,counts,implicit_stack_sites,assumptions,frame,locations,unresolved,complete_under_model`, with the closed shapes and ordering in PREMISES-r5.md. `decoded_total` equals the number of population records, namely |D|, and not the number of all decoded instructions.
 
 No extra keys, comments, duplicate JSON keys, alternative objects, or prose values are permitted. JSON object-key order is insignificant. Array ordering is mandatory.
 
@@ -660,29 +756,32 @@ For ET_DYN runtime addresses, add the supplied runtime bias to the VA exactly on
 
 | Class | Allowed reasons |
 |---|---|
-| `wait`, `pointer`, `direct-word`, `latch` | Applicable refusal codes from that class’s §4.3 list. |
+| `wait`, `pointer`, `direct-word`, `latch` | Applicable refusal codes from that class’s §4.3 list, including `DIRECT_OVERLAP_UNPROVEN` for `direct-word`. |
 | `direct-word` | Additionally `ACTIVE_WORD`, `OTHER_WORD_ONLY`. |
 | `role` | `WAIT_START`, `WAIT_END`, `WAIT_UNKNOWN`, `POINTER_SET`, `POINTER_RESET`, `WES1`, `WES2`, `WES3`, `UNRESOLVED`. |
 | `source` | `IMMEDIATE`, `REGISTER`, `NOT_APPLICABLE`. |
 | `unrelated` | `PROVEN_UNRELATED_WRITE`, `NOT_LATCH_CONTROL`. |
-| `call` | `POINTER_HELPER_CALL`, `WAIT_EFFECTS_UNPROVEN`. |
+| `call` | `POINTER_HELPER_CALL`, `BULK_WRITE_EFFECT`, `WAIT_EFFECTS_UNPROVEN`, `EXTERNAL_WRITE_OBSERVED`. |
 | `control` | `UNRESOLVED_INDIRECT_JUMP`. |
 | `route` | `KERNEL_HOOKS_MISSING`, `KERNEL_NORMAL_PATH_UNCOVERED`, `KERNEL_EVENT_CLASS_UNSUPPORTED`, `KERNEL_LATCH_CONTROLS_UNPROVEN`. |
 | `execution` | `STORE_AUTHENTICITY_REQUIRED`. |
 
+Class `assumption` permits A1_NO_STRAY_OR_TYPE_PUNNED_WRITE, A2_MEMBER_ARRAY_BOUNDS and A3_DECLARED_LIFECYCLE. Exact declaration instances and frame/location accounting reside in census/full evidence.
+
 Emit:
 
-1. One `role` and one `source` record for every primary inventory site and every sidecar-only overlapping direct writer. Use `NOT_APPLICABLE` for latch controls. Use `UNRESOLVED` when destination, supported wait width/instruction, pointer identity, or decoding prevents an unconditional semantic role; preserve conditional facts in prose. A lifecycle-excluded supported four-byte direct zero writer still has value role `WAIT_END`.
+1. One `role` and one `source` record for every primary inventory site and every sidecar-only overlapping direct writer. Latch controls have source `NOT_APPLICABLE`. Use role `UNRESOLVED` when destination, supported wait width/instruction, pointer identity or decoding prevents an unconditional semantic role; preserve conditional facts in prose. A lifecycle-excluded supported four-byte scalar zero writer still has role `WAIT_END`. String writers and summarized bulk CALL/JMP writers always have role `UNRESOLVED` and source `NOT_APPLICABLE`; scalar sources remain `IMMEDIATE` or `REGISTER` according to their encoded operand.
 2. Every independently applicable refusal reason for each refused candidate, including its primary reason. Apply §4.3’s applicability rules; do not list hypothetical unused fallback failures.
-3. `OTHER_WORD_ONLY` for each proven lifecycle-excluded overlapping direct writer. Emit no primary row or width refusal for that excluded writer.
+3. `OTHER_WORD_ONLY` for each overlapping direct writer excluded by machine-established lifecycle evidence or an admissible declaration. Emit no primary row or width/instruction refusal for that excluded writer. In census mode, an applied declaration also receives the A3 assumption record required below; scoped r4 exclusions acquire no new assumption record.
 4. `ACTIVE_WORD` for each overlapping direct writer proven to write the currently designated word, even when another defect requires refusal.
-5. `PROVEN_UNRELATED_WRITE` for each explicitly listed memory-writing instruction excluded by supplied non-overlap evidence, including private-frame spills and an explicit register PUSH. Do not invent entries for implicit CALL stack writes.
+5. Without census requested, emit `PROVEN_UNRELATED_WRITE` for each explicitly listed memory-writing instruction excluded by supplied non-overlap evidence, including private-frame spills and an explicit register PUSH; emit none for implicit CALL stack writes. In census mode, emit one `unrelated PROVEN_UNRELATED_WRITE` record for each PROVEN_UNRELATED population member that is a data-writing instruction and each explicit PUSH in frame.sites, whether disjointness was supplied or derived; CALL and JMP members never receive this record.
 6. `NOT_LATCH_CONTROL` for an explicitly listed sign/positive branch in a separate function containing no wait family, when the graph requests latch-loop coverage. This records the unrelated branch in scenarios 24 and 25.
 7. `POINTER_HELPER_CALL` at each listed call to a listed pointer-assignment helper. Its target and relationship are derived in prose; it is not a pointer-assignment row.
-8. `WAIT_EFFECTS_UNPROVEN` at a call with explicitly unknown wait effects, an unconstrained external return summary without wait-effect evidence, or an unsummarized indirect call. Do not add it to a call whose listed body or supplied wait summary establishes the relevant behavior.
+8. Without census requested, emit `WAIT_EFFECTS_UNPROVEN` at a call with explicitly unknown wait effects, an unconstrained external return summary without wait-effect evidence, or an unsummarized indirect call; do not add it when a listed body or supplied wait summary establishes the relevant behavior. In census mode, a CALL or JMP population member receives `call BULK_WRITE_EFFECT` when its effective Transfer names one of the six memory operations, `call WAIT_EFFECTS_UNPROVEN` when its Transfer is absent or `unknown`, and no effect-reason call record when its operation is `none`; compose a `wrapper` from its body before applying this rule. The independent `POINTER_HELPER_CALL` rule still applies. A bulk label does not discharge any rooted extent, effect or lifecycle obligation.
 9. `UNRESOLVED_INDIRECT_JUMP` at every listed unresolved indirect jump or incompletely bounded jump-table dispatch.
 10. Each applicable `route` failure reason at every store in a family withdrawn from requested kernel mode. Propagate the union of family causes to all members. A complete store fallback does not leave a route blocker.
 11. `STORE_AUTHENTICITY_REQUIRED` at every emitted production `H ... atstore ...` site.
+12. In census mode, emit exactly one `assumption` record for each site in each applied A1, A2 and A3 site set, with reason equal to the premise id without an `@site` suffix. Frame accounting remains in census.frame, not in an additional assumption record. Observed external writers retain image identity in full runtime evidence; `EXTERNAL_WRITE_OBSERVED` alone never discharges an unmapped hit and is absent from static-only comparison objects.
 
 These entries form a closed comparison projection, not the full production sidecar. Omit optional free-form notes from the JSON. Keep detailed evidence in the hand derivation.
 
@@ -690,7 +789,7 @@ These entries form a closed comparison projection, not the full production sidec
 
 Always assess required site refusals and supplied input conflicts. Additional `requested_checks` values are drawn from this closed list:
 
-`local-word`, `identity`, `debug-coverage`, `mapping`, `binding`
+`local-word`, `identity`, `debug-coverage`, `mapping`, `binding`, `census`, `watchpoint`.
 
 The closed blocker list is:
 
@@ -715,6 +814,8 @@ The closed blocker list is:
 | `INPUT_INCONSISTENT` | A supplied conflict lacks a more specific blocker in this table or a required `R` row. |
 | `CONTRACT_AMBIGUITY` | The contract fails to determine a requested answer. |
 
+CENSUS_INCOMPLETE: unresolved requested static census obligation; CENSUS_PARTITION_INVALID: missing/duplicate identities or inconsistent counts; ASSUMPTION_FALSIFIED: evidence contradicts an applied premise; WATCHPOINT_INCOMPLETE: missing required kernel, phase, lifecycle exercise, control or complete observation; WATCHPOINT_UNMAPPED_WRITER: a hit lacks justified mapping.
+
 Do not add missing whole-build identities, debug, package hashes, supplementary files, loader-minimum rows, or complete inventories to an ordinary scoped placement exercise. They remain whole-build prerequisites under §3.1.
 
 Do not add `CODE_MAPPING_UNPROVEN` to a local-word-only exercise merely because its optional image-selection load fact lacks segments.
@@ -724,6 +825,8 @@ For a requested `mapping` check, assess all referenced code ranges defined in §
 A requested `binding` check assesses the complete binding ranges of resulting probe rows and any supplied `binding_input`. Nonempty segments that fail to back one of these ranges produce `FILE_RANGE_UNBACKED`. Synthetic zero-filled binding bytes do not extend a segment’s file extent.
 
 Unresolved indirect control flow handled by supported conservative placement, unknown external call effects outside the requested interprocedural scope, and future on-store execution evidence are sidecar obligations, not additional static T1 blockers. They do not authorize whole-build qualification or attachment.
+
+A transfer with operation `unknown`, or no summary, and a rooted parameter discovered by analysis or supplied in tracked_parameters yields `effect:<site>` and `escape:<site>`, makes its population member UNRESOLVED, adds CENSUS_INCOMPLETE when census is requested, and creates no primary row solely for that transfer. Unrooted unknown effects remain counted under A1. Unrequested scoped exercises retain r4 behavior and object shape. Static completion does not imply runtime qualification.
 
 Use `LOCAL_WORD_CONFLICT` instead of also adding `LOCAL_WORD_UNPROVEN` for the same failed derivation. Use `DEBUG_ID_MISMATCH` instead of `DEBUG_MISSING` for present mismatched debug. Do not infer `SOURCE_ORIGIN_UNRECONCILED` from absent or unusable debug. Report both load mismatch codes when both meanings fail.
 

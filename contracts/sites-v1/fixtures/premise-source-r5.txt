@@ -1,0 +1,6 @@
+Synthetic sites-v1 r5 premise source; not PostgreSQL source.
+Type PGPROC has size 32; array member slots occupies bytes [0,8), link [8,16), wait_event_info [16,20).
+Variable v has type PGPROC*; its supplied location list describes the pointer value or its storage.
+During clear_slot in phase prepared_slot, no live backend pointer or recorder designates a word in proc.
+During clear_slot in phase new_allocation, no live backend pointer or recorder designates a word in proc.
+A location_absent reconciliation links v to the listed machine accesses; it does not assert their classification.

@@ -1,0 +1,3 @@
+scenario	evaluation	chosen	deciding_text
+35-unrelated-write	unproven-destination-with-nop	sol	Without a census request retain r4 classification/placement behavior; without a watchpoint request impose no runtime-evidence blocker.
+57-assumed-placement	no-census-request	sol	Without a census request retain r4 classification/placement behavior; without a watchpoint request impose no runtime-evidence blocker.

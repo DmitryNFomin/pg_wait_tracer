@@ -1,44 +1,57 @@
-Per-scenario counts are evaluations / total primary rows across those evaluations.
-01-immediate-start: 1 / 1; 02-immediate-end: 1 / 1
-03-register-zero: 1 / 1; 04-register-constant: 1 / 1
-05-immediate-widths: 1 / 3; 06-join-clobber: 1 / 1
-07-pointer-and-pointee: 1 / 3; 08-helper-names-and-calls: 1 / 2
-09-inline-reset: 1 / 2; 10-pointer-register-and-entry: 1 / 2
-11-alternate-entry: 1 / 1; 12-bounded-jump-table: 1 / 1
-13-unbounded-jump-table: 1 / 1; 14-second-store: 1 / 2
-15-interior-byte-target: 1 / 1; 16-unresolved-cold-jump: 1 / 1
-17-call-boundaries: 1 / 2; 18-terminating-branch: 1 / 1
-19-trap-boundary: 1 / 1; 20-function-boundary: 1 / 1
-21-unreachable-padding: 1 / 1; 22-shared-and-duplicated: 1 / 3
-23-register-on-store: 3 / 3; 24-latch-r15: 1 / 5
-25-latch-rbx: 1 / 5; 26-read-coverage: 2 / 4
-27-shared-read-write-end: 2 / 6; 28-uring-and-event-class: 3 / 6
-29-local-word-without-symbol: 3 / 3; 30-identity-debug-and-binding: 7 / 7
-31-direct-word-writers: 1 / 3; 32-aliases-and-clobbers: 1 / 3
-33-later-target: 1 / 1; 34-emulation-classes: 3 / 3
-35-unrelated-write: 3 / 4; 36-trap-successor: 1 / 1
-37-typeless-reset: 5 / 4; 38-typeless-runtime-and-mapping: 2 / 2
-39-typeless-relocation: 4 / 4; 40-typeless-disagreeing-bytes: 2 / 2
-41-referenced-code-ranges: 5 / 5; 42-initializer-relocation-types: 8 / 8
-43-relative-addend-and-file-bytes: 4 / 4; 44-local-word-storage: 5 / 5
-45-unbacked-code-load: 11 / 11; 46-local-word-symbol-shapes: 5 / 5
-Audit §§1.1–1.7: rechecked physical identities, reachable dataflow, roles versus sources, pointer continuations, latch relationships, connected kernel families, refusal applicability, and overlapping direct writers; retained except the supported-register conflict correction below.
-Audit §§2.1–2.3: retained byte-sensitive first-emulated search, independent entries, inventory barriers, fragments, conservative indirect-flow handling, immediate-next fallback, register on-store refusal, and authenticity notes.
-Audit §§3–5: rechecked scoped identity/debug obligations, header evidence, row grammar, capacities, refusal precedence, and T1 qualification scope; migration files and real-binary tiers require no access for these graphs.
-Audit §§6–7: rechecked independent variants, null/default semantics, six-key output, closed vocabularies, numeric/ASCII ordering, mandatory sidecar membership, scoped blockers, and deliberate input conflicts.
-Changed default application (§6): materialize the inherited symbol before variant changes. Sentence: "Apply defaults to the base graph, then each variant’s changes independently."
-Changed symbol validation (§6): accept only null, a hexadecimal string, or the address-only string-valued object; reject malformed shapes. Sentence: "The two non-null `local_word_symbol` forms are the entire allowed shape: a number, array, object without `address`, object with a null address, or object with extra keys is not a valid symbol input."
-Changed missing-image interpretation (§3.2): unknown image types supply neither initializer identities nor relocation evidence. Sentence: "A graph with no supplied image type has no usable initializer or applicable relocation, even when initializer bytes or relocation records are present."
-Changed PIE relocation acceptance (§3.2): inspect all records at P, require the supported type and explicit addend, and exclude mixed types; retain addend replacement of raw bytes. Sentences: "In a position-independent image (`ET_DYN`), the supported initializer relocation is `R_X86_64_RELATIVE` with virtual offset exactly `P` and an explicit addend." "If any record at `P` has another type, interpretation of the initializer as a whole is unsupported: neither the raw bytes nor any records at that offset supply `INITIALIZER` or `RELOCATION` evidence." "The raw eight-byte value is replaced, not added to the addend, and need not be zero or equal to the addend."
-Changed conflicting-initializer evidence (§3.2): retain INITIALIZER and RELOCATION even without a unique addend. Sentence: "Different addends supply conflicting interpreted identities; retain the `INITIALIZER` and `RELOCATION` categories and report the local-word evidence conflict."
-Changed fixed-image initializer acceptance (§3.2): any relocation at P disables raw interpretation. Sentence: "A supplied relocation of any type at `P` makes this raw-value interpretation unavailable; this contract supplies no fixed-image relocation interpretation."
-Changed nullable segment handling (§6): normalize null segment lists to absent evidence while retaining independent storage and file-offset rules. Sentence: "An absent, null, or empty `elf.segments` supplies no segment evidence."
-Added complete emitted-recipe mapping scope (§3.2): retain all listed instruction ranges and supplied binding ranges, and add "Every eight-byte binding range of the resulting `H` and `O` rows." and "The assignment and decoded immediate-continuation ranges used by resulting `P` rows." Sentence: "Thus mapping scope is not restricted to instructions selected as production probes."
-Changed incomplete fixed-image load (§3.2): return null/unproven unless every referenced range is backed with one nonzero delta; retain positive-contradiction precedence and ET_DYN image-only zero. Sentence: "For `ET_EXEC`, a value is established only when all referenced code ranges are file-backed and establish one common nonzero delta."
-Added emitted-binding checks (§7.4): check every resulting H/O binding, independently of binding_input. Sentence: "A requested `binding` check assesses the complete binding ranges of resulting probe rows and any supplied `binding_input`."
-Changed debug usability precedence (§3.1): explicit identity agreement/disagreement decides usability ahead of status. Sentences: "Explicit executable/debug identities determine whether supplied debug relationships are usable." "A descriptive `debug.status` cannot override those identities."
-Changed latch-conflict applicability (§7.4): reserve LATCH_REGISTER_CONFLICT for incompatible supported selections; unsupported registers retain their site refusal. Trigger sentence: "Required latch sites demand incompatible supported register selections."
-Storage review (§3.2): retained complete four-byte file/zero-fill/unmapped/unknown classification and the default-object contradiction rule. Sentence: "An `unmapped` retained candidate is a storage contradiction, including when a synthetic default supplied the symbol or local-object fact."
-Ambiguities judged in general: none; missing evidence, unsupported interpretations, storage contradictions, and mapping failures have determined outcomes under r4.
-Validation: both CLI modes agree for every graph; checked exact sorted-key JSON, evaluation names, six-key schemas, canonical rows, sidecar vocabularies/order, and r4 header invariants.
-Total: 46 scenarios; 105 evaluations; 137 primary rows.
+# Reference r5 report
+Counts below are evaluations and total primary rows across those evaluations. Audit: CONTRACT §§1–7 and PREMISES §§1–10 read in full; scoped r4 rules, identities, headers, routes, bindings and migration limits checked against r5.
+01-immediate-start evaluations=1 rows=1; 02-immediate-end evaluations=1 rows=1
+03-register-zero evaluations=1 rows=1; 04-register-constant evaluations=1 rows=1
+05-immediate-widths evaluations=1 rows=3; 06-join-clobber evaluations=1 rows=1
+07-pointer-and-pointee evaluations=1 rows=3; 08-helper-names-and-calls evaluations=1 rows=2
+09-inline-reset evaluations=1 rows=2; 10-pointer-register-and-entry evaluations=1 rows=2
+11-alternate-entry evaluations=1 rows=1; 12-bounded-jump-table evaluations=1 rows=1
+13-unbounded-jump-table evaluations=1 rows=1; 14-second-store evaluations=1 rows=2
+15-interior-byte-target evaluations=1 rows=1; 16-unresolved-cold-jump evaluations=1 rows=1
+17-call-boundaries evaluations=1 rows=2; 18-terminating-branch evaluations=1 rows=1
+19-trap-boundary evaluations=1 rows=1; 20-function-boundary evaluations=1 rows=1
+21-unreachable-padding evaluations=1 rows=1; 22-shared-and-duplicated evaluations=1 rows=3
+23-register-on-store evaluations=3 rows=3; 24-latch-r15 evaluations=1 rows=5
+25-latch-rbx evaluations=1 rows=5; 26-read-coverage evaluations=2 rows=4
+27-shared-read-write-end evaluations=2 rows=6; 28-uring-and-event-class evaluations=3 rows=6
+29-local-word-without-symbol evaluations=3 rows=3; 30-identity-debug-and-binding evaluations=7 rows=7
+31-direct-word-writers evaluations=1 rows=3; 32-aliases-and-clobbers evaluations=1 rows=3
+33-later-target evaluations=1 rows=1; 34-emulation-classes evaluations=3 rows=3
+35-unrelated-write evaluations=3 rows=4; 36-trap-successor evaluations=1 rows=1
+37-typeless-reset evaluations=5 rows=4; 38-typeless-runtime-and-mapping evaluations=2 rows=2
+39-typeless-relocation evaluations=4 rows=4; 40-typeless-disagreeing-bytes evaluations=2 rows=2
+41-referenced-code-ranges evaluations=5 rows=5; 42-initializer-relocation-types evaluations=8 rows=8
+43-relative-addend-and-file-bytes evaluations=4 rows=4; 44-local-word-storage evaluations=5 rows=5
+45-unbacked-code-load evaluations=11 rows=11; 46-local-word-symbol-shapes evaluations=5 rows=5
+47-census-partition evaluations=6 rows=1; 48-root-offsets evaluations=3 rows=3
+49-typed-locations evaluations=12 rows=8; 50-bulk-extents evaluations=5 rows=5
+51-bulk-calls evaluations=8 rows=7; 52-object-lifecycle evaluations=6 rows=9
+53-member-bounds evaluations=3 rows=4; 54-pointer-callers evaluations=2 rows=2
+57-assumed-placement evaluations=4 rows=5; 58-unowned-code evaluations=3 rows=0
+Changed/added rules and their deciding r5 sentences:
+Mode/output (CONTRACT §7.1): “Each evaluation has exactly six keys—rows, header, sidecar, blockers, input_conflicts, ambiguous—and a seventh, census, if and only if `requested_checks` contains census.”
+Strict records, primitives, identities and references (PREMISES §1): “Reject duplicate JSON keys, unknown fields/tags, wrong types, malformed addresses/ranges, duplicate identities and dangling references before evaluation.”
+Independent variants and checked patch containers/indexes (CONTRACT §6): “Apply defaults to the base graph, then each variant’s changes independently.” “Change paths are dot-separated object keys and zero-based decimal list indexes, except `instructions.<address>`, which selects an instruction tuple by hexadecimal address.”
+Unrequested validation and missing input (PREMISES §1): “Validate supplied new records even when their assessment is unrequested.” “Requested missing census input creates input:census.”
+Citation resolution, without interpreting prose (PREMISES §2): “Citation resolution checks the hash, path and line interval structurally; it never interprets the cited English text.”
+Independent may-roots, widening, copies and overwrite kills (CONTRACT §1.8): “Preserve roots and offsets through copies, casts, followed spills/reloads, joins, aggregate loads, analyzed calls and returns.” “Overwrites kill obsolete facts; losing equality must not erase a still-possible rooted alias.”
+Typed locations, entry expressions, pieces and nulls (PREMISES §§3,5): “A complete eight-byte pointer piece may supply a pointer; incomplete pieces cannot invent missing bytes.” “A location does not continuously recreate an old register value.” “Null pointer values provide no nonnull root.”
+Location residuals and reconciliation (PREMISES §§5,7): “A residual absence is a Location whose expr and const_value are both null, or whose entry expression lacks another evaluable record covering function entry; a PC interval without any Location record is not a residual absence.” “Accepted records put the residual in reconciled but do not remove it from absent.”
+Retained reconciliation writers (PREMISES §7): “An accepted location_absent record with an empty sites list explains the residual as an A1 dependency; one listing writing sites puts each listed writer in UNRESOLVED with root:<site>, treating it as a retained R3 candidate of unknown offset without inventing a recovered register.”
+Population/dispatch deduplication (CONTRACT §1.8): “Include each instruction once regardless of operands, iterations, targets or discovery paths; a PLT relationship must not duplicate the originating site.” “PUSH/CALL stack effects appear once in implicit_stack_sites and frame.sites and do not themselves create D members; an external direct transfer or indirect CALL nevertheless belongs to D once for its separately enumerated transfer effect, even when a `none` summary makes that effect PROVEN_UNRELATED.”
+A1 and fixed-range disjointness (CONTRACT §1.8): “Unless a disjointness proof applies, an address with no root fact—including an argument, call result or heap load of unseen origin—is ASSUMED_UNTYPED.” “For an otherwise unrooted write whose entire destination is a fixed address range, synthetic disjointness is established iff every supplied object's base resolves to a fixed address and the complete range misses P, the local word and every supplied object; otherwise it is ASSUMED_UNTYPED.”
+A2 and own-frame proof (CONTRACT §1.8): “ASSUMED_IN_BOUNDS requires that entire member to miss the wait word.” “RBP requires a demonstrated frame relationship; indexed or unestablished frame extents do not receive this rule.”
+Stored-root recovery/dependencies (CONTRACT §1.8): “Follow recoverable reloads; a later reload through an untyped path that cannot be linked back to a root is covered only by A1, whose first clause assumes that such a path never writes the protected bytes.” Exact stored-copy sites are retained internally; they add neither escape obligations nor census keys.
+Full iteration extent, counts, direction, stride holes and wrap bounds (CONTRACT §1.7): “Establish the union of destination bytes over every loop/string iteration, including count, stride, direction and wraparound.”
+Transfers, checked bounds, wrappers, ABI effects and caller/return flow (PREMISES §6): “The six memory operations supply their ordinary SysV destination/length effect; checked forms require a bound permitting that length.” “Internal listed callees receive incoming facts from every caller.”
+Unknown rooted transfers (CONTRACT §7.4): “A transfer with operation `unknown`, or no summary, and a rooted parameter discovered by analysis or supplied in tracked_parameters yields `effect:<site>` and `escape:<site>`, makes its population member UNRESOLVED, adds CENSUS_INCOMPLETE when census is requested, and creates no primary row solely for that transfer.”
+Machine designation/A3 (PREMISES §7): “Supported pointer assignment and its observed continuation establish matching recorder state in these single-backend synthetic graphs.” “Missing citation, missing extent or unknown designation cannot become an admissible A3 exclusion.”
+Direct refusal gates and bulk recipes (CONTRACT §§1.7,4.3): “Width, instruction and value refusals become applicable only after overlap and designation are established.” “Bulk CALL/tail-JMP effects have no r5 H/O/C/P recording recipe.” Added DIRECT_OVERLAP_UNPROVEN before DIRECT_WRITER_UNPROVEN in the closed order.
+Placement barriers (CONTRACT §2.1): “In census mode, A1/A2 data-write exclusions and declaration-dependent lifecycle exclusions also remain barriers.” “Bulk-writer CALLs/tail JMPs are always barriers and cannot carry a preceding probe.” Applies to immediate-next and pointer continuation too.
+Census sidecar membership (CONTRACT §7.3): “In census mode, emit one `unrelated PROVEN_UNRELATED_WRITE` record for each PROVEN_UNRELATED population member that is a data-writing instruction and each explicit PUSH in frame.sites, whether disjointness was supplied or derived; CALL and JMP members never receive this record.” Applied A1/A2/A3 and effective transfer records follow §7.3(8,12).
+Canonical ledger, code intervals and completion (PREMISES §§4,10): “Maximal domain intervals lacking validated instructions create code obligations, including unreachable suffixes.” “complete_under_model is boolean and requires exact partition equality, no unresolved static census obligation, no contradictory applied premise and no relevant input conflict.” “Primary-row refusals and non-census qualification obligations remain separate.”
+Runtime syntax/deferred verdict (PREMISES §1): “The static reference validates watchpoint syntax but rejects requested runtime verdict evaluation with an explicit unsupported-assessment error.” Nested run records and references are validated; requested verdicts exit 2 without a JSON object.
+Ambiguous sentences judged: none. All corpus refusals, missing-evidence cases and conflicts have determined outcomes.
+Malformed rejection evidence: 18 independent copies in /private/tmp/sites-r5-rejections-fttalxiw, each re-run through the final CLI; all exit 2 with no stdout. Classes: unknown key; unknown seed tag; unknown Expr tag; wrong primitive type; malformed VA; malformed range; duplicate object; duplicate member; dangling type; dangling member; dangling instruction; dangling function; missing required key; bad object patch path; bad list patch path; invalid unrequested premise; invalid runtime schema; duplicate JSON key.
+Validation: all 56 CLI scenario outputs checked; 157 valid objects; independently enumerated census D and stack sets agree; canonical row/sidecar ordering, premise counts and prose/function-rename invariance pass; 51 census objects and 106 six-key objects; valid unrequested watchpoint syntax accepted and requested runtime assessment explicitly rejected.
+REFERENCE r5 scenarios=56 evaluations=157 valid_objects=157 malformed_rejected=PASS structured_premises=PASS unrequested_census_key=ABSENT runtime_verdicts=DEFERRED
