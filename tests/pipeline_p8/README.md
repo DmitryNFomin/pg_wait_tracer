@@ -279,10 +279,13 @@ VALIDATOR_WORK_BOUND INCOMPLETE exhausted=CAUGHT
 VALIDATOR_M1 PASS exact_open_lifetime reference=(1,830,1226,20)
 VALIDATOR_RULE_MUTANTS killed=27 survived=0 redundant=6
 VALIDATOR_EQUIVALENCE frozen=137 malformed_no_bytes=1 small_streams=12 byte_prefixes=14380 adversarial_histories=710 reviewer_witnesses=20 malformed_reviewer=1 rule_witnesses=9 witness_byte_prefixes=40235 differences=0 reference_k=4
-SMALL_STREAM_COST ... streams=12 max_attempts=8 ... share=0.25 ... decision=START ... load_average=...
+SMALL_STREAM_COST ... streams=12 max_attempts=12 ... share=0.25 ... decision=START ... load_average=...
 SMALL_STREAM_COST_REFUSAL PARTIAL reference_calls=0 exhausted=CAUGHT
 SMALL_STREAM_PHASE_REFUSAL PARTIAL reference_workers=0 reference_calls=0 exhausted=CAUGHT
 SMALL_STREAM_PHASE PASS streams=12 receipts=96 validator=96 reference=96 final_validations=12
+SMALL_STREAM_LATE_STOP PASS attempts=9 validator=9 reference=9 final_validations=1
+SMALL_STREAM_LATE_STOP PASS attempts=12 validator=12 reference=12 final_validations=1
+SMALL_STREAM_PHASE_CAP PARTIAL attempts=13 max=12 reference_workers=0 reference_calls=0 exhausted=CAUGHT
 SIGNAL_REGRESSION PASS launcher=setsid nohup ignored=INT,QUIT blocked=INT,QUIT signal=SIGTERM stop=graceful cleanup=verified children=1
 SIGNAL_REGRESSION PASS launcher=setsid nohup ignored=INT,QUIT blocked=INT,QUIT signal=SIGINT stop=graceful cleanup=verified children=1
 RECEIPT_WORKER INCOMPLETE exhausted=CAUGHT mode=reserve
@@ -390,20 +393,21 @@ delay **after completion**. The first 60-second EL8 capture exercised only 369;
 floor. Fewer than 500 kills qualification; no adaptive threshold or retry.
 
 Twelve additional eight-session streams retain the prescribed SELECT 1/TPC-B-like
-workloads and 100-ms delay, with a fixed **maximum of eight checkpoint attempts
-plus FINAL**. The harness stops the recorder as soon as its eighth flushed
-`CP_COST` appears; ten seconds is a watchdog, not the capture duration. It refuses
-any recording outside 1..8 attempts, retaining it as PARTIAL without reference
+workloads and 100-ms delay. The stop target is **eight checkpoint attempts plus
+FINAL**. Once six `CP_COST` lines are flushed, the harness skips monitor rounds
+and polls every 5 ms, requesting graceful stop at eight. Ten seconds is a
+watchdog. A scheduling delay may still yield nine through twelve attempts;
+these remain eligible, with every receipt confirmed. The harness prints each
+actual count and refuses recordings outside 1..12 as PARTIAL before reference
 work. The writer and its scheduling are unchanged.
 
-Before starting small captures, the harness fits `t = c * ordinal * prefix_bytes`
+After all 12 captures, the harness fits `t = c * ordinal * prefix_bytes`
 to all actual matrix reference-call timings. `c` is the largest observed ratio,
-an upper-envelope fit rather than a mean. Planning uses the largest measured
-matrix bytes/attempt without discounting 32 sessions to eight; one extra interval
-prices terminal/drain bytes. After all 12 captures, it repeats the projection
-using their **actual** receipt offsets and FINAL sizes, before starting their
-reference-validation phase. Both projections include every receipt call and
-the additional full-file validation, print the model and costs, and must fit
+an upper-envelope fit rather than a mean. There is no planning-time refusal
+based on matrix container sizes. The post-capture projection uses the small
+streams' **actual** attempt counts, receipt offsets and FINAL sizes, before
+starting any small-stream reference call. It includes every receipt call and
+the additional full-file validation, prints the model and costs, and must fit
 **one quarter of remaining time after the 120-s cleanup reserve**. Refusal is
 INCOMPLETE/PARTIAL. Each small reference call is also checked against its
 projected cost and the remaining worker deadline. The supervised timeout remains
@@ -431,8 +435,8 @@ lines on **each** kernel are:
 TEST_A runs=20 passed=20 late_records=0 audit_min>=1
 TEST_B widened_runs=10 late_runs=10
 SMALL_STREAMS valid=12/12
-SMALL_STREAM_PLANNING source=matrix-bytes-per-attempt sessions=8 interval_ms=100 max_attempts=8
-SMALL_STREAM_COST ... streams=12 max_attempts=8 ... share=0.25 ... decision=START ... load_average=...
+SMALL_STREAM_ATTEMPTS run=small-... attempts=N stop_target=8 max=12
+SMALL_STREAM_COST ... streams=12 max_attempts=12 ... share=0.25 ... decision=START ... load_average=...
 REFERENCE_PROJECTION {"run":"small-...",..."projected_seconds":...,"load_average":[...]}
 NEGATIVE_CONTROL run=widened-0-... scoring=RED late_records=L
 RECEIPTS kernel=K run=RUN receipts=N validator=N reference=R
@@ -522,7 +526,9 @@ history-update deletion. `exact_mixed_closed` replaces the erroneous
 
 The self-test exercises the actual 12-stream phase: eight receipts per stream
 checked by both authorities, complete FINAL validation, and an exhausted phase
-that demonstrably launches zero reference workers. It tests both in-loop
+that demonstrably launches zero reference workers. It also confirms every receipt
+and FINAL after late stops at nine and twelve attempts, and refuses thirteen
+before launching a reference worker. It tests both in-loop
 exhaustion and supervised-worker exhaustion. Its hostile
 launch fixture reproduces `setsid nohup ... &` with ignored/blocked INT/QUIT on
 Linux; macOS uses the identical setsid(2)/nohup/exec operations because its CLI
@@ -573,6 +579,57 @@ non-PG17 cells explicitly, while every required PG17/kernel cell must pass rathe
 than be excluded. Wire the live evidence directory/configuration through the
 existing box lifecycle if different paths are desired. No registration file,
 frozen target or original live test is changed by P8.
+
+## Round 5 evidence (d1d733a1)
+
+The exact round-5 brief SHA-256 is
+`37a38b9642caf04e86dd05dc6d7eace3cfc055514a7cb7fe3e7f9360dc5bd916`;
+it matches the dispatch wrapper's existing brief-gate pass record. The inherited
+brief excludes running brief/report gates here. Live issue comments were fetched
+with `gh api repos/DmitryNFomin/pg_wait_tracer/issues/1007/comments --paginate`;
+the controlling scope remains comment 7245366437: "Unseen PostgreSQL builds:
+ship pre-verified build-id tables". HEAD and `git rev-parse d1d733a1` both gave
+`d1d733a1607aaf9784c6fe94d2453e256aae6f1a`; gcc-16 reported version 16.2.0.
+
+```sh
+PYENV_VERSION=3.11.7 python3 -B tests/pipeline_p8/qualify.py --self-test
+env CC=clang PYENV_VERSION=3.11.7 CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python3 -B tests/test_pipeline_p8.py --all --seed 202612028 --generated 1024 --jobs 4 --reader-command auto
+```
+
+Both exited 0. The qualification self-test preserves the 96-receipt baseline,
+accepts nine and twelve through the actual small-stream reference phase and the
+final matrix verdict, refuses thirteen before any reference worker, and retains
+both cost-refusal controls. Selected new lines:
+
+```text
+SMALL_STREAM_COST_REFUSAL PARTIAL reference_calls=0 exhausted=CAUGHT
+SMALL_STREAM_PHASE_REFUSAL PARTIAL reference_workers=0 reference_calls=0 exhausted=CAUGHT
+SMALL_STREAM_PHASE PASS streams=12 receipts=96 validator=96 reference=96 final_validations=12
+SMALL_STREAM_LATE_STOP PASS attempts=9 validator=9 reference=9 final_validations=1
+SMALL_STREAM_LATE_STOP PASS attempts=12 validator=12 reference=12 final_validations=1
+SMALL_STREAM_PHASE_CAP PARTIAL attempts=13 max=12 reference_workers=0 reference_calls=0 exhausted=CAUGHT
+```
+
+The final qualification self-test took 54.923 seconds at load average
+(6.73291015625, 8.90283203125, 16.29248046875).
+
+The clang Done run printed `WRITER histories=1024 differences=0`,
+`CONTAINER reference=PASS`, `TRACE ids=14 killed=14 survived=0 invalid=0`,
+`PRODUCT_MUTANTS killed=12 survived=0 invalid=0`, `COVERAGE required_zero=0`,
+`FAULTS PASS`, `SCALE_COUNTERS PASS`, `SELF_TEST PASS`, four `LOADER_SYNTAX`
+passes, and `C_READER prefixes=ALL differences=0 checked=319369`.
+Its elapsed time was 70.678 seconds at load average
+(4.529296875, 10.4072265625, 18.04296875). Linux execution remains UNRUN.
+The recomputed budget and actual-byte quarter rule are described below.
+`bash -n tests/pipeline_p8/build.sh`, `git diff --check`, and the protected-path
+diff against d1d733a1 exited 0. The final home-path search printed 0:
+
+```sh
+rg -l '/User[s]/' src/pure_capture_checkpoint.c src/pure_capture_checkpoint.h src/pure_capture_loader.c tests/pipeline_p8 tests/test_pipeline_p8.py | wc -l
+```
+
+SEARCHED: the source files and test paths named in that command.
+NOT SEARCHED: unrelated repository directories and external evidence.
 
 ## Fresh implementer evidence (42759f81)
 
@@ -683,42 +740,63 @@ RECEIPT_WORK {"kernel": "ubuntu-6.8", "receipts": 550, "validator": 550, "refere
 TIMING elapsed_seconds=96.80288150021806 load_average=(17.20166015625, 14.9482421875, 13.9775390625)
 ```
 
-### Planning the Linux budget
+### Planning the Linux budget (round 5 recomputation)
 
-INFERRED, not Linux qualification: fit the same upper-envelope model to the
-retained Linux reference-call timings (receipts 1/2/4/8/16). This gives
-`c=1.54566385644e-6` for EL8 and `c=2.92747981936e-6` for Ubuntu, in
-seconds/(candidate × byte). The largest observed prefix bytes/attempt are
-808,714 and 403,131.5625. Current measured Mac validator rates on those containers
-are 3.50420097937e-7 and 3.34727163361e-7 seconds/visited byte respectively;
-these are planning inputs, not measured Linux validator performance.
+INFERRED, not Linux qualification: use the round-4 review's measured per-run
+setup of 34/38 seconds (EL8/Ubuntu), Mac validator times of 56.2/36.2 seconds
+per retained 60-second container, and Linux score scans of 1.6/1.0 seconds.
+Linux validator performance remains unmeasured. The retained byte-visit counts
+are 288,521,610/221,959,991; validator and score costs scale with container bytes.
 
-For each projection: 40 × 120-second matrix captures; validate 20 barrier arms
-at twice the retained 60-second cost; four reference prefixes per positive run;
-12 eight-attempt small streams plus their FINAL reads (no rate discount for eight
-rather than 32 sessions); 12 ten-second capture watchdogs; one 30-second audit;
-six 60-second cost captures. For the 1-Hz reference prefixes use ten times the
-100-ms prefix-byte estimate and still only four calls per run. Validator work
-scales with bytes. Include measured score scanning (1.6/1.0 seconds per retained
-60-second container). Add 7,500 seconds as an explicit allowance: 59 × 120 for
-setup/attachment, 120 for cleanup, 300 for preflight/reporting. This allowance is
-not a measurement. The live quarter-budget gate uses actual elapsed time and
-actual small-container sizes; this table cannot approve or override that gate.
-UEK has no retained capture and uses the maximum of the two projections for each
-phase; its rates and qualification remain UNRUN.
+The reviewer's `budget.py` uses Linux reference samples at receipts 1/2/4:
+EL8 `(808714,1.25)`, `(1543121,3.29)`, `(3159651,16.07)` and Ubuntu
+`(368918,1.08)`, `(768083,1.87)`, `(1591781,14.10)` (bytes, seconds).
+Fitting the unchanged upper envelope gives `c=1.54566385644e-6` and
+`c=2.92747981936e-6` seconds/(candidate × byte). For this planning table only,
+let `b` be the largest prefix bytes/ordinal: 808,714 and 397,945.25. Price the
+first four reference calls as `R = c*b*(1²+2²+3²+4²)`, or 37.5/34.949301 seconds.
+This bounds the measured calls and includes the unmeasured third receipt.
 
-All durations are seconds; projection load average was
-(11.24853515625, 13.66455078125, 13.56689453125).
+The following arithmetic retains the 32-session byte rate for small streams,
+without a discount for their eight sessions. It assumes eight attempts per
+stream and FINAL at `9*b` bytes. Every receipt and FINAL contribute:
+`12*c*b*(1²+...+8²+8*9)` = 4,140/3,858.402793 reference seconds.
+The matrix includes 40 captures of 120 seconds, setup and score scans for all
+40, and doubled retained validator costs plus R for the 20 barrier runs.
+Small streams include all 12 setup costs, ten-second watchdogs, validator and
+score work on `9*b` bytes, and those reference calls. Audit includes setup,
+30-second capture, half a retained validator/score scan, and R. Each of six
+cost runs includes setup, 60-second capture, one retained validator/score scan,
+and `10*R` for its 1-Hz reference prefixes. Add 120 seconds for cleanup and an
+explicit, unmeasured 300-second preflight/reporting allowance. UEK has no
+retained capture; its row uses the maximum per phase and remains UNRUN.
 
-| kernel | matrix | small streams | audit | cost runs | score scans | setup/cleanup allowance | total / 28,800 | headroom |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| el8-4.18 | 9,594.151 | 4,290.606 | 118.052 | 3,216.623 | 138.884 | 7,500 | 24,858.316 / 28,800 | 3,941.684 |
-| ubuntu-6.8 | 8,479.938 | 4,043.266 | 102.553 | 2,930.063 | 86.696 | 7,500 | 23,142.516 / 28,800 | 5,657.484 |
-| uek-6.12 | 9,594.151 | 4,290.606 | 118.052 | 3,216.623 | 138.884 | 7,500 | 24,858.316 / 28,800 | 3,941.684 |
+All durations are seconds; recomputation load average was
+(3.8779296875, 10.81103515625, 18.4091796875).
 
-The setup allowance and the UEK estimate are not promises about an unmeasured
-machine or load. A slower run, excess small attempts, model refusal, deadline
-exhaustion or cleanup failure retains evidence and exits PARTIAL, never PASS.
+| kernel | matrix | small streams | audit | cost runs | cleanup/reporting | total / 28,800 | headroom |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| el8-4.18 | 9,286.000 | 4,685.497 | 130.400 | 3,160.800 | 420 | 17,682.697 / 28,800 | 11,117.303 |
+| ubuntu-6.8 | 8,546.986 | 4,441.606 | 121.549 | 2,908.158 | 420 | 16,438.299 / 28,800 | 12,361.701 |
+| uek-6.12 | 9,286.000 | 4,685.497 | 130.400 | 3,160.800 | 420 | 17,682.697 / 28,800 | 11,117.303 |
+
+The same scenario passes the retained post-capture quarter rule. Subtract the
+matrix, 12 small setup/watchdog costs and the 120-second cleanup reserve from
+28,800: remaining time is 18,866/19,557.014 seconds. Calling the production
+`reference_budget.preflight` with the above eight-attempt offsets and FINAL
+sizes prints `decision=START`: 4,140 <= 4,716.5 seconds allowed on EL8 and
+3,858.403 <= 4,889.253 on Ubuntu. The UEK proxy uses EL8's values. Any elapsed
+preflight/reporting work also reduces the live allowance; the full 300-second
+allowance would still leave both scenarios within their quarter limits.
+
+These are planning scenarios, not approval of actual Linux captures. In the
+live run, the sole phase projection is made after all small captures and before
+any small reference call, using their actual counts/bytes and remaining time.
+Nine through twelve attempts are eligible, but larger captures can still exceed
+the quarter rule and stop as PARTIAL; more than twelve always stops as PARTIAL.
+A slower model, deadline exhaustion or cleanup failure also retains evidence and
+exits PARTIAL. The fixed reference counts, cleanup reserve and deadline checks
+remain authoritative.
 
 These checks exited 0; the home-path search printed 0:
 

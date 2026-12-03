@@ -11,7 +11,8 @@ import os
 
 from receipt_validator import Incomplete
 
-SMALL_MAX_ATTEMPTS=8
+SMALL_STOP_ATTEMPTS=8
+SMALL_MAX_ATTEMPTS=12
 SMALL_BUDGET_SHARE=0.25
 BOX_LIVE_FLOOR=50
 BOX_LIVE_SECONDS=10
@@ -27,21 +28,9 @@ def fit(samples):
 
 def calls(receipts,size,attempts,coefficient):
     if not 1<=attempts<=SMALL_MAX_ATTEMPTS or len(receipts)!=attempts:
-        raise Incomplete('INCOMPLETE small stream exceeds eight attempts or omits receipts')
+        raise Incomplete('INCOMPLETE small stream exceeds twelve attempts or omits receipts')
     return [dict(ordinal=r[0],bytes=r[2],projected_seconds=coefficient*r[0]*r[2]) for r in receipts]+[
         dict(ordinal=attempts,bytes=size,projected_seconds=coefficient*attempts*size,final=True)]
-
-
-def estimate_streams(samples,names):
-    # Before capture, use the largest measured matrix bytes/attempt without
-    # discounting its 32-session rate to the prescribed eight small sessions.
-    # One extra interval prices terminal/drain bytes. The exact-byte preflight
-    # after capture replaces this planning estimate before any oracle call.
-    fit(samples)
-    per_attempt=math.ceil(max(s['bytes']/s['ordinal'] for s in samples))
-    receipts=[(i,max(1,per_attempt*i-1),per_attempt*i,i) for i in range(1,SMALL_MAX_ATTEMPTS+1)]
-    return [dict(name=name,receipts=receipts,size=per_attempt*(SMALL_MAX_ATTEMPTS+1),
-                 attempts=SMALL_MAX_ATTEMPTS) for name in names]
 
 
 def preflight(samples,streams,remaining,emit=print):
@@ -77,9 +66,12 @@ def self_test():
         print('SMALL_STREAM_COST_REFUSAL PARTIAL reference_calls=0 exhausted=CAUGHT')
     else:
         raise AssertionError('small-stream cost refusal survived')
+    for attempts in (9,12):
+        late=[(i,100*i-1,100*i,i) for i in range(1,attempts+1)]
+        assert len(calls(late,100*(attempts+1),attempts,coefficient))==attempts+1
     try:
-        calls(receipts+[(9,899,900,9)],1000,9,coefficient)
+        calls([(i,100*i-1,100*i,i) for i in range(1,14)],1400,13,coefficient)
     except Incomplete:
-        print('SMALL_STREAM_CAP PARTIAL attempts=9 max=8 exhausted=CAUGHT')
+        print('SMALL_STREAM_CAP PARTIAL attempts=13 max=12 exhausted=CAUGHT')
     else:
         raise AssertionError('small-stream attempt cap survived')
