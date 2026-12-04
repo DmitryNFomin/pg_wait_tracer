@@ -32,7 +32,7 @@ HASHES = {
     'F-expected': 'c9ddcad2f4b6d46a9273d75687817053d888f80652ca06e66e6288acef762478',
     'F-runner': '8ccaf21fe433712c67ad42a3b0540010109610f80191ea131659d6c3a44aac38',
     'F-witness': '6a8475adf200348374e905678b81df90b2ad83eb902bd877153430c7809f4375',
-    'F-extractor': '90f71aadc68ab2e0b867c9ab02217003e615352a2aa9315b6ac79a2f6a7f53bc',
+    'F-extractor': 'ef5997792dd6c22773686e40e902bb4b9dd335fcc167e9162fae135e4f008a3f',  # r5 answer-neutral acceptance (PR 1023)
     'sol-manifest': '628353ec395587dc26810770a9d8a8156e474cc0c0e38eca892ea84fc477cd85',
     'sonnet-manifest': 'cd17542fcae86142ed1542aaf219fe97417badcee3d5912bdaa6addab77d2999',
 }
