@@ -180,6 +180,12 @@ VIRTUAL_EQUALITY = {
         if (t->cow_virtual && (old.value & COW_BASE)) pgwt_a_mutant_reached();''',
 }
 
+STALE_FRAGMENT_SUMMARY = {
+    'name': 'CONTROL-B3-stale-fragment-summary',
+    'before': '        start = trusted->waits->open_store_start.value;',
+    'after': '        pgwt_a_mutant_reached();',
+}
+
 FORCED_EXIT_B = {
     'name': 'CONTROL-forced-exit-B',
     'before': '    const pgwt_life_cut *old = &trusted->waits->cut;',
@@ -207,7 +213,39 @@ APPEND_FRAGMENT_LOOP = {
 }
 
 RAW_AUDIT_RESCAN = {
-    'name': 'CONTROL-horizon-raw-audit-rescan',
-    'before': '        out->identity_equal = out->identity_equal && now->raw_check.identity_equal;\n        out->preserved = out->preserved && now->raw_check.preserved;\n        out->first_direct_ordinal = now->raw_check.first_direct_ordinal;\n        return 0;',
-    'after': '        pgwt_a_mutant_reached();\n        return compare_raw_complete(trusted, candidate, out);',
+    'name': 'CONTROL-horizon-quadratic-raw-audit',
+    'before': '    return life_compare_inner(trusted, candidate, out, true);',
+    'after': '''    for (uint64_t i = 0; i < candidate->waits->raw_count; ++i) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        pgwt_life_comparison ignored = {true, true, {false, 0}};
+        LTRY(compare_raw((pgwt_life *)trusted, (pgwt_life *)candidate, &ignored));
+    }
+    pgwt_a_mutant_reached();
+    return life_compare_inner(trusted, candidate, out, true);''',
+}
+
+LINEAR_HORIZON_LOOKUP = {
+    'name':'CONTROL-linear-horizon-pair-lookup',
+    'before':'''    *found = false;
+    while (begin < end) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        uint64_t mid = begin + (end - begin) / 2;
+        pgwt_a_item item;
+        LTRY(tape_item(t, PGWT_A_SNAPSHOT, mid, &item));
+        uint64_t ip = item.value.snapshot.p, is = item.value.snapshot.s;
+        if (ip == p && is == s) {
+            *found = true;
+            return 0;
+        }
+        if (ip < p || (ip == p && is < s)) begin = mid + 1;
+        else end = mid;
+    }
+    return 0;''',
+    'after':'''    *found = false;
+    for (uint64_t at=begin;at<end;++at) {
+        PGWT_LIFE_WORK(L_CONTROL,1);pgwt_a_mutant_reached();
+        pgwt_a_item item;LTRY(tape_item(t,PGWT_A_SNAPSHOT,at,&item));
+        if (item.value.snapshot.p==p && item.value.snapshot.s==s) { *found=true;break; }
+    }
+    return 0;''',
 }

@@ -21,6 +21,11 @@ int main(int argc, char **argv)
     if (argc == 3 && !strcmp(argv[1], "--p6-exit-scale")) { p6_exit_scale=true;return p6_scale(argv[2],true); }
     if (argc == 3 && !strcmp(argv[1], "--p6-sc-scale")) { p6_context_scale=true;return p6_scale(argv[2],true); }
     if (argc == 3 && !strcmp(argv[1], "--p6-a-scale")) return p6_scale(argv[2], true);
+    if (argc == 3 && !strcmp(argv[1], "--p6-touching-scale")) { p6_touching_scale=true;return p6_scale(argv[2],true); }
+    if (argc == 3 && !strcmp(argv[1], "--p6-mask-scale")) { p6_mask_scale=true;return p6_scale(argv[2],true); }
+    if (argc == 3 && !strcmp(argv[1], "--p6-horizon-scale")) { p6_horizon_scale=true;return p6_scale(argv[2],true); }
+    if (argc == 3 && !strcmp(argv[1], "--p6-loss-scale")) { p6_loss_scale=true;return p6_scale(argv[2],true); }
+    if (argc == 3 && !strcmp(argv[1], "--p6-catalog-scale")) return p6_catalog_scale(argv[2]);
     if (argc == 3 && !strcmp(argv[1], "--p6-closure-scale")) return p6_closure_scale(argv[2]);
     if (argc == 3 && !strcmp(argv[1], "--p6-w-scale")) return p6_w_scale(argv[2]);
     if (argc == 2 && !strcmp(argv[1], "--p6-branches")) return p6_comparison_branches();
@@ -33,7 +38,8 @@ int main(int argc, char **argv)
     }
     if (argc == 2 && !strcmp(argv[1], "--p6-life-history")) return p6_life_history(false);
     if (argc == 2 && !strcmp(argv[1], "--p6-append-history")) return p6_life_history(true);
-    if (argc == 2 && !strcmp(argv[1], "--p6-io-resources")) return p6_io_resources();
+    if (argc == 2 && !strcmp(argv[1], "--p6-io-resources")) { int rc=p6_io_resources();return rc ? rc:p6_padding_probe(); }
+    if (argc == 2 && !strcmp(argv[1], "--p6-padding-probe")) return p6_padding_probe();
     if (argc != 1) return pgwt_p3_baseline_main(argc, argv);
     setvbuf(stdin, NULL, _IONBF, 0);
     setvbuf(stdout, NULL, _IONBF, 0);

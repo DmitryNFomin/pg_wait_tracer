@@ -348,36 +348,90 @@ def waits_scale(work, binary, compiler, controls):
             print(decision + ' complete_batch_object=equal', flush=True)
 
 
-def a_append_samples(binary, context=False, fault=False, failure=False, exit_case=False):
+def a_append_samples(binary, context=False, fault=False, failure=False, exit_case=False, touching=False, masks=False, horizon=False, loss=False):
     samples = []
     for n in (100000, 1000000):
         started = time.monotonic()
         load = os.getloadavg()
-        result = subprocess.run([str(binary), '--p6-exit-scale' if exit_case else '--p6-failure-scale' if failure else '--p6-sc-fault-scale' if fault else '--p6-sc-scale' if context else '--p6-a-scale', str(n)], capture_output=True, text=True,
+        result = subprocess.run([str(binary), '--p6-loss-scale' if loss else '--p6-horizon-scale' if horizon else '--p6-mask-scale' if masks else '--p6-touching-scale' if touching else '--p6-exit-scale' if exit_case else '--p6-failure-scale' if failure else '--p6-sc-fault-scale' if fault else '--p6-sc-scale' if context else '--p6-a-scale', str(n)], capture_output=True, text=True,
                                 cwd=binary.parent, timeout=600)
         if result.returncode:
             raise P3.Infrastructure('A append scale execution (not a kill): ' + result.stdout + result.stderr)
         sample = PROTOCOL.loads(result.stdout)
         PROTOCOL.equal(n, sample['N'], 'A scale request identity')
         for field in ('cumulative', 'trailing'):
-            expected = CASES.exit_scale_answer(n, field == 'trailing') if exit_case else CASES.failure_scale_answer(n, field == 'trailing') if failure else CASES.append_scale_answer(n, field == 'trailing', 102 if context else None)
+            expected = CASES.loss_scale_answer(n, field == 'trailing') if loss else CASES.horizon_scale_answer(n, field == 'trailing') if horizon else CASES.mask_scale_answer(n, field == 'trailing') if masks else CASES.exit_scale_answer(n, field == 'trailing') if exit_case else CASES.failure_scale_answer(n, field == 'trailing') if failure else CASES.append_scale_answer(n, field == 'trailing', 102 if context else None, touching=touching)
             PROTOCOL.equal(expected, sample['batch_'+field], 'A scale independent complete batch ' + field)
             if not fault:
                 PROTOCOL.equal(expected, sample[field], 'A append scale independent geometry ' + field)
         measured = {k: v for k, v in sample.items() if k not in ('cumulative', 'trailing', 'batch_cumulative', 'batch_trailing')}
         bound = 128*(1+(5 if failure else 4)+1)*CASES.logarithm(n+3)+8*sample['work'][2]
-        print(('EXIT_APPEND_SAMPLE ' if exit_case else 'FAILURE_APPEND_SAMPLE ' if failure else 'SC_APPEND_SAMPLE ' if context else 'A_APPEND_SAMPLE ') + P3.canonical(measured) + f' bound={bound} d=1 t={5 if failure else 4} r=0'
+        print(('LOSS_B_SAMPLE ' if loss else 'HORIZON_B_SAMPLE ' if horizon else 'MASK_APPEND_SAMPLE ' if masks else 'TOUCHING_APPEND_SAMPLE ' if touching else 'EXIT_APPEND_SAMPLE ' if exit_case else 'FAILURE_APPEND_SAMPLE ' if failure else 'SC_APPEND_SAMPLE ' if context else 'A_APPEND_SAMPLE ') + P3.canonical(measured) +
+              (' route=kind61 rounds=3' if loss else ' route=O1_only_old_h delta=1' if horizon else f' bound={bound} d=1 t={5 if failure else 4} r=0')+
               f' elapsed_seconds={time.monotonic()-started:.3f} load_start={load} load_end={os.getloadavg()}', flush=True)
         if 'Z' in sample:
             replay_costs = [sum(v) for v in sample['replay']]
             replay_bounds = [3*z+8*p+64 for z, p in zip(sample['Z'], sample['P'])]
             audit_cost = sum(sample['audit'])
-            audit_bound = 3*sum(sample['Z'])+8*sum(sample['P'])+64
+            audit_bound = CASES.full_audit_bound(sample)
             qualified = all(w <= b for w, b in zip(replay_costs, replay_bounds)) and audit_cost <= audit_bound
             print('REPLAY_AUDIT_BUDGET ' + ('PASS' if qualified else 'UNQUALIFIED') +
                   f' N={n} replay={replay_costs} bounds={replay_bounds} audit={audit_cost} audit_bound={audit_bound}', flush=True)
         samples.append(sample)
     return samples
+
+
+def indexed_scale(work, binary, compiler, controls, args, masks=False):
+    from pipeline_p6 import qualification_shapes
+    qualification_shapes.indexed_geometry(args, masks)
+    label = 'MASK_SNAPSHOT_INDEX' if masks else 'TOUCHING_INDEX'
+    samples = a_append_samples(binary, touching=not masks, masks=masks)
+    CASES.a_append_scale_assertion(samples)
+    CASES.comparison_scale_assertion(samples)
+    CASES.full_replay_assertion(samples)
+    CASES.full_audit_assertion(samples)
+    P3.require(all(s['range'][1] and s['range'][5] and s['project'][1]
+                   for s in samples), label+' scale must fetch nonempty indexed evidence')
+    print(label+' PASS N=100000,1000000 nonempty_range=PASS independent_complete_summaries=equal '
+          'complete_replay_and_range_vs_B=equal append_comparison_replay_audit=bounded resident=flat', flush=True)
+    if controls:
+        definition = MUTANTS.FULL_SCAN_RANGE
+        source = (ROOT/'src/core/pure_life.c').read_text()
+        P3.require(source.count(definition['before']) == 1, label+' range control unique anchor')
+        directory = work/(label+'-full-range');directory.mkdir()
+        path = directory/'pure_life.c'
+        path.write_text(source.replace(definition['before'], definition['after']))
+        mutant = build(directory, compiler, life_source=path)
+        changed = a_append_samples(mutant, touching=not masks, masks=masks)
+        print(MUTANTS.counter_decision('CONTROL-'+label+'-full-range', changed,
+            CASES.window_visits_assertion, 'WINDOW_VISITS', executed=True,
+            reached=all(c['project'][1] > a['project'][1] for a, c in zip(samples, changed)),
+            numerical_equal=all(c['replay_hash'] == a['replay_hash'] for a, c in zip(samples, changed)),
+            expected_witness=(100000,1000000), actual_witness=tuple(s['N'] for s in changed))+
+            ' independent_complete_summaries_and_B=equal', flush=True)
+
+
+def batch_scale(binary, args, loss=False):
+    from pipeline_p6 import qualification_shapes
+    qualification_shapes.batch_geometry(args,loss)
+    samples = a_append_samples(binary,horizon=not loss,loss=loss)
+    CASES.full_replay_assertion(samples);CASES.full_audit_assertion(samples)
+    for sample in samples:
+        P3.require(sample['replacement'][6] >= (3 if loss else 1)*sample['N'], 'B must retain its complete raw walk')
+        PROTOCOL.equal(3 if loss else 1,sample['batch_rounds'],'batch scale replacement rounds')
+        P3.require(sample['warm'][1:] == [0]*6 and not sample['used'], 'horizon cached summary and cleanup')
+        P3.require(sample['peak'] <= 1073741824, 'horizon B configured cap')
+    for sample in samples:
+        print('B_DESCRIPTOR_SAMPLE N='+str(sample['N'])+' calls='+str(sample['replacement'][5])+
+              ' sum_per_B_bounds='+str(CASES.batch_descriptor_bound(sample))+
+              ' rounds='+str(sample['batch_rounds'])+' bound=0.1(N+P+Z)+512_per_B',flush=True)
+    CASES.batch_descriptor_assertion(samples)
+    for field in ('before','retained'):
+        PROTOCOL.equal(samples[0][field],samples[1][field],'horizon fixed catalogs resident '+field)
+    CASES.window_visits_assertion(samples)
+    print(('LOSS_B_SCALE PASS N=100000,1000000 route=kind61 rounds=3 ' if loss else
+           'HORIZON_B_SCALE PASS N=100000,1000000 route=O1_only_old_h ')+ 'candidate_null_before_B=PASS '
+          'complete_independent_summaries_and_B=equal replay_audit=bounded resident=flat B_peak=within_cap',flush=True)
 
 
 def exit_scale(work, binary, compiler, controls):
@@ -486,7 +540,7 @@ def replay_audit(work, binary, compiler, controls):
     CASES.full_replay_assertion(samples)
     CASES.full_audit_assertion(samples)
     print('FULL_REPLAY PASS generations=base,COW bound=3Z+8P+64 complete_B_fingerprint=equal', flush=True)
-    print('FULL_AUDIT PASS bound=3Z+8P+64 comparison=equal', flush=True)
+    print('FULL_AUDIT PASS bound=3Z+8P+3R+15I+4Q+64+J comparison=equal', flush=True)
     if not controls:
         return
     for definition, gate, intended, marker in (
@@ -672,7 +726,7 @@ def closure_scale(work,binary,compiler,controls):
     samples=closure_samples(binary)
     CASES.full_replay_assertion(samples)
     CASES.full_audit_assertion(samples)
-    print('CLOSURE_FULL_REPLAY_AUDIT PASS bound=3Z+8P+64 complete_B_fingerprint=equal',flush=True)
+    print('CLOSURE_FULL_REPLAY_AUDIT PASS replay_bound=3Z+8P+64 audit_bound=3Z+8P+3R+15I+4Q+64+J complete_B_fingerprint=equal',flush=True)
     CASES.closure_scale_assertion(samples)
     print('CLOSURE_APPEND PASS complete_batch_representation_and_live=equal independent_geometry=equal',flush=True)
     print('CLOSURE_RESIDENT PASS historical_sources=100k,1M fixed_boundaries_and_active_dependencies=true',flush=True)
@@ -757,14 +811,17 @@ def append_migration(work,binary,args):
 def self_test():
     from pipeline_p6 import frontier
     frontier.self_test()
-    full = [dict(N='self', Z=[10, 11], P=[0, 0], output=[10, 11],
+    full = [dict(N='self', Z=[10, 11], P=[0, 0], R=[3, 4], I=[0, 1], output=[10, 11],
                  replay=[[94, 0, 0, 0, 0, 0, 0], [97, 0, 0, 0, 0, 0, 0]],
-                 audit=[127, 0, 0, 0, 0, 0, 0])]
+                 audit=[171, 0, 0, 0, 0, 0, 0])]
     CASES.full_replay_assertion(full)
     CASES.full_audit_assertion(full)
+    with_lookup=copy.deepcopy(full)
+    with_lookup[0]['direct']=dict(D=1,H=1,S=1,E=0,T=0,C=False)
+    PROTOCOL.equal(181,CASES.full_audit_bound(with_lookup[0]),'direct lookup counted operations')
     for label, change, gate in (
             ('replay-one-over', lambda s: s[0]['replay'][0].__setitem__(0, 95), CASES.full_replay_assertion),
-            ('audit-one-over', lambda s: s[0]['audit'].__setitem__(0, 128), CASES.full_audit_assertion),
+            ('audit-one-over', lambda s: s[0]['audit'].__setitem__(0, 172), CASES.full_audit_assertion),
             ('missing-output-charge', lambda s: s[0]['output'].__setitem__(0, 9), CASES.full_replay_assertion)):
         altered = copy.deepcopy(full)
         change(altered)
@@ -774,6 +831,21 @@ def self_test():
             print('SELF_FULL_WORK name=' + label + ' rejected=PASS', flush=True)
         else:
             raise AssertionError('full work gate accepted ' + label)
+    descriptor = dict(N='self', batch_rounds=3, replacement=[0]*7,
+        replacement_metrics=[dict(N=11,P=2,Z=10,calls=514) for _ in range(3)])
+    descriptor['replacement'][5]=1542
+    CASES.batch_descriptor_assertion([descriptor])
+    # Spare budget in later replacements must not hide an early per-B overrun.
+    descriptor['replacement_metrics'][0]['calls']=515
+    descriptor['replacement_metrics'][1]['calls']=0
+    descriptor['replacement'][5]=1029
+    try:
+        CASES.batch_descriptor_assertion([descriptor])
+    except AssertionError as error:
+        P3.require('B_DESCRIPTORS' in str(error),'descriptor intended assertion')
+        print('SELF_B_DESCRIPTORS per_replacement_one_over=rejected spare_later_budget=ignored PASS',flush=True)
+    else:
+        raise AssertionError('B descriptor gate accepted per-replacement overrun')
     supports = [dict(tag=2, observation_id=7, raw_ordinal=None, value=dict(interval=[1, 2])),
                 dict(tag=2, observation_id=None, raw_ordinal=7, value=dict(interval=[3, 4]))]
     cut = dict(h=0, Sc=0)
@@ -871,14 +943,22 @@ def main():
     parser.add_argument('--product-edits', action='store_true')
     parser.add_argument('--audit-coverage', action='store_true')
     parser.add_argument('--frontier-coverage', action='store_true')
+    parser.add_argument('--contract-waits', action='store_true')
+    parser.add_argument('--contract-accounting', action='store_true')
+    parser.add_argument('--contract-filter')
     parser.add_argument('--random-histories', type=int, default=600)
     parser.add_argument('--old-new-append', action='store_true')
     parser.add_argument('--a-scale', action='store_true')
+    parser.add_argument('--touching-scale', action='store_true')
+    parser.add_argument('--mask-scale', action='store_true')
     parser.add_argument('--replay-audit', action='store_true')
     parser.add_argument('--sc-scale', action='store_true')
     parser.add_argument('--closure-scale', action='store_true')
     parser.add_argument('--failure-scale', action='store_true')
     parser.add_argument('--horizon-work', action='store_true')
+    parser.add_argument('--horizon-scale', action='store_true')
+    parser.add_argument('--loss-scale', action='store_true')
+    parser.add_argument('--catalog-scale', action='store_true')
     parser.add_argument('--exit-scale', action='store_true')
     parser.add_argument('--rig-stream', action='store_true')
     parser.add_argument('--range-evidence', action='store_true')
@@ -896,7 +976,7 @@ def main():
     args = parser.parse_args()
     started = time.monotonic()
     load = os.getloadavg()
-    if not (args.step1 or args.step2 or args.compare or args.rig_rebuild or args.w_resume or args.live or args.life_context or args.resource_foundation or args.limit_diagnostic or args.w_scale or args.io_resources or args.append_diff or args.random_append or args.frontier_edits or args.product_edits or args.audit_coverage or args.frontier_coverage or args.old_new_append or args.a_scale or args.replay_audit or args.sc_scale or args.closure_scale or args.failure_scale or args.exit_scale or args.horizon_work or args.rig_stream or args.range_evidence or args.self_test) or args.all or args.long:
+    if not (args.step1 or args.step2 or args.compare or args.rig_rebuild or args.w_resume or args.live or args.life_context or args.resource_foundation or args.limit_diagnostic or args.w_scale or args.io_resources or args.append_diff or args.random_append or args.frontier_edits or args.product_edits or args.audit_coverage or args.frontier_coverage or args.contract_waits or args.contract_accounting or args.old_new_append or args.a_scale or args.touching_scale or args.mask_scale or args.replay_audit or args.sc_scale or args.closure_scale or args.failure_scale or args.exit_scale or args.horizon_work or args.horizon_scale or args.loss_scale or args.catalog_scale or args.rig_stream or args.range_evidence or args.self_test) or args.all or args.long:
         print('PARTIAL: full round-1 qualification is not implemented; select the documented scoped checks.')
         print(f'TIMING elapsed_seconds={time.monotonic()-started:.3f} load_start={load} load_end={os.getloadavg()}', flush=True)
         return 1
@@ -909,12 +989,19 @@ def main():
         with tempfile.TemporaryDirectory(prefix='pgwt-p6-') as name:
             work = Path(name)
             binary = build(work, os.environ.get('CC') or 'clang')
+            if args.contract_waits:
+                from pipeline_p6 import contract_mutants
+                contract_mutants.waits_suite(work, os.environ.get('CC') or 'clang', P2, P3, args.contract_filter)
+            if args.contract_accounting:
+                from pipeline_p6 import contract_mutants
+                contract_mutants.accounting_suite(work, os.environ.get('CC') or 'clang', P3, args.contract_filter)
             product_outcomes=set()
             if args.append_diff or args.random_append or args.frontier_edits or args.product_edits:
                 from pipeline_p6 import random_append
                 binaries = {}
                 if args.controls:
-                    for defect, definition in (('B1', MUTANTS.EMPTY_MASK_WINDOW), ('B2', MUTANTS.VIRTUAL_EQUALITY)):
+                    for defect, definition in (('B1', MUTANTS.EMPTY_MASK_WINDOW), ('B2', MUTANTS.VIRTUAL_EQUALITY),
+                                               ('B3', MUTANTS.STALE_FRAGMENT_SUMMARY)):
                         source = (ROOT / 'src/core/pure_life.c').read_text()
                         if source.count(definition['before']) != 1:
                             raise P3.Infrastructure(definition['name'] + ' missing/ambiguous anchor')
@@ -964,6 +1051,13 @@ def main():
             if args.horizon_work:
                 from pipeline_p6 import qualification_shapes
                 qualification_shapes.horizon_audit(work, binary, args, P3, build)
+            if args.horizon_scale:
+                batch_scale(binary, args)
+            if args.loss_scale:
+                batch_scale(binary, args, loss=True)
+            if args.catalog_scale:
+                from pipeline_p6 import catalog_scale
+                catalog_scale.suite(work,binary,os.environ.get('CC') or 'clang',build,args.controls)
             if args.replay_audit:
                 replay_audit(work, binary, os.environ.get('CC') or 'clang', args.controls)
             if args.limit_diagnostic:
@@ -1014,6 +1108,10 @@ def main():
                 rig.life_context_suite(work, binary, args)
             if args.a_scale:
                 a_append_scale(work, binary, os.environ.get('CC') or 'clang', args.controls)
+            if args.touching_scale:
+                indexed_scale(work, binary, os.environ.get('CC') or 'clang', args.controls, args)
+            if args.mask_scale:
+                indexed_scale(work, binary, os.environ.get('CC') or 'clang', args.controls, args, masks=True)
             if args.sc_scale:
                 a_append_scale(work, binary, os.environ.get('CC') or 'clang', args.controls, context=True)
             if args.closure_scale:

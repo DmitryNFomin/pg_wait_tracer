@@ -9,6 +9,9 @@ def window_shape(n):
     # Calls [3i+2,3i+3), one word, window [3n-20,3n-10).
     # Three calls and four gaps; each of eight endpoints has one snapshot and
     # one boundary. Every selected call has its own support and observation.
+    # These are also upper cardinalities for touching calls, and for alternating
+    # calls/masks at offsets 2/4 in six-unit blocks: that window selects six
+    # segments, one count, two masks, one support and at most 22 dependencies.
     if n < 100:
         raise ValueError('window shape requires at least 100 calls')
     return dict(segments=7, counts=3, catalogs=5, dependencies=22, provenance=6)
@@ -315,6 +318,22 @@ def append_departures(before, after, key):
             reasons.add('O1_only_old_h')
     selected = [after['records'][ordinal]['fields'] for ordinal in sorted(after['process'] - before['process'])
                 if after['assignments'][ordinal] == key]
+    # P6 receives S's canonical lifetime cursor, not physical delivery order.
+    # Preserve multiplicity while placing new records in that independent
+    # reference order, including unsequenced records with shuffled ordinals.
+    from collections import Counter
+    from pipeline_p0 import derived
+    def record_key(record):
+        return tuple(record[field] for field in derived.FIELDS)
+    remaining = Counter(record_key(record) for record in selected)
+    selected = []
+    for record in new_raw['observations']:
+        identity = record_key(record)
+        if remaining[identity]:
+            selected.append(record)
+            remaining[identity] -= 1
+    if any(remaining.values()):
+        raise AssertionError('APPEND_ROUTE selected record absent from canonical lifetime')
     maximum = max((r['ts'] for r in old_raw['observations']), default=0)
     for r in selected:
         if r['ts'] < maximum:
@@ -424,7 +443,7 @@ def append_work_assertion(measurements):
                                  ' n=' + str(m['n']))
 
 
-def append_scale_answer(n, trailing=False, split_cursor=None):
+def append_scale_answer(n, trailing=False, split_cursor=None, touching=False):
     # n unit calls [3i+2,3i+3), then one unit call at old W+2.
     # The original long gap is one whole segment; clipping it in the trailing
     # window loses its split rather than inventing proportional counters.
@@ -442,10 +461,11 @@ def append_scale_answer(n, trailing=False, split_cursor=None):
         return dict(counts(completed), unclassified_calls=0, ends_not_observed=0,
                     open_at_stop=0, unattributed_completions=0)
     observed, final = (1, 0) if trailing else (n+1, n)
-    named = 1 if trailing else n+1
-    outside = duration-8 if trailing else duration+2*n+10
+    call_ns = 3*n if touching else n
+    named = 1 if trailing else call_ns+1
+    outside = duration-8 if trailing else duration+3*n-call_ns+10
     rows = [dict(**{'class': 'named_wait'}, word=0x05000001, ns=named, final_ns=named,
-                 scheduler=scheduler(named, 0 if trailing else n, ('ASOF_HORIZON',)),
+                 scheduler=scheduler(named, 0 if trailing else call_ns, ('ASOF_HORIZON',)),
                  counts=dict(observed=counts(observed), final=counts(final)))]
     for category in ('unclassified_kernel_call', 'ownership_not_established', 'outside_wait', 'uncovered', 'pending'):
         length = outside if category == 'outside_wait' else 7 if category == 'pending' else 0
@@ -469,6 +489,126 @@ def append_scale_answer(n, trailing=False, split_cursor=None):
                               outside_envelope_ns=0 if trailing else 2, reason=None),
                 labels=['NO_RECORD_SINCE_H'], rows=rows,
                 counts=dict(observed=six(observed), final=six(final)))
+
+
+def mask_scale_answer(n, trailing=False):
+    # Each six-unit block has one call [6j+2,6j+3) and one address-loss
+    # mask [6j+4,6j+5). The mask end has a snapshot, its start does not.
+    # Thus each mask and its preceding one-unit outside segment cannot split;
+    # every other old segment has agreeing endpoint pairs. All masks precede
+    # the trailing window. The appended unit call is the ordinary scale tail.
+    if n%2:
+        raise ValueError('mask shape requires complete call/mask blocks')
+    answer = append_scale_answer(n, trailing)
+    if trailing:
+        return answer
+    half = n//2
+    named, outside, uncovered = (answer['rows'][i] for i in (0, 3, 4))
+    named['ns'] = named['final_ns'] = half+1
+    named['scheduler']['split_ns'] = half
+    named['scheduler']['measured']['on_cpu_ns'] = half
+    for location in (answer['counts'], named['counts']):
+        location['observed']['completed_waits'] = half+1
+        location['final']['completed_waits'] = half
+    outside['scheduler']['split_ns'] -= half
+    outside['scheduler']['not_split_ns'] = half
+    outside['scheduler']['measured']['on_cpu_ns'] -= half
+    outside['scheduler']['total'] = dict.fromkeys(outside['scheduler']['total'])
+    outside['scheduler']['reasons'] = ['MISSING_SNAPSHOT']
+    uncovered['ns'] = uncovered['final_ns'] = half
+    uncovered['scheduler'] = dict(split_ns=0, not_split_ns=half,
+        measured=dict.fromkeys(uncovered['scheduler']['measured']),
+        total=dict.fromkeys(uncovered['scheduler']['total']),
+        reasons=['MISSING_SNAPSHOT', 'UNCOVERED'])
+    return answer
+
+
+def horizon_scale_answer(n, trailing=False):
+    # One zero store at 1 supplies the only A snapshot; n-1 hook-3 failures
+    # end at old h=2n-1 without adding an A boundary or a W observation. The
+    # next hook-3 failure raises h to 2n+1 and requires B. The transient h split
+    # stays absent from A evidence.
+    answer = append_scale_answer(n, trailing)
+    answer['rows'].pop(0)
+    W = 60000000000+3*n+20
+    answer['coverage'].update(start_ns=1, outside_envelope_ns=0 if trailing else 1,
+        window_ns=60000000000 if trailing else W-1)
+    for fields in answer['counts'].values():
+        fields['completed_waits'] = 0
+    outside = answer['rows'][2]
+    outside['ns'] = outside['final_ns'] = 0 if trailing else 2*n
+    pending = answer['rows'][4]
+    pending['ns'] = 60000000000 if trailing else W-(2*n+1)
+    for row, reasons in ((outside, [] if trailing else ['ASOF_HORIZON','MISSING_SNAPSHOT']),
+            (pending, ['ASOF_HORIZON','ASOF_PENDING','ASOF_SPLIT_NOT_CHECKED','MISSING_SNAPSHOT']+
+                (['WINDOW_CUT'] if trailing else []))):
+        length = row['ns']
+        missing = dict.fromkeys(row['scheduler']['measured'])
+        row['scheduler'] = dict(split_ns=0, not_split_ns=length,
+            measured=missing if length else dict.fromkeys(missing,0),
+            total=dict(missing) if length else dict.fromkeys(missing,0), reasons=reasons)
+    return answer
+
+
+def loss_scale_answer(n, trailing=False):
+    # Each twelve-unit block is zero-store, known-word store, one-unit loss,
+    # zero-store at offsets 2,5,8,11. It contributes three uncertain ownership
+    # units, one uncovered unit and one unobserved end. The only split outside
+    # pieces are zero->known and zero->next-zero: 6q-3 units. Three additional
+    # losses after the long gap force three successive complete replacements.
+    if n%4:
+        raise ValueError('loss scale requires complete store/loss blocks')
+    answer = append_scale_answer(n,trailing)
+    q, duration = n//4, 60000000000
+    W = duration+3*n+40
+    answer['coverage'].update(end_ns=W, window_ns=duration if trailing else W-2)
+    named, ownership, outside, uncovered = (answer['rows'][i] for i in (0,2,3,4))
+    named['ns'] = named['final_ns'] = 0
+    for location in (answer['counts'],named['counts']):
+        for fields in location.values():
+            fields['completed_waits'] = 0
+    for fields in answer['counts'].values():
+        fields['ends_not_observed'] = 0 if trailing else q
+    named['scheduler'] = dict(split_ns=0,not_split_ns=0,
+        measured=dict.fromkeys(named['scheduler']['measured'],0),
+        total=dict.fromkeys(named['scheduler']['total'],0),reasons=[])
+    ownership['ns'] = ownership['final_ns'] = 0 if trailing else 3*q
+    outside['ns'] = outside['final_ns'] = duration-10 if trailing else duration+8*q+28
+    uncovered['ns'] = uncovered['final_ns'] = 3 if trailing else q+3
+    for row, split, reasons in (
+            (ownership,0,[] if trailing else ['MISSING_SNAPSHOT','OWNERSHIP_NOT_ESTABLISHED']),
+            (outside,0 if trailing else 6*q-3,['MISSING_SNAPSHOT']+(['WINDOW_CUT'] if trailing else [])),
+            (uncovered,0,['ASOF_HORIZON','MISSING_SNAPSHOT','UNCOVERED'])):
+        length = row['ns']
+        measured = dict(on_cpu_ns=split,run_queue_ns=0,asleep_ns=0)
+        missing = dict.fromkeys(measured)
+        row['scheduler'] = dict(split_ns=split,not_split_ns=length-split,
+            measured=measured if split or not length else missing,
+            total=measured if length==split else dict(missing),reasons=reasons)
+    return answer
+
+
+def catalog_scale_parts(n, trailing=False):
+    # Unit calls with distinct consecutive words, then one new word at old W+2.
+    # Return one independent row at a time; large expected objects stay out of RAM.
+    whole = append_scale_answer(n,trailing)
+    head = {k:v for k,v in whole.items() if k!='rows'}
+    def rows():
+        for i in range(n+1):
+            last = i==n
+            length = int(last or not trailing)
+            split = int(not last and not trailing)
+            stats = dict(on_cpu_ns=split,run_queue_ns=0,asleep_ns=0)
+            missing = dict.fromkeys(stats)
+            yield dict(**{'class':'named_wait'},word=0x05000001+i,ns=length,final_ns=length,
+                scheduler=dict(split_ns=split,not_split_ns=length-split,
+                    measured=stats if split or not length else missing,
+                    total=stats if length==split else dict(missing),
+                    reasons=['ASOF_HORIZON'] if last else []),
+                counts=dict(observed=dict(completed_waits=length,point_events=0),
+                    final=dict(completed_waits=split,point_events=0)))
+        yield from whole['rows'][1:]
+    return head,rows()
 
 
 def a_append_scale_assertion(samples):
@@ -500,6 +640,26 @@ def comparison_scale_assertion(samples):
             raise AssertionError('CHANGED_BLOCKS work=' + str(sum(sample['comparison'])) + ' bound=' + str(bound))
 
 
+def batch_descriptor_bound(sample):
+    metrics = sample['replacement_metrics']
+    if len(metrics) != sample['batch_rounds'] or sample['batch_rounds'] not in (1, 3):
+        raise AssertionError('B_DESCRIPTORS missing per-replacement metrics')
+    if sum(m['calls'] for m in metrics) != sample['replacement'][5]:
+        raise AssertionError('B_DESCRIPTORS descriptor charge mismatch')
+    return sum((m['N']+m['P']+m['Z'])//10+512 for m in metrics)
+
+
+def batch_descriptor_assertion(samples):
+    for sample in samples:
+        batch_descriptor_bound(sample)
+        for index, m in enumerate(sample['replacement_metrics']):
+            bound = (m['N']+m['P']+m['Z'])//10+512
+            if m['calls'] > bound:
+                raise AssertionError('B_DESCRIPTORS N='+str(sample['N'])+
+                    ' replacement='+str(index+1)+' calls='+str(m['calls'])+
+                    ' bound='+str(bound)+' rule=0.1(N+P+Z)+512')
+
+
 def full_replay_assertion(samples):
     for sample in samples:
         for index, work in enumerate(sample['replay']):
@@ -511,9 +671,71 @@ def full_replay_assertion(samples):
                                      ' work=' + str(sum(work)) + ' bound=' + str(bound))
 
 
+def audit_direct_sizes(refs, before, after, key, cow=False):
+    """Lookup inputs, from immutable S/A models rather than observed counters."""
+    old = before['prepared'][key]
+    h = old['h']
+    prior = old['raw']['observations']
+    snapshots = refs.A.snapshots(prior,old['base']['start'],old['base']['boundary'])
+    H = len(snapshots.get(h,())) if h is not None else 0
+    old_ids = {i for i in before['process'] if before['assignments'][i]==key}
+    new = [after['records'][i]['fields'] for i in after['process']-old_ids
+           if after['assignments'][i]==key]
+    D = E = 0
+    for r in new:
+        if h is None:
+            break
+        E += r['kind']==61 and r['ts']<h
+        if not H:
+            continue
+        if r['kind'] in refs.A.SNAPSHOT_SPANS:
+            D += (r['ts']==h)+(r['end']==h)
+        elif r['kind'] in refs.A.SNAPSHOT_POINTS:
+            D += r['ts']==h
+        elif r['kind']==68 and r['val'] in (1,2):
+            D += r['end']==h
+    return dict(D=D,H=H,S=sum(map(len,snapshots.values())),E=E,
+                T=sum(r['kind']==60 and r['val']&255==4 for r in prior),C=bool(cow))
+
+
+def direct_lookup_bound(sample):
+    direct = sample.get('direct',{})
+    D,H,S,E,T,C = (direct.get(k,0) for k in ('D','H','S','E','T','C'))
+    if not 0<=H<=S or min(D,E,T)<0:
+        raise AssertionError('FULL_AUDIT invalid lookup input cardinalities')
+    B = sample.get('buffer_bytes',65536)
+    # Disk items fit in 512 bytes (checked by the adapter); COW nodes are 120
+    # bytes and raw index nodes 72. At most one seek, F copies and 2F descriptor
+    # calls per read. An AVL with n logical snapshot keys has height <=2L(n+2).
+    Fd,Fn,Fr,Fh = (1+(width-1+B-1)//B for width in (512,120,72,8))
+    item = 2+3*Fd                       # DATA + logical seek + copies/I/O
+    snapshot = 1+item+int(bool(C))*2*logarithm(S+2)*(3+3*Fn)
+    pairs = D*logarithm(H+1)*(1+snapshot) if H else 0
+    hooks = E*(2*logarithm(T+2)*(3+3*Fr)+logarithm(T+1)*(3+3*Fh)) if T else 0
+    return pairs+hooks
+
+
+def full_audit_bound(sample):
+    # R counts both raw selections, I their append-index entries, and Q the
+    # sequential base pages. Count raw reads, merge advances and logical seeks
+    # (3R). Each indexed record additionally costs one iterator push, one node
+    # visit, one node seek, and <=F copies + 2F descriptor calls for each of the
+    # raw/node reads ((3+6F)I). Sequential base reads pay <=4Q copies/I/O.
+    # Record/node width is 72; at the default B=65536, F=2 and the I term is 15I.
+    B = sample.get('buffer_bytes', 65536)
+    if B <= 0 or len(sample['R']) != 2 or len(sample['I']) != 2:
+        raise AssertionError('FULL_AUDIT missing input sizes')
+    bases = [r-i for r, i in zip(sample['R'], sample['I'])]
+    if any(n < 0 for n in bases):
+        raise AssertionError('FULL_AUDIT raw base size is negative')
+    Q = sum((72*n+B-1)//B for n in bases)
+    F = 1+(71+B-1)//B
+    return 3*sum(sample['Z'])+8*sum(sample['P'])+3*sum(sample['R'])+(3+6*F)*sum(sample['I'])+4*Q+64+direct_lookup_bound(sample)
+
+
 def full_audit_assertion(samples):
     for sample in samples:
-        bound = 3*sum(sample['Z'])+8*sum(sample['P'])+64
+        bound = full_audit_bound(sample)
         if not 0 < sum(sample['audit']) <= bound:
             raise AssertionError('FULL_AUDIT N=' + str(sample['N']) + ' work=' + str(sum(sample['audit'])) +
                                  ' bound=' + str(bound))

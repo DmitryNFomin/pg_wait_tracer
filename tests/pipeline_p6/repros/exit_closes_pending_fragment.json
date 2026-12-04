@@ -1,0 +1,112 @@
+{
+  "id": "exit_closes_pending_fragment",
+  "defect": "B3",
+  "pid": 7,
+  "lifetime": 0,
+  "records": [
+    {
+      "ts": 28683,
+      "end": 4096,
+      "pre0": 0,
+      "pre1": 0,
+      "slp0": 0,
+      "slp1": 0,
+      "pid": 7,
+      "val": 83886082,
+      "seq": 1,
+      "kind": 1,
+      "flags": 24
+    },
+    {
+      "ts": 28723,
+      "end": 28723,
+      "pre0": 0,
+      "pre1": 0,
+      "slp0": 0,
+      "slp1": 0,
+      "pid": 7,
+      "val": 83886081,
+      "seq": 2,
+      "kind": 20,
+      "flags": 16
+    },
+    {
+      "ts": 28723,
+      "end": 28723,
+      "pre0": 0,
+      "pre1": 0,
+      "slp0": 0,
+      "slp1": 0,
+      "pid": 7,
+      "val": 83886081,
+      "seq": 3,
+      "kind": 32,
+      "flags": 16
+    },
+    {
+      "ts": 28763,
+      "end": 4096,
+      "pre0": 0,
+      "pre1": 0,
+      "slp0": 0,
+      "slp1": 0,
+      "pid": 7,
+      "val": 83886082,
+      "seq": 4,
+      "kind": 1,
+      "flags": 16
+    },
+    {
+      "ts": 28764,
+      "end": 4096,
+      "pre0": 0,
+      "pre1": 0,
+      "slp0": 0,
+      "slp1": 0,
+      "pid": 7,
+      "val": 83886082,
+      "seq": 5,
+      "kind": 1,
+      "flags": 16
+    },
+    {
+      "ts": 28765,
+      "end": 28765,
+      "pre0": 0,
+      "pre1": 0,
+      "slp0": 0,
+      "slp1": 0,
+      "pid": 7,
+      "val": 1,
+      "seq": 6,
+      "kind": 50,
+      "flags": 16
+    }
+  ],
+  "states": [
+    {
+      "W": 28764,
+      "Sc": 28724,
+      "finished": false,
+      "selected": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "W": 28766,
+      "Sc": 28724,
+      "finished": false,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    }
+  ]
+}

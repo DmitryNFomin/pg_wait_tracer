@@ -891,6 +891,8 @@ def append_suite(work, binary, args, p3, qualify=True):
                 for (family, label, _, key, models, windows, base), answer in zip(jobs, answers):
                     equal(len(models)-1, len(answer['steps']), 'append step count ' + label)
                     previous_route = None
+                    base_records = len(models[0]['prepared'][key]['raw']['observations'])
+                    cow_generation = False
                     for index, step in enumerate(answer['steps']):
                         if previous_route == 'NEEDS_BATCH' and step['route'] == 'READY':
                             b_continuations += 1
@@ -904,7 +906,14 @@ def append_suite(work, binary, args, p3, qualify=True):
                         equal(step['before'], step['trusted_again'], 'append trusted survival ' + where)
                         equal(step['batch'], step['actual'], 'append complete batch representation ' + where)
                         representations = (step['before'], step['actual'])
-                        full_measurements.append(dict(N=where,
+                        raw_sizes = [len(m['prepared'][key]['raw']['observations']) for m in (before, model)]
+                        old_base = base_records
+                        lookup_sizes = own.audit_direct_sizes(refs,before,model,key,cow_generation)
+                        cow_generation = step['route']!='NEEDS_BATCH'
+                        if step['route'] == 'NEEDS_BATCH':
+                            base_records = raw_sizes[1]
+                        full_measurements.append(dict(N=where, direct=lookup_sizes,
+                            R=raw_sizes, I=[raw_sizes[0]-old_base, raw_sizes[1]-base_records],
                             Z=[len(items) for items in representations],
                             P=[sum(len(i['value']['source_seqs']) for i in items if i['tag'] == 1)
                                for items in representations],
@@ -961,13 +970,14 @@ def append_suite(work, binary, args, p3, qualify=True):
             for sample in full_measurements for i, work in enumerate(sample['replay'])),
             key=lambda sample: sample['work']/sample['bound'])
         audit_worst = max((dict(sample, work=sum(sample['audit']),
-            bound=3*sum(sample['Z'])+8*sum(sample['P'])+64) for sample in full_measurements),
+            bound=own.full_audit_bound(sample)) for sample in full_measurements),
             key=lambda sample: sample['work']/sample['bound'])
         for label, sample in (('REPLAY', replay_worst), ('AUDIT', audit_worst)):
             print('APPEND_FULL_' + label + '_WORST ' + json.dumps(sample, sort_keys=True), flush=True)
         own.full_replay_assertion(full_measurements)
         own.full_audit_assertion(full_measurements)
-        print('APPEND_FULL_REPLAY_AUDIT PASS transitions=' + str(transitions) + ' bound=3Z+8P+64', flush=True)
+        print('APPEND_FULL_REPLAY_AUDIT PASS transitions=' + str(transitions) +
+              ' replay_bound=3Z+8P+64 audit_bound=3Z+8P+3R+15I+4Q+64+J', flush=True)
         if not b_continuations:
             raise AssertionError('B_REPLACE_RESUME no incrementally served continuation after B')
         print('B_REPLACE_RESUME PASS transitions=' + str(b_continuations) + ' complete_objects_and_live=equal', flush=True)

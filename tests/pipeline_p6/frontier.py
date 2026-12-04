@@ -116,13 +116,18 @@ edit('A R08', 'keep-hook4-mask-open-after-store',
      '                    if (record.ts < item.value.mask.e) item.value.mask.e = record.ts;',
      '                    if (record.ts < item.value.mask.e) pgwt_a_mutant_reached();',
      3, ())
+# The refresh rule now also lowers start when an open fragment closes or is
+# replaced. A suffix-only fault must suppress that equivalent route as well;
+# the original segment-field assertion and inventory remain unchanged.
 edit('A R09', 'repartition-only-suffix-of-changed-support',
      ['            if (support.value.support.s < start) start = support.value.support.s;',
       '''            if (!rc && !cow_support_equal(&support, &previous, false) && previous.value.support.s < start)
-                start = previous.value.support.s;'''],
+                start = previous.value.support.s;''',
+      '        start = trusted->waits->open_store_start.value;'],
      ['            if (support.value.support.s < start) pgwt_a_mutant_reached();',
       '''            if (!rc && !cow_support_equal(&support, &previous, false) && previous.value.support.s < start)
-                pgwt_a_mutant_reached();'''],
+                pgwt_a_mutant_reached();''',
+      '        pgwt_a_mutant_reached();'],
      6, ('class', 'cause', 'interval'))
 edit('A R10', 'retain-old-h-evidence-boundary',
      ['''        if (at == t->manifest.counts[PGWT_A_BOUNDARY]) return life_batch("O1_only_old_h");

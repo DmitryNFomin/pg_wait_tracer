@@ -310,4 +310,4 @@ def suite(work,binary,args,p3):
     cases.full_replay_assertion(full);cases.full_audit_assertion(full)
     equal(12,len(covered),'audited result-derived class inventory')
     print('AUDIT_COVERAGE classes='+str(len(covered))+' input_removal_controls='+str(controls)+' complete_objects=equal append_and_replay_work=PASS',flush=True)
-    print('FRONTIER_COVERAGE PARTIAL all_35_normal_exception_and_removal_rows=not_complete',flush=True)
+    print('AUDIT_COVERAGE_SCOPE dependency_classes=12 full_row_matrix=--frontier-coverage',flush=True)

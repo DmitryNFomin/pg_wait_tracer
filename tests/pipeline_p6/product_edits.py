@@ -23,8 +23,9 @@ def inherited(name,row):
     return definition(name,list(zip(before,after)),rule=rule)
 
 
-REBUILD_ANCHOR='    pgwt_life *candidate = NULL;\n    LTRY(life_wrap(m, &candidate));'
-
+REBUILD_ANCHOR='''    LTRY(pgwt_waits_machine_rebuild(&trusted->waits->config, &trusted->waits->input,
+                                   complete, cut, &m));
+    return life_wrap(m, out);'''
 
 # Keep the old returned fragment after a loss at its closing store. The copied
 # fields are native W reducer fields; source locators and fresh storage stay new.
@@ -143,11 +144,19 @@ def subtraction_difference(clean,wrong):
 SEMANTIC=[
  definition('stale-closed-fragment',[
     ('int pgwt_life_rebuild(const pgwt_life *trusted,',CLOSED_HELPER+'\nint pgwt_life_rebuild(const pgwt_life *trusted,'),
-    (REBUILD_ANCHOR,'    if (trusted->waits->raw_count && !cut->finished) {\n        int stale_rc=control_stale_closed(trusted,m);\n        if (stale_rc) { (void)pgwt_waits_machine_close(m);return stale_rc; }\n    }\n' + REBUILD_ANCHOR)],preferred='unknown-start-loss',match=closed_difference),
+    (REBUILD_ANCHOR,REBUILD_ANCHOR.replace('    return life_wrap(m, out);',
+        '''    int rc=0;
+    if (trusted->waits->raw_count && !cut->finished) rc=control_stale_closed(trusted,m);
+    if (rc) { (void)pgwt_waits_machine_close(m);return rc; }
+    return life_wrap(m,out);'''))],preferred='unknown-start-loss',match=closed_difference),
  inherited('retained-old-h','A R10'),
  definition('stale-count-cause-after-B',[
     ('int pgwt_life_rebuild(const pgwt_life *trusted,',STALE_B_HELPER+'\nint pgwt_life_rebuild(const pgwt_life *trusted,'),
-    (REBUILD_ANCHOR,REBUILD_ANCHOR + '\n    if (trusted->waits->raw_count && !cut->finished) {\n        int stale_rc=control_stale_B(trusted,candidate);\n        if (stale_rc) { (void)pgwt_life_close(candidate);return stale_rc; }\n    }')],preferred='unknown-start-loss',match=stale_B_difference),
+    (REBUILD_ANCHOR,REBUILD_ANCHOR.replace('    return life_wrap(m, out);',
+        '''    int rc=life_wrap(m,out);
+    if (!rc && trusted->waits->raw_count && !cut->finished) rc=control_stale_B(trusted,*out);
+    if (rc && *out) { (void)pgwt_life_close(*out);*out=NULL; }
+    return rc;'''))],preferred='unknown-start-loss',match=stale_B_difference),
  definition('query-limited-comparison',[
     ('        if (!left.final) continue;',
      '''        if (!left.final) continue;

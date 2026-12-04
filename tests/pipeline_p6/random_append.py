@@ -32,7 +32,7 @@ def episode(rng, t, state):
     """Returns (records, new_t, tags). Episodes are time-disjoint unless 'overlap' is chosen."""
     k = rng.choices(['call', 'call0', 'call22', 'p32', 'retry', 'cont', 'store', 'store0', 'hook4', 'hook1',
                      'raw62', 'raw63', 'snap', 'k61', 'overlap', 'callstore'],
-                    weights=[14, 3, 4, 6, 4, 4, 6, 5, 3, 2, 3, 2, 3, 3, 1, 3])[0]
+                    weights=[8, 6, 3, 4, 3, 3, 10, 4, 8, 2, 3, 2, 3, 4, 1, 6])[0]
     w = rng.choice([W1, W1, W2])
     d = rng.randint(1, 6)
     if k == 'call': return [rec(20, t, w, t+d)], t+d, k
@@ -66,8 +66,19 @@ def history(rng):
         gap = rng.choice([0, 1, 2, 3, 5, 10, 40]) if rng.random() > 0.12 else rng.choice([60000000000, 70000000000, 59999999999])
         rs, t, k = episode(rng, t + gap, state)
         tags[k] += 1; records += rs
-    if rng.random() < 0.2:
-        t += rng.randint(1, 5); records.append(rec(50, t, 1)); tags['exit'] += 1
+    if rng.random() < 0.6:
+        last = rng.choice(['store', 'hook4', 'k61', 'callstore', 'none', 'none'])
+        if last == 'store':
+            records.append(rec(1, t+1, rng.choice([W1, W2]), end=4096)); t += 1
+        elif last == 'hook4':
+            records.append(failure(4, t+1)); t += 1
+        elif last == 'k61':
+            records.append(rec(61, t+1, 1, t+1+rng.randint(0, 3))); t = records[-1]['end']
+        elif last == 'callstore':
+            records += [rec(1, t+1, W1, end=4096), rec(20, t+2, W1, t+4)]; t += 4
+        tags['exit_after_'+last] += 1
+        t += rng.choice([0, 1, 2, 5, 60000000000])
+        records.append(rec(50, t, 1)); tags['exit'] += 1
     # sequence numbers in observation-stamp order (stable)
     records.sort(key=lambda r: derived.stamp(r))
     for i, r in enumerate(records, 1):
@@ -104,22 +115,35 @@ def models_for(refs, records, label, rng):
         model['boundary'] = W
         models.append(model)
         nxt = stamps[i] if i < len(stamps) else last
-        if nxt - W >= 2 and rng.random() < 0.5:   # silent context movement (empty delta)
+        if nxt > W and rng.random() < 0.6:   # chains of silent context moves
             # Observation stamps select the next span, but its raw start can
             # already be the current stop. Sample that boundary as well as an
             # interior cut; uniform sampling alone almost never hits it across
             # a multi-second gap. Episodes and the choice of cut stay random.
-            interior = W + rng.randint(1, nxt - W - 1) if nxt - W > 2 else W + 1
-            starts = [r['fields']['ts'] for r in physical if r['ordinal'] in groups[nxt]
-                      and W < r['fields']['ts'] < nxt]
-            W2_ = rng.choice([interior, nxt-1] + starts*2)
-            m2 = rig.advance_boundary(refs, model, W2_, rng.random() < 0.5)
-            if m2['cursor'] is not None and m2['cursor'] >= cursor: cursor = m2['cursor']
-            models.append(m2)
+            at, previous = W, model
+            for _ in range(rng.randint(1, 4)):
+                if at >= nxt:
+                    break
+                interior = at + rng.randint(1, min(nxt-at, rng.choice([1, 2, 5, 60000000001])))
+                starts = [r['fields']['ts'] for r in physical if r['ordinal'] in groups[nxt]
+                          and at < r['fields']['ts'] <= nxt]
+                # Selection is stamp < W: landing on nxt keeps its entire
+                # equal-stamp group unselected until the following append.
+                W2_ = rng.choice([interior, nxt, nxt-1] + starts*2)
+                if W2_ <= at:
+                    W2_ = nxt
+                m2 = rig.advance_boundary(refs, previous, W2_, rng.random() < 0.5)
+                if m2['cursor'] is not None and m2['cursor'] >= cursor: cursor = m2['cursor']
+                models.append(m2); at, previous = W2_, m2
     key = min(models[-1]['prepared']) if models[-1]['prepared'] else None
     if key is None: return None, 'nokey'
     models = [m for m in models if key in m['prepared']]
     if len(models) < 2: return None, 'short'
+    # The driver has 32 slots. Preserve both ends and the real selected set of
+    # each retained state; never relabel an early prefix as a complete one.
+    if len(models) > 31:
+        keep = sorted({0, len(models)-1} | set(rng.sample(range(1, len(models)-1), 29)))
+        models = [models[i] for i in keep]
     final = refs.F.make_model(raw, ('OK', 0), physical, selected, cursor=models[-1]['cursor'])
     if final['admission_reason'] is not None: return None, 'final:' + str(final['admission_reason'])
     final['boundary'] = last
@@ -165,9 +189,19 @@ def execute(binary, packet):
     return json.loads(run.stdout)
 
 
+def control_job(label, packet, answer, measurements, eligible):
+    numerical = json.dumps([{k: step[k] for k in RESULT_FIELDS if k in step}
+        for step in answer['steps']], sort_keys=True, separators=(',', ':')).encode()
+    return (label, packet, dict(steps=[{k: step[k] for k in
+        ('before', 'actual', 'batch', 'range_keys')} for step in answer['steps']],
+        numerical=zlib.compress(numerical, 1), measurements=measurements), eligible)
+
+
 def check_history(p3, refs, key, models, windows, answer, base, label):
     equal(len(models)-1, len(answer['steps']), 'random append transition inventory ' + label)
     measurements, full = [], []
+    base_records = len(models[0]['prepared'][key]['raw']['observations'])
+    cow_generation = False
     for index, step in enumerate(answer['steps']):
         before, model = models[index:index+2]
         where = label + ':' + str(index)
@@ -209,7 +243,14 @@ def check_history(p3, refs, key, models, windows, answer, base, label):
             work=step['work'], d=len(selected), t=t, n=n,
             bound=128*(len(selected)+t+1)*cases.logarithm(n+2)+8*step['work'][2]))
         representations = step['before'], step['actual']
-        full.append(dict(N=where, Z=[len(items) for items in representations],
+        raw_sizes = [len(m['prepared'][key]['raw']['observations']) for m in (before, model)]
+        old_base = base_records
+        direct = cases.audit_direct_sizes(refs,before,model,key,cow_generation)
+        cow_generation = step['route']!='NEEDS_BATCH'
+        if step['route'] == 'NEEDS_BATCH':
+            base_records = raw_sizes[1]
+        full.append(dict(N=where, direct=direct, Z=[len(items) for items in representations],
+            R=raw_sizes, I=[raw_sizes[0]-old_base, raw_sizes[1]-base_records],
             P=[sum(len(i['value']['source_seqs']) for i in items if i['tag'] == 1) for items in representations],
             replay=step['full_replay_work'], output=step['full_replay_output'], audit=step['full_audit_work']))
     equal(0, answer['used'], 'random cleanup ' + label)
@@ -222,7 +263,7 @@ def suite(work, binary, args, p3, count=600, controls=None, work_gate=True):
     rng = random.Random(args.seed)
     digest = hashlib.sha256()
     corpus_digest = hashlib.sha256()
-    tags, skipped, routes = Counter(), Counter(), Counter()
+    tags, skipped, routes, context = Counter(), Counter(), Counter(), Counter()
     measurements, full, jobs = [], [], []
     with tempfile.TemporaryDirectory(prefix='pgwt-p6-random-oracle-') as name:
         refs = References(frozen.copy_tree(Path(name)/'expected', readonly=True))
@@ -237,6 +278,10 @@ def suite(work, binary, args, p3, count=600, controls=None, work_gate=True):
             answer = execute(binary, packet)
             m, f = check_history(p3, refs, key, models, windows, answer, 1 << 40, path.stem)
             measurements.extend(m);full.extend(f)
+            if controls and fixture['defect'] == 'APPEND_WORK':
+                # Preserve the old generator's separating input when the
+                # default distribution changes. No expected output is pinned.
+                jobs.append(control_job(path.stem, packet, answer, m, set()))
         print('APPEND_REGRESSIONS packets=' + str(len(regressions)) + ' kinds=' +
               json.dumps(dict(regression_kinds), sort_keys=True) + ' differences=0', flush=True)
         made = attempts = 0
@@ -252,6 +297,18 @@ def suite(work, binary, args, p3, count=600, controls=None, work_gate=True):
                 skipped[why] += 1
                 continue
             key, models = got
+            chain = 0
+            for before, after in zip(models, models[1:]):
+                if before['process'] == after['process'] and before['boundary'] != after['boundary']:
+                    chain += 1
+                    context['empty_moves'] += 1
+                    context['max_chain'] = max(context['max_chain'], chain)
+                    context['jumps_ge_60s'] += after['boundary']-before['boundary'] >= 60000000000
+                    next_stamp = min((derived.stamp(r['fields']) for o, r in enumerate(after['records'])
+                                      if r['fields']['pid'] and o not in after['process']), default=None)
+                    context['lands_on_next_stamp'] += after['boundary'] == next_stamp
+                else:
+                    chain = 0
             base = (1 << 40) if attempts & 1 else 0
             windows, packet = packet_for(key, models, base)
             answer = execute(binary, packet)
@@ -265,6 +322,11 @@ def suite(work, binary, args, p3, count=600, controls=None, work_gate=True):
             digest.update(numerical)
             if controls:
                 eligible = set()
+                if any(step.get('cumulative', {}).get('coverage', {}).get('end_kind') == 'exit' and
+                       any(i['tag'] == 1 and i['value']['timing_source'] == 'store_probe' and
+                           i['value']['end_status'] == 'unknown_at_stop' for i in step['before'])
+                       for step in answer['steps']):
+                    eligible.add('B3')
                 for step in answer['steps']:
                     masks = [i['value'] for i in step['actual'] if i['tag'] == 3]
                     zero = {i['observation_id'] for i in step['actual'] if i['tag'] == 2
@@ -278,9 +340,7 @@ def suite(work, binary, args, p3, count=600, controls=None, work_gate=True):
                     eligible.add('B2')
                 # Keep only the independently checked representation for the
                 # planted-defect controls, not every rendered window object.
-                jobs.append((label, packet, dict(steps=[{k: step[k] for k in
-                    ('before', 'actual', 'batch', 'range_keys')} for step in answer['steps']],
-                    numerical=zlib.compress(numerical, 1), measurements=m), eligible))
+                jobs.append(control_job(label, packet, answer, m, eligible))
             made += 1
             if made % 100 == 0:
                 print('RANDOM_APPEND_PROGRESS histories=' + str(made) + ' transitions=' + str(sum(routes.values())), flush=True)
@@ -289,9 +349,12 @@ def suite(work, binary, args, p3, count=600, controls=None, work_gate=True):
           ' differences=0 hash=' + digest.hexdigest() + ' corpus_hash=' + corpus_digest.hexdigest() +
           ' routes=' + json.dumps(dict(routes), sort_keys=True), flush=True)
     print('RANDOM_EPISODES ' + json.dumps(dict(tags), sort_keys=True), flush=True)
+    print('RANDOM_CONTEXT ' + json.dumps(dict(context), sort_keys=True), flush=True)
     print('RANDOM_SKIPPED ' + json.dumps(dict(skipped), sort_keys=True), flush=True)
     print('RANDOM_RANGE_REFERENCE PASS transitions=' + str(sum(routes.values())) +
           ' selection=independent_W_A_objects values=exact_fresh_B_bytes', flush=True)
+    print('RANDOM_LIVE_REFERENCE PASS transitions=' + str(sum(routes.values())) +
+          ' summaries_and_segments=cumulative_and_trailing after=EVERY_APPEND oracle=independent_F', flush=True)
     cases.append_route_assertion(measurements)
     print('RANDOM_APPEND_ROUTE PASS ordinary_B=0 mandatory_B=retained', flush=True)
     ready = [m for m in measurements if m['route'] == 'READY']
@@ -307,13 +370,13 @@ def suite(work, binary, args, p3, count=600, controls=None, work_gate=True):
             for sample in full for i, values in enumerate(sample['replay'])),
             key=lambda sample: sample['work']/sample['bound'])
         audit_worst = max((dict(sample, work=sum(sample['audit']),
-            bound=3*sum(sample['Z'])+8*sum(sample['P'])+64) for sample in full),
+            bound=cases.full_audit_bound(sample)) for sample in full),
             key=lambda sample: sample['work']/sample['bound'])
         for label, sample in (('REPLAY', replay_worst), ('AUDIT', audit_worst)):
             print('RANDOM_FULL_' + label + '_WORST ' + json.dumps(sample, sort_keys=True), flush=True)
         cases.full_replay_assertion(full)
         cases.full_audit_assertion(full)
-        print('RANDOM_FULL_REPLAY_AUDIT PASS bound=3Z+8P+64', flush=True)
+        print('RANDOM_FULL_REPLAY_AUDIT PASS replay_bound=3Z+8P+64 audit_bound=3Z+8P+3R+15I+4Q+64+J', flush=True)
     return measurements, full
 
 
@@ -331,12 +394,34 @@ def defect_controls(work, jobs, binaries):
             actual = execute(binary, packet)
             equal(0, actual['used'], 'control cleanup ' + defect)
             equal(len(clean['steps']), len(actual['steps']), 'control transition inventory ' + defect)
+            verified = json.loads(zlib.decompress(clean['numerical']))
             for index, (expected, changed) in enumerate(zip(clean['steps'], actual['steps'])):
                 if not changed['mutant_reached'] or changed['route'] != 'READY':
                     continue
                 if first_difference(expected['before'], changed['before']) is not None:
                     continue
                 equal(expected['batch'], changed['batch'], 'control independent verified B ' + defect)
+                if defect == 'B3':
+                    target = verified[index].get('cumulative')
+                    wrong = changed.get('cumulative')
+                    if target is None or wrong is None:
+                        continue
+                    def pending(summary):
+                        return next(row['ns'] for row in summary['rows'] if row['class'] == 'pending')
+                    intended = ('OPEN_STORE_FRAGMENT' not in target['labels'] and
+                        'OPEN_STORE_FRAGMENT' in wrong['labels'] and pending(wrong) > pending(target))
+                    if not intended:
+                        continue
+                    equal(expected['actual'], changed['actual'], 'B3 complete replay unaffected')
+                    equal(verified[index]['cumulative_segments'], changed['cumulative_segments'],
+                          'B3 complete live segments unaffected')
+                    killed = label + ':' + str(index)
+                    decision = mutants.semantic_decision('RANDOM_DEFECT_CONTROL B3',
+                        'independent_F_live_summary_pending_and_labels', executed=True,
+                        reached=changed['mutant_reached'], expected_witness=killed, actual_witness=killed,
+                        baseline_equal=True, different=first_difference(target, wrong) is not None,
+                        intended_difference=intended)
+                    break
                 before = [i['value'] for i in expected['actual'] if i['tag'] == (7 if defect == 'B1' else 6)]
                 after = [i['value'] for i in changed['actual'] if i['tag'] == (7 if defect == 'B1' else 6)]
                 if first_difference(before, after) is None:
