@@ -1,8 +1,23 @@
 {
   "contract": "sites-v1",
-  "revision": "r4",
+  "revision": "r5",
   "source": "tests/results/pure-mvp/u2/binaries-MANIFEST.json",
   "purpose": "Identity and acquisition inputs for later real-binary tiers; no expected site inventories.",
+  "source_package_policy": {
+    "required_for": "typed census, source reconciliation and lifecycle declarations",
+    "pin_location": "verified cache source-lock.json, indexed by executable build-id",
+    "pin_fields": ["schema", "executable_build_id", "executable_sha256", "debug_sha256", "packages", "patches", "files", "correspondence", "preparation"],
+    "package_fields": ["url", "sha256"],
+    "patch_fields": ["path", "sha256", "order"],
+    "file_fields": ["path", "sha256"],
+    "correspondence_fields": ["source_package_identity", "binary_package_identity", "evidence_sha256"],
+    "preparation_fields": ["recipe_sha256", "prepared_tree_sha256", "reproduced"],
+    "bootstrap": "Acquire distributor source identities and authenticated package digests automatically, freeze the source lock, then verify every acquired byte against that lock before analysis.",
+    "static_requirement": "All relied-on files and distributor patch effects match the identified build; package names or debug paths alone are insufficient.",
+    "qualification_requirement": "Preparation recipe and prepared-tree hashes are present and reproduced is true.",
+    "missing_or_mismatched_pin_result": "FAIL",
+    "invented_hashes_permitted": false
+  },
   "cache_policy": {
     "location": "outside the repository",
     "key": "package SHA-256, with extracted executable/debug SHA-256 and executable/debug build-id verification",

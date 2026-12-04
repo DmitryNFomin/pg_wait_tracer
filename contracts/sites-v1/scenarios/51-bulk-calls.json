@@ -1,0 +1,28 @@
+{
+  "id":"51-bulk-calls",
+  "description":"Direct, indirect, checked and tail transfers with call-boundary arguments.",
+  "functions":[{"name":"f","ranges":[["1000","100e"]]}],
+  "entries":["1000"],
+  "instructions":[["1000","ba20000000","movl","$32,%edx"],["1005","31f6","xorl","%esi,%esi"],["1007","e8f40f0000","call","2000"],["100c","90","nop",""],["100d","c3","ret",""]],
+  "transfers":[["1007","2000"]],
+  "requested_checks":["census"],
+  "census_input":{
+    "schema":1,"scope":{"ranges":[["1000","100e"]],"entries":["1000"]},
+    "types":[{"id":"PGPROC","size":32,"members":[{"id":"slots","offset":0,"size":8,"kind":"array"},{"id":"link","offset":8,"size":8,"kind":"aggregate"},{"id":"wait_event_info","offset":16,"size":4,"kind":"scalar"}]}],
+    "objects":[{"id":"proc","type":"PGPROC","base":["const",20480],"size":32,"storage":"shared"}],
+    "seeds":[{"pc":"1000","expr":["reg","rdi"],"object":"proc","kind":"typed_variable","source":null}],
+    "frames":[],"locations":[],
+    "transfers":[{"site":"1007","targets":["2000"],"operation":"memset","destination":["reg","rdi"],"length":["reg","rdx"],"tracked_parameters":[],"tracked_return":null}],
+    "extents":[],"lifecycle":[],"reconciliation":[]
+  },
+  "variants":[
+    {"name":"direct-memset","changes":{}},
+    {"name":"plt-memcpy","changes":{"functions":[{"name":"f","ranges":[["1000","100e"]]},{"name":"plt","ranges":[["1100","1106"]]}],"census_input.scope.ranges":[["1000","100e"],["1100","1106"]],"instructions":[["1000","ba20000000","movl","$32,%edx"],["1005","89de","movl","%ebx,%esi"],["1007","e8f4000000","call","1100"],["100c","90","nop",""],["100d","c3","ret",""],["1100","ff25021f0000","jmp","*0x1f02(%rip)"]],"transfers":[["1007","1100"]],"data":[{"address":"3008","bytes":"0020000000000000","writable":false}],"indirect_targets":[{"instruction":"1100","targets":["2000"]}],"census_input.transfers":[{"site":"1007","targets":["2000"],"operation":"memcpy","destination":["reg","rdi"],"length":["reg","rdx"],"tracked_parameters":[],"tracked_return":null}]}},
+    {"name":"indirect-memmove","changes":{"instructions":[["1000","ba20000000","movl","$32,%edx"],["1005","89de","movl","%ebx,%esi"],["1007","ffd3","call","*%rbx"],["1009","90","nop",""],["100a","c3","ret",""]],"functions.0.ranges":[["1000","100b"]],"census_input.scope.ranges":[["1000","100b"]],"transfers":[],"indirect_targets":[{"instruction":"1007","targets":["2000"]}],"census_input.transfers":[{"site":"1007","targets":["2000"],"operation":"memmove","destination":["reg","rdi"],"length":["reg","rdx"],"tracked_parameters":[],"tracked_return":null}]}},
+    {"name":"unknown-summary-with-parameter","changes":{"census_input.transfers":[{"site":"1007","targets":["2000"],"operation":"unknown","destination":null,"length":null,"tracked_parameters":[{"register":"rdi","expr":["object","proc"]}],"tracked_return":null}]}},
+    {"name":"checked-form","changes":{"instructions":[["1000","b920000000","movl","$32,%ecx"],["1005","ba20000000","movl","$32,%edx"],["100a","31f6","xorl","%esi,%esi"],["100c","e8ef0f0000","call","2000"],["1011","90","nop",""],["1012","c3","ret",""]],"functions.0.ranges":[["1000","1013"]],"census_input.scope.ranges":[["1000","1013"]],"transfers":[["100c","2000"]],"census_input.transfers":[{"site":"100c","targets":["2000"],"operation":"checked_memset","destination":["reg","rdi"],"length":["reg","rdx"],"tracked_parameters":[],"tracked_return":null}]}},
+    {"name":"tail-jump","changes":{"instructions.1007":["1007","e9f40f0000","jmp","2000"]}},
+    {"name":"unknown-summary-without-seed","changes":{"census_input.seeds":[],"census_input.transfers":[{"site":"1007","targets":["2000"],"operation":"unknown","destination":null,"length":null,"tracked_parameters":[],"tracked_return":null}]}},
+    {"name":"store-then-call","changes":{"instructions":[["1000","ba20000000","movl","$32,%edx"],["1005","31f6","xorl","%esi,%esi"],["1007","488b05f21f0000","movq","0x1ff2(%rip),%rax"],["100e","c70000000000","movl","$0,(%rax)"],["1014","e8e70f0000","call","2000"],["1019","90","nop",""],["101a","c3","ret",""]],"functions.0.ranges":[["1000","101b"]],"census_input.scope.ranges":[["1000","101b"]],"transfers":[["1014","2000"]],"census_input.transfers":[{"site":"1014","targets":["2000"],"operation":"memset","destination":["reg","rdi"],"length":["reg","rdx"],"tracked_parameters":[],"tracked_return":null}]}}
+  ]
+}

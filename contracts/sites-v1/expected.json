@@ -4028,5 +4028,4077 @@
         "site": "1007"
       }
     ]
+  },
+  "47-census-partition/argument-origin": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 1,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [
+            "1000"
+          ],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 1,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "ASSUMED_UNTYPED",
+          "site": "1000"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [],
+    "sidecar": [
+      {
+        "class": "assumption",
+        "reason": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+        "site": "1000"
+      }
+    ]
+  },
+  "47-census-partition/frame-stack-effects": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 2,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [
+            "100b",
+            "100e"
+          ],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 2,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 2,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 4
+      },
+      "frame": {
+        "count": 3,
+        "id": "FRAME_STACK",
+        "sites": [
+          "1000",
+          "1004",
+          "1005"
+        ],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [
+        "1004",
+        "1005"
+      ],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "PROVEN_UNRELATED",
+          "site": "1000"
+        },
+        {
+          "class": "PROVEN_UNRELATED",
+          "site": "1005"
+        },
+        {
+          "class": "ASSUMED_UNTYPED",
+          "site": "100b"
+        },
+        {
+          "class": "ASSUMED_UNTYPED",
+          "site": "100e"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [],
+    "sidecar": [
+      {
+        "class": "unrelated",
+        "reason": "PROVEN_UNRELATED_WRITE",
+        "site": "1000"
+      },
+      {
+        "class": "unrelated",
+        "reason": "PROVEN_UNRELATED_WRITE",
+        "site": "1004"
+      },
+      {
+        "class": "assumption",
+        "reason": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+        "site": "100b"
+      },
+      {
+        "class": "assumption",
+        "reason": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+        "site": "100e"
+      }
+    ]
+  },
+  "47-census-partition/heap-origin": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 1,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [
+            "1003"
+          ],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 1,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "ASSUMED_UNTYPED",
+          "site": "1003"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [],
+    "sidecar": [
+      {
+        "class": "assumption",
+        "reason": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+        "site": "1003"
+      }
+    ]
+  },
+  "47-census-partition/mixed-writes": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 1,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [
+            "100d"
+          ],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 1,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 1,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 1,
+        "decoded_total": 3
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "WAIT_POINTER_WRITE",
+          "site": "1007"
+        },
+        {
+          "class": "ASSUMED_UNTYPED",
+          "site": "100d"
+        },
+        {
+          "class": "PROVEN_UNRELATED",
+          "site": "1013"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1007 atstore 0 B c70000000000c707"
+    ],
+    "sidecar": [
+      {
+        "class": "execution",
+        "reason": "STORE_AUTHENTICITY_REQUIRED",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "assumption",
+        "reason": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+        "site": "100d"
+      },
+      {
+        "class": "unrelated",
+        "reason": "PROVEN_UNRELATED_WRITE",
+        "site": "1013"
+      }
+    ]
+  },
+  "47-census-partition/other-member-pointer": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 1,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [
+            "1000"
+          ],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 1,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "ASSUMED_UNTYPED",
+          "site": "1000"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [],
+    "sidecar": [
+      {
+        "class": "assumption",
+        "reason": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+        "site": "1000"
+      }
+    ]
+  },
+  "47-census-partition/return-origin": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 2,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [
+            "1000",
+            "1005"
+          ],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 2,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 2
+      },
+      "frame": {
+        "count": 1,
+        "id": "FRAME_STACK",
+        "sites": [
+          "1000"
+        ],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [
+        "1000"
+      ],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "ASSUMED_UNTYPED",
+          "site": "1000"
+        },
+        {
+          "class": "ASSUMED_UNTYPED",
+          "site": "1005"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [],
+    "sidecar": [
+      {
+        "class": "assumption",
+        "reason": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+        "site": "1000"
+      },
+      {
+        "class": "call",
+        "reason": "WAIT_EFFECTS_UNPROVEN",
+        "site": "1000"
+      },
+      {
+        "class": "assumption",
+        "reason": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+        "site": "1005"
+      }
+    ]
+  },
+  "48-root-offsets/merged-eight-byte": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1000"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1000"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1000 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1000"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1000"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1000"
+      }
+    ]
+  },
+  "48-root-offsets/shifted-base": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1004"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1004"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1004 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1004"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1004"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1004"
+      }
+    ]
+  },
+  "48-root-offsets/zero-base": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1000"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1000"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1000 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1000"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1000"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1000"
+      }
+    ]
+  },
+  "49-typed-locations/absent-location": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [
+          "v@1000-1009"
+        ],
+        "reconciled": [
+          "v@1000-1009"
+        ]
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1000"
+        }
+      ],
+      "unresolved": [
+        "root:1000"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1000 direct-word DIRECT_OVERLAP_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_OVERLAP_UNPROVEN",
+        "site": "1000"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1000"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1000"
+      }
+    ]
+  },
+  "49-typed-locations/breg-value": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1000"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1000"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1000 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1000"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1000"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1000"
+      }
+    ]
+  },
+  "49-typed-locations/cfa": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1005"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1005"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1005 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1005"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1005"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1005"
+      }
+    ]
+  },
+  "49-typed-locations/constant-only": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 1,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [
+            "1000"
+          ],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 1,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "ASSUMED_UNTYPED",
+          "site": "1000"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [],
+    "sidecar": [
+      {
+        "class": "assumption",
+        "reason": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+        "site": "1000"
+      }
+    ]
+  },
+  "49-typed-locations/dereference": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1003"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1003"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1003 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1003"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1003"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1003"
+      }
+    ]
+  },
+  "49-typed-locations/entry-expr-one-record": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 1,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [
+            "1000"
+          ],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 1,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [
+          "v@1000-1009"
+        ],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "ASSUMED_UNTYPED",
+          "site": "1000"
+        }
+      ],
+      "unresolved": [
+        "location:v@1000-1009"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [],
+    "sidecar": [
+      {
+        "class": "assumption",
+        "reason": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+        "site": "1000"
+      }
+    ]
+  },
+  "49-typed-locations/entry-expr-two-records": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1000"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1000"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1000 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1000"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1000"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1000"
+      }
+    ]
+  },
+  "49-typed-locations/fbreg": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1005"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1005"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1005 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1005"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1005"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1005"
+      }
+    ]
+  },
+  "49-typed-locations/null-value": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 1,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [
+            "1000"
+          ],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 1,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "ASSUMED_UNTYPED",
+          "site": "1000"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [],
+    "sidecar": [
+      {
+        "class": "assumption",
+        "reason": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+        "site": "1000"
+      }
+    ]
+  },
+  "49-typed-locations/pieces": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1000"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1000"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1000 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1000"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1000"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1000"
+      }
+    ]
+  },
+  "49-typed-locations/register": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1000"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1000"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1000 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1000"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1000"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1000"
+      }
+    ]
+  },
+  "49-typed-locations/xor-before-store": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 1,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [
+            "1002"
+          ],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 1,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "ASSUMED_UNTYPED",
+          "site": "1002"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [],
+    "sidecar": [
+      {
+        "class": "assumption",
+        "reason": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+        "site": "1002"
+      }
+    ]
+  },
+  "50-bulk-extents/backward-rep": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "100c"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:100c"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 100c direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "100c"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "100c"
+      },
+      {
+        "class": "source",
+        "reason": "NOT_APPLICABLE",
+        "site": "100c"
+      }
+    ]
+  },
+  "50-bulk-extents/forward-rep": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1008"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1008"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1008 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1008"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1008"
+      },
+      {
+        "class": "source",
+        "reason": "NOT_APPLICABLE",
+        "site": "1008"
+      }
+    ]
+  },
+  "50-bulk-extents/inline-loop": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1007"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1007"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1007 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      }
+    ]
+  },
+  "50-bulk-extents/loop-without-count-load": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1002"
+        }
+      ],
+      "unresolved": [
+        "extent:1002"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1002 direct-word DIRECT_OVERLAP_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_OVERLAP_UNPROVEN",
+        "site": "1002"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1002"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1002"
+      }
+    ]
+  },
+  "50-bulk-extents/rep-without-count-load": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1003"
+        }
+      ],
+      "unresolved": [
+        "extent:1003"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1003 direct-word DIRECT_OVERLAP_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_OVERLAP_UNPROVEN",
+        "site": "1003"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1003"
+      },
+      {
+        "class": "source",
+        "reason": "NOT_APPLICABLE",
+        "site": "1003"
+      }
+    ]
+  },
+  "51-bulk-calls/checked-form": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 1,
+        "id": "FRAME_STACK",
+        "sites": [
+          "100c"
+        ],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [
+        "100c"
+      ],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "100c"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:100c"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 100c direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "call",
+        "reason": "BULK_WRITE_EFFECT",
+        "site": "100c"
+      },
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "100c"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "100c"
+      },
+      {
+        "class": "source",
+        "reason": "NOT_APPLICABLE",
+        "site": "100c"
+      }
+    ]
+  },
+  "51-bulk-calls/direct-memset": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 1,
+        "id": "FRAME_STACK",
+        "sites": [
+          "1007"
+        ],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [
+        "1007"
+      ],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1007"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1007"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1007 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "call",
+        "reason": "BULK_WRITE_EFFECT",
+        "site": "1007"
+      },
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "NOT_APPLICABLE",
+        "site": "1007"
+      }
+    ]
+  },
+  "51-bulk-calls/indirect-memmove": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 1,
+        "id": "FRAME_STACK",
+        "sites": [
+          "1007"
+        ],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [
+        "1007"
+      ],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1007"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1007"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1007 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "call",
+        "reason": "BULK_WRITE_EFFECT",
+        "site": "1007"
+      },
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "NOT_APPLICABLE",
+        "site": "1007"
+      }
+    ]
+  },
+  "51-bulk-calls/plt-memcpy": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 1,
+        "id": "FRAME_STACK",
+        "sites": [
+          "1007"
+        ],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [
+        "1007"
+      ],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1007"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1007"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1007 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "call",
+        "reason": "BULK_WRITE_EFFECT",
+        "site": "1007"
+      },
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "NOT_APPLICABLE",
+        "site": "1007"
+      }
+    ]
+  },
+  "51-bulk-calls/store-then-call": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 1,
+        "decoded_total": 2
+      },
+      "frame": {
+        "count": 1,
+        "id": "FRAME_STACK",
+        "sites": [
+          "1014"
+        ],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [
+        "1014"
+      ],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "WAIT_POINTER_WRITE",
+          "site": "100e"
+        },
+        {
+          "class": "UNRESOLVED",
+          "site": "1014"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1014"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 100e 100e atstore 0 B c70000000000e8e7",
+      "R 1014 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "execution",
+        "reason": "STORE_AUTHENTICITY_REQUIRED",
+        "site": "100e"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "100e"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "100e"
+      },
+      {
+        "class": "call",
+        "reason": "BULK_WRITE_EFFECT",
+        "site": "1014"
+      },
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1014"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1014"
+      },
+      {
+        "class": "source",
+        "reason": "NOT_APPLICABLE",
+        "site": "1014"
+      }
+    ]
+  },
+  "51-bulk-calls/tail-jump": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1007"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1007"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1007 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "call",
+        "reason": "BULK_WRITE_EFFECT",
+        "site": "1007"
+      },
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "NOT_APPLICABLE",
+        "site": "1007"
+      }
+    ]
+  },
+  "51-bulk-calls/unknown-summary-with-parameter": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 1,
+        "id": "FRAME_STACK",
+        "sites": [
+          "1007"
+        ],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [
+        "1007"
+      ],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1007"
+        }
+      ],
+      "unresolved": [
+        "effect:1007",
+        "escape:1007"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [],
+    "sidecar": [
+      {
+        "class": "call",
+        "reason": "WAIT_EFFECTS_UNPROVEN",
+        "site": "1007"
+      }
+    ]
+  },
+  "51-bulk-calls/unknown-summary-without-seed": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 1,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [
+            "1007"
+          ],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 1,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 1,
+        "id": "FRAME_STACK",
+        "sites": [
+          "1007"
+        ],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [
+        "1007"
+      ],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "ASSUMED_UNTYPED",
+          "site": "1007"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [],
+    "sidecar": [
+      {
+        "class": "assumption",
+        "reason": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+        "site": "1007"
+      },
+      {
+        "class": "call",
+        "reason": "WAIT_EFFECTS_UNPROVEN",
+        "site": "1007"
+      }
+    ]
+  },
+  "52-object-lifecycle/assign-local-then-write": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 1,
+        "POINTER_WRITE": 1,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 2
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "POINTER_WRITE",
+          "site": "1007"
+        },
+        {
+          "class": "OTHER_WORD_ONLY",
+          "site": "100f"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "P 1007 7 488915f21f0000 dx 1"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_RESET",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1007"
+      },
+      {
+        "class": "direct-word",
+        "reason": "OTHER_WORD_ONLY",
+        "site": "100f"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "100f"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "100f"
+      }
+    ]
+  },
+  "52-object-lifecycle/assign-object-then-write": {
+    "ambiguous": false,
+    "blockers": [
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 1,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 1,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 2
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "POINTER_WRITE",
+          "site": "1004"
+        },
+        {
+          "class": "ACTIVE_WORD",
+          "site": "100c"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "P 1004 7 488915f51f0000 dx 0",
+      "R 100c direct-word UNSUPPORTED_WAIT_WIDTH"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "POINTER_SET",
+        "site": "1004"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1004"
+      },
+      {
+        "class": "direct-word",
+        "reason": "ACTIVE_WORD",
+        "site": "100c"
+      },
+      {
+        "class": "direct-word",
+        "reason": "UNSUPPORTED_WAIT_WIDTH",
+        "site": "100c"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "100c"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "100c"
+      }
+    ]
+  },
+  "52-object-lifecycle/declaration-without-source": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 1,
+        "decoded_total": 2
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "WAIT_POINTER_WRITE",
+          "site": "1007"
+        },
+        {
+          "class": "UNRESOLVED",
+          "site": "100d"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:100d"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1007 atstore 0 B c7000000000048c7",
+      "R 100d direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "execution",
+        "reason": "STORE_AUTHENTICITY_REQUIRED",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "100d"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "100d"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "100d"
+      }
+    ]
+  },
+  "52-object-lifecycle/declared-rep-without-count": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "UNRESOLVED",
+          "site": "1001"
+        }
+      ],
+      "unresolved": [
+        "extent:1001"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1001 direct-word DIRECT_OVERLAP_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_OVERLAP_UNPROVEN",
+        "site": "1001"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1001"
+      },
+      {
+        "class": "source",
+        "reason": "NOT_APPLICABLE",
+        "site": "1001"
+      }
+    ]
+  },
+  "52-object-lifecycle/no-record-renamed-function": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 1,
+        "decoded_total": 2
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "WAIT_POINTER_WRITE",
+          "site": "1007"
+        },
+        {
+          "class": "UNRESOLVED",
+          "site": "100d"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:100d"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1007 atstore 0 B c7000000000048c7",
+      "R 100d direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "execution",
+        "reason": "STORE_AUTHENTICITY_REQUIRED",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "100d"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "100d"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "100d"
+      }
+    ]
+  },
+  "52-object-lifecycle/source-cited-declaration": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        },
+        {
+          "count": 1,
+          "id": "A3_DECLARED_LIFECYCLE@100d",
+          "sites": [
+            "100d"
+          ],
+          "text": "During this writer's entire effect, no live backend's wait-event pointer and no recorder designate any wait word in its destination range."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 1,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 1,
+        "decoded_total": 2
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "WAIT_POINTER_WRITE",
+          "site": "1007"
+        },
+        {
+          "class": "OTHER_WORD_ONLY",
+          "site": "100d"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1007 atstore 0 B c7000000000048c7"
+    ],
+    "sidecar": [
+      {
+        "class": "execution",
+        "reason": "STORE_AUTHENTICITY_REQUIRED",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "assumption",
+        "reason": "A3_DECLARED_LIFECYCLE",
+        "site": "100d"
+      },
+      {
+        "class": "direct-word",
+        "reason": "OTHER_WORD_ONLY",
+        "site": "100d"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "100d"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "100d"
+      }
+    ]
+  },
+  "53-member-bounds/index-const-1": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 1,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 1,
+        "decoded_total": 2
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "WAIT_POINTER_WRITE",
+          "site": "1007"
+        },
+        {
+          "class": "PROVEN_UNRELATED",
+          "site": "1012"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1019 emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "unrelated",
+        "reason": "PROVEN_UNRELATED_WRITE",
+        "site": "1012"
+      }
+    ]
+  },
+  "53-member-bounds/index-const-4": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE",
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 1,
+        "WAIT_POINTER_WRITE": 1,
+        "decoded_total": 2
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "WAIT_POINTER_WRITE",
+          "site": "1007"
+        },
+        {
+          "class": "UNRESOLVED",
+          "site": "1012"
+        }
+      ],
+      "unresolved": [
+        "lifecycle:1012"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 100d singlestep B b904000000c7048f",
+      "R 1012 direct-word DIRECT_WRITER_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "direct-word",
+        "reason": "DIRECT_WRITER_UNPROVEN",
+        "site": "1012"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1012"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1012"
+      }
+    ]
+  },
+  "53-member-bounds/index-entry-register": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 1,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [
+            "100d"
+          ],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 1,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 1,
+        "decoded_total": 2
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "WAIT_POINTER_WRITE",
+          "site": "1007"
+        },
+        {
+          "class": "ASSUMED_IN_BOUNDS",
+          "site": "100d"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1007 atstore 0 B c70000000000c704"
+    ],
+    "sidecar": [
+      {
+        "class": "execution",
+        "reason": "STORE_AUTHENTICITY_REQUIRED",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_END",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "assumption",
+        "reason": "A2_MEMBER_ARRAY_BOUNDS",
+        "site": "100d"
+      }
+    ]
+  },
+  "54-pointer-callers/one-seed": {
+    "ambiguous": false,
+    "blockers": [
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 1,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 2,
+        "id": "FRAME_STACK",
+        "sites": [
+          "1004",
+          "1104"
+        ],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [
+        "1004",
+        "1104"
+      ],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "POINTER_WRITE",
+          "site": "1200"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "R 1200 pointer POINTER_VALUE_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "call",
+        "reason": "POINTER_HELPER_CALL",
+        "site": "1004"
+      },
+      {
+        "class": "call",
+        "reason": "POINTER_HELPER_CALL",
+        "site": "1104"
+      },
+      {
+        "class": "pointer",
+        "reason": "POINTER_VALUE_UNPROVEN",
+        "site": "1200"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "1200"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1200"
+      }
+    ]
+  },
+  "54-pointer-callers/two-seeds": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 1,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 2,
+        "id": "FRAME_STACK",
+        "sites": [
+          "1004",
+          "1104"
+        ],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [
+        "1004",
+        "1104"
+      ],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "POINTER_WRITE",
+          "site": "1200"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "P 1200 7 48893df91d0000 di 0"
+    ],
+    "sidecar": [
+      {
+        "class": "call",
+        "reason": "POINTER_HELPER_CALL",
+        "site": "1004"
+      },
+      {
+        "class": "call",
+        "reason": "POINTER_HELPER_CALL",
+        "site": "1104"
+      },
+      {
+        "class": "role",
+        "reason": "POINTER_SET",
+        "site": "1200"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "1200"
+      }
+    ]
+  },
+  "57-assumed-placement/census-request": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 1,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [
+            "100d"
+          ],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 1,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 1,
+        "decoded_total": 2
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "WAIT_POINTER_WRITE",
+          "site": "1007"
+        },
+        {
+          "class": "ASSUMED_UNTYPED",
+          "site": "100d"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1007 atstore a000001 B c7000100000a8954"
+    ],
+    "sidecar": [
+      {
+        "class": "execution",
+        "reason": "STORE_AUTHENTICITY_REQUIRED",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "assumption",
+        "reason": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+        "site": "100d"
+      }
+    ]
+  },
+  "57-assumed-placement/frame-record": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 1,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 1,
+        "decoded_total": 2
+      },
+      "frame": {
+        "count": 1,
+        "id": "FRAME_STACK",
+        "sites": [
+          "100d"
+        ],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "WAIT_POINTER_WRITE",
+          "site": "1007"
+        },
+        {
+          "class": "PROVEN_UNRELATED",
+          "site": "100d"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1011 emulated B 90c3000000000000"
+    ],
+    "sidecar": [
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "unrelated",
+        "reason": "PROVEN_UNRELATED_WRITE",
+        "site": "100d"
+      }
+    ]
+  },
+  "57-assumed-placement/no-census-request": {
+    "ambiguous": false,
+    "blockers": [
+      "REQUIRED_SITE_REFUSED"
+    ],
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1007 atstore a000001 B c7000100000a8954",
+      "R 100d wait DESTINATION_UNPROVEN"
+    ],
+    "sidecar": [
+      {
+        "class": "execution",
+        "reason": "STORE_AUTHENTICITY_REQUIRED",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "UNRESOLVED",
+        "site": "100d"
+      },
+      {
+        "class": "source",
+        "reason": "REGISTER",
+        "site": "100d"
+      },
+      {
+        "class": "wait",
+        "reason": "DESTINATION_UNPROVEN",
+        "site": "100d"
+      },
+      {
+        "class": "wait",
+        "reason": "VALUE_UNPROVEN",
+        "site": "100d"
+      }
+    ]
+  },
+  "57-assumed-placement/store-through-rdi": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 1,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [
+            "100d"
+          ],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 1,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 0,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 1,
+        "decoded_total": 2
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "WAIT_POINTER_WRITE",
+          "site": "1007"
+        },
+        {
+          "class": "ASSUMED_UNTYPED",
+          "site": "100d"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [
+      "H 1007 1007 atstore a000001 B c7000100000a8957"
+    ],
+    "sidecar": [
+      {
+        "class": "execution",
+        "reason": "STORE_AUTHENTICITY_REQUIRED",
+        "site": "1007"
+      },
+      {
+        "class": "role",
+        "reason": "WAIT_START",
+        "site": "1007"
+      },
+      {
+        "class": "source",
+        "reason": "IMMEDIATE",
+        "site": "1007"
+      },
+      {
+        "class": "assumption",
+        "reason": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+        "site": "100d"
+      }
+    ]
+  },
+  "58-unowned-code/data-byte-in-range": {
+    "ambiguous": false,
+    "blockers": [
+      "CENSUS_INCOMPLETE"
+    ],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": false,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 1,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "PROVEN_UNRELATED",
+          "site": "1000"
+        }
+      ],
+      "unresolved": [
+        "code:100b-100c"
+      ]
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [],
+    "sidecar": [
+      {
+        "class": "unrelated",
+        "reason": "PROVEN_UNRELATED_WRITE",
+        "site": "1000"
+      }
+    ]
+  },
+  "58-unowned-code/plt-dispatch": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 1,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 1,
+        "id": "FRAME_STACK",
+        "sites": [
+          "1000"
+        ],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [
+        "1000"
+      ],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "PROVEN_UNRELATED",
+          "site": "1000"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [],
+    "sidecar": []
+  },
+  "58-unowned-code/static-crt-write": {
+    "ambiguous": false,
+    "blockers": [],
+    "census": {
+      "assumptions": [
+        {
+          "count": 0,
+          "id": "A1_NO_STRAY_OR_TYPE_PUNNED_WRITE",
+          "sites": [],
+          "text": "Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes."
+        },
+        {
+          "count": 0,
+          "id": "A2_MEMBER_ARRAY_BOUNDS",
+          "sites": [],
+          "text": "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."
+        }
+      ],
+      "complete_under_model": true,
+      "counts": {
+        "ACTIVE_WORD": 0,
+        "ASSUMED_IN_BOUNDS": 0,
+        "ASSUMED_UNTYPED": 0,
+        "OTHER_WORD_ONLY": 0,
+        "POINTER_WRITE": 0,
+        "PROVEN_UNRELATED": 1,
+        "UNRESOLVED": 0,
+        "WAIT_POINTER_WRITE": 0,
+        "decoded_total": 1
+      },
+      "frame": {
+        "count": 0,
+        "id": "FRAME_STACK",
+        "sites": [],
+        "text": "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage."
+      },
+      "implicit_stack_sites": [],
+      "locations": {
+        "absent": [],
+        "reconciled": []
+      },
+      "population": [
+        {
+          "class": "PROVEN_UNRELATED",
+          "site": "1000"
+        }
+      ],
+      "unresolved": []
+    },
+    "header": null,
+    "input_conflicts": [],
+    "rows": [],
+    "sidecar": [
+      {
+        "class": "unrelated",
+        "reason": "PROVEN_UNRELATED_WRITE",
+        "site": "1000"
+      }
+    ]
   }
 }

@@ -1,0 +1,26 @@
+{
+  "id":"52-object-lifecycle",
+  "description":"A store through the loaded pointer and an eight-byte store at offset 12 of an object, with lifecycle records.",
+  "functions":[{"name":"clear_slot","ranges":[["1000","1017"]]}],
+  "entries":["1000"],
+  "instructions":[["1000","488b05f91f0000","movq","0x1ff9(%rip),%rax"],["1007","c70000000000","movl","$0,(%rax)"],["100d","48c7470c00000000","movq","$0,0xc(%rdi)"],["1015","90","nop",""],["1016","c3","ret",""]],
+  "transfers":[],
+  "requested_checks":["census"],
+  "census_input":{
+    "schema":1,"scope":{"ranges":[["1000","1017"]],"entries":["1000"]},
+    "types":[{"id":"PGPROC","size":32,"members":[{"id":"slots","offset":0,"size":8,"kind":"array"},{"id":"link","offset":8,"size":8,"kind":"aggregate"},{"id":"wait_event_info","offset":16,"size":4,"kind":"scalar"}]}],
+    "objects":[{"id":"proc","type":"PGPROC","base":["const",20480],"size":32,"storage":"shared"}],
+    "seeds":[{"pc":"1000","expr":["reg","rdi"],"object":"proc","kind":"typed_variable","source":null}],
+    "frames":[],"locations":[],"transfers":[],"extents":[],
+    "lifecycle":[{"site":"100d","object":"proc","phase":"prepared_slot","basis":"declared","designated_objects":["local"],"source":{"package_sha256":"00a6d344c427f6102d1eb291f2b788143c44bae7576d7fa83a7aeb2a298e22b2","path":"fixtures/premise-source-r5.txt","line_start":4,"line_end":4}}],
+    "reconciliation":[]
+  },
+  "variants":[
+    {"name":"assign-object-then-write","changes":{"instructions":[["1000","488d5710","leaq","0x10(%rdi),%rdx"],["1004","488915f51f0000","movq","%rdx,0x1ff5(%rip)"],["100b","90","nop",""],["100c","48c7470c00000000","movq","$0,0xc(%rdi)"],["1014","90","nop",""],["1015","c3","ret",""]],"functions.0.ranges":[["1000","1016"]],"census_input.scope.ranges":[["1000","1016"]],"census_input.lifecycle":[{"site":"100c","object":"proc","phase":"active","basis":"machine","designated_objects":["proc"],"source":null}]}},
+    {"name":"assign-local-then-write","changes":{"instructions":[["1000","488d15f92f0000","leaq","0x2ff9(%rip),%rdx"],["1007","488915f21f0000","movq","%rdx,0x1ff2(%rip)"],["100e","90","nop",""],["100f","48c7470c00000000","movq","$0,0xc(%rdi)"],["1017","90","nop",""],["1018","c3","ret",""]],"functions.0.ranges":[["1000","1019"]],"census_input.scope.ranges":[["1000","1019"]],"census_input.lifecycle":[{"site":"100f","object":"proc","phase":"before_install","basis":"machine","designated_objects":["local"],"source":null}]}},
+    {"name":"source-cited-declaration","changes":{}},
+    {"name":"declaration-without-source","changes":{"census_input.lifecycle.0.source":null}},
+    {"name":"no-record-renamed-function","changes":{"census_input.lifecycle":[],"functions.0.name":"InitProcess"}},
+    {"name":"declared-rep-without-count","changes":{"instructions":[["1000","fc","cld",""],["1001","f3ab","rep stosl","%eax,%es:(%rdi)"],["1003","c3","ret",""]],"functions.0.ranges":[["1000","1004"]],"census_input.scope.ranges":[["1000","1004"]],"census_input.lifecycle.0.site":"1001","census_input.extents":[{"site":"1001","destination":["object","proc"],"width":4,"count":null,"stride":4,"witness_sites":["1000","1001"]}]}}
+  ]
+}

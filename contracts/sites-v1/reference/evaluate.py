@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import hashlib
 from collections import deque
 
 
@@ -22,7 +23,7 @@ REASONS = {
     'pointer': ['DECODE_CONFLICT', 'POINTER_VALUE_UNPROVEN', 'UNSUPPORTED_POINTER_WIDTH',
                 'UNSUPPORTED_POINTER_INSTRUCTION', 'UNSUPPORTED_POINTER_REGISTER',
                 'UNSAFE_POINTER_CONTINUATION'],
-    'direct-word': ['DECODE_CONFLICT', 'DIRECT_WRITER_UNPROVEN', 'UNSUPPORTED_WAIT_WIDTH',
+    'direct-word': ['DECODE_CONFLICT', 'DIRECT_OVERLAP_UNPROVEN', 'DIRECT_WRITER_UNPROVEN', 'UNSUPPORTED_WAIT_WIDTH',
                     'UNSUPPORTED_WAIT_INSTRUCTION', 'VALUE_UNPROVEN', 'UNSUPPORTED_ONSTORE_REGISTER'],
     'latch': ['DECODE_CONFLICT', 'LATCH_CONTROL_UNPROVEN', 'LATCH_REGISTER_UNPROVEN',
               'UNSUPPORTED_LATCH_REGISTER'],
@@ -105,21 +106,31 @@ def changed_graph(base, changes):
     # §6: defaults precede independent, noncumulative dot-path replacements.
     g = copy.deepcopy(base)
     g.setdefault('local_word_symbol', '4000')
+    if not isinstance(changes, dict):
+        raise ValueError('changes must be an object')
     for path, value in changes.items():
+        if not isinstance(path, str) or not path or any(not p for p in path.split('.')):
+            raise ValueError('bad variant patch path')
         parts = path.split('.')
         obj = g
         for i, part in enumerate(parts[:-1]):
             if i == 1 and parts[0] == 'instructions':
-                obj = next(ins for ins in obj if va(ins[0]) == va(part))
+                obj = instruction_at(obj, part)
             else:
-                obj = obj[int(part)] if isinstance(obj, list) else obj[part]
+                obj = patch_child(obj, part)
         key = parts[-1]
         if len(parts) == 2 and parts[0] == 'instructions':
-            index = next(i for i, ins in enumerate(obj) if va(ins[0]) == va(key))
+            selected = instruction_at(obj, key)
+            index = obj.index(selected)
             obj[index] = copy.deepcopy(value)
         elif isinstance(obj, list):
+            patch_child(obj, key)
             obj[int(key)] = copy.deepcopy(value)
         else:
+            if not isinstance(obj, dict) or (key not in obj and len(parts) != 1):
+                raise ValueError('bad variant patch path: ' + path)
+            if len(parts) == 1 and key not in GRAPH_KEYS:
+                raise ValueError('unknown graph patch key: ' + key)
             obj[key] = copy.deepcopy(value)
     return g
 
@@ -129,6 +140,1426 @@ class Ambiguity(Exception):
     def __init__(self, sentences, first, second):
         super().__init__('AMBIGUOUS: ' + json.dumps(sentences) +
                          '\nReading 1: ' + first + '\nReading 2: ' + second)
+
+
+# CONTRACT §6; PREMISES §§1–3: strict input grammar, without coercions.
+GRAPH_KEYS = set('id description functions entries instructions transfers entry_facts '
+                 'call_summaries source_facts jump_tables data debug requested_hooks '
+                 'indirect_targets cold_ranges elf relocations identity binding_input '
+                 'local_word_symbol requested_assessment requested_header requested_checks '
+                 'variants census_input watchpoint_input'.split())
+REGS = set(CALLER_SAVED) | {'rbx', 'rbp', 'rsp', 'r12', 'r13', 'r14', 'r15'}
+PHASES = set('startup installation waits reset teardown backend_creation backend_exit prepare completion activity_clear'.split())
+LIFECYCLE_PHASES = {'before_install', 'prepared_slot', 'new_allocation', 'after_reset', 'active'}
+OPERATIONS = {'memset', 'memcpy', 'memmove', 'checked_memset', 'checked_memcpy', 'checked_memmove'}
+CLASSES = ('POINTER_WRITE', 'WAIT_POINTER_WRITE', 'ACTIVE_WORD', 'OTHER_WORD_ONLY',
+           'PROVEN_UNRELATED', 'ASSUMED_IN_BOUNDS', 'ASSUMED_UNTYPED', 'UNRESOLVED')
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def record(value, keys):
+    require(type(value) is dict and set(value) == set(keys.split()),
+            'record keys must be exactly: ' + keys)
+
+
+def array(value):
+    require(type(value) is list, 'expected array')
+    return value
+
+
+def integer(value, minimum=None, maximum=None):
+    require(type(value) is int and (minimum is None or value >= minimum) and
+            (maximum is None or value < maximum), 'invalid integer')
+
+
+def string(value, pattern=None):
+    require(type(value) is str and bool(value), 'expected nonempty string')
+    if pattern:
+        require(re.fullmatch(pattern, value) is not None, 'invalid string: ' + value)
+
+
+def address(value):
+    string(value, r'[0-9a-fA-F]+')
+    require(int(value, 16) < 2**64, 'address overflow')
+    return int(value, 16)
+
+
+def ident(value):
+    string(value, r'[A-Za-z_][A-Za-z0-9_.-]*')
+
+
+def enum(value, choices):
+    require(type(value) is str and value in choices, 'unknown tag: ' + repr(value))
+
+
+def byte_string(value, empty=False):
+    require(type(value) is str and (empty or bool(value)) and len(value) % 2 == 0 and
+            re.fullmatch(r'[0-9a-fA-F]*', value) is not None, 'invalid bytes')
+
+
+def hash_string(value):
+    string(value, r'[0-9a-f]{64}')
+
+
+def build_id(value):
+    string(value, r'(?:[0-9a-f]{2})+')
+
+
+def path_string(value):
+    string(value)
+    require(not value.startswith('/') and '\\' not in value and
+            all(p not in ('', '.', '..') for p in value.split('/')), 'invalid relative path')
+
+
+def interval(value, time=False):
+    require(type(value) is list and len(value) == 2, 'invalid range')
+    if time:
+        for x in value:
+            integer(x, 0)
+        lo, hi = value
+    else:
+        lo, hi = map(address, value)
+    require(lo < hi, 'range must increase')
+    return lo, hi
+
+
+def unique(values, key=lambda x: json.dumps(x, sort_keys=True)):
+    seen = set()
+    for value in array(values):
+        try:
+            identity = key(value)
+            hash(identity)
+        except (AttributeError, TypeError, KeyError):
+            raise ValueError('invalid identity record')
+        require(identity not in seen, 'duplicate identity: ' + str(identity))
+        seen.add(identity)
+    return seen
+
+
+def citation(value):
+    if value is None:
+        return
+    record(value, 'package_sha256 path line_start line_end')
+    hash_string(value['package_sha256'])
+    path_string(value['path'])
+    integer(value['line_start'], 1)
+    integer(value['line_end'], value['line_start'])
+
+
+def citation_resolves(value):
+    # PREMISES §2: only this permitted fixture, exact hash/path/lines; no prose interpretation.
+    if value is None or value['path'] != 'fixtures/premise-source-r5.txt':
+        return False
+    data = (Path(__file__).resolve().parent.parent / 'fixtures/premise-source-r5.txt').read_bytes()
+    return (hashlib.sha256(data).hexdigest() == value['package_sha256'] and
+            value['line_end'] <= len(data.decode('utf-8').splitlines()))
+
+
+def instruction_at(instructions, key):
+    target = address(key)
+    found = [i for i in instructions if address(i[0]) == target]
+    require(len(found) == 1, 'bad instruction patch identity')
+    return found[0]
+
+
+def patch_child(obj, key):
+    if type(obj) is list:
+        require(re.fullmatch(r'0|[1-9][0-9]*', key) is not None and int(key) < len(obj),
+                'bad variant list index')
+        return obj[int(key)]
+    require(type(obj) is dict and key in obj, 'bad variant patch path component: ' + key)
+    return obj[key]
+
+
+def json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, 'duplicate JSON key: ' + key)
+        result[key] = value
+    return result
+
+
+def validate_instructions(instructions):
+    sites = set()
+    for ins in array(instructions):
+        require(type(ins) is list and len(ins) == 4, 'invalid instruction tuple')
+        a = address(ins[0])
+        require(a not in sites, 'duplicate instruction identity')
+        sites.add(a)
+        byte_string(ins[1])
+        string(ins[2])
+        require(type(ins[3]) is str, 'invalid operands')
+        require(a + len(ins[1]) // 2 <= 2**64, 'instruction range overflow')
+    return sites
+
+
+class PremiseValidator:
+    """PREMISES §§1–9: structural rejection is separate from evidence conflicts."""
+    def __init__(self, graph):
+        self.g = graph
+        self.sites = validate_instructions(graph['instructions'])
+        self.ins = {address(i[0]): i for i in graph['instructions']}
+        self.types, self.objects = {}, {}
+        self.variables = set()
+
+    def site(self, value, writer=False, transfer=False):
+        a = address(value)
+        require(a in self.sites, 'dangling instruction reference')
+        ins = self.ins[a]
+        if transfer:
+            require(ins[2] in ('call', 'jmp'), 'transfer site must be CALL or tail JMP')
+        if writer:
+            require(data_writer(ins[2], operands(ins[3])), 'site must be data writer')
+        return a
+
+    def object_ref(self, value):
+        string(value)
+        if value in ('pointer', 'local') or value in self.objects:
+            return
+        require(any(value == o + '.' + m['id'] for o, obj in self.objects.items()
+                    for m in self.types[obj['type']]['members']), 'dangling object/member reference')
+
+    def expr(self, value, entry_ok=True, frame_ok=True):
+        require(type(value) is list and bool(value), 'invalid expression')
+        tag = value[0]
+        sizes = {'const': 2, 'reg': 2, 'object': 2, 'add': 3, 'mul': 3, 'load': 3,
+                 'entry': 2, 'cfa': 1, 'frame_base': 1, 'piece': 4, 'unknown': 1}
+        require(type(tag) is str and tag in sizes and len(value) == sizes[tag], 'unknown expression tag/arity')
+        if tag == 'const':
+            integer(value[1])
+        elif tag == 'reg':
+            enum(value[1], REGS)
+        elif tag == 'object':
+            self.object_ref(value[1])
+        elif tag in ('add', 'mul'):
+            self.expr(value[1], entry_ok, frame_ok)
+            self.expr(value[2], entry_ok, frame_ok)
+        elif tag == 'load':
+            self.expr(value[1], entry_ok, frame_ok)
+            require(type(value[2]) is int and value[2] in (1, 2, 4, 8, 16, 32, 64), 'invalid width')
+        elif tag == 'entry':
+            ident(value[1])
+            require(entry_ok and value[1] in self.variables, 'dangling entry variable')
+        elif tag == 'frame_base':
+            require(frame_ok, 'recursive frame_base')
+        elif tag == 'piece':
+            self.expr(value[1], entry_ok, frame_ok)
+            integer(value[2], 0)
+            integer(value[3], 1)
+
+    def optional_expr(self, value, **kwargs):
+        if value is not None:
+            self.expr(value, **kwargs)
+
+    def sites_set(self, values, writer=False):
+        return unique(values, lambda x: self.site(x, writer=writer))
+
+    def parameter(self, value):
+        record(value, 'register expr')
+        enum(value['register'], REGS)
+        self.expr(value['expr'])
+
+    def function_range(self, value, function):
+        lo, hi = interval(value)
+        require(any(address(a) <= lo < hi <= address(b)
+                    for a, b in function['ranges'] + function.get('cold_ranges', [])),
+                'PC range outside function')
+
+    def census(self, value):
+        if value is None:
+            return
+        record(value, 'schema scope types objects seeds frames locations transfers extents lifecycle reconciliation')
+        require(type(value['schema']) is int and value['schema'] == 1, 'unknown census schema')
+        record(value['scope'], 'ranges entries')
+        ranges = sorted(interval(r) for r in array(value['scope']['ranges']))
+        require(all(a[1] <= b[0] for a, b in zip(ranges, ranges[1:])), 'overlapping scope ranges')
+        entries = self.sites_set(value['scope']['entries'])
+        require(entries == set(map(address, self.g['entries'])), 'scope entries disagree')
+        for a, ins in self.ins.items():
+            require(any(lo <= a and a + len(ins[1]) // 2 <= hi for lo, hi in ranges), 'instruction outside scope')
+        unique(value['types'], lambda t: t.get('id'))
+        for t in value['types']:
+            record(t, 'id size members')
+            ident(t['id']); integer(t['size'], 1)
+            unique(t['members'], lambda m: m.get('id'))
+            for m in t['members']:
+                record(m, 'id offset size kind')
+                ident(m['id']); integer(m['offset'], 0); integer(m['size'], 1)
+                enum(m['kind'], {'scalar', 'array', 'aggregate'})
+                require(m['offset'] + m['size'] <= t['size'], 'member exceeds type bounds')
+                if t['id'] == 'PGPROC' and m['id'] == 'wait_event_info':
+                    require(m['size'] == 4, 'PGPROC wait word must be four bytes')
+            self.types[t['id']] = t
+        unique(value['objects'], lambda o: o.get('id'))
+        for o in value['objects']:
+            record(o, 'id type base size storage')
+            ident(o['id']); integer(o['size'], 1)
+            require(o['id'] not in ('pointer', 'local'), 'reserved object identity')
+            enum(o['type'], set(self.types))
+            enum(o['storage'], {'static', 'stack', 'heap', 'shared'})
+            self.objects[o['id']] = o
+        for o in self.objects.values():
+            self.optional_expr(o['base'], entry_ok=False)
+        array(value['locations'])
+        self.variables = {l['variable'] for l in value['locations']}
+        function_entries = {address(f['ranges'][0][0]): f for f in self.g['functions'] if f['ranges']}
+        unique(value['locations'], lambda l: (l.get('variable'), address(l.get('function_entry')),
+                                             interval(l.get('pc_range'))))
+        type_names = set(self.types) | {t + '*' for t in self.types} | {
+            t + '.' + m['id'] + '*' for t, ty in self.types.items() for m in ty['members']}
+        for l in value['locations']:
+            record(l, 'variable type function_entry pc_range semantics expr const_value source')
+            ident(l['variable']); enum(l['type'], type_names)
+            entry = self.site(l['function_entry'])
+            require(entry in function_entries, 'location function_entry is not function entry')
+            self.function_range(l['pc_range'], function_entries[entry])
+            enum(l['semantics'], {'location', 'value'})
+            self.optional_expr(l['expr'])
+            if l['const_value'] is not None:
+                integer(l['const_value'])
+            citation(l['source'])
+        unique(value['seeds'], lambda s: (address(s.get('pc')), json.dumps(s.get('expr'), sort_keys=True), s.get('object'), s.get('kind')))
+        for s in value['seeds']:
+            record(s, 'pc expr object kind source')
+            self.site(s['pc']); self.expr(s['expr']); self.object_ref(s['object'])
+            enum(s['kind'], {'pointer_variable', 'pointer_load', 'typed_variable', 'typed_member', 'allocation'})
+            citation(s['source'])
+        unique(value['frames'], lambda f: (f.get('function'), interval(f.get('pc_range'))))
+        for f in value['frames']:
+            record(f, 'function pc_range base lo hi')
+            matches = [fn for fn in self.g['functions'] if fn['name'] == f['function']]
+            require(len(matches) == 1, 'dangling frame function')
+            self.function_range(f['pc_range'], matches[0])
+            self.expr(f['base'], frame_ok=False)
+            integer(f['lo']); integer(f['hi'])
+            require(f['lo'] < f['hi'], 'invalid frame extent')
+        unique(value['transfers'], lambda t: self.site(t['site'], transfer=True))
+        for t in value['transfers']:
+            record(t, 'site targets operation destination length tracked_parameters tracked_return')
+            if t['targets'] is not None:
+                require(bool(array(t['targets'])), 'empty transfer targets')
+                unique(t['targets'], address)
+            enum(t['operation'], OPERATIONS | {'wrapper', 'none', 'unknown'})
+            self.optional_expr(t['destination']); self.optional_expr(t['length'])
+            unique(t['tracked_parameters'], lambda p: p.get('register'))
+            for p in t['tracked_parameters']:
+                self.parameter(p)
+            if t['tracked_return'] is not None:
+                self.parameter(t['tracked_return'])
+        unique(value['extents'], lambda e: self.site(e['site'], writer=True))
+        for e in value['extents']:
+            record(e, 'site destination width count stride witness_sites')
+            self.optional_expr(e['destination']); self.optional_expr(e['count'])
+            if e['width'] is not None:
+                require(type(e['width']) is int and e['width'] in (1, 2, 4, 8, 16, 32, 64), 'invalid extent width')
+            if e['stride'] is not None:
+                integer(e['stride'])
+            self.sites_set(e['witness_sites'])
+        unique(value['lifecycle'], lambda l: self.site(l['site']))
+        for l in value['lifecycle']:
+            record(l, 'site object phase basis designated_objects source')
+            a = self.site(l['site'])
+            require(data_writer(self.ins[a][2], operands(self.ins[a][3])) or self.ins[a][2] in ('call', 'jmp'), 'lifecycle needs writer')
+            self.object_ref(l['object']); enum(l['phase'], LIFECYCLE_PHASES)
+            enum(l['basis'], {'machine', 'declared'})
+            if l['designated_objects'] is not None:
+                unique(l['designated_objects'])
+                for o in l['designated_objects']:
+                    self.object_ref(o)
+            citation(l['source'])
+        unique(value['reconciliation'], lambda r: r.get('variable'))
+        for r in value['reconciliation']:
+            record(r, 'variable source sites kind')
+            require(r['variable'] in self.variables, 'dangling reconciliation variable')
+            citation(r['source']); self.sites_set(r['sites'])
+            enum(r['kind'], {'machine_access', 'optimized_away', 'location_absent'})
+
+    def watchpoint(self, value):
+        # PREMISES §9: validate all syntax and references, never assess a runtime verdict.
+        if value is None:
+            return
+        record(value, 'schema required_kernels required_phases required_lifecycle_sites runs')
+        require(type(value['schema']) is int and value['schema'] == 1, 'unknown watchpoint schema')
+        def kernel_identity(k):
+            record(k, 'distributor release_line mechanism')
+            for v in k.values():
+                string(v); require(v.isascii(), 'kernel identity must be ASCII')
+        require(bool(array(value['required_kernels'])), 'empty required kernels')
+        unique(value['required_kernels'])
+        for k in value['required_kernels']:
+            kernel_identity(k)
+        require(bool(array(value['required_phases'])), 'empty required phases')
+        unique(value['required_phases'])
+        for p in value['required_phases']:
+            enum(p, PHASES)
+        self.sites_set(value['required_lifecycle_sites'])
+        for site in value['required_lifecycle_sites']:
+            ins = self.ins[va(site)]
+            require(data_writer(ins[2], operands(ins[3])) or ins[2] in ('call', 'jmp'),
+                    'runtime lifecycle reference must be writer')
+        unique(value['runs'], lambda r: r.get('id'))
+        for r in value['runs']:
+            record(r, 'id kernel build machine learning images processes watches windows samples branches controls lost throttled')
+            ident(r['id']); integer(r['lost'], 0); integer(r['throttled'], 0)
+            record(r['kernel'], 'identity build_id sha256 config_sha256')
+            kernel_identity(r['kernel']['identity']); build_id(r['kernel']['build_id'])
+            hash_string(r['kernel']['sha256']); hash_string(r['kernel']['config_sha256'])
+            b = r['build']
+            record(b, 'executable_build_id executable_sha256 debug_sha256 source_sha256 table_sha256 analysis_revision writer_set_sha256 postgres_major')
+            build_id(b['executable_build_id']); integer(b['postgres_major'], 1)
+            string(b['analysis_revision']); require(b['analysis_revision'].isascii(), 'analysis revision must be ASCII')
+            for k in b:
+                if k.endswith('_sha256'):
+                    hash_string(b[k])
+            m = r['machine']
+            record(m, 'id cpu perf_version debug_registers')
+            ident(m['id']); string(m['cpu']); string(m['perf_version'])
+            if m['debug_registers'] is not None:
+                integer(m['debug_registers'], 0, 5)
+            l = r['learning']
+            record(l, 'aslr_disabled source addresses mappings')
+            require(type(l['aslr_disabled']) is bool, 'ASLR flag must be boolean'); citation(l['source'])
+            for key in ('addresses', 'mappings'):
+                unique(l[key], lambda a: a.get('object'))
+                for a in l[key]:
+                    record(a, 'object address size')
+                    ident(a['object']); address(a['address']); integer(a['size'], 1)
+            image_ids = unique(r['images'], lambda i: i.get('id'))
+            for i in r['images']:
+                record(i, 'id build_id sha256 bias instructions')
+                ident(i['id']); build_id(i['build_id']); hash_string(i['sha256']); address(i['bias'])
+                validate_instructions(i['instructions'])
+            require(all(a['object'] in image_ids for a in l['mappings']), 'dangling mapped image')
+            process_ids = unique(r['processes'], lambda p: p.get('id'))
+            for p in r['processes']:
+                record(p, 'id pid tid parent start end initial_pointer')
+                ident(p['id']); integer(p['pid'], 1); integer(p['tid'], 1); integer(p['start'], 0)
+                if p['end'] is not None:
+                    integer(p['end'], p['start'] + 1)
+                require(p['parent'] is None or p['parent'] in process_ids, 'dangling parent process')
+                if p['initial_pointer'] is not None:
+                    address(p['initial_pointer'])
+            watch_ids = unique(r['watches'], lambda w: w.get('id'))
+            objects = {a['object'] for a in l['addresses']}
+            for w in r['watches']:
+                record(w, 'id address width object slot_lifetime armed disarmed')
+                ident(w['id']); address(w['address'])
+                require(type(w['width']) is int and w['width'] in (4, 8), 'invalid watch width')
+                require(w['object'] in objects, 'dangling watched object')
+                interval(w['slot_lifetime'], time=True)
+                integer(w['armed'], 0); integer(w['disarmed'], w['armed'] + 1)
+            for w in array(r['windows']):
+                record(w, 'start end processes phase')
+                integer(w['start'], 0); integer(w['end'], w['start'] + 1)
+                require(unique(w['processes']) <= process_ids, 'dangling window process')
+                enum(w['phase'], PHASES)
+            for s in array(r['samples']):
+                record(s, 'time process watch pc registers stack_address stack_bytes')
+                integer(s['time'], 0); address(s['pc'])
+                require(s['process'] in process_ids and s['watch'] in watch_ids, 'dangling sample reference')
+                require(type(s['registers']) is dict, 'invalid sample registers')
+                for k, v in s['registers'].items():
+                    enum(k, REGS | {'rip', 'rflags'}); integer(v, 0, 2**64)
+                if s['stack_address'] is not None:
+                    address(s['stack_address'])
+                byte_string(s['stack_bytes'], empty=True)
+            for b in array(r['branches']):
+                record(b, 'time process from to')
+                integer(b['time'], 0); address(b['from']); address(b['to'])
+                require(b['process'] in process_ids, 'dangling branch process')
+            unique(r['controls'], lambda c: c.get('kind'))
+            for c in r['controls']:
+                record(c, 'kind expected_writes observed_samples')
+                enum(c['kind'], {'same_value', 'inheritance', 'register_smoke'})
+                integer(c['expected_writes'], 1); unique(c['observed_samples'])
+                for i in c['observed_samples']:
+                    integer(i, 0, len(r['samples']))
+
+
+def data_writer(name, args):
+    # CONTRACT §§1.1,1.8: supplied instruction semantics only, no binary decoder.
+    return ('stos' in name or 'movs' in name and name.startswith('rep') or
+            name.startswith(('mov', 'add', 'sub', 'xor', 'and', 'or', 'xchg', 'cmpxchg', 'inc', 'dec')) and
+            bool(args) and not args[-1].startswith('%') and
+            not name.startswith(('movsbl', 'movswl', 'movslq', 'movz')))
+
+
+def validate_graph(graph):
+    # PREMISES §1: new records are checked even when not requested.
+    require(type(graph) is dict and set(graph) <= GRAPH_KEYS, 'unknown graph key')
+    checks = graph.get('requested_checks', [])
+    unique(checks)
+    for c in checks:
+        enum(c, {'local-word', 'identity', 'debug-coverage', 'mapping', 'binding', 'census', 'watchpoint'})
+    validator = PremiseValidator(graph)
+    unique(graph['entries'], validator.site)
+    validator.census(graph.get('census_input'))
+    validator.watchpoint(graph.get('watchpoint_input'))
+
+
+# CONTRACT §1.8; PREMISES §§3–5: a small finite may-value domain. Equality
+# can be lost while rooted aliases remain. Integers carry no root provenance.
+UATOM = ('unknown', None, None, None)
+UVALUE = frozenset({UATOM})
+MASK64 = 2**64 - 1
+
+
+def av(kind, identity=None, offset=0, member=None):
+    return frozenset({(kind, identity, offset, member)})
+
+
+def number(n):
+    return av('number', offset=n & MASK64)
+
+
+def numeric(value):
+    if len(value) == 1:
+        kind, _, offset, _ = next(iter(value))
+        if kind == 'number':
+            return offset
+    return None
+
+
+def rooted(value):
+    return any(a[0] in ('root', 'wait') for a in value)
+
+
+def may_join(a, b):
+    values = a | b
+    groups = {}
+    for kind, identity, offset, member in values:
+        groups.setdefault((kind, identity, member), set()).add(offset)
+    result = set()
+    for (kind, identity, member), offsets in groups.items():
+        if kind == 'number' and len(offsets) > 1:
+            result.add(UATOM)
+        elif len(offsets) > 1:
+            result.add((kind, identity, None, member))
+        else:
+            result.add((kind, identity, next(iter(offsets)), member))
+    return frozenset(result)
+
+
+def may_merge(a, b):
+    if a is None:
+        return dict(b)
+    return {k: may_join(a.get(k, UVALUE), b.get(k, UVALUE)) for k in a.keys() | b.keys()}
+
+
+def shifted(value, delta):
+    result = set()
+    for kind, identity, offset, member in value:
+        if kind == 'unknown':
+            result.add(UATOM)
+        else:
+            new = None if offset is None or delta is None else offset + delta
+            if kind == 'number' and new is not None:
+                new &= MASK64
+            result.add((kind, identity, new, member))
+    return frozenset(result)
+
+
+class Census:
+    """Plain separate census analysis; never consults descriptions or prose facts."""
+    def __init__(self, evaluation):
+        self.e = evaluation
+        self.g = evaluation.g
+        self.input = self.g.get('census_input')
+        self.c = self.input or {k: [] for k in ('types', 'objects', 'seeds', 'frames',
+                                               'locations', 'transfers', 'extents', 'lifecycle', 'reconciliation')}
+        self.types = {t['id']: t for t in self.c['types']}
+        self.objects = {o['id']: o for o in self.c['objects']}
+        self.base_numbers = {}
+        self.states = {}
+        self.population = {}
+        self.obligations = set() if self.input else {'input:census'}
+        self.frame_sites, self.a3, self.root_copies = set(), set(), set()
+        self.absent, self.reconciled, self.retained = set(), set(), set()
+        self.transfers = {va(t['site']): t for t in self.c['transfers']}
+        self.extents = {va(t['site']): t for t in self.c['extents']}
+        self.iterations = {}
+        self.lifecycle = {va(t['site']): t for t in self.c['lifecycle']}
+        self.entry_values = {}
+        self.location_roots = {}
+        # PREMISES §4: Object bases establish identity, not register assignments.
+        for _ in range(len(self.objects) + 1):
+            for identity, obj in self.objects.items():
+                value = self.expr(obj['base'], {}, 0)
+                n = self.absolute(next(iter(value))) if len(value) == 1 else None
+                if n is not None:
+                    self.base_numbers[identity] = n
+        self.prepare_locations()
+
+    def obligation(self, kind, site):
+        self.obligations.add(kind + ':' + hx(site))
+
+    def member(self, identity, name):
+        obj = self.objects.get(identity)
+        if obj:
+            return next((m for m in self.types[obj['type']]['members'] if m['id'] == name), None)
+        return None
+
+    def object_value(self, ref):
+        if ref in ('pointer', 'local') or ref in self.objects:
+            return av('root', ref)
+        for identity in self.objects:
+            for m in self.types[self.objects[identity]['type']]['members']:
+                if ref == identity + '.' + m['id']:
+                    return av('root', identity, m['offset'], m['id'])
+        return UVALUE
+
+    def absolute(self, atom):
+        kind, identity, offset, _ = atom
+        if offset is None:
+            return None
+        if kind == 'number':
+            return offset
+        if kind != 'root':
+            return None
+        base = {'pointer': 0x3000, 'local': 0x4000}.get(identity, self.base_numbers.get(identity))
+        return None if base is None else (base + offset) & MASK64
+
+    def address_roots(self, value):
+        # CONTRACT §1.8: only actual address uses/storage match independently known objects.
+        result = set()
+        for atom in value:
+            n = self.absolute(atom)
+            if atom[0] != 'number' or n is None:
+                result.add(atom)
+                continue
+            if 0x3000 <= n < 0x3008:
+                result.add(('root', 'pointer', n - 0x3000, None))
+            elif 0x4000 <= n < 0x4004:
+                result.add(('root', 'local', n - 0x4000, None))
+            else:
+                matches = [(o, base) for o, base in self.base_numbers.items()
+                           if base <= n < base + self.objects[o]['size']]
+                if matches:
+                    result.update(('root', o, n - base, None) for o, base in matches)
+                else:
+                    result.add(atom)
+        return frozenset(result)
+
+    def load(self, location, width, state):
+        location = self.address_roots(location)
+        if location == av('root', 'pointer') and width == 8:
+            return av('wait')
+        result = None
+        for atom in location:
+            value = state.get(('memory', atom, width))
+            if value is None:
+                n = self.absolute(atom)
+                if n is not None and all(n+i in self.e.memory for i in range(width)):
+                    value = number(int.from_bytes(bytes(self.e.memory[n+i] for i in range(width)), 'little'))
+                else:
+                    value = UVALUE
+            result = value if result is None else may_join(result, value)
+        return result or UVALUE
+
+    def expr(self, expression, state, pc, seen=()):
+        # PREMISES §3: expression evaluation; no English string has semantics here.
+        if expression is None:
+            return UVALUE
+        tag, *args = expression
+        if tag == 'const':
+            return number(args[0])
+        if tag == 'reg':
+            return state.get(args[0], UVALUE)
+        if tag == 'object':
+            value = self.object_value(args[0])
+            # Object bases can depend on already resolved object identities.
+            if state is None:
+                return value
+            return value
+        if tag == 'add':
+            a, b = (self.expr(x, state, pc, seen) for x in args)
+            an, bn = numeric(a), numeric(b)
+            if bn is not None:
+                return shifted(a, bn)
+            if an is not None:
+                return shifted(b, an)
+            roots = a | b
+            return shifted(frozenset(x for x in roots if x[0] in ('root', 'wait', 'stack')) or UVALUE, None)
+        if tag == 'mul':
+            a, b = (numeric(self.expr(x, state, pc, seen)) for x in args)
+            return number(a * b) if a is not None and b is not None else UVALUE
+        if tag == 'load':
+            return self.load(self.expr(args[0], state, pc, seen), args[1], state)
+        if tag == 'piece':
+            return self.expr(args[0], state, pc, seen) if args[1:] == [0, 8] else UVALUE
+        if tag == 'entry':
+            return self.entry_values.get((self.e.owner(pc), args[0]), UVALUE)
+        if tag == 'cfa':
+            return av('stack', self.e.owner(pc), 8)
+        if tag == 'frame_base':
+            for frame in self.c['frames']:
+                lo, hi = map(va, frame['pc_range'])
+                if lo <= pc < hi and frame['function'] == self.g['functions'][self.e.owner(pc)]['name']:
+                    return self.expr(frame['base'], state, pc, seen)
+        return UVALUE
+
+    def evaluable_entry(self, loc, seen=()):
+        if loc['const_value'] is not None:
+            return True
+        expr = loc['expr']
+        if expr is None or expr == ['unknown']:
+            return False
+        def good(x):
+            if x[0] == 'entry':
+                key = (loc['function_entry'], x[1])
+                if key in seen:
+                    return False
+                return any(other is not loc and other['variable'] == x[1] and
+                           other['function_entry'] == loc['function_entry'] and
+                           va(other['pc_range'][0]) <= va(loc['function_entry']) < va(other['pc_range'][1]) and
+                           self.evaluable_entry(other, seen + (key,)) for other in self.c['locations'])
+            return all(good(y) for y in x[1:] if isinstance(y, list))
+        return good(expr)
+
+    def prepare_locations(self):
+        # PREMISES §§5,7: retain residuals; a missing interval is not a missing record.
+        for loc in self.c['locations']:
+            lo, hi = map(va, loc['pc_range'])
+            lid = loc['variable'] + '@' + hx(lo) + '-' + hx(hi)
+            if not self.evaluable_entry(loc):
+                self.absent.add(lid)
+                continue
+            type_id = loc['type'].rstrip('*')
+            if '.' in type_id:
+                # A bare member-pointer location has no containing-object identity.
+                continue
+            identity = '@' + loc['function_entry'] + ':' + loc['variable']
+            self.objects[identity] = {'type': type_id, 'size': self.types[type_id]['size'], 'storage': 'unknown', 'base': None}
+            self.location_roots[id(loc)] = av('root', identity)
+        accepted = set()
+        for rec in self.c['reconciliation']:
+            related = [l for l in self.c['locations'] if l['variable'] == rec['variable']]
+            sites = set(map(va, rec['sites']))
+            writes = all(data_writer(self.e.ins[a][1], self.e.ins[a][2]) for a in sites)
+            valid = citation_resolves(rec['source'])
+            if rec['kind'] == 'optimized_away':
+                valid &= not sites and all(not self.evaluable_entry(l) for l in related)
+            elif rec['kind'] == 'location_absent':
+                valid &= writes and any(not self.evaluable_entry(l) for l in related)
+            else:
+                valid &= bool(sites) and writes and all(any(va(l['pc_range'][0]) <= a < va(l['pc_range'][1])
+                                                                       for l in related) for a in sites)
+                valid &= any(self.evaluable_entry(l) for l in related)
+            if valid:
+                accepted.add(rec['variable'])
+                if rec['kind'] == 'location_absent':
+                    self.retained.update(sites)
+            else:
+                self.obligations.add('reconciliation:' + rec['variable'])
+        for lid in self.absent:
+            if lid.split('@')[0] in accepted:
+                self.reconciled.add(lid)
+            else:
+                self.obligations.add('location:' + lid)
+
+    def impose(self, expression, value, state, pc):
+        # PREMISES §5: reverse a location expression to its register or storage.
+        if expression is None:
+            return
+        tag = expression[0]
+        if tag == 'reg':
+            old = state.get(expression[1], UVALUE)
+            if numeric(old) is not None and numeric(old) == 0:
+                return
+            state[expression[1]] = value
+        elif tag == 'add':
+            for left, right in ((expression[1], expression[2]), (expression[2], expression[1])):
+                delta = numeric(self.expr(right, state, pc))
+                if delta is not None:
+                    self.impose(left, shifted(value, -delta), state, pc)
+                    break
+        elif tag == 'piece' and expression[2:] == [0, 8]:
+            self.impose(expression[1], value, state, pc)
+        elif tag == 'load':
+            for atom in self.expr(expression[1], state, pc):
+                state[('memory', atom, expression[2])] = value
+
+    def initialize_pc(self, pc, before):
+        state = dict(before)
+        for seed in self.c['seeds']:
+            if va(seed['pc']) != pc:
+                continue
+            value = av('wait') if seed['kind'] == 'pointer_load' else self.object_value(seed['object'])
+            old = self.expr(seed['expr'], state, pc)
+            old_n = numeric(old)
+            absolutes = {self.absolute(a) for a in value}
+            if old_n is not None and None not in absolutes and old_n not in absolutes:
+                self.e.conflicts.add('EVIDENCE_CONFLICT')
+                # PREMISES §1: evidence expressions never override machine facts.
+                continue
+            self.impose(seed['expr'], value, state, pc)
+        for loc in self.c['locations']:
+            if pc != va(loc['pc_range'][0]) or id(loc) not in self.location_roots:
+                continue
+            value = self.location_roots[id(loc)]
+            n = loc['const_value']
+            if n is None and loc['expr'] and loc['expr'][0] == 'const':
+                n = loc['expr'][1]
+            if n == 0:
+                continue
+            if n is not None:
+                self.base_numbers[next(iter(value))[1]] = n & MASK64
+                if loc['expr'] is not None:
+                    supplied = numeric(self.expr(loc['expr'], state, pc))
+                    if supplied is not None and supplied != (n & MASK64):
+                        self.e.conflicts.add('EVIDENCE_CONFLICT')
+            if loc['semantics'] == 'location' and loc['expr'] is not None and loc['expr'][0] != 'reg':
+                for atom in self.expr(loc['expr'], state, pc):
+                    state[('memory', atom, 8 if loc['type'].endswith('*') else self.types[loc['type']]['size'])] = value
+            elif loc['expr'] is not None and loc['expr'][0] != 'entry':
+                self.impose(loc['expr'], value, state, pc)
+            if va(loc['pc_range'][0]) <= va(loc['function_entry']) < va(loc['pc_range'][1]):
+                key = (self.e.owner(pc), loc['variable'])
+                self.entry_values[key] = value
+        return state
+
+    def read_register(self, operand, state):
+        alias = reg(operand)
+        if alias is None:
+            return UVALUE
+        full, width, shift = alias
+        value = state.get(full, UVALUE)
+        n = numeric(value)
+        if n is not None:
+            return number((n >> shift) & ((1 << (8 * width)) - 1))
+        if width != 8:
+            return shifted(value, None)
+        return value
+
+    def location(self, operand, pc, state):
+        # CONTRACT §6; PREMISES §3: AT&T listing address arithmetic, including indexes.
+        operand = operand[4:] if operand.startswith('%es:') else operand
+        if '(' not in operand:
+            return self.address_roots(number(va(operand)))
+        match = re.fullmatch(r'([^()]*)\(([^()]*)\)', operand)
+        if not match:
+            return UVALUE
+        disp = literal(match[1]) if match[1] else 0
+        parts = match[2].split(',')
+        if parts[0] == '%rip':
+            return self.address_roots(number(self.e.next(pc) + disp))
+        base = self.read_register(parts[0], state) if parts[0] else number(0)
+        if len(parts) > 1 and parts[1]:
+            index = numeric(self.read_register(parts[1], state))
+            scale = int(parts[2]) if len(parts) > 2 and parts[2] else 1
+            base = shifted(base, None if index is None else index * scale)
+        return self.address_roots(shifted(base, disp))
+
+    def source(self, operand, pc, state, width):
+        if operand.startswith('$'):
+            return number(literal(operand) & ((1 << (width * 8)) - 1))
+        if operand.startswith('%') and reg(operand):
+            return self.read_register(operand, state)
+        if operand.startswith('%') and '(' not in operand:
+            return UVALUE
+        return self.load(self.location(operand, pc, state), width, state)
+
+    def write_register(self, operand, value, state):
+        full, width, shift = reg(operand)
+        old = state.get(full, UVALUE)
+        if width == 8:
+            state[full] = value
+        elif numeric(value) is not None and (width == 4 or numeric(old) is not None):
+            n = numeric(value)
+            if width < 4:
+                mask = ((1 << (8 * width)) - 1) << shift
+                n = (numeric(old) & ~mask) | ((n << shift) & mask)
+            state[full] = number(n & (0xffffffff if width == 4 else MASK64))
+        else:
+            # §1.8: keep possible aliases after unsupported partial modification.
+            state[full] = shifted(may_join(old, value), None)
+
+    def store(self, location, width, value, state):
+        for atom in location:
+            kind, identity, offset, member = atom
+            for key in list(state):
+                if isinstance(key, tuple) and key[0] == 'memory':
+                    previous, size = key[1:]
+                    if previous[:2] == atom[:2] and (offset is None or previous[2] is None or
+                            previous[2] < offset + width and offset < previous[2] + size):
+                        state[key] = shifted(state[key], None) | UVALUE
+            if len(location) == 1 and offset is not None:
+                state[('memory', atom, width)] = value
+
+    def ultimate_targets(self, pc, seen=()):
+        # CONTRACT §1.8; PREMISES §6: compose PLT dispatch without duplicating writer sites.
+        if pc in seen:
+            return set()
+        targets = set(self.e.indirect.get(pc, []))
+        if pc in self.e.targets:
+            targets.add(self.e.targets[pc])
+        result = set()
+        for target in targets:
+            if target in self.e.ins and self.e.ins[target][1] == 'jmp':
+                result.update(self.ultimate_targets(target, seen + (pc,)))
+            else:
+                result.add(target)
+        return result
+
+    def effective_transfer(self, pc, seen=()):
+        record_ = self.transfers.get(pc)
+        if record_ is None:
+            return None
+        actual = self.ultimate_targets(pc)
+        supplied = set(map(va, record_['targets'] or []))
+        if actual and supplied and actual != supplied:
+            self.e.conflicts.add('EVIDENCE_CONFLICT')
+        if record_['operation'] != 'wrapper':
+            return record_
+        if pc in seen:
+            return dict(record_, operation='unknown')
+        targets = actual or supplied
+        body = [a for a in self.transfers if any(self.e.owner(a) == self.e.owner(t) for t in targets if t in self.e.ins)]
+        effects = [self.effective_transfer(a, seen + (pc,)) for a in body]
+        effects = [t for t in effects if t]
+        if len(effects) == 1:
+            return dict(effects[0], site=hx(pc))
+        if effects and all(t['operation'] == 'none' for t in effects):
+            return dict(record_, operation='none')
+        return dict(record_, operation='unknown')
+
+    def step(self, pc, before):
+        state = dict(before)
+        _, name, args = self.e.ins[pc]
+        width = self.e.width(name) or (16 if name.startswith(('movdqu', 'movups', 'movaps')) else 0)
+        if name.startswith('mov') and len(args) == 2 and 'stos' not in name:
+            value = self.source(args[0], pc, before, width)
+            if reg(args[1]):
+                self.write_register(args[1], value, state)
+            elif not args[1].startswith('%'):
+                destination = self.location(args[1], pc, before)
+                self.store(destination, width, value, state)
+                if destination == av('root', 'pointer'):
+                    data = self.e.ins[pc][0]
+                    source_reg = reg(args[0])
+                    continuation = self.e.next(pc)
+                    safe = (width == 8 and source_reg is not None and source_reg[0] in {'rdi','rax','rcx','rsi','rdx'} and
+                            len(data) <= 8 and continuation in self.e.ins and
+                            self.e.fragment(continuation) == self.e.fragment(pc) and continuation not in self.e.independent and
+                            not self.e.trap(continuation) and self.e.owner(pc) not in self.e.unresolved_owners and
+                            not self.continuation_barrier(continuation, state))
+                    state['designation'] = self.address_roots(value) if safe else UVALUE
+        elif name.startswith('lea') and len(args) == 2:
+            self.write_register(args[1], self.location(args[0], pc, before), state)
+        elif name.startswith('xor') and len(args) == 2 and args[0] == args[1] and reg(args[1]):
+            self.write_register(args[1], number(0), state)
+        elif name.startswith(('add', 'sub', 'inc', 'dec')) and args and reg(args[-1]):
+            delta = None
+            if name.startswith(('inc', 'dec')):
+                delta = -1 if name.startswith('dec') else 1
+            elif args[0].startswith('$'):
+                delta = literal(args[0]) * (-1 if name.startswith('sub') else 1)
+            self.write_register(args[-1], shifted(self.read_register(args[-1], before), delta), state)
+        elif name.startswith('push'):
+            state['rsp'] = shifted(state.get('rsp', UVALUE), -8)
+        elif name.startswith('pop'):
+            state['rsp'] = shifted(state.get('rsp', UVALUE), 8)
+            if args and reg(args[0]):
+                self.write_register(args[0], UVALUE, state)
+        elif name == 'cld':
+            state['direction'] = number(1)
+        elif name == 'std':
+            state['direction'] = number(MASK64)
+        elif 'stos' in name:
+            count = numeric(before.get('rcx', UVALUE)) if name.startswith('rep') else 1
+            direction = numeric(before.get('direction', UVALUE))
+            delta = count * self.e.width(name) * (-1 if direction == MASK64 else 1) if count is not None and direction is not None else None
+            state['rdi'] = shifted(before.get('rdi', UVALUE), delta)
+            if name.startswith('rep'):
+                state['rcx'] = number(0)
+        elif name == 'call':
+            for register in CALLER_SAVED:
+                state[register] = UVALUE
+            t = self.effective_transfer(pc)
+            if t and t['tracked_return']:
+                p = t['tracked_return']
+                state[p['register']] = self.expr(p['expr'], before, pc)
+        return state
+
+    def continuation_barrier(self, pc, state):
+        # CONTRACT §§1.3,2.1: ordinary calls/jumps can carry completed assignments;
+        # modeled transfers and assumed/unresolved effects cannot.
+        _, name, args = self.e.ins[pc]
+        if name in ('call', 'jmp'):
+            t = self.effective_transfer(pc)
+            if t is not None:
+                return t['operation'] != 'none'
+            targets = self.ultimate_targets(pc)
+            return (any(a not in self.e.ins for a in targets) or
+                    name == 'call' and args and args[0].startswith('*'))
+        if not data_writer(name, args):
+            return False
+        width = self.e.width(name)
+        destination = self.location(args[-1], pc, state)
+        if self.own_frame_with_state(pc, destination, width, state):
+            return False
+        if self.fixed_disjoint(destination, width):
+            return False
+        for kind, identity, offset, _ in destination:
+            if kind != 'root' or identity in ('pointer', 'local') or offset is None:
+                return True
+            m = self.member(identity, 'wait_event_info')
+            if m and offset < m['offset']+4 and offset+width > m['offset']:
+                return True
+        return False
+
+    def run(self):
+        # CONTRACT §1.8; PREMISES §6: all regions and all incoming caller facts.
+        work = deque()
+        incoming = {t for a in self.e.ins for t in self.ultimate_targets(a) if t in self.e.ins}
+        starts = set(self.e.entries)
+        starts.update(va(f['ranges'][0][0]) for f in self.g['functions'] if f['ranges'] and
+                      va(f['ranges'][0][0]) not in incoming)
+        starts.update(va(s['pc']) for s in self.c['seeds'])
+        returns_to = {}
+        for pc, (_, name, _) in self.e.ins.items():
+            if name == 'call':
+                for target in self.ultimate_targets(pc):
+                    if target in self.e.ins:
+                        returns_to.setdefault(self.e.owner(target), set()).add(self.e.next(pc))
+        while starts:
+            for pc in sorted(starts):
+                if pc in self.e.ins and pc not in self.states:
+                    # §1.8 ROOT_COPIES_STORED: symbolic untyped addresses allow
+                    # recoverable stores/reloads without inventing root provenance.
+                    self.states[pc] = {r: av('untyped', str(pc) + ':' + r) for r in REGS}
+                    self.states[pc]['rsp'] = av('stack', self.e.owner(pc))
+                    work.append(pc)
+            while work:
+                pc = work.popleft()
+                before = self.initialize_pc(pc, self.states[pc])
+                after = self.step(pc, before)
+                name = self.e.ins[pc][1]
+                targets = self.ultimate_targets(pc) if name in ('call', 'jmp') else set()
+                internal_call = name == 'call' and targets and all(t in self.e.ins for t in targets)
+                edges = [] if internal_call else [(target, after) for target in self.e.successors[pc]]
+                if name in ('call', 'jmp'):
+                    for target in targets:
+                        if target in self.e.ins:
+                            callee = dict(before)
+                            if name == 'call':
+                                callee['rsp'] = shifted(callee.get('rsp', UVALUE), -8)
+                            edges.append((target, callee))
+                if name.startswith('ret'):
+                    returned = dict(after)
+                    returned['rsp'] = shifted(returned.get('rsp', UVALUE), 8)
+                    edges.extend((target, returned) for target in returns_to.get(self.e.owner(pc), ()) if target in self.e.ins)
+                for target, values in edges:
+                    joined = may_merge(self.states.get(target), values)
+                    if self.states.get(target) != joined:
+                        self.states[target] = joined
+                        work.append(target)
+            # §1.8: search remaining unreachable/cold/linker regions as graphs too.
+            remaining = set(self.e.ins) - set(self.states)
+            starts = {min(remaining)} if remaining else set()
+        for pc in self.e.addresses:
+            self.states[pc] = self.initialize_pc(pc, self.states[pc])
+
+    def legacy_value(self, value):
+        n = numeric(value)
+        if n is not None:
+            return ('constant', n)
+        if value == av('wait'):
+            return WAIT
+        if any(a[0] == 'wait' for a in value):
+            return MAYBE_WAIT
+        if len(value) == 1:
+            atom = next(iter(value))
+            if atom[0] == 'root':
+                _, identity, offset, _ = atom
+                if identity == 'local' and offset is not None:
+                    return ('address', 0x4000 + offset)
+                m = self.member(identity, 'wait_event_info')
+                if m and offset == m['offset']:
+                    return ('shared', (self.base_numbers.get(identity), 0))
+        return UNKNOWN
+
+    def legacy_states(self):
+        return {pc: {k: self.legacy_value(v) for k, v in state.items() if isinstance(k, str)}
+                for pc, state in self.states.items()}
+
+    def own_frame(self, pc, destination, width):
+        return self.own_frame_with_state(pc, destination, width, self.states[pc])
+
+    def own_frame_with_state(self, pc, destination, width, state):
+        # CONTRACT §1.8 FRAME_STACK; PREMISES §5: bounded own-frame proof.
+        if len(destination) != 1:
+            return False
+        atom = next(iter(destination))
+        if atom[0] != 'stack' or atom[2] is None:
+            return False
+        for frame in self.c['frames']:
+            lo, hi = map(va, frame['pc_range'])
+            if not lo <= pc < hi:
+                continue
+            base = self.expr(frame['base'], state, pc)
+            if len(base) != 1:
+                continue
+            b = next(iter(base))
+            if b[:2] == atom[:2] and b[2] is not None and b[2]+frame['lo'] <= atom[2] and atom[2]+width <= b[2]+frame['hi']:
+                return True
+        return False
+
+    def full_extent(self, pc, destination, width):
+        # CONTRACT §1.7; PREMISES §6: validate count, stride, direction and full union.
+        ext = self.extents.get(pc)
+        name = self.e.ins[pc][1]
+        repeated = name.startswith('rep') or ext is not None
+        if not repeated:
+            return destination, width, True
+        if ext is None:
+            return destination, width, False
+        state = self.states[pc]
+        supplied = self.expr(ext['destination'], state, pc)
+        count = numeric(self.expr(ext['count'], state, pc))
+        stride = ext['stride']
+        known = count is not None and stride is not None and ext['width'] == width
+        if ext['width'] is not None and ext['width'] != width:
+            self.e.conflicts.add('EVIDENCE_CONFLICT')
+        if rooted(supplied):
+            supplied_roots = {(a[0], a[1]) for a in supplied if a[0] in ('root', 'wait')}
+            actual_roots = {(a[0], a[1]) for a in destination if a[0] in ('root', 'wait')}
+            if supplied_roots != actual_roots:
+                self.e.conflicts.add('EVIDENCE_CONFLICT')
+                known = False
+        else:
+            known = False
+        witnesses = set(map(va, ext['witness_sites']))
+        if name.startswith('rep'):
+            actual_count = numeric(state.get('rcx', UVALUE))
+            direction = numeric(state.get('direction', UVALUE))
+            actual_stride = -width if direction == MASK64 else width if direction == 1 else None
+            if count is not None and actual_count is not None and count != actual_count or stride is not None and actual_stride is not None and stride != actual_stride:
+                self.e.conflicts.add('EVIDENCE_CONFLICT')
+            known &= actual_count == count and actual_stride == stride and pc in witnesses
+        else:
+            counts, strides, decrements, backedges = [], [], [], []
+            for a in witnesses:
+                _, mn, args = self.e.ins[a]
+                if mn.startswith('mov') and len(args) == 2 and args[0].startswith('$') and reg(args[1]) and reg(args[1])[0] == 'rcx':
+                    counts.append(literal(args[0]))
+                if mn.startswith('add') and len(args) == 2 and args[0].startswith('$'):
+                    strides.append(literal(args[0]))
+                if mn.startswith('dec') and args and reg(args[0]) and reg(args[0])[0] == 'rcx':
+                    decrements.append(a)
+                if mn in ('jne', 'jnz') and self.e.targets.get(a) == pc:
+                    backedges.append(a)
+            known &= count in counts and stride in strides and bool(decrements) and bool(backedges)
+        if not known:
+            return supplied if rooted(supplied) else destination, width, False
+        if count == 0:
+            self.iterations[pc] = (0, 0, width)
+            return supplied, 0, True
+        first, last = 0, (count - 1) * stride
+        lo, hi = min(first, last), max(first, last) + width
+        for atom in supplied:
+            absolute = self.absolute(atom)
+            if absolute is not None and (absolute + lo < 0 or absolute + hi > 2**64):
+                return supplied, width, False
+        self.iterations[pc] = (count, abs(stride), width)
+        return shifted(supplied, lo), hi-lo, True
+
+    def effect_overlaps(self, pc, offset, width, lo, hi):
+        # CONTRACT §1.7: test the entire iteration union, preserving stride holes.
+        count, stride, operand_width = self.iterations.get(pc, (1, 0, width))
+        if count == 0 or width == 0:
+            return False
+        if stride == 0:
+            return offset < hi and lo < offset + operand_width
+        first = max(0, (lo - offset - operand_width) // stride + 1)
+        last = min(count - 1, (hi - offset - 1) // stride)
+        return first <= last
+
+    def designation(self, pc, owner, full_known):
+        # CONTRACT §§1.7–1.8; PREMISES §7: machine evidence or admissible A3.
+        state = self.states[pc]
+        value = state.get('designation', UVALUE)
+        designated = set()
+        machine_known = UATOM not in value
+        for atom in value:
+            kind, identity, offset, _ = atom
+            if kind != 'root':
+                machine_known = False
+            elif identity == 'local' and offset == 0:
+                designated.add('local')
+            elif self.member(identity, 'wait_event_info') and offset == self.member(identity, 'wait_event_info')['offset']:
+                designated.add(identity)
+            else:
+                machine_known = False
+        record_ = self.lifecycle.get(pc)
+        if record_:
+            object_ = record_['object'].split('.')[0]
+            if object_ != owner:
+                self.e.conflicts.add('EVIDENCE_CONFLICT')
+            claimed = record_['designated_objects']
+            if machine_known and claimed is not None and designated != set(claimed):
+                self.e.conflicts.add('EVIDENCE_CONFLICT')
+            if (record_['basis'] == 'declared' and full_known and pc not in self.e.bad_decode and object_ == owner and
+                    claimed is not None and owner not in claimed and citation_resolves(record_['source'])):
+                if machine_known and owner in designated:
+                    self.e.blockers.add('ASSUMPTION_FALSIFIED')
+                else:
+                    self.a3.add(pc)
+                    return 'OTHER_WORD_ONLY'
+        if machine_known:
+            return 'ACTIVE_WORD' if owner in designated else 'OTHER_WORD_ONLY'
+        return 'UNRESOLVED'
+
+    def fixed_disjoint(self, destination, width, pc=None):
+        # CONTRACT §1.8: synthetic complete-object fixed-range rule.
+        supplied = {o['id']: o for o in self.c['objects']}
+        if not all(o in self.base_numbers for o in supplied):
+            return False
+        intervals = [(0x3000, 8), (0x4000, 4)] + [(self.base_numbers[o], supplied[o]['size']) for o in supplied]
+        for atom in destination:
+            n = self.absolute(atom)
+            if n is None or n+width > 2**64 or any(self.effect_overlaps(pc, n, width, base, base+size) for base, size in intervals):
+                return False
+        return True
+
+    def destination_class(self, pc, destination, width, full_known):
+        if full_known and width == 0:
+            return 'PROVEN_UNRELATED', False
+        classes, owners = set(), set()
+        rooted_unknown, direct_overlap = False, False
+        for kind, identity, offset, member in destination:
+            if kind == 'wait':
+                if offset is None or not full_known:
+                    rooted_unknown = True
+                elif self.effect_overlaps(pc, offset, width, 0, 4):
+                    classes.add('WAIT_POINTER_WRITE')
+                else:
+                    classes.add('PROVEN_UNRELATED')
+            elif kind == 'root':
+                if identity == 'pointer':
+                    if offset is None or not full_known:
+                        rooted_unknown = True
+                    elif self.effect_overlaps(pc, offset, width, 0, 8):
+                        classes.add('POINTER_WRITE')
+                    else:
+                        classes.add('PROVEN_UNRELATED')
+                else:
+                    if identity == 'local':
+                        start, end = 0, 4
+                    else:
+                        wait_member = self.member(identity, 'wait_event_info')
+                        if wait_member is None:
+                            classes.add('PROVEN_UNRELATED')
+                            continue
+                        start, end = wait_member['offset'], wait_member['offset'] + wait_member['size']
+                    if offset is None:
+                        m = self.member(identity, member)
+                        if m and m['kind'] == 'array' and (m['offset']+m['size'] <= start or m['offset'] >= end):
+                            classes.add('ASSUMED_IN_BOUNDS')
+                        else:
+                            rooted_unknown = True
+                    else:
+                        # Allocations can contain multiple elements of the supplied Type.
+                        size = self.types[self.objects[identity]['type']]['size'] if identity in self.objects else 4
+                        allocation = self.objects[identity]['size'] if identity in self.objects else 4
+                        overlap = any(self.effect_overlaps(pc, offset, width, element+start, element+end)
+                                      for element in range(0, allocation, size))
+                        if overlap:
+                            direct_overlap = True
+                            owners.add(identity)
+                        elif full_known:
+                            classes.add('PROVEN_UNRELATED')
+                        if not full_known:
+                            rooted_unknown = True
+            else:
+                classes.add('PROVEN_UNRELATED' if full_known and self.fixed_disjoint(frozenset({(kind, identity, offset, member)}), width, pc) else 'ASSUMED_UNTYPED')
+        if direct_overlap:
+            for owner in owners:
+                classes.add(self.designation(pc, owner, full_known))
+            if 'UNRESOLVED' in classes:
+                self.obligation('lifecycle', pc)
+        if rooted_unknown:
+            if not full_known:
+                self.obligation('extent', pc)
+            if any(a[0] in ('root', 'wait') and a[2] is None for a in destination):
+                self.obligation('root', pc)
+            return 'UNRESOLVED', direct_overlap
+        if len(classes) != 1:
+            self.obligation('root', pc)
+            return 'UNRESOLVED', direct_overlap
+        return next(iter(classes)), direct_overlap
+
+    def classify(self):
+        # CONTRACT §§1.1,1.7–1.8; PREMISES §§4,6,10: enumerate D independently.
+        e = self.e
+        dispatch = {target for a in e.ins if e.ins[a][1] in ('call', 'jmp')
+                    for target in ([e.targets[a]] if a in e.targets else e.indirect.get(a, []))
+                    if target in e.ins and e.ins[target][1] == 'jmp' and target not in e.entries and e.indirect.get(target)}
+        implicit = {a for a, (_, name, _) in e.ins.items() if name == 'call' or name.startswith('push')}
+        self.implicit = implicit
+        self.frame_sites.update(implicit)
+        for a in implicit:
+            if e.ins[a][1].startswith('push'):
+                e.note(a, 'unrelated', 'PROVEN_UNRELATED_WRITE')
+        for pc in e.addresses:
+            data, name, args = e.ins[pc]
+            state = self.states[pc]
+            transfer = name in ('call', 'jmp')
+            t = self.effective_transfer(pc) if transfer else None
+            targets = self.ultimate_targets(pc) if transfer else set()
+            external = transfer and (any(target not in e.ins for target in targets) or
+                                      name == 'call' and args and args[0].startswith('*'))
+            unresolved_jump = name == 'jmp' and pc in e.unresolved
+            writer = data_writer(name, args)
+            if pc in dispatch:
+                continue
+            if not writer and not (transfer and (external or t is not None or unresolved_jump)):
+                continue
+            bulk = t is not None and t['operation'] in OPERATIONS
+            width = e.width(name) or (16 if name.startswith(('movdqu', 'movups', 'movaps')) else 0)
+            source = 'NOT_APPLICABLE' if transfer or name.startswith('rep') or 'stos' in name else 'IMMEDIATE' if args[0].startswith('$') else 'REGISTER'
+            value = UNKNOWN
+            if source != 'NOT_APPLICABLE':
+                value = self.legacy_value(self.source(args[0], pc, state, width))
+            supported = name.startswith('mov') and not transfer and source != 'NOT_APPLICABLE' and (source == 'IMMEDIATE' or reg(args[0]) is not None)
+            if transfer:
+                if bulk:
+                    e.note(pc, 'call', 'BULK_WRITE_EFFECT')
+                    destination = self.address_roots(self.expr(t['destination'], state, pc))
+                    length = numeric(self.expr(t['length'], state, pc))
+                    actual_dest = self.address_roots(state.get('rdi', UVALUE))
+                    actual_len = numeric(state.get('rdx', UVALUE))
+                    if destination != actual_dest and rooted(actual_dest) or length is not None and actual_len is not None and length != actual_len:
+                        e.conflicts.add('EVIDENCE_CONFLICT')
+                    full_known = length is not None
+                    if t['operation'].startswith('checked_'):
+                        bound = numeric(state.get('rcx', UVALUE))
+                        full_known &= bound is not None and length is not None and length <= bound
+                    width = length if length is not None else 0
+                    if any(self.absolute(atom) is not None and self.absolute(atom) + width > 2**64 for atom in destination):
+                        full_known = False
+                elif t and t['operation'] == 'none':
+                    self.population[pc] = 'PROVEN_UNRELATED'
+                    continue
+                else:
+                    e.note(pc, 'call', 'WAIT_EFFECTS_UNPROVEN')
+                    params = [state.get(r, UVALUE) for r in ('rdi', 'rsi', 'rdx', 'rcx', 'r8', 'r9')]
+                    if t:
+                        params.extend(self.expr(p['expr'], state, pc) for p in t['tracked_parameters'])
+                    if any(rooted(p) for p in params):
+                        self.population[pc] = 'UNRESOLVED'
+                        self.obligation('effect', pc); self.obligation('escape', pc)
+                    else:
+                        self.population[pc] = 'ASSUMED_UNTYPED'
+                    continue
+            else:
+                destination = self.location(args[-1], pc, state)
+                if 'stos' in name:
+                    destination = state.get('rdi', UVALUE)
+                destination, extent_width, full_known = self.full_extent(pc, destination, width)
+                if self.own_frame(pc, destination, extent_width) and full_known:
+                    self.population[pc] = 'PROVEN_UNRELATED'
+                    self.frame_sites.add(pc)
+                    e.note(pc, 'unrelated', 'PROVEN_UNRELATED_WRITE')
+                    continue
+                width_for_range = extent_width
+                stored = self.source(args[0], pc, state, width) if source != 'NOT_APPLICABLE' else UVALUE
+                if rooted(stored) and destination != av('root', 'pointer') and not all(x[0] == 'stack' for x in destination):
+                    self.root_copies.add(pc)
+            if transfer:
+                width_for_range = width
+            cls, overlap = self.destination_class(pc, destination, width_for_range, full_known)
+            if pc in self.retained:
+                cls = 'UNRESOLVED'
+                self.obligation('root', pc)
+            if pc in e.bad_decode and rooted(destination):
+                cls = 'UNRESOLVED'
+                self.obligation('root', pc)
+            self.population[pc] = cls
+            if cls == 'PROVEN_UNRELATED':
+                if not transfer:
+                    e.note(pc, 'unrelated', 'PROVEN_UNRELATED_WRITE')
+                continue
+            if cls in ('ASSUMED_UNTYPED', 'ASSUMED_IN_BOUNDS'):
+                continue
+            kind = 'pointer' if cls == 'POINTER_WRITE' or any(a[0:2] == ('root', 'pointer') for a in destination) else 'wait' if any(a[0] == 'wait' for a in destination) else 'direct-word'
+            site = dict(cls=kind, width=width, source=source, value=value,
+                        supported=supported, excluded=cls == 'OTHER_WORD_ONLY',
+                        destination=False, role='UNRESOLVED', overlap=overlap,
+                        bulk=bulk or name.startswith('rep') or 'stos' in name)
+            if kind == 'pointer':
+                site['destination'] = destination == av('root', 'pointer')
+                if site['destination'] and width == 8:
+                    v = self.address_roots(self.source(args[0], pc, state, width))
+                    if v == av('root', 'local'):
+                        site['role'] = 'POINTER_RESET'
+                    elif v and UATOM not in v and all(atom[0] == 'root' and self.member(atom[1], 'wait_event_info') and
+                            atom[2] == self.member(atom[1], 'wait_event_info')['offset'] for atom in v):
+                        site['role'] = 'POINTER_SET'
+            elif kind == 'wait':
+                site['destination'] = destination == av('wait') and full_known
+            else:
+                site['destination'] = cls == 'ACTIVE_WORD'
+                if cls in ('ACTIVE_WORD', 'OTHER_WORD_ONLY'):
+                    e.note(pc, 'direct-word', cls)
+            if kind != 'pointer' and width == 4 and supported and (site['destination'] or site['excluded']):
+                site['role'] = e.value_role(value)
+            if pc in e.bad_decode:
+                site['role'] = 'UNRESOLVED'
+            e.sites[pc] = site
+        # PREMISES §§4,10: maximal undecoded intervals; data/binding fill is not code.
+        for lo, hi in (self.input or {}).get('scope', {}).get('ranges', []):
+            cursor = va(lo)
+            for pc in e.addresses:
+                if not va(lo) <= pc < va(hi) or pc in e.bad_decode:
+                    continue
+                if cursor < pc:
+                    self.obligations.add('code:' + hx(cursor) + '-' + hx(pc))
+                cursor = max(cursor, e.next(pc))
+            if cursor < va(hi):
+                self.obligations.add('code:' + hx(cursor) + '-' + hx(va(hi)))
+
+    def barrier(self, pc):
+        # CONTRACT §2.1: assumptions/unresolved/A3 and bulk effects cannot carry probes.
+        cls = self.population.get(pc)
+        return (pc in self.a3 or cls not in (None, 'PROVEN_UNRELATED', 'OTHER_WORD_ONLY') or
+                pc in self.population and self.e.ins[pc][1] in ('call', 'jmp') and
+                (self.effective_transfer(pc) or {}).get('operation') in OPERATIONS)
+
+    def projection(self):
+        # PREMISES §10; CONTRACT §§7.1,7.3–7.4: exact closed projection and ledger.
+        texts = (
+            ('A1_NO_STRAY_OR_TYPE_PUNNED_WRITE', 'Assume that the eight bytes of the pointer variable, an identified local wait word, and the four bytes of the wait_event_info member of any PGPROC are written only through addresses the census derives from R1-R3: no wild, stale, out-of-bounds, corrupted-stack, integer-reconstructed or type-punned address, and no pointer whose declared type designates another object or another PGPROC member, reaches those bytes.'),
+            ('A2_MEMBER_ARRAY_BOUNDS', "Assume an access established to address an array member of a particular PGPROC stays within that member's matching DWARF byte bounds when machine evidence does not establish its index bound."))
+        def premise(identity, text, sites):
+            return dict(id=identity, text=text, count=len(sites), sites=[hx(a) for a in sorted(sites)])
+        assumptions = []
+        for (identity, text), cls in zip(texts, ('ASSUMED_UNTYPED', 'ASSUMED_IN_BOUNDS')):
+            sites = {a for a, c in self.population.items() if c == cls}
+            assumptions.append(premise(identity, text, sites))
+            for a in sites:
+                self.e.note(a, 'assumption', identity)
+        for a in sorted(self.a3):
+            assumptions.append(premise('A3_DECLARED_LIFECYCLE@' + hx(a), "During this writer's entire effect, no live backend's wait-event pointer and no recorder designate any wait word in its destination range.", {a}))
+            self.e.note(a, 'assumption', 'A3_DECLARED_LIFECYCLE')
+        counts = {c: sum(v == c for v in self.population.values()) for c in CLASSES}
+        counts['decoded_total'] = len(self.population)
+        valid = sum(counts[c] for c in CLASSES) == counts['decoded_total']
+        if not valid:
+            self.e.blockers.add('CENSUS_PARTITION_INVALID')
+        complete = valid and not self.obligations and not self.e.conflicts and 'ASSUMPTION_FALSIFIED' not in self.e.blockers
+        if not complete:
+            self.e.blockers.add('CENSUS_INCOMPLETE')
+        return dict(population=[dict(site=hx(a), **{'class': c}) for a, c in sorted(self.population.items())],
+                    counts=counts, implicit_stack_sites=[hx(a) for a in sorted(self.implicit)],
+                    assumptions=assumptions,
+                    frame=premise('FRAME_STACK', "Assume RSP designates the current thread's stack, disjoint from the pointer variable and wait-word storage.", self.frame_sites),
+                    locations=dict(absent=sorted(self.absent), reconciled=sorted(self.reconciled)),
+                    unresolved=sorted(self.obligations), complete_under_model=complete)
 
 
 class Evaluation:
@@ -176,8 +1607,16 @@ class Evaluation:
         self.indirect = {}
         self.read_control_flow()
         self.successors = {a: self.edges(a) for a in self.ins}
-        self.run_dataflow()
-        self.classify_writes()
+        # CONTRACT §6; PREMISES §1: census is activated only by the explicit check.
+        self.census = None
+        if 'census' in graph.get('requested_checks', []):
+            self.census = Census(self)
+            self.census.run()
+            self.states = self.census.legacy_states()
+            self.census.classify()
+        else:
+            self.run_dataflow()
+            self.classify_writes()
         self.latches, self.latch_register = self.find_latches()
         self.kernel = self.coverage()
 
@@ -736,7 +2175,8 @@ class Evaluation:
         # §§2.1–2.2: boundaries, independent entries and inventory barriers.
         return (candidate in self.ins and self.fragment(candidate) == self.fragment(store) and
                 candidate not in self.independent and candidate not in self.bad_decode and
-                not (candidate in self.sites and not self.sites[candidate]['excluded']) and
+                not (self.census.barrier(candidate) if self.census else
+                     candidate in self.sites and not self.sites[candidate]['excluded']) and
                 not self.trap(candidate))
 
     def placement(self, store):
@@ -798,13 +2238,18 @@ class Evaluation:
                         int(site['role'] == 'POINTER_RESET'))
             else:
                 # §§1.2,1.7: unsupported width/instruction does not invent VALUE_UNPROVEN.
-                if not site['destination']:
+                direct_unknown = cls == 'direct-word' and not site['destination']
+                if direct_unknown:
+                    # §1.7: overlap/designation gates ordinary support/value refusals.
+                    reasons.add('DIRECT_WRITER_UNPROVEN' if site.get('overlap', True)
+                                else 'DIRECT_OVERLAP_UNPROVEN')
+                elif not site['destination']:
                     reasons.add('DIRECT_WRITER_UNPROVEN' if cls == 'direct-word' else 'DESTINATION_UNPROVEN')
-                if site['width'] != 4:
+                if not direct_unknown and site['width'] != 4 and not site.get('bulk'):
                     reasons.add('UNSUPPORTED_WAIT_WIDTH')
-                if not site['supported']:
+                if not direct_unknown and not site['supported']:
                     reasons.add('UNSUPPORTED_WAIT_INSTRUCTION')
-                if site['width'] == 4 and site['supported'] and self.value_role(site['value']) == 'WAIT_UNKNOWN':
+                if not direct_unknown and site['width'] == 4 and site['supported'] and self.value_role(site['value']) == 'WAIT_UNKNOWN':
                     reasons.add('VALUE_UNPROVEN')
                 if address in self.kernel:
                     # §§1.5,4.3: unused on-store extraction is not an applicable defect.
@@ -815,7 +2260,7 @@ class Evaluation:
                             hx(address), '+'.join(r for r in order if r in routes), reason)
                 else:
                     probe, kind = self.placement(address)
-                    if kind == 'atstore' and site['source'] == 'REGISTER' and site['width'] == 4 and site['supported']:
+                    if not direct_unknown and kind == 'atstore' and site['source'] == 'REGISTER' and site['width'] == 4 and site['supported']:
                         reasons.add('UNSUPPORTED_ONSTORE_REGISTER')
                     if not reasons:
                         self.rows[address] = self.hrow(address, probe, kind, site['value'][1])
@@ -851,6 +2296,8 @@ class Evaluation:
             target = self.targets.get(address)
             if target in self.ins and self.owner(target) in pointer_owners:
                 self.note(address, 'call', 'POINTER_HELPER_CALL')
+            if self.census:
+                continue
             summary = self.call_summary(address)
             known = target in self.ins or summary.get('wait_word_writes') is False or bool(summary.get('kernel_calls'))
             if summary.get('wait_effects') == 'unknown' or not known:
@@ -1107,6 +2554,7 @@ class Evaluation:
     def result(self):
         self.emit_rows()
         header = self.header_facts()
+        census = self.census.projection() if self.census else None
         # §§7.4–7.5: conflicts already explained by a specific blocker or R need no generic one.
         explained = {
             'INTERIOR_INSTRUCTION_TARGET': 'REQUIRED_SITE_REFUSED',
@@ -1124,7 +2572,7 @@ class Evaluation:
             if explained.get(conflict) not in self.blockers:
                 self.blockers.add('INPUT_INCONSISTENT')
         # §§7.1,7.6: closed six-key projection and mandatory numeric/ASCII ordering.
-        return {
+        result = {
             'rows': [self.rows[a] for a in sorted(self.rows)],
             'header': header,
             'sidecar': [{'site': hx(a), 'class': cls, 'reason': reason}
@@ -1133,18 +2581,29 @@ class Evaluation:
             'input_conflicts': sorted(self.conflicts),
             'ambiguous': False,
         }
+        if self.census:
+            result['census'] = census
+        return result
 
 
 def evaluate_scenario(path):
-    base = json.loads(path.read_text())
+    base = json.loads(path.read_text(), object_pairs_hook=json_object,
+                      parse_constant=lambda value: (_ for _ in ()).throw(ValueError('invalid JSON constant')))
+    # PREMISES §1: validate both supplied base evidence and each patched graph.
+    validate_graph(base)
     # §§6,7.1: every named variant starts again from the same defaulted graph.
     variants = base.get('variants')
     evaluations = {}
     for variant in variants if variants else [{'name': 'base', 'changes': {}}]:
+        record(variant, 'name changes')
         name = variant['name']
+        string(name)
         if name in evaluations:
             raise ValueError('duplicate evaluation identity: ' + name)
         graph = changed_graph(base, variant['changes'])
+        validate_graph(graph)
+        if 'watchpoint' in graph.get('requested_checks', []):
+            raise ValueError('UNSUPPORTED_ASSESSMENT: requested RUNTIME (watchpoint) verdict is deferred')
         evaluations[name] = Evaluation(graph).result()
     return base['id'], evaluations
 
@@ -1170,6 +2629,9 @@ def main():
     except Ambiguity as error:
         print(str(error), file=sys.stderr)
         return 3
+    except (ValueError, KeyError, TypeError, IndexError, StopIteration) as error:
+        print('ERROR: ' + str(error), file=sys.stderr)
+        return 2
     return 0
 
 

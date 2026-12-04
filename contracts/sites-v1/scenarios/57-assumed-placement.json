@@ -1,0 +1,22 @@
+{
+  "id":"57-assumed-placement",
+  "description":"A wait store, an intervening data write and a NOP, with scoped and census requests.",
+  "functions":[{"name":"f","ranges":[["1000","1013"]]}],
+  "entries":["1000"],
+  "entry_facts":{},
+  "instructions":[["1000","488b05f91f0000","movq","0x1ff9(%rip),%rax"],["1007","c7000100000a","movl","$0x0a000001,(%rax)"],["100d","89542410","movl","%edx,0x10(%rsp)"],["1011","90","nop",""],["1012","c3","ret",""]],
+  "transfers":[],
+  "requested_checks":["census"],
+  "census_input":{
+    "schema":1,"scope":{"ranges":[["1000","1013"]],"entries":["1000"]},
+    "types":[{"id":"PGPROC","size":32,"members":[{"id":"slots","offset":0,"size":8,"kind":"array"},{"id":"link","offset":8,"size":8,"kind":"aggregate"},{"id":"wait_event_info","offset":16,"size":4,"kind":"scalar"}]}],
+    "objects":[{"id":"proc","type":"PGPROC","base":["const",20480],"size":32,"storage":"shared"}],
+    "seeds":[],"frames":[],"locations":[],"transfers":[],"extents":[],"lifecycle":[],"reconciliation":[]
+  },
+  "variants":[
+    {"name":"store-through-rdi","changes":{"instructions":[["1000","488b05f91f0000","movq","0x1ff9(%rip),%rax"],["1007","c7000100000a","movl","$0x0a000001,(%rax)"],["100d","895710","movl","%edx,0x10(%rdi)"],["1010","90","nop",""],["1011","c3","ret",""]],"functions.0.ranges":[["1000","1012"]],"census_input.scope.ranges":[["1000","1012"]]}},
+    {"name":"frame-record","changes":{"census_input.frames":[{"function":"f","pc_range":["1000","1013"],"base":["reg","rsp"],"lo":0,"hi":32}]}},
+    {"name":"no-census-request","changes":{"requested_checks":[]}},
+    {"name":"census-request","changes":{}}
+  ]
+}
