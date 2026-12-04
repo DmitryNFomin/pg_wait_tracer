@@ -15,6 +15,7 @@ import tempfile
 RUNNER = Path(__file__).with_name("run_all.sh").read_text()
 ENTRY = "test_cross_validate_tiered|675|el8@4.18|exit=79"
 CHURN_ENTRY = "test_init_hint_recovery|959|ubuntu@6.8|exit=93"
+CHURN_EL8_ENTRY = "test_init_hint_recovery|959|el8@4.18|exit=93"
 CHURN_TEST = "test_init_hint_recovery"
 LEGACY_ENTRIES = [
     "test_query_event|871|el8@4.18|exit=81",
@@ -219,7 +220,7 @@ with tempfile.TemporaryDirectory(prefix="pgwt-known-failing-") as temp:
     table = RUNNER.split("KNOWN_FAILING=(", 1)[1].split("\n)", 1)[0]
     entries = [line.strip().strip("'\"") for line in table.splitlines()
                if line.strip() and not line.lstrip().startswith("#")]
-    assert entries == [ENTRY, CHURN_ENTRY, *LEGACY_ENTRIES], entries
+    assert entries == [ENTRY, CHURN_ENTRY, CHURN_EL8_ENTRY, *LEGACY_ENTRIES], entries
     assert "\nknown_failing_detect_platform\n" in RUNNER
     print(f"  PASS production table: {entries}; detector called without arguments")
 
@@ -255,7 +256,15 @@ with tempfile.TemporaryDirectory(prefix="pgwt-known-failing-") as temp:
         ("Ubuntu 6.8 exit 1", "ubuntu", "6.8.0-139-generic", 1,
          dict(failed=1), mutate('"$rc" -eq "$expected"', '"$rc" -ne 0')),
         ("EL8 4.18 exit 93", "el8", "4.18.0-553.el8.x86_64", 93,
-         dict(failed=1), mutate(CHURN_ENTRY, CHURN_ENTRY.replace("ubuntu@6.8", "el8@4.18"))),
+         dict(known=1), mutate(CHURN_EL8_ENTRY, CHURN_EL8_ENTRY.replace("4.18", "4.19"))),
+        ("EL8 4.18 exit 1", "el8", "4.18.0-553.el8.x86_64", 1,
+         dict(failed=1), mutate('"$rc" -eq "$expected"', '"$rc" -ne 0')),
+        ("EL8 4.18 exit 0", "el8", "4.18.0-553.el8.x86_64", 0,
+         dict(known=1, xpass=1), mutate("xpass=$((xpass + 1))", "xpass=$xpass")),
+        ("EL8 5.14 exit 93", "el8", "5.14.0", 93,
+         dict(failed=1), mutate(CHURN_EL8_ENTRY, CHURN_EL8_ENTRY.replace("@4.18", ""))),
+        ("EL9 4.18 exit 93", "el9", "4.18.0", 93,
+         dict(failed=1), mutate(CHURN_EL8_ENTRY, CHURN_EL8_ENTRY.replace("el8", "el9"))),
         ("Ubuntu 6.8 exit 0", "ubuntu", "6.8.0-139-generic", 0,
          dict(known=1, xpass=1), mutate("xpass=$((xpass + 1))", "xpass=$xpass")),
         ("Ubuntu 6.9 exit 93", "ubuntu", "6.9.0-generic", 93,
@@ -275,7 +284,8 @@ with tempfile.TemporaryDirectory(prefix="pgwt-known-failing-") as temp:
               f"xpass={summary['xpass']}; {result.stdout.splitlines()[-1]}; exit={result.returncode}")
         negative("churn " + label, check_churn,
                  run(root, os_name, release, rc, test=CHURN_TEST, source=mutant))
-    print("  PASS churn runner: 5 cases; 5/5 mutants rejected (including dropped @6.8)")
+    print(f"  PASS churn runner: {len(churn_cases)} cases; {len(churn_cases)}/{len(churn_cases)} "
+          "mutants rejected (including dropped @6.8 and @4.18)")
 
     unscoped = mutate(ENTRY, "test_cross_validate_tiered|675")
     cases = [
@@ -397,7 +407,7 @@ with tempfile.TemporaryDirectory(prefix="pgwt-known-failing-") as temp:
     # Empty table also exercises Bash 3.2's set -u array edge case, and makes
     # this detector check independent of the actual OS running the self-test.
     empty_table = RUNNER
-    for entry in (ENTRY, CHURN_ENTRY, *LEGACY_ENTRIES):
+    for entry in (ENTRY, CHURN_ENTRY, CHURN_EL8_ENTRY, *LEGACY_ENTRIES):
         empty_table = empty_table.replace("    '" + entry + "'\n", "")
     native = check_result(run(root, "missing", "ignored", 0,
                               source=empty_table, production=True), passed=1)
