@@ -50,19 +50,24 @@ and inventory functions with traced libbpf stubs. The stubs record every execute
 info call and clock call in those callback paths, including attach/final-stop
 lookups. The EL8 stub makes an outer lookup itself increment the audit counter.
 `trace_check` enforces the narrow update window, the recording lookup ban and
-an empty negative quiescence interval. Three compiled loader product edits must
+an empty negative quiescence interval. Four compiled loader product edits must
 execute successfully and fail exactly these assertions:
 
 ```text
 MUTANT outer-lookup-barrier KILLED assertion=audit-update-only execution=SUCCESS
 MUTANT outer-lookup-inventory KILLED assertion=no-outer-lookup-recording execution=SUCCESS
 MUTANT negative-still-quiesces KILLED assertion=negative-omits-quiescence execution=SUCCESS
-PRODUCT_MUTANTS killed=15 survived=0 invalid=0
+MUTANT final-stop-binding-omitted KILLED assertion=final-stop-binding execution=SUCCESS
+PRODUCT_MUTANTS killed=16 survived=0 invalid=0
 ```
 
 The original 14 writer trace IDs and 12 product mutants remain required. The
 loader checks also exercise ten identity/unavailability guards, including a
-changed held ring that the final-stop snapshot must reject. All stub execution
+changed held ring that the final-stop snapshot must reject. Three additional
+modes change the actual outer binding after attach: an untouched nonzero CPU
+slot, CPU 0 before a later barrier, and CPU 0 after the last barrier. Inventory
+stays OK; final stop refuses unless a later barrier rewrote the changed slot.
+Both barrier arms run each mode. All stub execution
 is ordinary Mac C code; native libbpf behavior still requires Linux qualification.
 
 ### Size-derived validator bound
@@ -530,10 +535,15 @@ nine identity comparisons (including equal counts with different IDs), eight UUI
 parses, and a reader error count of 17 independent of the legacy stopping flag.
 The adapter binds rings and per-CPU samples by actual possible-CPU IDs and rank;
 online/offline changes remain outside inventory identity. A known missing ring
-binding is CHANGED, while a failed check-only lookup is unavailable. Before the
-barrier, the adapter checks the current outer-map binding against its retained
-inner map and preserves any observed change through evidence sampling; it never
-restores an obsolete binding to hide that change. Output creation is exclusive
+binding is CHANGED, while a failed check-only lookup is unavailable. The adapter
+reads the actual outer-map bindings at attach and final stop; while recording it
+checks the held ring FDs against the loader's retained identities without outer
+lookups. A final-stop mismatch refuses the run (`FINAL_RING_IDENTITY REFUSED`).
+Contract pure-checkpoint-v1 r5's declared limitation, approved in
+[owner comment 7390593166](https://github.com/DmitryNFomin/pg_wait_tracer/issues/1007#issuecomment-7390593166), is:
+"Ring binding is established by the writer's exclusive control of its private map; a privileged external rebinding during capture is not observed at checkpoints, is observed at stop unless a later barrier rewrote that slot, and receipts issued before then stand."
+A CPU 0 rebind is silently undone by the next barrier, so stop sees it only if it
+happened after the last barrier. Output creation is exclusive
 and refuses symlinks or existing files. UUID parsing and the effective interval/
 barrier policy are checked directly, and the Linux harness verifies the actual
 reader threads' priority and scheduler policy.

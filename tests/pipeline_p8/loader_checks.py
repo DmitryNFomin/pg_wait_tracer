@@ -111,6 +111,12 @@ int main(int argc,char **argv)
     }
     if (p8_ring_identity(true,false)) return 3;
     event("attach.end",0,0,0);
+    /* A privileged writer changes the actual outer binding, not the held FD. */
+    if (requested_mode==11 || requested_mode==12) {
+        unsigned key=p8_cpu_ids[requested_mode==11 ? 1:0];
+        installed[key]=999;
+        event("external.rebind",key,999,0);
+    }
     pgwt_waits_optional before={false,0},after={false,0};
     event("quiescence.begin",p8_no_barrier,0,0);
     if (p8_sample(NULL,PGWT_CP_AUDIT,0,0,&before)) return 3;
@@ -118,6 +124,10 @@ int main(int argc,char **argv)
         if (p8_sample(NULL,PGWT_CP_AUDIT,0,1,&after)) return 3;
     }
     event("quiescence.end",p8_no_barrier,0,0);
+    if (requested_mode==13) {
+        installed[p8_cpu_ids[0]]=999;
+        event("external.rebind",p8_cpu_ids[0],999,0);
+    }
     mode=requested_mode;
     if (mode==10) ring_ids[1]=999;
     unsigned status=0;
@@ -140,6 +150,18 @@ def extract(source):
             between('static int p8_operation(', 'static int p8_drain('))
 
 
+def binding_check(answer,mode,negative):
+    if mode not in (11,12,13):
+        return
+    # r5: inventory cannot see external rebinding during recording; final stop
+    # sees it unless the barrier has since rewritten that particular slot.
+    want=0 if mode==12 and not negative else 2
+    if answer['status']!=0:
+        raise AssertionError('final-stop-binding: inventory must remain OK during recording')
+    if answer['final']!=want:
+        raise AssertionError(f'final-stop-binding: FINAL_RING_IDENTITY expected={want} actual={answer["final"]} mode={mode} negative={negative}')
+
+
 def gate(work,trace_check,error_type):
     source=(ROOT/'src/pure_capture_loader.c').read_text()
     edits=[
@@ -151,6 +173,8 @@ def gate(work,trace_check,error_type):
          '    unsigned key=p8_cpu_ids[0],current=0;\n    if (bpf_map_lookup_elem(p8_barrier_outer,&key,&current)) return -1;\n    *status=p8_ring_identity(false,false);'),
         ('negative-still-quiesces','negative-omits-quiescence',
          'if (p8_no_barrier)', 'if (false && p8_no_barrier)'),
+        ('final-stop-binding-omitted','final-stop-binding',
+         'if (attach || final_stop)', 'if (attach)'),
     ]
     results=[]
     for name,assertion,old,new in [('baseline','',None,None),*edits]:
@@ -160,6 +184,11 @@ def gate(work,trace_check,error_type):
             if count!=(2 if name=='negative-still-quiesces' else 1):
                 raise error_type('INVALID loader edit '+name+' count='+str(count))
             changed=source.replace(old,new)
+            if name=='final-stop-binding-omitted':
+                # Keep the exact if(attach) mutant warning-free without
+                # weakening compiler flags: final_stop is deliberately unused.
+                signature='static unsigned p8_ring_identity(bool attach,bool final_stop)\n{'
+                changed=changed.replace(signature,signature+'\n    (void)final_stop;')
         directory=work/('loader-'+name)
         directory.mkdir()
         code=directory/'loader.c'
@@ -172,7 +201,7 @@ def gate(work,trace_check,error_type):
         built=subprocess.run(command,capture_output=True,text=True,timeout=90)
         if built.returncode or built.stderr:
             raise error_type('INVALID loader build '+name+' '+built.stderr)
-        modes=range(11) if name=='baseline' else [0]
+        modes=range(14) if name=='baseline' else (11,12,13) if name=='final-stop-binding-omitted' else [0]
         caught=False
         for negative in (0,1):
             for mode in modes:
@@ -182,6 +211,7 @@ def gate(work,trace_check,error_type):
                 answer=json.loads(proc.stdout)
                 try:
                     trace_check(answer,b'')
+                    binding_check(answer,mode,negative)
                 except AssertionError as error:
                     if name=='baseline' or str(error).split(':')[0]!=assertion:
                         raise
@@ -189,17 +219,19 @@ def gate(work,trace_check,error_type):
                     print(f'MUTANT_TRACE {name} FAIL {error}',flush=True)
                 else:
                     if name=='baseline':
-                        want=0 if mode==0 else 1 if mode in (1,4,6,9) else 2
-                        if answer['status']!=want or answer['final']!=(2 if mode==10 else 0):
+                        want=0 if mode==0 or mode>=11 else 1 if mode in (1,4,6,9) else 2
+                        if answer['status']!=want or (mode<11 and answer['final']!=(2 if mode==10 else 0)):
                             raise AssertionError('loader inventory guard '+str((mode,answer)))
                         if mode==0 and (answer['after']-answer['before']!=(0 if negative else 1)):
                             raise AssertionError('loader audit intervention')
                         if mode==0:
                             print(f'LOADER_TRACE negative={negative} '+json.dumps(answer['trace'],separators=(',',':')),flush=True)
+                        if mode>=11:
+                            print(f'LOADER_BINDING mode={mode} negative={negative} inventory={answer["status"]} FINAL_RING_IDENTITY={answer["final"]} '+json.dumps(answer['trace'],separators=(',',':')),flush=True)
         if name!='baseline':
             if not caught:
                 raise AssertionError('loader mutant survived '+name)
             results.append('KILLED')
             print(f'MUTANT {name} KILLED assertion={assertion} execution=SUCCESS',flush=True)
-    print('LOADER_OPERATIONS PASS positive=update-only negative=no-syscalls inventory_guards=10 outer_calls=ALL',flush=True)
+    print('LOADER_OPERATIONS PASS positive=update-only negative=no-syscalls inventory_guards=10 binding_modes=3 outer_calls=ALL',flush=True)
     return results

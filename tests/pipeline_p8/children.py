@@ -96,7 +96,7 @@ def attach(life,h,launches):
     def recorded(directory,pid,role):
         previous(directory,pid,role)
         try:
-            record=child_launch.state(pid)
+            record=child_launch.state(pid,at_exit=True)
         except (FileNotFoundError,ProcessLookupError):
             return
         record.update(pid=pid,role=role,event='child_observed',mono_ns=time.monotonic_ns())

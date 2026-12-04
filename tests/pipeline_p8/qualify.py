@@ -30,6 +30,7 @@ import receipt_checks
 import receipt_validator
 import children
 import child_launch
+import child_launch_checks
 import signal_regression
 import reference_budget
 
@@ -374,6 +375,7 @@ def persistence_model(raw,trace,ref):
 
 
 def self_test():
+    child_launch_checks.self_test()
     ref=cases.oracle()
     receipt_checks.self_test(ref)
     reference_budget.self_test()
