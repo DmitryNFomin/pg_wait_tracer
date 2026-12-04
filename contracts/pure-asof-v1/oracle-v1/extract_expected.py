@@ -15,6 +15,16 @@ MANIFESTS = {
     'sonnet': 'cd17542fcae86142ed1542aaf219fe97417badcee3d5912bdaa6addab77d2999',
 }
 BASE_PIN = '12e21b26a5e65e2165569f4816b40969bfb36e044798c2210938bd50e924265c'
+# Closed exceptions, keyed by supplied name and the frozen answered-against hash.
+ANSWER_NEUTRAL_UPSTREAM = {
+    ('CHECKPOINT-CONTRACT.md',
+     '293a145191797733cd4c8115b898c5ae3ccaf93bbfdc5d0d4ef9cbc3f3105865'): {
+        '89eb5b6e37037012b4255309a9149e982aee461774afd65a38a815dd19771d10': (
+            'pure-checkpoint-v1 r5',
+            'one declared limitation; no rule, scenario or answer change; REVISION-r5.md',
+        ),
+    },
+}
 PERMITTED = {
     '08-earlier-checkpoint-200': ('1/1', '1/2'),
     '10-d2-call-over-store': ('1/1', '1/2'),
@@ -254,8 +264,11 @@ def inventory():
                 found.add(path)
             upstream = {'STREAM-CONTRACT.md':'pure-stream-v1', 'WAITS-CONTRACT.md':'pure-waits-v1',
                         'ACCOUNTING-CONTRACT.md':'pure-accounting-v1', 'CHECKPOINT-CONTRACT.md':'pure-checkpoint-v1'}
-            if path in upstream and sha(ROOT.parent/upstream[path]/'CONTRACT.md') != row['sha256']:
-                fail(path + ': original upstream contract hash mismatch')
+            if path in upstream:
+                current = sha(ROOT.parent/upstream[path]/'CONTRACT.md')
+                neutral = ANSWER_NEUTRAL_UPSTREAM.get((path, row['sha256']), {})
+                if current != row['sha256'] and current not in neutral:
+                    fail(path + ': original upstream contract hash mismatch')
             if path.startswith('scenarios/'):
                 if sha(ROOT/path) != row['sha256']:
                     fail(path + ': original input hash mismatch')

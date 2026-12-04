@@ -106,7 +106,13 @@ they are not copied here. SHA-256 values computed at landing are:
 08c1e72c49e7e53fcee1725ee179d501382ef1e80d5502de68e8953b090b570f  contracts/pure-waits-v1/CONTRACT.md (WAITS-CONTRACT.md, r2)
 8e1a9c29fc80834b10885e1acd21f1a8c1bde961720a42e79c6e786b60b476b8  contracts/pure-accounting-v1/CONTRACT.md (ACCOUNTING-CONTRACT.md, r2)
 293a145191797733cd4c8115b898c5ae3ccaf93bbfdc5d0d4ef9cbc3f3105865  contracts/pure-checkpoint-v1/CONTRACT.md (CHECKPOINT-CONTRACT.md, r4)
+89eb5b6e37037012b4255309a9149e982aee461774afd65a38a815dd19771d10  contracts/pure-checkpoint-v1/CONTRACT.md (CHECKPOINT-CONTRACT.md, r5; answer-neutral)
 ```
+
+pure-checkpoint-v1 r5: one declared limitation; no rule, scenario or answer change; REVISION-r5.md.
+The frozen manifests retain the answered-against r4 hash. The extractor accepts
+the current upstream bytes only at that hash or the explicitly listed r5 hash;
+every other hash still fails the original upstream contract check.
 
 The four upstream reference files were also byte-identical to the supplied
 reference-session libraries. The shims `stream_validate.py`, `waits.py`,
