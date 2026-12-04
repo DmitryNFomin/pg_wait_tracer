@@ -2135,6 +2135,18 @@ static int index_lower(life_tape *t, unsigned tag, uint64_t stamp, bool ending, 
     *position = lo;
     return 0;
 }
+static int index_next(life_tape *t, unsigned tag, uint64_t position, life_index *entry)
+{
+    if (t->base || t->cow_active) return index_read(t, tag, position, entry);
+    if (tag >= LIFE_TAGS || position >= t->manifest.counts[tag]) return -4;
+    uint64_t offset;
+    LTRY(offset_at(t->manifest.index_begin[tag], position, sizeof(*entry), &offset));
+    /* Sequential index visits remain counted as work. Only a discontinuity
+     * needs a logical seek; physical page reads/seeks retain their counters. */
+    PGWT_LIFE_WORK(L_CONTROL, 1);
+    LTRY(file_seek(&t->indexes, offset));
+    return file_read(&t->indexes, entry, sizeof(*entry));
+}
 int pgwt_life_resume(const pgwt_life *trusted, pgwt_waits_cursor *delta,
                      const pgwt_life_cut *cut, pgwt_life **out, pgwt_life_step *step)
 {
@@ -2324,7 +2336,7 @@ static int range_next(void *ctx, pgwt_a_item *item, bool *eof)
              * address the complete original representation for replay. */
             if (c->tag == PGWT_A_COUNT) {
                 life_index entry;
-                LTRY(index_read(c->tape, c->tag, position, &entry));
+                LTRY(index_next(c->tape, c->tag, position, &entry));
                 position = entry.id;
             }
             return tape_item(c->tape, c->tag, position, item);
@@ -3364,9 +3376,13 @@ static int cow_manifest(life_tape *t)
     LTRY(file_write(file, &manifest, sizeof(manifest)));
     return file_flush(file);
 }
+#define COW_RAW_KEY UINT32_C(0x80000000)
 static int cow_node_cmp(const void *av, const void *bv)
 {
     const cow_node *a = av, *b = bv;
+    PGWT_LIFE_WORK(L_CONTROL, 1);
+    bool ar = (a->reserved & COW_RAW_KEY) != 0, br = (b->reserved & COW_RAW_KEY) != 0;
+    if (ar != br) return ar ? -1 : 1;
     return cow_cmp(a->key, b->key);
 }
 static void cow_sift(cow_node *v, size_t root, size_t count)
@@ -3416,6 +3432,46 @@ static uint64_t cow_build_nodes(cow_node *v, size_t begin, size_t end, uint64_t 
         node->positive_maximum = v[mid + 1 + (end - mid - 1) / 2].positive_maximum;
     return offset + mid * sizeof(*v);
 }
+/* The capped build already owns this charged node array. Resolve raw-backed
+ * keys as a merge against the ordinal tape, rather than doing a binary search
+ * for each support/mask. The temporary flag never reaches the on-disk index.
+ * Both the ordinal walk and its page I/O remain charged. */
+static int cow_build_raw_keys(life_tape *t, unsigned tree, cow_node *nodes, size_t count)
+{
+    cow_sort(nodes, count);
+    pgwt_waits_machine *m = t->waits;
+    uint64_t at = 0;
+    life_raw raw;
+    bool have = false;
+    for (size_t i = 0; i < count && (nodes[i].reserved & COW_RAW_KEY); ++i) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        uint64_t ordinal = nodes[i].key[0];
+        while (!have || raw.ordinal < ordinal) {
+            PGWT_LIFE_WORK(L_CONTROL, 1);
+            if (at == m->raw_count) return -3;
+            uint64_t offset;
+            LTRY(offset_at(0, at++, sizeof(raw), &offset));
+            LTRY(file_read_at(&m->ordinals, offset, &raw, sizeof(raw)));
+            PGWT_LIFE_WORK(L_RAW, 1);
+            have = true;
+        }
+        if (raw.ordinal != ordinal) return -3;
+        t->key_ordinal = raw.ordinal;t->key_sequence = raw.record.seq;
+        t->key_kind = raw.record.kind;t->key_ready = true;
+        pgwt_a_item item;
+        memset(&item, 0, sizeof(item));
+        item.tag = (pgwt_a_tag)cow_tag(tree);
+        item.raw_ordinal = (pgwt_waits_optional){true, ordinal};
+        if (item.tag == PGWT_A_SUPPORT) {
+            item.value.support.s = nodes[i].s;item.value.support.e = nodes[i].e;
+        } else {
+            item.value.mask.s = nodes[i].s;item.value.mask.e = nodes[i].e;
+        }
+        LTRY(cow_key(t, &item, tree, nodes[i].key));
+        nodes[i].reserved = tree;
+    }
+    return 0;
+}
 static int cow_build(life_tape *t)
 {
     LTRY(file_open(&t->cow, &t->waits->config));
@@ -3436,14 +3492,23 @@ static int cow_build(life_tape *t)
             PGWT_LIFE_WORK(L_CONTROL, 1);
             pgwt_a_item item;
             rc = tape_item(t, tag, i, &item);
-            if (!rc) rc = cow_key(t, &item, tree, nodes[i].key);
+            if (rc) break;
+            bool raw_key = !rc && (tag == PGWT_A_SUPPORT || tag == PGWT_A_MASK) &&
+                !item.observation_id.present;
+            if (!rc && !raw_key) rc = cow_key(t, &item, tree, nodes[i].key);
             nodes[i].value = COW_BASE | (i + 1);
             nodes[i].weight = 1;
             nodes[i].reserved = tree;
+            if (raw_key) {
+                nodes[i].reserved |= COW_RAW_KEY;
+                nodes[i].key[0] = item.raw_ordinal.value;
+            }
             if (tag == PGWT_A_SUPPORT) { nodes[i].s = item.value.support.s;nodes[i].e = item.value.support.e; }
             else if (tag == PGWT_A_MASK) { nodes[i].s = item.value.mask.s;nodes[i].e = item.value.mask.e; }
             else if (tag == PGWT_A_SEGMENT) { nodes[i].s = item.value.segment.s;nodes[i].e = item.value.segment.e; }
         }
+        if (!rc && (tag == PGWT_A_SUPPORT || tag == PGWT_A_MASK))
+            rc = cow_build_raw_keys(t, tree, nodes, (size_t)count);
         if (!rc) {
             cow_sort(nodes, (size_t)count);
             uint64_t offset = t->cow.length;
@@ -4428,9 +4493,16 @@ static int cow_initialize_catalog(life_tape *t)
     cow_node *rows = NULL;
     if (count) LTRY(lalloc(t->data.memory, (size_t)count * sizeof(*rows), (void **)&rows));
     int rc = 0;
+    /* This tree is still private and has just been built as a sorted,
+     * contiguous node array. Load it as one run, then write the final weights
+     * back before publication. Per-row rank searches/path copies needlessly
+     * thrash the bounded cache even though the complete charged array exists. */
+    if (count) {
+        rc = file_seek(&t->cow, t->manifest.cow_begin[PGWT_A_ROW]);
+        if (!rc) rc = file_read(&t->cow, rows, (size_t)count * sizeof(*rows));
+    }
     for (uint64_t i = 0; i < count && !rc; ++i) {
         PGWT_LIFE_WORK(L_CONTROL, 1);
-        rc = cow_select(t, PGWT_A_ROW, i, &rows[i]);
         rows[i].weight = rows[i].key[0] && !rows[i].key[1] ? 1 : 0;
     }
     for (unsigned tag = PGWT_A_SUPPORT; tag <= PGWT_A_SEGMENT && !rc; ++tag) {
@@ -4461,7 +4533,10 @@ static int cow_initialize_catalog(life_tape *t)
     for (uint64_t i = 0; i < count && !rc; ++i) {
         PGWT_LIFE_WORK(L_CONTROL, 1);
         if (!rows[i].weight) rc = -4;
-        if (!rc) rc = cow_change(t, t->roots[PGWT_A_ROW], &rows[i], false, &t->roots[PGWT_A_ROW]);
+    }
+    if (!rc && count) {
+        rc = file_seek(&t->cow, t->manifest.cow_begin[PGWT_A_ROW]);
+        if (!rc) rc = file_write(&t->cow, rows, (size_t)count * sizeof(*rows));
     }
     if (rows) t->data.memory.release(t->data.memory.ctx, rows, (size_t)count * sizeof(*rows));
     return rc;

@@ -1,7 +1,72 @@
 /* P3's binary request protocol is imported unchanged for test transport. */
 #include "adapter.c"
+#ifdef PGWT_P6_MIGRATION
+#include "migration.c"
+#endif
 int main(int argc, char **argv)
 {
+#ifdef PGWT_P6_MIGRATION
+    if (argc==5 && !strcmp(argv[1],"--p6-old-new-scale")) {
+        p6_migration_metrics=fopen(argv[4],"w");
+        if (!p6_migration_metrics) return 2;
+        size_t path_size=strlen(argv[4])+7;
+        char *capture_path=malloc(path_size);
+        if (!capture_path) { fclose(p6_migration_metrics);return 2; }
+        (void)snprintf(capture_path,path_size,"%s.bytes",argv[4]);
+        p6_migration_capture=fopen(capture_path,"wb");free(capture_path);
+        if (!p6_migration_capture) { fclose(p6_migration_metrics);return 2; }
+        /* Cost logging is irrelevant to this independent batch comparison. */
+        p6_b_metrics=NULL;
+        int rc;
+        if (!strcmp(argv[2],"catalog")) rc=p6_catalog_scale(argv[3]);
+        else if (!strcmp(argv[2],"closure")) rc=p6_closure_scale(argv[3]);
+        else if (!strcmp(argv[2],"stores")) rc=p6_w_scale(argv[3]);
+        else {
+            p6_touching_scale=!strcmp(argv[2],"touching");
+            p6_mask_scale=!strcmp(argv[2],"masks");
+            p6_failure_scale=!strcmp(argv[2],"failures");
+            p6_horizon_scale=!strcmp(argv[2],"horizon");
+            p6_loss_scale=!strcmp(argv[2],"loss");
+            p6_exit_scale=!strcmp(argv[2],"exit");
+            p6_context_scale=!strcmp(argv[2],"context");
+            rc=p6_scale(argv[3],true);
+        }
+        if (fclose(p6_migration_metrics) && !rc) rc=2;
+        if (fclose(p6_migration_capture) && !rc) rc=2;
+        p6_migration_capture=NULL;
+        p6_migration_metrics=NULL;
+        return rc;
+    }
+#endif
+    if (argc==5 && !strcmp(argv[1],"--p6-b-cost")) {
+        p6_b_metrics=fopen(argv[4],"w");
+        if (!p6_b_metrics) return 2;
+        int rc;
+        if (!strcmp(argv[2],"catalog")) rc=p6_catalog_scale(argv[3]);
+        else if (!strcmp(argv[2],"closure")) rc=p6_closure_scale(argv[3]);
+        else {
+            p6_touching_scale=!strcmp(argv[2],"touching");
+            p6_mask_scale=!strcmp(argv[2],"masks");
+            p6_failure_scale=!strcmp(argv[2],"failures");
+            p6_horizon_scale=!strcmp(argv[2],"horizon");
+            p6_loss_scale=!strcmp(argv[2],"loss");
+            bool known=p6_touching_scale || p6_mask_scale || p6_failure_scale || p6_horizon_scale ||
+                p6_loss_scale || !strcmp(argv[2],"calls");
+            rc=known ? p6_scale(argv[3],true):2;
+        }
+        if (fclose(p6_b_metrics) && !rc) rc=2;
+        p6_b_metrics=NULL;
+        return rc;
+    }
+    if (argc==4 && (!strcmp(argv[1],"--p6-b-loss-dump") || !strcmp(argv[1],"--p6-b-catalog-dump"))) {
+        p6_b_capture=fopen(argv[3],"wb");
+        if (!p6_b_capture) return 2;
+        p6_loss_scale=!strcmp(argv[1],"--p6-b-loss-dump");
+        int rc=p6_loss_scale ? p6_scale(argv[2],true):p6_catalog_scale(argv[2]);
+        if (fclose(p6_b_capture) && !rc) rc=2;
+        p6_b_capture=NULL;
+        return rc;
+    }
     if (argc==2 && !strcmp(argv[1],"--p6-workspace-probe")) return p6_workspace_probe();
     if (argc==2 && !strcmp(argv[1],"--p6-publication-probe")) return p6_publication_probe();
     if (argc == 2 && !strcmp(argv[1], "--p6-dictionary-check")) {

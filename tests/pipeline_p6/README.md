@@ -1,3 +1,4129 @@
+# P6 retained lifetimes — sixth continuation of round 1
+
+The descriptor repair and `OLD_NEW union=ALL` pass. Full round-1 status remains
+PARTIAL pending complete `--all`/`--long` compiler/jobs qualification. The clang
+`--all --round 1 --seed 202612026 --generated 4096 --jobs 4` run was interrupted
+for the round budget at 06:34:32 UTC on 2026-12-04, during product qualification.
+It completed B-cost, B-access, both contract suites, the 600-history differential
+and all 35 frontier edits. There is no complete full-command result or jobs identity.
+The interrupted command's external temporary work directory was removed.
+The wrapper commit message is ready in `.codex-commit-msg`; only the nine
+intentional implementation, test and evidence files remain in the working tree.
+
+The completed clang migration run compares 68,215 captured fixtures and all
+52 native states with zero differences. Its combined SHA-256 is
+`26674bc07a8991730ecbb6abd8d1863836670f6c2c64a428d1e4b23923beec59`;
+the marked public-query-index control is killed after a clean equal baseline.
+The command, inventory, component hashes, timings and loads are pasted below.
+
+`--old-new-all` now captures numerical inputs before the clean qualification
+executes: original-protocol anchors/generated requests, all P0 W/A selections,
+and complete streams/windows from compare, W-resume, live, life-context,
+append, frontier and audit packets. Captures are deduplicated and sorted by
+their SHA-256 keys in an external SQLite database. Original resource-failure
+indices are normalized to ordinary resources for this numerical migration;
+the failure matrices retain their separate operational assertions. Both the
+original and current four APIs run through the unchanged P3 driver, with full
+representation inspection, equal execution outcomes, identity and cleanup.
+Scope inventory rejects a missing protocol family or generated corpus.
+
+The native migration supplement invokes the original four APIs on the actual
+complete cursors of all eleven large recipes, including each loss replacement,
+the catalog's post-append state and the W-store continuation (52 states),
+with original ordinals and cuts. Independent oracle/accountant state is released
+before the retained build. Every W/A field, source sequence and query JSON byte
+is compared directly; SHA-256 of those same bytes supports compiler/jobs
+identity. A public-query-index edit must reach a numerical difference while
+both original API executions succeed. This migration check supplies no expected
+answers to the separate independent W/A/F checks.
+
+The `--all` and `--long` entry points now dispatch the complete round-1 checks,
+including migration. They remain **unqualified** until their full invocations
+and required identities exit successfully. Historical partial entry-point
+messages below describe earlier revisions.
+
+B now resolves raw-backed support/mask keys by sorting the already charged
+build nodes by original ordinal and merging them against the ordinal tape.
+The merge counts every inspected raw record and page operation. It then sorts
+the resolved keys into the original COW layout. No lifetime-sized workspace is
+added; capped batch semantics, file layouts and retained charges are unchanged.
+The build-only flag is cleared before a node is serialized. Global ordinals
+remain independent of sequence numbers and may exceed 32 bits.
+
+Initial catalog construction now reads the freshly built row-node array as a
+sequential run into its existing charged workspace, computes the same reference
+weights, and writes that private array back before publication. It retains the
+same keys, structure and row-positive guards. It avoids per-row rank searches
+and persistent path copying before any generation can share the tree.
+
+The expanded cost gate exposed this second overrun: initial B with 100k distinct
+words made 5,933,429 **physical** descriptor calls against 120,512 allowed.
+After the catalog change, the focused sanitizer checks measure 30,806/120,512
+at 100k and 304,976/1,200,512 at 1M. Charged workspace and numerical results are
+unchanged. Complete catalog byte comparison and the restored-row-walk control
+are separate requirements of `--b-catalog-access`.
+
+A numerical range cursor reads consecutive count-index entries as a run.
+Each index visit remains counted, while logical seeks occur only when another
+cursor has moved the file position. Both changes use the existing four charged
+pages per file and the original injected I/O wrappers.
+
+The inherited replacement descriptor gate used counter lane 5, which is
+**logical seeks**; physical descriptor operations are lane 4. The replacement
+gate now checks both lanes separately against the unchanged per-B bound,
+conserves each lane across all replacements, and rejects one excess physical
+call even when later replacements have spare budget. The stronger inherited
+logical-seek check remains required for loss/horizon replacement qualification.
+Each B also records its own full work counters and observation count. Loss and
+horizon shapes meet the stricter R=0 form of the specified B work bound,
+`256(N+O+P+1)ceil(log2(N+O+P+2))+16Z`; no measured counter enlarges the bound.
+
+`--b-cost` separately meters every initial/replacement/fresh B in eight scale
+recipes: calls, touching intervals, masks/snapshots, failure groups, same-word
+pending closure, growing catalogs, O1-only horizon and repeated store loss.
+The input cursor independently counts complete N. Immediately surrounding
+`pgwt_life_rebuild`, snapshots retain all seven work counters, including actual
+physical descriptor calls. A subsequent complete replay obtains O/P/Z outside
+that interval; its own work hooks remain active. The exact build/input inventory
+is checked, including all three successive loss replacements and their fresh B.
+Every build must meet the physical descriptor bound and the stricter R=0 total
+work bound, with positive physical/raw instrumentation. Logical index probes
+remain in total work; their count is reported separately from descriptor calls.
+This cost-only invocation discards ordinary output transport. Complete numerical
+validation belongs to the unchanged independent scale/differential suites.
+
+`--b-access` compares B from revision `0295b226` with the current B on complete
+anchor/generated/append-prefix objects, the extended random histories, and
+100k/1M repeated-loss replacements. B output is window-independent; the new
+comparison uses one full-window query per identical input while retaining every
+field of its complete representation. Ordinary qualification retains all original
+query windows. The initial clang run also checked those redundant windows.
+Large complete typed representations,
+including every source entry, stream to temporary files for a direct byte
+comparison. This output staging is test-only and outside B's counter interval.
+The ordinary independent W/A/F, replay, range, memory and cleanup checks remain
+separate. A text edit restores per-item ordinal searches and must fail the
+unchanged descriptor gate after complete numerical objects agree. A second
+edit repeats key sorting and must fail B_WORK with identical numerical output.
+
+The catalog-bulk gcc-16 qualification passes both descriptor gates at 100k
+and 1M. Its first replacements use 33,737/58,013 and 332,513/575,513 logical
+seeks, and 12,076/58,013 and 118,339/575,513 physical calls. The restored
+per-item-lookup control is detected. Sanitizer evidence is recorded below.
+
+
+
+
+
+
+
+
+<!-- sixth-verification-begin -->
+## Verification checkpoint
+
+2026-12-04T06:36:26+00:00 UTC. The header diff is against the pre-P6 public API;
+this continuation changes neither header. Absence of home paths is the expected
+`rg` exit 1. The status contains only intentional implementation/test/evidence
+files; the wrapper owns staging and committing.
+
+```console
+$ git branch --show-current
+agent/1007-pipeline-p6
+exit=0
+
+$ git log -1 --format=%H
+0295b2269cc6aa58d7254c0aec8cb142c695616e
+exit=0
+
+$ git diff --check
+
+exit=0
+
+$ git diff 7b2b4983 --numstat -- src/core/pure_waits.h src/core/pure_accounting.h
+23	0	src/core/pure_accounting.h
+24	0	src/core/pure_waits.h
+exit=0
+
+$ git diff --unified=0 7b2b4983 -- src/core/pure_waits.h src/core/pure_accounting.h
+diff --git a/src/core/pure_accounting.h b/src/core/pure_accounting.h
+index 534f17d5..3e59ce7d 100644
+--- a/src/core/pure_accounting.h
++++ b/src/core/pure_accounting.h
+@@ -46,0 +47,23 @@ int pgwt_accounting_query(pgwt_stream_reason, const pgwt_a_wake *, pgwt_a_cursor
++
++typedef struct pgwt_life pgwt_life;
++typedef struct {
++    pgwt_a_window window;
++    pgwt_a_wake wake;
++    const char *scenario;
++    uint64_t window_index;
++} pgwt_life_query;
++typedef struct {
++    bool identity_equal, preserved;
++    pgwt_waits_optional first_direct_ordinal;
++} pgwt_life_comparison;
++int pgwt_life_open(const pgwt_life_config *, const pgwt_waits_input *, pgwt_life **);
++int pgwt_life_resume(const pgwt_life *, pgwt_waits_cursor *, const pgwt_life_cut *, pgwt_life **, pgwt_life_step *);
++int pgwt_life_rebuild(const pgwt_life *, pgwt_waits_cursor *, const pgwt_life_cut *, pgwt_life **);
++int pgwt_life_project(const pgwt_life *, const pgwt_life_query *, const pgwt_waits_sink *, const pgwt_a_json *);
++int pgwt_life_replay(const pgwt_life *, const pgwt_a_sink *);
++/* Whole original records, canonical tag/id order, plus indexed dependencies.
++ * Invalid helper windows return -4; public invalid-window objects use project. */
++int pgwt_life_replay_range(const pgwt_life *, pgwt_a_window, const pgwt_a_sink *);
++int pgwt_life_live_project(const pgwt_life *, const pgwt_life_query *, const pgwt_a_json *, const pgwt_a_json *);
++int pgwt_life_compare(const pgwt_life *, const pgwt_life *, pgwt_life_comparison *);
++int pgwt_life_close(pgwt_life *);
+diff --git a/src/core/pure_waits.h b/src/core/pure_waits.h
+index ce62e21c..1106c9f6 100644
+--- a/src/core/pure_waits.h
++++ b/src/core/pure_waits.h
+@@ -57,0 +58,24 @@ int pgwt_waits_evaluate(const pgwt_waits_input *, pgwt_waits_cursor *,
++
++/* Session-local retained state. The accountant is borrowed through close;
++ * scratch_dir is copied. A candidate is private until its caller commits it.
++ * NULL projection sinks suppress observation replay entirely. */
++typedef struct pgwt_waits_machine pgwt_waits_machine;
++typedef struct {
++    pgwt_waits_memory memory;
++    const char *scratch_dir;
++    size_t buffer_bytes;
++    unsigned fan_in;
++} pgwt_life_config;
++typedef struct {
++    uint64_t W, b;
++    pgwt_waits_optional h, Sc, exit_stamp;
++    bool finished;
++} pgwt_life_cut;
++typedef enum { PGWT_LIFE_READY, PGWT_LIFE_NEEDS_BATCH } pgwt_life_step;
++int pgwt_waits_machine_open(const pgwt_life_config *, const pgwt_waits_input *, pgwt_waits_machine **);
++int pgwt_waits_machine_resume(const pgwt_waits_machine *, pgwt_waits_cursor *, const pgwt_life_cut *,
++                            pgwt_waits_machine **, pgwt_life_step *);
++int pgwt_waits_machine_rebuild(const pgwt_life_config *, const pgwt_waits_input *, pgwt_waits_cursor *,
++                             const pgwt_life_cut *, pgwt_waits_machine **);
++int pgwt_waits_machine_project(const pgwt_waits_machine *, const pgwt_waits_sink *, pgwt_waits_result *);
++int pgwt_waits_machine_close(pgwt_waits_machine *);
+exit=0
+
+$ git diff --name-only -- contracts Makefile scripts/check.sh tests/unit_tests.list tests/run_all.sh src/core/pure_stream.c src/core/pure_stream.h src/core/pure_sort.c src/core/pure_sort.h src/core/pure_normalize.c src/core/pure_normalize.h src/core/pure_checkpoint.c src/core/pure_checkpoint.h tests/pipeline_p0 tests/test_pipeline_p0.py tests/pipeline_p1 tests/test_pipeline_p1.py tests/pipeline_p2 tests/test_pipeline_p2.py tests/pipeline_p3 tests/test_pipeline_p3.py tests/pipeline_p4 tests/test_pipeline_p4.py tests/pipeline_p5 tests/test_pipeline_p5.py
+
+exit=0
+
+$ git status --short
+ M src/core/pure_life.c
+ M tests/pipeline_p6/README.md
+ M tests/pipeline_p6/adapter.c
+ M tests/pipeline_p6/cases.py
+ M tests/pipeline_p6/driver.c
+ M tests/pipeline_p6/rig.py
+ M tests/test_pipeline_p6.py
+?? tests/pipeline_p6/migration.c
+?? tests/pipeline_p6/migration.py
+exit=0
+
+$ git status --short -- tests/results
+
+exit=0
+
+$ rg -n '(/[U]sers/|/[h]ome/)' src/core/pure_life.c tests/pipeline_p6/README.md tests/pipeline_p6/adapter.c tests/pipeline_p6/cases.py tests/pipeline_p6/driver.c tests/pipeline_p6/migration.c tests/pipeline_p6/migration.py tests/pipeline_p6/rig.py tests/test_pipeline_p6.py
+
+exit=1
+```
+<!-- sixth-verification-end -->
+
+<!-- sixth-development-begin -->
+## Qualification plumbing failures and detecting controls
+
+The complete capture inventory caught a real harness omission: P0 deliberately
+sanitizes the candidate environment, so an environment-based capture path never
+reached the candidate process. The failed run is **not** OLD_NEW union=ALL.
+The P6 candidate now receives an explicit external input-capture filename through
+its owned CLI; P0's environment and path isolation checks are unchanged. A
+focused independent-A request through that sanitized boundary records one
+candidate input and compares both original API drivers successfully. The full
+union requires a subsequent successful run.
+
+A stricter native-control check initially expected an ARGUMENT diagnostic from
+the append transport. That transport returns quietly after the test comparator
+fails during initial B. The check was corrected from the actual control flow;
+it now requires successful old/new numerical API executions, clean private-file
+closure, an equal unmodified baseline, the exact witness and dedicated marker,
+and the existing production semantic kill classifier. Diagnostics or failed
+API executions cannot count as a kill. The interim failed check below is not
+qualification evidence. Reduced-corpus full/long requests are rejected.
+
+Three earlier migration development invocations were deliberately interrupted
+while their corpus was extended; none is counted as an ALL pass. One interrupted invocation completed the 68,215-input API comparison, but
+its native inventory was then expanded to include catalog continuation at both
+scales (52 native states). It is component evidence, not union=ALL. The original
+100k catalog cost overrun and its correcting control are documented above.
+
+<details>
+<summary>clang: --old-new-all --generated 4096 --jobs 4 RIG_ARGS — exit 1, missing capture family</summary>
+
+```console
+AUDIT_COVERAGE_SCOPE dependency_classes=12 full_row_matrix=--frontier-coverage
+FAIL: OLD_NEW capture scope missing {'--p6-append-history': 27895, '--p6-compare': 21, '--p6-life-history': 10158, '--p6-live': 1753, '--p6-range-evidence': 8, '--p6-w-resume': 729, 'generated': 4096, 'original': 185}
+TIMING elapsed_seconds=1921.548 load_start=(16.05615234375, 13.6357421875, 14.98095703125) load_end=(6.794921875, 9.2626953125, 11.15869140625)
+RUN old-new-union-clang exit=1 elapsed_seconds=1922.044 load_start=(16.05615234375, 13.6357421875, 14.98095703125) load_end=(6.794921875, 9.2626953125, 11.15869140625)
+```
+
+</details>
+
+<details>
+<summary>clang: --old-new-control — exit 2, incorrect expected diagnostic</summary>
+
+```console
+INFRASTRUCTURE: CONTROL-OLD-NEW-query-index not a kill: execution, reach, witness or baseline
+TIMING elapsed_seconds=48.324 load_start=(9.69287109375, 10.5615234375, 12.03076171875) load_end=(10.75146484375, 10.7265625, 12.01513671875)
+RUN old-new-typed-control-clang exit=2 elapsed_seconds=48.811 load_start=(9.5791015625, 10.55419921875, 12.037109375) load_end=(10.75146484375, 10.7265625, 12.01513671875)
+```
+
+</details>
+
+<details>
+<summary>explicit candidate capture through the unmodified P0 pairs boundary — focused check</summary>
+
+```console
+OLD_NEW_CAPTURE_INVENTORY {"candidate": 1}
+OLD_NEW union=CAPTURED fixtures=1 differences=0 input_hash=b988066f7f3e7faaee77a27eb5f3940f59c08c037fdc042492fe23327306c9f1 hash=e593075d136d0a47209b59fd13e6aa01ba351704af9686d8dd9f35bb38b9880e
+CANDIDATE_CAPTURE PASS sanitized_environment=retained explicit_capture=1 independent_A=equal original_API_comparison=equal (1, 'b988066f7f3e7faaee77a27eb5f3940f59c08c037fdc042492fe23327306c9f1', 'e593075d136d0a47209b59fd13e6aa01ba351704af9686d8dd9f35bb38b9880e')
+CANDIDATE_CAPTURE elapsed_seconds=12.915188624989241 load_start=(4.82080078125, 7.4619140625, 10.1337890625) load_end=(5.55517578125, 7.4892578125, 10.095703125)
+```
+
+</details>
+
+<details>
+<summary>reduced qualification request controls</summary>
+
+```console
+SCOPE_CONTROL ['--all', '--contract-filter', 'M01'] reduced_qualification=rejected exit=2
+SCOPE_CONTROL ['--old-new-all', '--sample-per-class', '1'] reduced_qualification=rejected exit=2
+SCOPE_CONTROL ['--old-new-all', '--generated', '1'] reduced_qualification=rejected exit=2
+SCOPE_CONTROL ['--long', '--generated', '4097'] reduced_qualification=rejected exit=2
+SCOPE_CONTROLS PASS elapsed_seconds=0.6209104578010738 load_start=(10.92138671875, 11.904296875, 13.71923828125) load_end=(10.92138671875, 11.904296875, 13.71923828125)
+```
+
+</details>
+<!-- sixth-development-end -->
+
+
+<!-- sixth-full-partial-begin -->
+## Full-command partial result at the round budget
+
+`PYENV_VERSION=3.11.7 CC=clang CFLAGS=<strict sanitizer flags above> python3 -B tests/test_pipeline_p6.py --all --round 1 --seed 202612026 --generated 4096 --jobs 4 RIG_ARGS`
+
+This invocation was interrupted for the 300-minute round budget. It has no complete qualification result or jobs-identity claim. Completed stdout follows, including its load-tagged timings. The remaining matrix is `--all` and `--long` under clang and gcc-16, jobs 1 and 4, with required hash identity; rerun the interrupted invocation from the beginning.
+
+```console
+SELF_FRONTIER unrelated_fields_identity_and_refusal=rejected intended_kind=detected PASS
+SELF_FULL_WORK name=replay-one-over rejected=PASS
+SELF_FULL_WORK name=audit-one-over rejected=PASS
+SELF_FULL_WORK name=missing-output-charge rejected=PASS
+SELF_B_DESCRIPTORS per_replacement_one_over=rejected spare_later_budget=ignored PASS
+SELF_B_PHYSICAL_DESCRIPTORS one_over=rejected spare_later_budget=ignored PASS
+SELF_B_WORK one_over=rejected PASS
+SELF_B_COST gate=B_DESCRIPTORS one_over=rejected PASS
+SELF_B_COST gate=B_WORK one_over=rejected PASS
+SELF_B_COST gate=B_COST missing_instrumentation=rejected PASS
+SELF_FOOTPRINT separate_raw_and_observation_identity unchanged_t=0 changed_t=1 PASS
+SELF_SEMANTIC name=survivor classification=1 PASS
+SELF_SEMANTIC name=crash classification=2 PASS
+SELF_SEMANTIC name=unreached classification=2 PASS
+SELF_SEMANTIC name=other-request classification=2 PASS
+SELF_SEMANTIC name=wrong-baseline classification=2 PASS
+SELF_SEMANTIC name=unrelated classification=2 PASS
+SELF_CONTROL name=survivor classification=1 PASS
+SELF_CONTROL name=crash classification=2 PASS
+SELF_CONTROL name=upstream-rejection classification=2 PASS
+SELF_CONTROL name=unreachable classification=2 PASS
+SELF_CONTROL name=another-request-reach classification=2 PASS
+SELF_CONTROL name=unrelated-numerical-difference classification=2 PASS
+SELF_CONTROL name=unrelated-resource-assertion classification=2 PASS
+SELF_COMPARATOR name=bool-int rejected=PASS
+SELF_COMPARATOR name=float-int rejected=PASS
+SELF_COMPARATOR name=missing-field rejected=PASS
+SELF_COMPARATOR name=array-order rejected=PASS
+SELF_OLD_NEW missing_family=rejected PASS
+SELF_OLD_NEW missing_generated_input=rejected PASS
+SELF_TEST PASS scope=production_counter_decisions_typed_comparator_and_migration_inventory
+FRONTIER_SUPPLEMENT histories=44 transitions=155 complete_B_and_independent=equal route_and_work=PASS
+B_CATALOG_ACCESS N=100000 source=previous elapsed_seconds=11.720 load_start=(4.16845703125, 4.0888671875, 4.240234375) load_end=(4.14892578125, 4.08447265625, 4.23583984375)
+B_CATALOG_ACCESS N=100000 source=sequential elapsed_seconds=4.235 load_start=(4.14892578125, 4.08447265625, 4.23583984375) load_end=(4.13671875, 4.0830078125, 4.234375)
+B_CATALOG_BYTES N=100000 initial_and_after_append=equal bytes=208401958 differences=0 hash=14fb80361341d7b51263f0b9f7fcd1c7a530bf305087d0aa6e5c9988419fd72b
+B_CATALOG_ACCESS N=1000000 source=previous elapsed_seconds=158.879 load_start=(4.13671875, 4.0830078125, 4.234375) load_end=(5.74267578125, 4.478515625, 4.34521484375)
+B_CATALOG_ACCESS N=1000000 source=sequential elapsed_seconds=47.001 load_start=(5.74267578125, 4.478515625, 4.34521484375) load_end=(5.4423828125, 4.62353515625, 4.408203125)
+B_CATALOG_BYTES N=1000000 initial_and_after_append=equal bytes=2084001958 differences=0 hash=a389af811abe0dff80baa4d8e7077de79d5d69bb5f0bec6b445889ff782920fc
+CONTROL-B-catalog-row-walk KILLED assertion=B_DESCRIPTORS physical_calls=5933429 bound=120512 elapsed_seconds=23.028 load_start=(5.24658203125, 4.59619140625, 4.39990234375) load_end=(4.68798828125, 4.51513671875, 4.3759765625)
+B_CATALOG_ACCESS PASS complete_W_A_and_sources=byte_identical continuation_after_B=equal
+B_COST_SAMPLE shape=calls N=100000 build=1 complete_N=100000 physical_calls=25860 descriptor_bound=110512 logical_seeks=118669 work=82641746 work_bound=1473604976 R=0_stricter
+B_COST_SAMPLE shape=calls N=100000 build=2 complete_N=100001 physical_calls=25860 descriptor_bound=110513 logical_seeks=118672 work=82642779 work_bound=1473619712 R=0_stricter
+B_COST_SHAPE shape=calls N=100000 builds=2 elapsed_seconds=4.991 load_start=(4.68798828125, 4.51513671875, 4.3759765625) load_end=(4.552734375, 4.48974609375, 4.36767578125)
+B_COST_SAMPLE shape=calls N=1000000 build=1 complete_N=1000000 physical_calls=255647 descriptor_bound=1100512 logical_seeks=1181369 work=894619362 work_bound=17040005744 R=0_stricter
+B_COST_SAMPLE shape=calls N=1000000 build=2 complete_N=1000001 physical_calls=255646 descriptor_bound=1100513 logical_seeks=1181370 work=894617672 work_bound=17040022784 R=0_stricter
+B_COST_SHAPE shape=calls N=1000000 builds=2 elapsed_seconds=55.762 load_start=(4.552734375, 4.48974609375, 4.36767578125) load_end=(4.4169921875, 4.41650390625, 4.34423828125)
+B_COST_SAMPLE shape=touching N=100000 build=1 complete_N=100000 physical_calls=18949 descriptor_bound=80513 logical_seeks=113427 work=64639037 work_bound=1468805024 R=0_stricter
+B_COST_SAMPLE shape=touching N=100000 build=2 complete_N=100001 physical_calls=18949 descriptor_bound=80514 logical_seeks=113430 work=64641581 work_bound=1468819760 R=0_stricter
+B_COST_SHAPE shape=touching N=100000 builds=2 elapsed_seconds=4.098 load_start=(4.4169921875, 4.41650390625, 4.34423828125) load_end=(4.38330078125, 4.4091796875, 4.341796875)
+B_COST_SAMPLE shape=touching N=1000000 build=1 complete_N=1000000 physical_calls=186783 descriptor_bound=800513 logical_seeks=1129104 work=702080806 work_bound=16992005792 R=0_stricter
+B_COST_SAMPLE shape=touching N=1000000 build=2 complete_N=1000001 physical_calls=186781 descriptor_bound=800514 logical_seeks=1129110 work=702074943 work_bound=16992022832 R=0_stricter
+B_COST_SHAPE shape=touching N=1000000 builds=2 elapsed_seconds=43.359 load_start=(4.38330078125, 4.4091796875, 4.341796875) load_end=(5.01171875, 4.556640625, 4.396484375)
+B_COST_SAMPLE shape=masks N=100000 build=1 complete_N=100000 physical_calls=20909 descriptor_bound=90512 logical_seeks=65073 work=73198820 work_bound=933604720 R=0_stricter
+B_COST_SAMPLE shape=masks N=100000 build=2 complete_N=100001 physical_calls=20909 descriptor_bound=90513 logical_seeks=65076 work=73200828 work_bound=933618688 R=0_stricter
+B_COST_SHAPE shape=masks N=100000 builds=2 elapsed_seconds=4.352 load_start=(5.01171875, 4.556640625, 4.396484375) load_end=(5.01171875, 4.556640625, 4.396484375)
+B_COST_SAMPLE shape=masks N=1000000 build=1 complete_N=1000000 physical_calls=206285 descriptor_bound=900512 logical_seeks=645527 work=803745331 work_bound=10872005488 R=0_stricter
+B_COST_SAMPLE shape=masks N=1000000 build=2 complete_N=1000001 physical_calls=206285 descriptor_bound=900513 logical_seeks=645532 work=803760745 work_bound=10872021760 R=0_stricter
+B_COST_SHAPE shape=masks N=1000000 builds=2 elapsed_seconds=47.665 load_start=(5.01171875, 4.556640625, 4.396484375) load_end=(5.046875, 4.60107421875, 4.41796875)
+B_COST_SAMPLE shape=failures N=100000 build=1 complete_N=100000 physical_calls=13520 descriptor_bound=65512 logical_seeks=59603 work=47279826 work_bound=1159204672 R=0_stricter
+B_COST_SAMPLE shape=failures N=100000 build=2 complete_N=100001 physical_calls=13520 descriptor_bound=65513 logical_seeks=59610 work=47282809 work_bound=1159213984 R=0_stricter
+B_COST_SHAPE shape=failures N=100000 builds=2 elapsed_seconds=2.859 load_start=(5.046875, 4.60107421875, 4.41796875) load_end=(5.046875, 4.60107421875, 4.41796875)
+B_COST_SAMPLE shape=failures N=1000000 build=1 complete_N=1000000 physical_calls=132566 descriptor_bound=650512 logical_seeks=591003 work=514968738 work_bound=14152005696 R=0_stricter
+B_COST_SAMPLE shape=failures N=1000000 build=2 complete_N=1000001 physical_calls=132566 descriptor_bound=650513 logical_seeks=591008 work=514974582 work_bound=14152017056 R=0_stricter
+B_COST_SHAPE shape=failures N=1000000 builds=2 elapsed_seconds=30.168 load_start=(5.046875, 4.60107421875, 4.41796875) load_end=(4.62255859375, 4.5419921875, 4.40234375)
+B_COST_SAMPLE shape=closure N=100000 build=1 complete_N=100000 physical_calls=776 descriptor_bound=20513 logical_seeks=40 work=9884192 work_bound=921609440 R=0_stricter
+B_COST_SAMPLE shape=closure N=100000 build=2 complete_N=100001 physical_calls=1012 descriptor_bound=20513 logical_seeks=285 work=10285466 work_bound=921618704 R=0_stricter
+B_COST_SHAPE shape=closure N=100000 builds=2 elapsed_seconds=0.512 load_start=(4.62255859375, 4.5419921875, 4.40234375) load_end=(4.412109375, 4.49951171875, 4.38818359375)
+B_COST_SAMPLE shape=closure N=1000000 build=1 complete_N=1000000 physical_calls=7040 descriptor_bound=200513 logical_seeks=40 work=108662284 work_bound=10752010976 R=0_stricter
+B_COST_SAMPLE shape=closure N=1000000 build=2 complete_N=1000001 physical_calls=9261 descriptor_bound=200513 logical_seeks=2266 work=112671587 work_bound=10752021776 R=0_stricter
+B_COST_SHAPE shape=closure N=1000000 builds=2 elapsed_seconds=4.243 load_start=(4.412109375, 4.49951171875, 4.38818359375) load_end=(4.412109375, 4.49951171875, 4.38818359375)
+B_COST_SAMPLE shape=catalog N=100000 build=1 complete_N=100000 physical_calls=30806 descriptor_bound=120512 logical_seeks=121053 work=103096211 work_bound=1475204960 R=0_stricter
+B_COST_SHAPE shape=catalog N=100000 builds=1 elapsed_seconds=3.636 load_start=(4.412109375, 4.49951171875, 4.38818359375) load_end=(4.298828125, 4.474609375, 4.3798828125)
+B_COST_SAMPLE shape=catalog N=1000000 build=1 complete_N=1000000 physical_calls=304976 descriptor_bound=1200512 logical_seeks=1205178 work=1139865371 work_bound=17056005728 R=0_stricter
+B_COST_SHAPE shape=catalog N=1000000 builds=1 elapsed_seconds=40.138 load_start=(4.298828125, 4.474609375, 4.3798828125) load_end=(3.85546875, 4.33447265625, 4.3310546875)
+B_COST_SAMPLE shape=horizon N=100000 build=1 complete_N=100000 physical_calls=635 descriptor_bound=10512 logical_seeks=86 work=5914680 work_bound=435204496 R=0_stricter
+B_COST_SAMPLE shape=horizon N=100000 build=2 complete_N=100001 physical_calls=635 descriptor_bound=10513 logical_seeks=86 work=5914732 work_bound=435208848 R=0_stricter
+B_COST_SAMPLE shape=horizon N=100000 build=3 complete_N=100001 physical_calls=635 descriptor_bound=10513 logical_seeks=86 work=5914732 work_bound=435208848 R=0_stricter
+B_COST_SHAPE shape=horizon N=100000 builds=3 elapsed_seconds=0.573 load_start=(3.85546875, 4.33447265625, 4.3310546875) load_end=(3.85546875, 4.33447265625, 4.3310546875)
+B_COST_SAMPLE shape=horizon N=1000000 build=1 complete_N=1000000 physical_calls=5690 descriptor_bound=100512 logical_seeks=86 work=65706979 work_bound=5120005264 R=0_stricter
+B_COST_SAMPLE shape=horizon N=1000000 build=2 complete_N=1000001 physical_calls=5690 descriptor_bound=100513 logical_seeks=86 work=65707339 work_bound=5120010384 R=0_stricter
+B_COST_SAMPLE shape=horizon N=1000000 build=3 complete_N=1000001 physical_calls=5690 descriptor_bound=100513 logical_seeks=86 work=65707339 work_bound=5120010384 R=0_stricter
+B_COST_SHAPE shape=horizon N=1000000 builds=3 elapsed_seconds=4.381 load_start=(3.85546875, 4.33447265625, 4.3310546875) load_end=(3.94677734375, 4.34521484375, 4.3349609375)
+B_COST_SAMPLE shape=loss N=100000 build=1 complete_N=100000 physical_calls=12076 descriptor_bound=58012 logical_seeks=33739 work=50153245 work_bound=813204736 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=2 complete_N=100001 physical_calls=12076 descriptor_bound=58013 logical_seeks=33737 work=50153520 work_bound=813209424 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=3 complete_N=100002 physical_calls=12076 descriptor_bound=58014 logical_seeks=33739 work=50154452 work_bound=813214112 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=4 complete_N=100003 physical_calls=12062 descriptor_bound=58014 logical_seeks=33737 work=50155663 work_bound=813218800 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=5 complete_N=100003 physical_calls=12062 descriptor_bound=58014 logical_seeks=33737 work=50155663 work_bound=813218800 R=0_stricter
+B_COST_SHAPE shape=loss N=100000 builds=5 elapsed_seconds=6.460 load_start=(3.94677734375, 4.34521484375, 4.3349609375) load_end=(3.87060546875, 4.32275390625, 4.32666015625)
+B_COST_SAMPLE shape=loss N=1000000 build=1 complete_N=1000000 physical_calls=118337 descriptor_bound=575512 logical_seeks=332511 work=556823881 work_bound=9476005504 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=2 complete_N=1000001 physical_calls=118339 descriptor_bound=575513 logical_seeks=332513 work=556828848 work_bound=9476010960 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=3 complete_N=1000002 physical_calls=118336 descriptor_bound=575514 logical_seeks=332510 work=556825667 work_bound=9476016416 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=4 complete_N=1000003 physical_calls=118336 descriptor_bound=575514 logical_seeks=332516 work=556828204 work_bound=9476021872 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=5 complete_N=1000003 physical_calls=118336 descriptor_bound=575514 logical_seeks=332516 work=556828204 work_bound=9476021872 R=0_stricter
+B_COST_SHAPE shape=loss N=1000000 builds=5 elapsed_seconds=72.256 load_start=(3.87060546875, 4.32275390625, 4.32666015625) load_end=(4.9052734375, 4.50830078125, 4.392578125)
+B_COST PASS shapes=8 scales=100000,1000000 builds=38 physical_descriptors_and_complete_work=bounded hash=3dfa0cd635749b0a7f9a7fc24bf7559b08fd00d95fa504327dd8d624fea52fb8
+B_ACCESS_PROGRESS fixtures=512
+B_ACCESS_PROGRESS fixtures=1024
+B_ACCESS_PROGRESS fixtures=1536
+B_ACCESS_PROGRESS fixtures=2048
+B_ACCESS_PROGRESS fixtures=2560
+B_ACCESS_PROGRESS fixtures=3072
+B_ACCESS_PROGRESS fixtures=3584
+B_ACCESS_PROGRESS fixtures=4096
+B_ACCESS_PROGRESS fixtures=4608
+B_ACCESS_PROGRESS fixtures=5120
+B_ACCESS_PROGRESS fixtures=5632
+B_ACCESS_PROGRESS fixtures=6144
+B_ACCESS_PROGRESS fixtures=6656
+B_ACCESS_PROGRESS fixtures=7168
+B_ACCESS_PROGRESS fixtures=7680
+B_ACCESS_PROGRESS fixtures=8192
+B_ACCESS_PROGRESS fixtures=8704
+B_ACCESS_PROGRESS fixtures=9216
+B_ACCESS_PROGRESS fixtures=9728
+B_ACCESS_PROGRESS fixtures=10240
+B_ACCESS_PROGRESS fixtures=10752
+B_ACCESS_PROGRESS fixtures=11264
+B_ACCESS_PROGRESS fixtures=11776
+B_ACCESS_PROGRESS fixtures=12288
+B_ACCESS_PROGRESS fixtures=12800
+B_ACCESS_PROGRESS fixtures=13312
+B_ACCESS_PROGRESS fixtures=13824
+B_ACCESS_PROGRESS fixtures=14336
+B_ACCESS_PROGRESS fixtures=14848
+B_ACCESS_PROGRESS fixtures=15360
+B_ACCESS_PROGRESS fixtures=15872
+B_ACCESS_PROGRESS fixtures=16384
+B_ACCESS_PROGRESS fixtures=16896
+B_ACCESS_PROGRESS fixtures=17408
+B_ACCESS_PROGRESS fixtures=17920
+B_ACCESS_PROGRESS fixtures=18432
+B_ACCESS_PROGRESS fixtures=18944
+B_ACCESS_PROGRESS fixtures=19456
+B_ACCESS_PROGRESS fixtures=19968
+B_ACCESS_PROGRESS fixtures=20480
+B_ACCESS_PROGRESS fixtures=20992
+B_ACCESS_PROGRESS fixtures=21504
+B_ACCESS_PROGRESS fixtures=22016
+B_ACCESS_PROGRESS fixtures=22528
+B_ACCESS_PROGRESS fixtures=23040
+B_ACCESS_PROGRESS fixtures=23552
+B_ACCESS_OBJECTS fixtures=23909 differences=0 bytes=canonical_complete_W_A query_window=full hash=6b3b7e10e893b6d50e56c8a9f11a3793ba802bacdccdd2c9c36ab0dd5c300138
+APPEND_REGRESSIONS packets=11 kinds={"APPEND_WORK": 1, "B1": 6, "B2": 2, "B3": 1, "EXIT_CONFLICT": 1} differences=0
+RANDOM_APPEND_PROGRESS histories=100 transitions=1200
+RANDOM_APPEND_PROGRESS histories=200 transitions=2463
+RANDOM_APPEND_PROGRESS histories=300 transitions=3679
+RANDOM_APPEND_PROGRESS histories=400 transitions=4879
+RANDOM_APPEND_PROGRESS histories=500 transitions=6116
+RANDOM_APPEND_PROGRESS histories=600 transitions=7351
+RANDOM_APPEND histories=600 seed=202612026 transitions=7351 differences=0 hash=69c8ea5f17b1e5c6e815f8fecfe7898b6d29a43f9ea4322c373375b4e7168aa5 corpus_hash=c0981950d000d9fda0b88f8e5afbeb41ef97d6c963caf0b0caddd4333936ba78 routes={"NEEDS_BATCH": 2194, "READY": 5157}
+RANDOM_EPISODES {"call": 523, "call0": 403, "call22": 202, "callstore": 417, "cont": 183, "exit": 366, "exit_after_callstore": 58, "exit_after_hook4": 62, "exit_after_k61": 65, "exit_after_none": 122, "exit_after_store": 59, "hook1": 127, "hook4": 521, "k61": 253, "overlap": 73, "p32": 276, "raw62": 171, "raw63": 126, "retry": 197, "snap": 225, "store": 649, "store0": 267}
+RANDOM_CONTEXT {"empty_moves": 3231, "jumps_ge_60s": 64, "lands_on_next_stamp": 1502, "max_chain": 4}
+RANDOM_SKIPPED {}
+RANDOM_RANGE_REFERENCE PASS transitions=7351 selection=independent_W_A_objects values=exact_fresh_B_bytes
+RANDOM_LIVE_REFERENCE PASS transitions=7351 summaries_and_segments=cumulative_and_trailing after=EVERY_APPEND oracle=independent_F
+RANDOM_APPEND_ROUTE PASS ordinary_B=0 mandatory_B=retained
+RANDOM_APPEND_WORK_WORST {"bound": 2688, "d": 3, "departures": [], "family": "random", "label": "work_fragment_521:2", "n": 6, "reason": "incremental", "route": "READY", "rows": 26842464257, "t": 3, "work": [1866, 49, 0, 3, 13, 534, 0]}
+RANDOM_APPEND_WORK PASS bound=128(d+t+1)ceil(log2(n+2))+8p
+RANDOM_FULL_REPLAY_WORST {"I": [17, 18], "N": "random:202612026:22:18", "P": [15, 15], "R": [20, 21], "Z": [119, 120], "audit": [469, 70, 0, 20, 0, 159, 41], "bound": 544, "direct": {"C": true, "D": 0, "E": 0, "H": 1, "S": 23, "T": 2}, "generation": 1, "output": [119, 120], "replay": [[182, 86, 15, 10, 0, 133, 0], [185, 86, 15, 10, 0, 135, 0]], "work": 431}
+RANDOM_FULL_AUDIT_WORST {"I": [2, 2], "N": "random:202612026:447:14", "P": [30, 30], "R": [24, 24], "Z": [130, 130], "audit": [641, 104, 60, 30, 0, 172, 48], "bound": 1536, "direct": {"C": true, "D": 0, "E": 0, "H": 1, "S": 25, "T": 0}, "output": [130, 130], "replay": [[171, 103, 30, 15, 0, 134, 0], [171, 103, 30, 15, 0, 134, 0]], "work": 1055}
+RANDOM_FULL_REPLAY_AUDIT PASS replay_bound=3Z+8P+64 audit_bound=3Z+8P+3R+15I+4Q+64+J
+B_ACCESS_APPEND transitions=7454 differences=0 independent_F_W_A=equal
+B_ACCESS_SCALE N=100000 source=previous exit=0 elapsed_seconds=11.146 load_start=(9.83935546875, 6.83203125, 5.82568359375) load_end=(8.8544921875, 6.72119140625, 5.79833984375)
+B_ACCESS_SCALE N=100000 source=sequential exit=0 elapsed_seconds=6.843 load_start=(8.8544921875, 6.72119140625, 5.79833984375) load_end=(7.95361328125, 6.59814453125, 5.76513671875)
+B_ACCESS_BYTES N=100000 replacements=3 bytes=120979212 differences=0 complete_typed_representation_and_sources=equal
+B_ACCESS_SCALE N=1000000 source=previous exit=0 elapsed_seconds=142.446 load_start=(7.95361328125, 6.59814453125, 5.76513671875) load_end=(5.83935546875, 5.89404296875, 5.5791015625)
+B_ACCESS_SCALE N=1000000 source=sequential exit=0 elapsed_seconds=74.074 load_start=(5.83935546875, 5.89404296875, 5.5791015625) load_end=(4.42822265625, 5.4873046875, 5.45263671875)
+B_ACCESS_BYTES N=1000000 replacements=3 bytes=1209754212 differences=0 complete_typed_representation_and_sources=equal
+LOSS_B_SAMPLE {"I":[0,0],"N":100000,"P":[50000,50000],"R":[100000,100003],"Z":[425008,425023],"audit":[878311,349999,0,50000,1708,1498,200003],"audit_reached":false,"batch_rounds":3,"before":4900724,"comparison":[878311,349999,0,50000,1708,1498,200003],"output":[425008,425023],"peak":47669742,"project":[300,52,0,0,68,259,0],"range":[1256,48,4,2,260,889,2],"replacement":[144320082,6375300,900000,300000,1980986,2451577,750024],"replacement_metrics":[{"N":100001,"O":25000,"P":50000,"Z":425013,"calls":817159,"io_calls":659004,"reached":true,"work":[48103592,2125073,300000,100000,659004,817159,250004]},{"N":100002,"O":25000,"P":50000,"Z":425018,"calls":817187,"io_calls":663714,"reached":true,"work":[48110817,2125100,300000,100000,663714,817187,250008]},{"N":100003,"O":25000,"P":50000,"Z":425023,"calls":817231,"io_calls":658268,"reached":true,"work":[48105673,2125127,300000,100000,658268,817231,250012]}],"replay":[[229016,425008,50000,25000,2025,2025,0],[229022,425023,50000,25000,2025,2025,0]],"replay_hash":[8706805184734967516,16826492654238342168],"replay_reached":false,"retained":9801448,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[224,0,0,0,0,0,0],"work":[30,2,0,0,14,35,0]} route=kind61 rounds=3 elapsed_seconds=10.433 load_start=(4.3935546875, 5.46240234375, 5.44384765625) load_end=(4.47998046875, 5.4462890625, 5.43798828125)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[733074, 733095] bounds=[1675088, 1675133] audit=1481519 audit_bound=3951046
+LOSS_B_SAMPLE {"I":[0,0],"N":1000000,"P":[500000,500000],"R":[1000000,1000003],"Z":[4250008,4250023],"audit":[8782655,3499999,0,500000,16771,14363,2000003],"audit_reached":false,"batch_rounds":3,"before":4900724,"comparison":[8782655,3499999,0,500000,16771,14363,2000003],"output":[4250008,4250023],"peak":389293233,"project":[360,52,0,0,139,311,0],"range":[1466,48,4,2,445,1078,2],"replacement":[1618910785,63750300,9000000,3000000,29920761,29097963,7500024],"replacement_metrics":[{"N":1000001,"O":250000,"P":500000,"Z":4250013,"calls":9699281,"io_calls":9974585,"reached":true,"work":[539640521,21250073,3000000,1000000,9974585,9699281,2500004]},{"N":1000002,"O":250000,"P":500000,"Z":4250018,"calls":9699320,"io_calls":9973038,"reached":true,"work":[539633331,21250100,3000000,1000000,9973038,9699320,2500008]},{"N":1000003,"O":250000,"P":500000,"Z":4250023,"calls":9699362,"io_calls":9973138,"reached":true,"work":[539636933,21250127,3000000,1000000,9973138,9699362,2500012]}],"replay":[[2289996,4250008,500000,250000,20267,20235,0],[2290002,4250023,500000,250000,20267,20235,0]],"replay_hash":[16243980239918030066,9198416370341544102],"replay_reached":false,"retained":9801448,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[224,0,0,0,0,0,0],"work":[36,2,0,0,20,41,0]} route=kind61 rounds=3 elapsed_seconds=130.951 load_start=(4.47998046875, 5.4462890625, 5.43798828125) load_end=(3.85986328125, 4.93896484375, 5.23583984375)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[7330506, 7330527] bounds=[16750088, 16750133] audit=14813791 audit_bound=39508958
+CONTROL-B-per-item-ordinal-lookups KILLED assertion=B_DESCRIPTORS
+CONTROL-B-cost-per-item-ordinal-lookups KILLED assertion=B_DESCRIPTORS
+CONTROL-B-repeated-key-sort KILLED assertion=B_WORK elapsed_seconds=16.079 load_start=(4.11083984375, 4.97314453125, 5.24609375) load_end=(4.03466796875, 4.89453125, 5.2109375)
+CONTROL-B-cost-repeated-key-sort KILLED assertion=B_WORK
+B_ACCESS PASS bound=unchanged prior_B_bytes=identical logical_and_physical_calls=bounded
+WAITS expected=95/95 reference=95/95
+MUTANT_CORPUS_UNION frozen-corpus=97
+M01 KILLED witness=01-empty assertion=lifetimes
+M02 KILLED witness=02-epoll assertion=duration_ns
+M03 KILLED witness=03-file assertion=syscall
+M04 KILLED witness=04-zero-call assertion=kind
+M05 KILLED witness=05-unequal-order assertion=id
+M06 KILLED witness=06-equal-without-retry assertion=episode
+M07.1 KILLED witness=07-retry-timeout assertion=id
+M07.2 KILLED witness=07-retry-timeout assertion=end
+M08 KILLED witness=08-retry-latch assertion=kind
+M09 KILLED witness=09-latch-without-retry assertion=notes
+M10 KILLED witness=10-point assertion=duration_ns
+M11 KILLED witness=11-zero-point assertion=kind
+M12 KILLED witness=12-orphan-markers assertion=kind
+M13.1 KILLED witness=13-bounded-next-call assertion=end
+M13.2 KILLED witness=13-bounded-next-call assertion=id
+M14 KILLED witness=14-zero-bound-store assertion=duration_ns
+M15.1 KILLED witness=15-terminated-call assertion=end
+M15.2 KILLED witness=15-terminated-call assertion=syscall
+M16.1 KILLED witness=16-first-stop-epoll assertion=end_upper
+M16.2 KILLED witness=16-first-stop-epoll assertion=exit_stamp
+M16.3 KILLED witness=16-first-stop-epoll assertion=word_status
+M17.1 KILLED witness=17-first-stop-file assertion=duration_ns
+M17.2 KILLED witness=17-first-stop-file assertion=word_status
+M18 KILLED witness=18-bounded-continuation assertion=source_seqs
+M19.1 KILLED witness=19-continuation-wrong-word assertion=source_seqs
+M19.2 KILLED witness=19-continuation-wrong-word assertion=no_kernel_wait
+M20 KILLED witness=20-continuation-wrong-bound assertion=source_seqs
+M21.1 KILLED witness=21-continuation-ownership assertion=source_seqs
+M21.2 KILLED witness=21-continuation-ownership assertion=no_kernel_wait
+M22.1 KILLED witness=22-unknown-epoll assertion=word
+M22.2 KILLED witness=22-unknown-epoll assertion=source_seqs
+M23 KILLED witness=23-unknown-pread assertion=syscall
+M24 KILLED witness=24-unknown-preadv assertion=syscall
+M25 KILLED witness=25-unknown-pwrite assertion=syscall
+M26 KILLED witness=26-unknown-pwritev assertion=syscall
+M27 KILLED witness=27-unknown-uring assertion=syscall
+M28 KILLED witness=28-exit-word-epoll assertion=source_seqs
+M29 KILLED witness=29-exit-word-file assertion=word_status
+M30 KILLED witness=30-exit-nonwait-epoll assertion=kind
+M31 KILLED witness=31-exit-nonio-file assertion=kind
+M32.1 KILLED witness=32-missing-entry-failure assertion=syscall
+M32.2 KILLED witness=32-missing-entry-failure assertion=notes
+M33.1 KILLED witness=33-ambiguous-entry-failure assertion=syscall
+M33.2 KILLED witness=33-ambiguous-entry-failure assertion=source_seqs
+M34.1 KILLED witness=34-intervening-ra-failure assertion=syscall
+M34.2 KILLED witness=34-intervening-ra-failure assertion=source_seqs
+M35 KILLED witness=35-wrong-failure-stamp assertion=source_seqs
+M36 KILLED witness=36-noncall-failures assertion=kind
+M37 KILLED witness=37-unknown-stop assertion=kind
+M38.1 KILLED witness=38-unknown-bound assertion=kind
+M38.2 KILLED witness=38-unknown-bound assertion=syscall
+M39 KILLED witness=39-ownership-unknown assertion=ownership
+M40 KILLED witness=40-word-and-ownership-unknown assertion=ownership
+M41 KILLED witness=41-store-interval assertion=end
+M42 KILLED witness=42-store-word-change assertion=word
+M43 KILLED witness=43-redundant-store assertion=id
+M44 KILLED witness=44-first-nonzero-store assertion=start
+M45 KILLED witness=45-first-zero-store assertion=kind
+M46 KILLED witness=46-on-store assertion=kind
+M47.1 KILLED witness=47-trailing-store-exit assertion=end_upper
+M47.2 KILLED witness=47-trailing-store-exit assertion=end
+M47.3 KILLED witness=47-trailing-store-exit assertion=timing_source
+M48 KILLED witness=48-trailing-store-stop assertion=duration_ns
+M49.1 KILLED witness=49-store-contains-call assertion=ownership
+M49.2 KILLED witness=49-store-contains-call assertion=duration_ns
+M49.3 KILLED witness=49-store-contains-call assertion=source_seqs
+M50.1 KILLED witness=50-missing-zero-before-call assertion=end
+M50.2 KILLED witness=50-missing-zero-before-call assertion=ownership
+M51.1 KILLED witness=51-store-loss-recovery assertion=end
+M51.2 KILLED witness=51-store-loss-recovery assertion=source_seqs
+M51.3 KILLED witness=51-store-loss-recovery assertion=source_seqs
+M52 KILLED witness=52-address-loss assertion=id
+M53 KILLED witness=53-loss-extents-only assertion=kind
+M54.1 KILLED witness=54-test-diagnostics assertion=kind
+M54.2 KILLED witness=54-test-diagnostics assertion=lifetimes
+M55 KILLED witness=55-unmatched-exits assertion=kind
+M56.1 KILLED witness=56-run-facts assertion=end
+M56.2 KILLED witness=56-run-facts assertion=schema
+M57 KILLED witness=57-optional-facts-absent assertion=end
+M58 KILLED witness=58-pid-reuse assertion=lifetimes
+M59.2 KILLED witness=59-equal-stamp-order assertion=id
+M60 KILLED witness=60-thread-counters assertion=lifetimes
+M62 KILLED witness=62-unfinished assertion=status
+M63 KILLED witness=63-close-failed assertion=status
+M64 KILLED witness=64-refusal assertion=status
+M65 KILLED witness=65-program-skip assertion=status
+M66 KILLED witness=66-invalid-priority assertion=reason
+M67.1 KILLED witness=67-overlapping-calls assertion=ownership
+M67.2 KILLED witness=67-overlapping-calls assertion=duration_ns
+M68 KILLED witness=68-call-in-loss assertion=notes
+M69 KILLED witness=69-orphan-entry-failure assertion=kind
+M70.1 KILLED witness=70-retry-open-stop assertion=id
+M70.2 KILLED witness=70-retry-open-stop assertion=episode
+M71.1 KILLED witness=71-zero-loss-same-word assertion=id
+M71.2 KILLED witness=71-zero-loss-same-word assertion=source_seqs
+M72 KILLED witness=72-retry-word-change assertion=episode
+M73 KILLED witness=73-exit-word-ownership assertion=ownership
+M75.1 KILLED witness=75-stop-before-store assertion=ownership
+M75.2 KILLED witness=75-stop-before-store assertion=end
+M76.1 KILLED witness=76-retry-latch-at-lifetime-start assertion=no_kernel_wait
+M76.2 KILLED witness=76-retry-latch-at-lifetime-start assertion=source_seqs
+M76.3 KILLED witness=76-retry-latch-at-lifetime-start assertion=start
+M77.1 KILLED witness=77-unknown-word-call-retry-latch assertion=kind
+M77.2 KILLED witness=77-unknown-word-call-retry-latch assertion=word
+M78 KILLED witness=78-nonjoining-call-then-latch assertion=kind
+M79.1 KILLED witness=79-triple-inside-armed-episode assertion=episode
+M79.2 KILLED witness=79-triple-inside-armed-episode assertion=source_seqs
+M80 KILLED witness=80-on-store-inside-address-loss assertion=kind
+M81 KILLED witness=81-call-bound-touches-store-start assertion=ownership
+M82 KILLED witness=82-pid-reuse-store-state assertion=start
+M83 KILLED witness=83-retry-latch-read-failure-next-call assertion=episode
+M84 KILLED witness=84-retry-entry-failure-exit-word-next-call assertion=episode
+M85 KILLED witness=85-retry-zero-store-next-call assertion=episode
+M86.1 KILLED witness=86-retry-latch-unequal assertion=source_seqs
+M86.2 KILLED witness=86-retry-latch-unequal assertion=word
+M87 KILLED witness=87-retry-latch-zero assertion=source_seqs
+M88.1 KILLED witness=88-loss-start-store assertion=source_seqs
+M88.2 KILLED witness=barrier-tie assertion=source_seqs
+M89.1 KILLED witness=89-first-store-read-anchors assertion=start
+M89.2 KILLED witness=89-first-store-read-anchors assertion=start
+M89.3 KILLED witness=exit-stamp assertion=start
+M89.4 KILLED witness=89-first-store-read-anchors assertion=source_seqs
+M90.1 KILLED witness=90-first-store-barriers assertion=start
+M90.2 KILLED witness=90-first-store-barriers assertion=start
+M90.4 KILLED witness=90-first-store-barriers assertion=start
+M90.3 KILLED witness=90-first-store-barriers assertion=start
+M91 KILLED witness=91-first-store-later-same-word assertion=start
+M92.1 KILLED witness=92-call-family-evidence assertion=call_family
+M92.2 KILLED witness=92-call-family-evidence assertion=call_family
+M92.3 KILLED witness=92-call-family-evidence assertion=syscall
+M93.1 KILLED witness=93-on-store-zero-in-address-loss assertion=start
+M93.2 KILLED witness=93-on-store-zero-in-address-loss assertion=start
+M94.1 KILLED witness=94-repeated-retry assertion=source_seqs
+M94.2 KILLED witness=94-repeated-retry assertion=episode
+M95.1 KILLED witness=95-failure-two-outcomes assertion=source_seqs
+M95.2 KILLED witness=95-failure-two-outcomes assertion=source_seqs
+M96.1 KILLED witness=54-test-diagnostics assertion=identity complete_object=unchanged
+M96.2 KILLED witness=56-run-facts assertion=nonmutation complete_object=unchanged
+M59.1 NOT_EXPRESSIBLE reason=Physical delivery order is erased by A1 before this cursor; canonical test ordinals cannot recover it.
+M61 NOT_EXPRESSIBLE reason=Scenario id/description is absent from both the wire and the C evaluator interface; 02 and 61 are byte-identical.
+M74 NOT_EXPRESSIBLE reason=Missing writer count has no wire representation; the reviewed logical adapter rejects it before C.
+MUTANTS ids=96 variants=141 killed=138 survived=0 invalid=0 not_expressible=3
+WM_RETAINED ids=96 variants=141 stored_rebuild_resume_project=PASS upstream_composition=separate elapsed_seconds=198.473 load_start=(4.03466796875, 4.89453125, 5.2109375) load_end=(7.94140625, 6.50048828125, 5.82373046875)
+M01.fields KILLED witness=1 assertion=schema
+M01.no-answer KILLED witness=1 assertion=schema
+M02.right-inclusive KILLED witness=2 assertion=counts
+M02.left-exclusive KILLED witness=2 assertion=counts
+M02.apportion KILLED witness=2 assertion=scheduler
+M03.closing-values KILLED witness=3 assertion=scheduler
+M04.bridge-gap KILLED witness=4 assertion=classes
+M04.omit-outside KILLED witness=4 assertion=classes
+M05.earlier-zero KILLED witness=5 assertion=classes
+M06.invent-start KILLED witness=6 assertion=classes
+M06.drop-subrow-word KILLED witness=6 assertion=classes
+M07.lexical KILLED witness=lexical assertion=classes
+M07.merge-counts KILLED witness=7 assertion=counts
+M08.redundant-completion KILLED witness=8 assertion=counts
+M08.discard-boundary KILLED witness=8 assertion=scheduler
+M09.exit-as-close KILLED witness=9 assertion=counts
+M09.publish-bounded KILLED witness=9 assertion=scheduler
+M10.complete-at-stop KILLED witness=10 assertion=counts
+M11.bound-as-return KILLED witness=11 assertion=counts
+M11.named-bound KILLED witness=11 assertion=classes
+M12.double-disposition KILLED witness=12 assertion=counts
+M13.require-predecessor KILLED witness=13 assertion=coverage
+M13.erase-known-word KILLED witness=13 assertion=classes
+M14.named-file-endpoints KILLED witness=14 assertion=classes
+M15.ignore-ownership-occupation KILLED witness=15 assertion=classes
+M15.ignore-ownership-count KILLED witness=15 assertion=counts
+M16.word-zero KILLED witness=16 assertion=classes
+M16.outside KILLED witness=16 assertion=classes
+M17.exclude-uncertainty KILLED witness=17 assertion=classes
+M17.drop-unclassified-count KILLED witness=17 assertion=counts
+M18.unknown-exit-word KILLED witness=18 assertion=classes
+M18.entry-stamp KILLED witness=exit-stamp assertion=counts
+M19.raw62-count KILLED witness=19 assertion=counts
+M19.ignore-endpoints KILLED witness=19 assertion=scheduler
+M20.raw63-named KILLED witness=20 assertion=classes
+M21.point-duration KILLED witness=21 assertion=classes
+M21.point-at-exit KILLED witness=21 assertion=counts
+M21.omit-row-point KILLED witness=21 assertion=counts
+M22.every-raw32 KILLED witness=22 assertion=counts
+M23.per-episode KILLED witness=23 assertion=counts
+M24.attached-latch-point KILLED witness=24 assertion=counts
+M24.substitute-latch-word KILLED witness=24 assertion=classes
+M25.drop-orphan-point KILLED witness=25 assertion=counts
+M26.complete-bound KILLED witness=26 assertion=counts
+M26.consumed-marker KILLED witness=26 assertion=counts
+M27.sum-supports KILLED witness=27 assertion=classes
+M27.choose-conflicting-word KILLED witness=27 assertion=classes
+M28.store-priority KILLED witness=28 assertion=classes
+M28.call-priority KILLED witness=28 assertion=classes
+M28.restore-remainders KILLED witness=28 assertion=classes
+M29.exclude-raw-remainder KILLED witness=29 assertion=classes
+M30.counter-snapshots KILLED witness=30 assertion=scheduler
+M30.loss-overlay KILLED witness=30 assertion=classes
+M31.also-at-start KILLED witness=31 assertion=scheduler
+M32.reason3-snapshot KILLED witness=reason3-end assertion=scheduler
+M33.sum-mask-lengths KILLED witness=33 assertion=classes
+M34.restore-before-loss KILLED witness=34 assertion=classes
+M35.keep-named KILLED witness=35 assertion=counts
+M35.erase-completion KILLED witness=35 assertion=counts
+M35.query-clipped-mask KILLED witness=35 assertion=counts
+M36.reconstruct-in-loss KILLED witness=36 assertion=counts
+M36.omit-qualification KILLED witness=36 assertion=qualifications
+M37.discard-empty-before-W KILLED witness=37 assertion=counts
+M37.positive-empty-mask KILLED witness=37 assertion=classes
+M38.ignore-hook4-mask KILLED witness=38 assertion=classes
+M39.errno-snapshot KILLED witness=39 assertion=scheduler
+M39.syscall-snapshot KILLED witness=39 assertion=scheduler
+M40.witness-envelope KILLED witness=40 assertion=coverage
+M40.scheduler-envelope KILLED witness=40 assertion=coverage
+M41.diagnostic-split KILLED witness=41 assertion=scheduler
+M42.carry-forward KILLED witness=42 assertion=scheduler
+M42.terminal-pre1 KILLED witness=42 assertion=scheduler
+M43.omit-retry KILLED witness=43 assertion=scheduler
+M43.omit-timeout KILLED witness=43 assertion=scheduler
+M44.zero-is-null KILLED witness=44 assertion=scheduler
+M44.force-asleep KILLED witness=44 assertion=scheduler
+M45.wrap-negative-P KILLED witness=45 assertion=scheduler
+M45.clamp-negative-P KILLED witness=45 assertion=scheduler
+M45.remove-completion KILLED witness=45 assertion=counts
+M46.only-P-monotone KILLED witness=46 assertion=scheduler
+M47.clamp-CPU KILLED witness=47 assertion=scheduler
+M48.first KILLED witness=48 assertion=scheduler
+M48.last KILLED witness=48 assertion=scheduler
+M48.minimum KILLED witness=48 assertion=scheduler
+M48.maximum KILLED witness=48 assertion=scheduler
+M49.agreement-is-conflict KILLED witness=49 assertion=scheduler
+M50.outer-endpoints-only KILLED witness=50 assertion=qualifications
+M51.absent-is-zero KILLED witness=51 assertion=scheduler
+M51.empty-is-unavailable KILLED witness=51 assertion=scheduler
+M52.one-pid KILLED witness=52 assertion=scheduler
+M52.one-segment KILLED witness=wake-local assertion=scheduler
+M52.one-window KILLED witness=52 assertion=scheduler
+M53.sum-counters KILLED witness=53 assertion=missing_wake
+M53.select-first KILLED witness=53 assertion=missing_wake
+M53.select-last KILLED witness=53 assertion=missing_wake
+M53.drop-second-reason KILLED witness=53 assertion=scheduler
+M54.accept-no-flag16 KILLED witness=54 assertion=status
+M54.query-before-refusal KILLED witness=54 assertion=status
+M55.query-before-refusal KILLED witness=55 assertion=status
+M55.salvage-no-terminal KILLED witness=55 assertion=status
+M56.trust-terminal-close KILLED witness=56 assertion=status
+M57.default-writer-errors KILLED witness=57 assertion=status
+M58.boolean KILLED witness=58 assertion=status
+M58.string KILLED witness=58 assertion=status
+M58.fraction KILLED witness=58 assertion=status
+M58.oversized KILLED witness=oversized-window assertion=status
+M58.shape KILLED witness=58 assertion=status
+M59.equal-edges KILLED witness=59 assertion=status
+M60.swap-reversed KILLED witness=60 assertion=status
+M61.combine-cumulative-lifetimes KILLED witness=61 assertion=scheduler
+M62.carry-zero-store KILLED witness=62 assertion=counts
+M62.allocate-reuse-gap KILLED witness=62 assertion=coverage
+M63.binary64-totals KILLED witness=63 assertion=scheduler
+M64.binary64-stamps KILLED witness=64 assertion=classes
+M64.boundary-overflow KILLED witness=64 assertion=classes
+M65.exit-from-zero KILLED witness=65 assertion=coverage
+M66.extend-boundary KILLED witness=66 assertion=coverage
+M66.post-boundary-count KILLED witness=post-boundary assertion=counts
+M67.require-duration KILLED witness=67 assertion=counts
+M67.require-envelope-occupation KILLED witness=67 assertion=counts
+M68.drop-interior-snapshot KILLED witness=68 assertion=scheduler
+M68.invent-query-snapshot KILLED witness=68 assertion=scheduler
+M69.uncertainty-before-loss KILLED witness=69 assertion=classes
+M69.discard-secondary-reasons KILLED witness=69 assertion=scheduler
+M69.double-clipped-length KILLED witness=69 assertion=classes
+M70.first67-from-zero KILLED witness=first67-earlier-span assertion=classes
+M70.invent-completion KILLED witness=70 assertion=counts
+M70.invent-unclassified KILLED witness=70 assertion=counts
+M71.thread-hits-as-waits KILLED witness=71 assertion=counts
+M71.fabricate-thread-lifetimes KILLED witness=71 assertion=lifetimes
+M71.post-stop-diagnostic-evidence KILLED witness=71 assertion=qualifications
+M72.label-infers-missing-call KILLED witness=72 assertion=counts
+M72.unsupported-correction KILLED witness=72 assertion=scheduler
+M73.barrier-end-for-support KILLED witness=73 assertion=counts
+M73.barrier-end-for-disposition KILLED witness=73 assertion=counts
+M74.closed-address-edge KILLED witness=74 assertion=qualifications
+M75.skip-conflicted-adjacency KILLED witness=75 assertion=qualifications
+M76.query-local-qualifications KILLED witness=76 assertion=qualifications
+M76.lifetime-failure-poisons-local-split KILLED witness=76 assertion=scheduler
+M77.omit-reason2-end KILLED witness=reason2-conflict assertion=qualifications
+M77.also-at-start KILLED witness=77 assertion=scheduler
+M78.masked-named-completion KILLED witness=78 assertion=counts
+M78.erase-unattributed-completion KILLED witness=78 assertion=counts
+M79.erase-open-word KILLED witness=79 assertion=classes
+M79.open-is-named KILLED witness=79 assertion=classes
+M79.publish-open-split KILLED witness=79 assertion=scheduler
+M79.complete-open KILLED witness=79 assertion=counts
+M80.publish-CPU-alone KILLED witness=80 assertion=scheduler
+M81.omit-pre67-support KILLED witness=81 assertion=classes
+M81.use-unsequenced-witness KILLED witness=81 assertion=classes
+M82.store-before-barrier KILLED witness=82 assertion=counts
+M82.discard-empty-hook4 KILLED witness=82 assertion=counts
+M83.guess-flag256-word KILLED witness=83 assertion=classes
+M83.open-over-conflict KILLED witness=83 assertion=classes
+M84.open-over-start-unknown KILLED witness=84 assertion=classes
+M84.omit-open-disposition KILLED witness=84 assertion=counts
+M85.independent-lifetime-only KILLED witness=85 assertion=counts
+M85.all-on-one-word KILLED witness=85 assertion=counts
+M85.one-completion-per-word KILLED witness=85 assertion=counts
+M86.zero-support-inside-mask KILLED witness=86 assertion=counts
+M87.require-W-for-raw-conflict KILLED witness=87 assertion=classes
+M88.preceding-span-start KILLED witness=88 assertion=classes
+M89.bounded-over-conflict KILLED witness=89 assertion=classes
+M89.erase-unanimous-word KILLED witness=89 assertion=classes
+M89.sum-overlapping-supports KILLED witness=89 assertion=classes
+M90.start-unknown-over-loss KILLED witness=90 assertion=classes
+M90.loss-is-end-bound KILLED witness=90 assertion=classes
+M91.mutate-stream-runtime KILLED witness=2 assertion=input_unchanged complete_JSON=identical
+M91.mutate-waits-runtime KILLED witness=2 assertion=input_unchanged complete_JSON=identical
+M61.delivery-order NOT_EXPRESSED: The adapter supplies S-resolved lifetime records and W observations. It has no physical delivery positions; its cursor ordinals are canonical within a lifetime. P3 does not assign raw records across lifetime groups. A delivery-order assignment mutant belongs to S; an upstream admission failure would not be an accounting kill. M61.combine-cumulative-lifetimes separately tests P3 isolation.
+AM_RETAINED ids=91 alternatives=170 semantic_kills=169 not_expressed=1 survived=0 invalid=0 stored_rebuild_resume_replay_query=PASS elapsed_seconds=318.457 load_start=(7.94140625, 6.50048828125, 5.82373046875) load_end=(7.67431640625, 7.46826171875, 6.47314453125)
+APPEND_REGRESSIONS packets=11 kinds={"APPEND_WORK": 1, "B1": 6, "B2": 2, "B3": 1, "EXIT_CONFLICT": 1} differences=0
+RANDOM_APPEND_PROGRESS histories=100 transitions=1200
+RANDOM_APPEND_PROGRESS histories=200 transitions=2463
+RANDOM_APPEND_PROGRESS histories=300 transitions=3679
+RANDOM_APPEND_PROGRESS histories=400 transitions=4879
+RANDOM_APPEND_PROGRESS histories=500 transitions=6116
+RANDOM_APPEND_PROGRESS histories=600 transitions=7351
+RANDOM_APPEND histories=600 seed=202612026 transitions=7351 differences=0 hash=69c8ea5f17b1e5c6e815f8fecfe7898b6d29a43f9ea4322c373375b4e7168aa5 corpus_hash=c0981950d000d9fda0b88f8e5afbeb41ef97d6c963caf0b0caddd4333936ba78 routes={"NEEDS_BATCH": 2194, "READY": 5157}
+RANDOM_EPISODES {"call": 523, "call0": 403, "call22": 202, "callstore": 417, "cont": 183, "exit": 366, "exit_after_callstore": 58, "exit_after_hook4": 62, "exit_after_k61": 65, "exit_after_none": 122, "exit_after_store": 59, "hook1": 127, "hook4": 521, "k61": 253, "overlap": 73, "p32": 276, "raw62": 171, "raw63": 126, "retry": 197, "snap": 225, "store": 649, "store0": 267}
+RANDOM_CONTEXT {"empty_moves": 3231, "jumps_ge_60s": 64, "lands_on_next_stamp": 1502, "max_chain": 4}
+RANDOM_SKIPPED {}
+RANDOM_RANGE_REFERENCE PASS transitions=7351 selection=independent_W_A_objects values=exact_fresh_B_bytes
+RANDOM_LIVE_REFERENCE PASS transitions=7351 summaries_and_segments=cumulative_and_trailing after=EVERY_APPEND oracle=independent_F
+RANDOM_APPEND_ROUTE PASS ordinary_B=0 mandatory_B=retained
+RANDOM_APPEND_WORK_WORST {"bound": 2688, "d": 3, "departures": [], "family": "random", "label": "work_fragment_521:2", "n": 6, "reason": "incremental", "route": "READY", "rows": 26842464257, "t": 3, "work": [1866, 49, 0, 3, 13, 534, 0]}
+RANDOM_DEFECT_CONTROL B1 KILLED assertion=completed_waits_category witness=random:202612026:7:12 execution=OK source=random_composition fresh_B_and_independent=equal
+RANDOM_DEFECT_CONTROL B2 KILLED assertion=extended_segment_end witness=random:202612026:1:6 execution=OK source=random_composition fresh_B_and_independent=equal
+RANDOM_DEFECT_CONTROL B3 KILLED assertion=independent_F_live_summary_pending_and_labels witness=random:202612026:422:1 execution=OK source=random_composition fresh_B_and_independent=equal
+CONTROL-append-write-fragments KILLED assertion=APPEND_WORK witness=work_fragment_521:2 work=2706 bound=2688 complete_objects=equal
+RANDOM_RANGE_CONTROL KILLED assertion=independent_dependency_closure witness=random:202612026:20:7 execution=OK complete_W_A_and_figures=equal shared_B_omission=true
+FRONTIER_SUPPLEMENT histories=44 transitions=155 complete_B_and_independent=equal route_and_work=PASS
+FRONTIER-W R06 KILLED assertion=zero-call-is-point witness=random:202612026:245:1 discarded_execution_probes=0 elapsed_seconds=17.324 load_start=(4.11181640625, 5.53515625, 5.8740234375) load_end=(4.0185546875, 5.443359375, 5.83447265625)
+FRONTIER-W R07 KILLED assertion=retain-unique-failure-after-second-user witness=frontier:failure_multiplicities:1:0 discarded_execution_probes=0 elapsed_seconds=7.855 load_start=(4.0185546875, 5.443359375, 5.83447265625) load_end=(4.09521484375, 5.41162109375, 5.818359375)
+FRONTIER-W R08 KILLED assertion=discard-raw-read-anchor witness=frontier:raw-anchor-joint:0:0 discarded_execution_probes=0 elapsed_seconds=5.58 load_start=(4.09521484375, 5.41162109375, 5.818359375) load_end=(5.04833984375, 5.58740234375, 5.8779296875)
+FRONTIER-W R09 KILLED assertion=tighten-bounded-end-to-entry witness=frontier:continuation_triples:1:0 discarded_execution_probes=0 elapsed_seconds=5.342 load_start=(5.04833984375, 5.58740234375, 5.8779296875) load_end=(4.96435546875, 5.56103515625, 5.86669921875)
+FRONTIER-W R10 KILLED assertion=stop-is-observed-return witness=95-failure-two-outcomes source=actual-finish-anchor
+FRONTIER-W R11 KILLED assertion=forget-retained-episode-identity witness=frontier:known-retry:0:1 discarded_execution_probes=0 elapsed_seconds=5.386 load_start=(4.806640625, 5.51806640625, 5.849609375) load_end=(4.66162109375, 5.47607421875, 5.83251953125)
+FRONTIER-W R12 KILLED assertion=discard-retry-source witness=frontier:retries:1:0 discarded_execution_probes=0 elapsed_seconds=5.326 load_start=(4.66162109375, 5.47607421875, 5.83251953125) load_end=(4.6083984375, 5.451171875, 5.82177734375)
+FRONTIER-W R13 KILLED assertion=ignore-transparent-predecessor witness=frontier:transparent-predecessor:0:0 discarded_execution_probes=0 elapsed_seconds=5.387 load_start=(4.6083984375, 5.451171875, 5.82177734375) load_end=(4.4794921875, 5.41015625, 5.80517578125)
+FRONTIER-W R14 KILLED assertion=approximate-continuation-word witness=frontier:mismatched-triple:0:0 discarded_execution_probes=0 elapsed_seconds=5.308 load_start=(4.4794921875, 5.41015625, 5.80517578125) load_end=(4.52099609375, 5.4033203125, 5.80029296875)
+FRONTIER-W R15 KILLED assertion=discard-first-store-anchor witness=frontier:latest_read_ties:0:0 discarded_execution_probes=0 elapsed_seconds=5.385 load_start=(4.52099609375, 5.4033203125, 5.80029296875) load_end=(5.19970703125, 5.529296875, 5.84228515625)
+FRONTIER-W R16 KILLED assertion=discard-closing-store-source witness=frontier:latest_read_ties:0:1 discarded_execution_probes=0 elapsed_seconds=5.349 load_start=(5.19970703125, 5.529296875, 5.84228515625) load_end=(5.0234375, 5.4873046875, 5.8251953125)
+FRONTIER-W R17 KILLED assertion=ignore-exit-interruption witness=random:202612026:29:0 discarded_execution_probes=0 elapsed_seconds=18.096 load_start=(5.0234375, 5.4873046875, 5.8251953125) load_end=(4.58447265625, 5.357421875, 5.7705078125)
+FRONTIER-W R18 KILLED assertion=skip-kind61-batch-dependency witness=frontier:store_closure_at_h:0:2 discarded_execution_probes=0 elapsed_seconds=5.555 load_start=(4.58447265625, 5.357421875, 5.7705078125) load_end=(4.45751953125, 5.31787109375, 5.75390625)
+FRONTIER-W R19 KILLED assertion=ignore-open-store-overlap witness=random:202612026:157:0 discarded_execution_probes=0 elapsed_seconds=16.464 load_start=(4.45751953125, 5.31787109375, 5.75390625) load_end=(4.638671875, 5.31787109375, 5.74560546875)
+FRONTIER-W R20 KILLED assertion=omit-symmetric-overlap-qualification witness=frontier:same-batch-overlap:0:0 discarded_execution_probes=0 elapsed_seconds=5.374 load_start=(4.638671875, 5.31787109375, 5.74560546875) load_end=(4.50732421875, 5.279296875, 5.7294921875)
+FRONTIER-W R21 KILLED assertion=ignore-accounting-only-67 witness=frontier:masks_67:0:1 discarded_execution_probes=0 elapsed_seconds=11.812 load_start=(4.50732421875, 5.279296875, 5.7294921875) load_end=(4.40625, 5.21630859375, 5.69873046875)
+FRONTIER-W R22 KILLED assertion=freeze-silent-stop-view witness=frontier:silent-stop:0:0 discarded_execution_probes=0 elapsed_seconds=5.352 load_start=(4.40625, 5.21630859375, 5.69873046875) load_end=(4.29345703125, 5.17919921875, 5.6826171875)
+FRONTIER-A R05 KILLED assertion=freeze-envelope-end witness=frontier:silent_context_changes:0:0 discarded_execution_probes=124 elapsed_seconds=13.085 load_start=(4.29345703125, 5.17919921875, 5.6826171875) load_end=(4.39404296875, 5.15380859375, 5.6640625)
+FRONTIER-A R06 KILLED assertion=discard-exterior-query-duration witness=frontier:failure_multiplicities:0:0 discarded_execution_probes=0 elapsed_seconds=5.318 load_start=(4.39404296875, 5.15380859375, 5.6640625) load_end=(4.6025390625, 5.18408203125, 5.671875)
+FRONTIER-A R07 KILLED assertion=forget-67-predecessor-support witness=frontier:masks_67:0:1 discarded_execution_probes=0 elapsed_seconds=11.927 load_start=(4.6025390625, 5.18408203125, 5.671875) load_end=(4.8232421875, 5.21044921875, 5.6748046875)
+FRONTIER-A R08 KILLED assertion=keep-hook4-mask-open-after-store witness=frontier:hook4_closures:0:2 discarded_execution_probes=0 elapsed_seconds=6.818 load_start=(4.8232421875, 5.21044921875, 5.6748046875) load_end=(4.7568359375, 5.18994140625, 5.66455078125)
+FRONTIER-A R09 KILLED assertion=repartition-only-suffix-of-changed-support witness=frontier:same_word_provenance:0:3 discarded_execution_probes=0 elapsed_seconds=13.102 load_start=(4.7568359375, 5.18994140625, 5.66455078125) load_end=(4.52734375, 5.115234375, 5.62939453125)
+FRONTIER-A R10 KILLED assertion=retain-old-h-evidence-boundary witness=frontier:old-h-scheduler:0:1 discarded_execution_probes=0 elapsed_seconds=5.371 load_start=(4.52734375, 5.115234375, 5.62939453125) load_end=(4.48486328125, 5.0966796875, 5.61962890625)
+FRONTIER-A R11 KILLED assertion=deduplicate-snapshot-by-stamp witness=frontier:snapshot_ambiguity:0:0 discarded_execution_probes=0 elapsed_seconds=8.268 load_start=(4.48486328125, 5.0966796875, 5.61962890625) load_end=(4.32958984375, 5.04345703125, 5.59423828125)
+FRONTIER-A R12 KILLED assertion=lose-wake-context witness=frontier:failure_multiplicities:0:0 discarded_execution_probes=0 elapsed_seconds=5.323 load_start=(4.32958984375, 5.04345703125, 5.59423828125) load_end=(4.943359375, 5.15869140625, 5.63134765625)
+FRONTIER-A R13 KILLED assertion=forget-conflicted-adjacency witness=random:202612026:414:1 discarded_execution_probes=0 elapsed_seconds=75.116 load_start=(4.943359375, 5.15869140625, 5.63134765625) load_end=(4.9736328125, 5.16748046875, 5.59521484375)
+FRONTIER-A R14 KILLED assertion=lose-Sc-band-update witness=frontier:Sc-only-advance:0:0 discarded_execution_probes=0 elapsed_seconds=5.598 load_start=(4.9736328125, 5.16748046875, 5.59521484375) load_end=(4.8154296875, 5.13134765625, 5.57958984375)
+FRONTIER-A R15 KILLED assertion=omit-new-aggregate-contributions witness=frontier:new-qualification:0:0 discarded_execution_probes=0 elapsed_seconds=5.688 load_start=(4.8154296875, 5.13134765625, 5.57958984375) load_end=(4.669921875, 5.095703125, 5.564453125)
+FRONTIER-A R16 KILLED assertion=omit-crossing-query-segment witness=frontier:failure_multiplicities:0:0 discarded_execution_probes=0 elapsed_seconds=5.314 load_start=(4.669921875, 5.095703125, 5.564453125) load_end=(4.6162109375, 5.0771484375, 5.55517578125)
+FRONTIER-A R17 KILLED assertion=ignore-original-mask-for-completion witness=random:202612026:26:0 discarded_execution_probes=0 elapsed_seconds=16.941 load_start=(4.6162109375, 5.0771484375, 5.55517578125) load_end=(4.5400390625, 5.03955078125, 5.533203125)
+FRONTIER-A R18 KILLED assertion=discard-point_events witness=frontier:mismatched-triple:0:0 discarded_execution_probes=0 elapsed_seconds=5.36 load_start=(4.5400390625, 5.03955078125, 5.533203125) load_end=(4.41650390625, 5.00537109375, 5.51806640625)
+FRONTIER-A R19 KILLED assertion=discard-unclassified_calls witness=frontier:retries:1:0 discarded_execution_probes=0 elapsed_seconds=5.449 load_start=(4.41650390625, 5.00537109375, 5.51806640625) load_end=(4.2783203125, 4.955078125, 5.49365234375)
+FRONTIER-A R20 KILLED assertion=move-interruption-disposition-to-current-stop witness=frontier:barrier-disposition:0:1 discarded_execution_probes=0 elapsed_seconds=5.381 load_start=(4.2783203125, 4.955078125, 5.49365234375) load_end=(4.255859375, 4.93896484375, 5.48486328125)
+FRONTIER-A R21 KILLED assertion=include-count-at-h-in-final witness=frontier:failure_multiplicities:0:0 discarded_execution_probes=0 elapsed_seconds=5.258 load_start=(4.255859375, 4.93896484375, 5.48486328125) load_end=(4.1552734375, 4.90673828125, 5.47021484375)
+FRONTIER-A R22 KILLED assertion=retain-stale-qualification-catalog witness=frontier:new-qualification:0:0 discarded_execution_probes=0 elapsed_seconds=5.251 load_start=(4.1552734375, 4.90673828125, 5.47021484375) load_end=(4.0625, 4.875, 5.45556640625)
+FRONTIER_EDIT_RESULTS [["W R06", "KILLED"], ["W R07", "KILLED"], ["W R08", "KILLED"], ["W R09", "KILLED"], ["W R10", "KILLED"], ["W R11", "KILLED"], ["W R12", "KILLED"], ["W R13", "KILLED"], ["W R14", "KILLED"], ["W R15", "KILLED"], ["W R16", "KILLED"], ["W R17", "KILLED"], ["W R18", "KILLED"], ["W R19", "KILLED"], ["W R20", "KILLED"], ["W R21", "KILLED"], ["W R22", "KILLED"], ["A R05", "KILLED"], ["A R06", "KILLED"], ["A R07", "KILLED"], ["A R08", "KILLED"], ["A R09", "KILLED"], ["A R10", "KILLED"], ["A R11", "KILLED"], ["A R12", "KILLED"], ["A R13", "KILLED"], ["A R14", "KILLED"], ["A R15", "KILLED"], ["A R16", "KILLED"], ["A R17", "KILLED"], ["A R18", "KILLED"], ["A R19", "KILLED"], ["A R20", "KILLED"], ["A R21", "KILLED"], ["A R22", "KILLED"]]
+FRONTIER_MUTANTS killed=35 survived=0 invalid=0
+PRODUCT-stale-closed-fragment KILLED assertion=stale-closed-fragment witness=frontier:unknown-start-loss:0:1 discarded_execution_probes=0 elapsed_seconds=5.376 load_start=(4.0625, 4.875, 5.45556640625) load_end=(3.97705078125, 4.84375, 5.44091796875)
+PRODUCT-retained-old-h KILLED assertion=retained-old-h witness=frontier:old-h-scheduler:0:1 discarded_execution_probes=0 elapsed_seconds=5.407 load_start=(3.97705078125, 4.84375, 5.44091796875) load_end=(3.8984375, 4.81298828125, 5.42626953125)
+PRODUCT-stale-count-cause-after-B KILLED assertion=stale-count-cause-after-B witness=frontier:unknown-start-loss:0:1 discarded_execution_probes=0 elapsed_seconds=5.423 load_start=(3.8984375, 4.81298828125, 5.42626953125) load_end=(3.986328125, 4.81591796875, 5.42333984375)
+PRODUCT-query-limited-comparison KILLED assertion=query-limited-comparison witness=frontier:observed-start-loss:0:2 discarded_execution_probes=0 elapsed_seconds=5.466 load_start=(3.986328125, 4.81591796875, 5.42333984375) load_end=(3.9873046875, 4.80224609375, 5.41455078125)
+PRODUCT-stale-generation-accumulator KILLED assertion=stale-generation-accumulator witness=frontier:mismatched-triple:0:0 discarded_execution_probes=0 elapsed_seconds=5.309 load_start=(3.9873046875, 4.80224609375, 5.41455078125) load_end=(3.908203125, 4.77197265625, 5.400390625)
+BUDGET_STOP wrapper_interrupted=true qualification=PARTIAL UTC=2026-12-04T06:34:32+00:00 elapsed_from_log_creation_seconds=2862.044 load_at_observation=(3.49365234375, 4.4912109375, 5.2509765625) complete_RUN_and_full_hash=absent
+```
+<!-- sixth-full-partial-end -->
+
+<!-- sixth-final-evidence-begin -->
+## Sixth-continuation evidence after catalog bulk initialization
+
+These commands use the catalog-bulk implementation, strict C11 warnings,
+ASan/UBSan, seed 202612026 and runtime RIG_ARGS from the brief. The final
+tape-read error guard has a separate failure-matrix recheck, labelled below, along with fresh B-cost measurements.
+Commands without that label preceded the error-only guard. `clang` and
+`gcc-16` designate clang and the required Homebrew gcc-16 executable. No timing
+is an assertion. Counter-overrun lines inside planted-control runs precede
+their intended KILLED decisions; they are not positive samples.
+The shared command prefix is `PYENV_VERSION=3.11.7 CC=<compiler>
+CFLAGS='-std=c11 -Wall -Wextra -Werror -pedantic
+-fsanitize=address,undefined -fno-omit-frame-pointer'
+python3 -B tests/test_pipeline_p6.py`.
+
+<details>
+<summary>clang: --self-test (explicit capture connection cleanup) RIG_ARGS — exit 0</summary>
+
+```console
+SELF_FRONTIER unrelated_fields_identity_and_refusal=rejected intended_kind=detected PASS
+SELF_FULL_WORK name=replay-one-over rejected=PASS
+SELF_FULL_WORK name=audit-one-over rejected=PASS
+SELF_FULL_WORK name=missing-output-charge rejected=PASS
+SELF_B_DESCRIPTORS per_replacement_one_over=rejected spare_later_budget=ignored PASS
+SELF_B_PHYSICAL_DESCRIPTORS one_over=rejected spare_later_budget=ignored PASS
+SELF_B_WORK one_over=rejected PASS
+SELF_B_COST gate=B_DESCRIPTORS one_over=rejected PASS
+SELF_B_COST gate=B_WORK one_over=rejected PASS
+SELF_B_COST gate=B_COST missing_instrumentation=rejected PASS
+SELF_FOOTPRINT separate_raw_and_observation_identity unchanged_t=0 changed_t=1 PASS
+SELF_SEMANTIC name=survivor classification=1 PASS
+SELF_SEMANTIC name=crash classification=2 PASS
+SELF_SEMANTIC name=unreached classification=2 PASS
+SELF_SEMANTIC name=other-request classification=2 PASS
+SELF_SEMANTIC name=wrong-baseline classification=2 PASS
+SELF_SEMANTIC name=unrelated classification=2 PASS
+SELF_CONTROL name=survivor classification=1 PASS
+SELF_CONTROL name=crash classification=2 PASS
+SELF_CONTROL name=upstream-rejection classification=2 PASS
+SELF_CONTROL name=unreachable classification=2 PASS
+SELF_CONTROL name=another-request-reach classification=2 PASS
+SELF_CONTROL name=unrelated-numerical-difference classification=2 PASS
+SELF_CONTROL name=unrelated-resource-assertion classification=2 PASS
+SELF_COMPARATOR name=bool-int rejected=PASS
+SELF_COMPARATOR name=float-int rejected=PASS
+SELF_COMPARATOR name=missing-field rejected=PASS
+SELF_COMPARATOR name=array-order rejected=PASS
+SELF_OLD_NEW missing_family=rejected PASS
+SELF_OLD_NEW missing_generated_input=rejected PASS
+SELF_TEST PASS scope=production_counter_decisions_typed_comparator_and_migration_inventory
+TIMING elapsed_seconds=0.067 load_start=(25.63427734375, 36.79736328125, 25.12939453125) load_end=(25.63427734375, 36.79736328125, 25.12939453125)
+RUN self-current exit=0 elapsed_seconds=0.405 load_start=(25.63427734375, 36.79736328125, 25.12939453125) load_end=(25.63427734375, 36.79736328125, 25.12939453125)
+```
+
+</details>
+
+<details>
+<summary>gcc-16: --contract-accounting (tape-read guard) RIG_ARGS — exit 0</summary>
+
+```console
+M01.fields KILLED witness=1 assertion=schema
+M01.no-answer KILLED witness=1 assertion=schema
+M02.right-inclusive KILLED witness=2 assertion=counts
+M02.left-exclusive KILLED witness=2 assertion=counts
+M02.apportion KILLED witness=2 assertion=scheduler
+M03.closing-values KILLED witness=3 assertion=scheduler
+M04.bridge-gap KILLED witness=4 assertion=classes
+M04.omit-outside KILLED witness=4 assertion=classes
+M05.earlier-zero KILLED witness=5 assertion=classes
+M06.invent-start KILLED witness=6 assertion=classes
+M06.drop-subrow-word KILLED witness=6 assertion=classes
+M07.lexical KILLED witness=lexical assertion=classes
+M07.merge-counts KILLED witness=7 assertion=counts
+M08.redundant-completion KILLED witness=8 assertion=counts
+M08.discard-boundary KILLED witness=8 assertion=scheduler
+M09.exit-as-close KILLED witness=9 assertion=counts
+M09.publish-bounded KILLED witness=9 assertion=scheduler
+M10.complete-at-stop KILLED witness=10 assertion=counts
+M11.bound-as-return KILLED witness=11 assertion=counts
+M11.named-bound KILLED witness=11 assertion=classes
+M12.double-disposition KILLED witness=12 assertion=counts
+M13.require-predecessor KILLED witness=13 assertion=coverage
+M13.erase-known-word KILLED witness=13 assertion=classes
+M14.named-file-endpoints KILLED witness=14 assertion=classes
+M15.ignore-ownership-occupation KILLED witness=15 assertion=classes
+M15.ignore-ownership-count KILLED witness=15 assertion=counts
+M16.word-zero KILLED witness=16 assertion=classes
+M16.outside KILLED witness=16 assertion=classes
+M17.exclude-uncertainty KILLED witness=17 assertion=classes
+M17.drop-unclassified-count KILLED witness=17 assertion=counts
+M18.unknown-exit-word KILLED witness=18 assertion=classes
+M18.entry-stamp KILLED witness=exit-stamp assertion=counts
+M19.raw62-count KILLED witness=19 assertion=counts
+M19.ignore-endpoints KILLED witness=19 assertion=scheduler
+M20.raw63-named KILLED witness=20 assertion=classes
+M21.point-duration KILLED witness=21 assertion=classes
+M21.point-at-exit KILLED witness=21 assertion=counts
+M21.omit-row-point KILLED witness=21 assertion=counts
+M22.every-raw32 KILLED witness=22 assertion=counts
+M23.per-episode KILLED witness=23 assertion=counts
+M24.attached-latch-point KILLED witness=24 assertion=counts
+M24.substitute-latch-word KILLED witness=24 assertion=classes
+M25.drop-orphan-point KILLED witness=25 assertion=counts
+M26.complete-bound KILLED witness=26 assertion=counts
+M26.consumed-marker KILLED witness=26 assertion=counts
+M27.sum-supports KILLED witness=27 assertion=classes
+M27.choose-conflicting-word KILLED witness=27 assertion=classes
+M28.store-priority KILLED witness=28 assertion=classes
+M28.call-priority KILLED witness=28 assertion=classes
+M28.restore-remainders KILLED witness=28 assertion=classes
+M29.exclude-raw-remainder KILLED witness=29 assertion=classes
+M30.counter-snapshots KILLED witness=30 assertion=scheduler
+M30.loss-overlay KILLED witness=30 assertion=classes
+M31.also-at-start KILLED witness=31 assertion=scheduler
+M32.reason3-snapshot KILLED witness=reason3-end assertion=scheduler
+M33.sum-mask-lengths KILLED witness=33 assertion=classes
+M34.restore-before-loss KILLED witness=34 assertion=classes
+M35.keep-named KILLED witness=35 assertion=counts
+M35.erase-completion KILLED witness=35 assertion=counts
+M35.query-clipped-mask KILLED witness=35 assertion=counts
+M36.reconstruct-in-loss KILLED witness=36 assertion=counts
+M36.omit-qualification KILLED witness=36 assertion=qualifications
+M37.discard-empty-before-W KILLED witness=37 assertion=counts
+M37.positive-empty-mask KILLED witness=37 assertion=classes
+M38.ignore-hook4-mask KILLED witness=38 assertion=classes
+M39.errno-snapshot KILLED witness=39 assertion=scheduler
+M39.syscall-snapshot KILLED witness=39 assertion=scheduler
+M40.witness-envelope KILLED witness=40 assertion=coverage
+M40.scheduler-envelope KILLED witness=40 assertion=coverage
+M41.diagnostic-split KILLED witness=41 assertion=scheduler
+M42.carry-forward KILLED witness=42 assertion=scheduler
+M42.terminal-pre1 KILLED witness=42 assertion=scheduler
+M43.omit-retry KILLED witness=43 assertion=scheduler
+M43.omit-timeout KILLED witness=43 assertion=scheduler
+M44.zero-is-null KILLED witness=44 assertion=scheduler
+M44.force-asleep KILLED witness=44 assertion=scheduler
+M45.wrap-negative-P KILLED witness=45 assertion=scheduler
+M45.clamp-negative-P KILLED witness=45 assertion=scheduler
+M45.remove-completion KILLED witness=45 assertion=counts
+M46.only-P-monotone KILLED witness=46 assertion=scheduler
+M47.clamp-CPU KILLED witness=47 assertion=scheduler
+M48.first KILLED witness=48 assertion=scheduler
+M48.last KILLED witness=48 assertion=scheduler
+M48.minimum KILLED witness=48 assertion=scheduler
+M48.maximum KILLED witness=48 assertion=scheduler
+M49.agreement-is-conflict KILLED witness=49 assertion=scheduler
+M50.outer-endpoints-only KILLED witness=50 assertion=qualifications
+M51.absent-is-zero KILLED witness=51 assertion=scheduler
+M51.empty-is-unavailable KILLED witness=51 assertion=scheduler
+M52.one-pid KILLED witness=52 assertion=scheduler
+M52.one-segment KILLED witness=wake-local assertion=scheduler
+M52.one-window KILLED witness=52 assertion=scheduler
+M53.sum-counters KILLED witness=53 assertion=missing_wake
+M53.select-first KILLED witness=53 assertion=missing_wake
+M53.select-last KILLED witness=53 assertion=missing_wake
+M53.drop-second-reason KILLED witness=53 assertion=scheduler
+M54.accept-no-flag16 KILLED witness=54 assertion=status
+M54.query-before-refusal KILLED witness=54 assertion=status
+M55.query-before-refusal KILLED witness=55 assertion=status
+M55.salvage-no-terminal KILLED witness=55 assertion=status
+M56.trust-terminal-close KILLED witness=56 assertion=status
+M57.default-writer-errors KILLED witness=57 assertion=status
+M58.boolean KILLED witness=58 assertion=status
+M58.string KILLED witness=58 assertion=status
+M58.fraction KILLED witness=58 assertion=status
+M58.oversized KILLED witness=oversized-window assertion=status
+M58.shape KILLED witness=58 assertion=status
+M59.equal-edges KILLED witness=59 assertion=status
+M60.swap-reversed KILLED witness=60 assertion=status
+M61.combine-cumulative-lifetimes KILLED witness=61 assertion=scheduler
+M62.carry-zero-store KILLED witness=62 assertion=counts
+M62.allocate-reuse-gap KILLED witness=62 assertion=coverage
+M63.binary64-totals KILLED witness=63 assertion=scheduler
+M64.binary64-stamps KILLED witness=64 assertion=classes
+M64.boundary-overflow KILLED witness=64 assertion=classes
+M65.exit-from-zero KILLED witness=65 assertion=coverage
+M66.extend-boundary KILLED witness=66 assertion=coverage
+M66.post-boundary-count KILLED witness=post-boundary assertion=counts
+M67.require-duration KILLED witness=67 assertion=counts
+M67.require-envelope-occupation KILLED witness=67 assertion=counts
+M68.drop-interior-snapshot KILLED witness=68 assertion=scheduler
+M68.invent-query-snapshot KILLED witness=68 assertion=scheduler
+M69.uncertainty-before-loss KILLED witness=69 assertion=classes
+M69.discard-secondary-reasons KILLED witness=69 assertion=scheduler
+M69.double-clipped-length KILLED witness=69 assertion=classes
+M70.first67-from-zero KILLED witness=first67-earlier-span assertion=classes
+M70.invent-completion KILLED witness=70 assertion=counts
+M70.invent-unclassified KILLED witness=70 assertion=counts
+M71.thread-hits-as-waits KILLED witness=71 assertion=counts
+M71.fabricate-thread-lifetimes KILLED witness=71 assertion=lifetimes
+M71.post-stop-diagnostic-evidence KILLED witness=71 assertion=qualifications
+M72.label-infers-missing-call KILLED witness=72 assertion=counts
+M72.unsupported-correction KILLED witness=72 assertion=scheduler
+M73.barrier-end-for-support KILLED witness=73 assertion=counts
+M73.barrier-end-for-disposition KILLED witness=73 assertion=counts
+M74.closed-address-edge KILLED witness=74 assertion=qualifications
+M75.skip-conflicted-adjacency KILLED witness=75 assertion=qualifications
+M76.query-local-qualifications KILLED witness=76 assertion=qualifications
+M76.lifetime-failure-poisons-local-split KILLED witness=76 assertion=scheduler
+M77.omit-reason2-end KILLED witness=reason2-conflict assertion=qualifications
+M77.also-at-start KILLED witness=77 assertion=scheduler
+M78.masked-named-completion KILLED witness=78 assertion=counts
+M78.erase-unattributed-completion KILLED witness=78 assertion=counts
+M79.erase-open-word KILLED witness=79 assertion=classes
+M79.open-is-named KILLED witness=79 assertion=classes
+M79.publish-open-split KILLED witness=79 assertion=scheduler
+M79.complete-open KILLED witness=79 assertion=counts
+M80.publish-CPU-alone KILLED witness=80 assertion=scheduler
+M81.omit-pre67-support KILLED witness=81 assertion=classes
+M81.use-unsequenced-witness KILLED witness=81 assertion=classes
+M82.store-before-barrier KILLED witness=82 assertion=counts
+M82.discard-empty-hook4 KILLED witness=82 assertion=counts
+M83.guess-flag256-word KILLED witness=83 assertion=classes
+M83.open-over-conflict KILLED witness=83 assertion=classes
+M84.open-over-start-unknown KILLED witness=84 assertion=classes
+M84.omit-open-disposition KILLED witness=84 assertion=counts
+M85.independent-lifetime-only KILLED witness=85 assertion=counts
+M85.all-on-one-word KILLED witness=85 assertion=counts
+M85.one-completion-per-word KILLED witness=85 assertion=counts
+M86.zero-support-inside-mask KILLED witness=86 assertion=counts
+M87.require-W-for-raw-conflict KILLED witness=87 assertion=classes
+M88.preceding-span-start KILLED witness=88 assertion=classes
+M89.bounded-over-conflict KILLED witness=89 assertion=classes
+M89.erase-unanimous-word KILLED witness=89 assertion=classes
+M89.sum-overlapping-supports KILLED witness=89 assertion=classes
+M90.start-unknown-over-loss KILLED witness=90 assertion=classes
+M90.loss-is-end-bound KILLED witness=90 assertion=classes
+M91.mutate-stream-runtime KILLED witness=2 assertion=input_unchanged complete_JSON=identical
+M91.mutate-waits-runtime KILLED witness=2 assertion=input_unchanged complete_JSON=identical
+M61.delivery-order NOT_EXPRESSED: The adapter supplies S-resolved lifetime records and W observations. It has no physical delivery positions; its cursor ordinals are canonical within a lifetime. P3 does not assign raw records across lifetime groups. A delivery-order assignment mutant belongs to S; an upstream admission failure would not be an accounting kill. M61.combine-cumulative-lifetimes separately tests P3 isolation.
+AM_RETAINED ids=91 alternatives=170 semantic_kills=169 not_expressed=1 survived=0 invalid=0 stored_rebuild_resume_replay_query=PASS elapsed_seconds=1974.478 load_start=(7.38671875, 6.998046875, 9.04296875) load_end=(12.4501953125, 22.19384765625, 29.1826171875)
+TIMING elapsed_seconds=2002.077 load_start=(5.77099609375, 6.71435546875, 9.00927734375) load_end=(12.4501953125, 22.19384765625, 29.1826171875)
+RUN am-guard-gcc exit=0 elapsed_seconds=2002.332 load_start=(5.77099609375, 6.71435546875, 9.00927734375) load_end=(12.4501953125, 22.19384765625, 29.1826171875)
+```
+
+</details>
+
+<details>
+<summary>clang: --contract-accounting (tape-read guard) RIG_ARGS — exit 0</summary>
+
+```console
+M01.fields KILLED witness=1 assertion=schema
+M01.no-answer KILLED witness=1 assertion=schema
+M02.right-inclusive KILLED witness=2 assertion=counts
+M02.left-exclusive KILLED witness=2 assertion=counts
+M02.apportion KILLED witness=2 assertion=scheduler
+M03.closing-values KILLED witness=3 assertion=scheduler
+M04.bridge-gap KILLED witness=4 assertion=classes
+M04.omit-outside KILLED witness=4 assertion=classes
+M05.earlier-zero KILLED witness=5 assertion=classes
+M06.invent-start KILLED witness=6 assertion=classes
+M06.drop-subrow-word KILLED witness=6 assertion=classes
+M07.lexical KILLED witness=lexical assertion=classes
+M07.merge-counts KILLED witness=7 assertion=counts
+M08.redundant-completion KILLED witness=8 assertion=counts
+M08.discard-boundary KILLED witness=8 assertion=scheduler
+M09.exit-as-close KILLED witness=9 assertion=counts
+M09.publish-bounded KILLED witness=9 assertion=scheduler
+M10.complete-at-stop KILLED witness=10 assertion=counts
+M11.bound-as-return KILLED witness=11 assertion=counts
+M11.named-bound KILLED witness=11 assertion=classes
+M12.double-disposition KILLED witness=12 assertion=counts
+M13.require-predecessor KILLED witness=13 assertion=coverage
+M13.erase-known-word KILLED witness=13 assertion=classes
+M14.named-file-endpoints KILLED witness=14 assertion=classes
+M15.ignore-ownership-occupation KILLED witness=15 assertion=classes
+M15.ignore-ownership-count KILLED witness=15 assertion=counts
+M16.word-zero KILLED witness=16 assertion=classes
+M16.outside KILLED witness=16 assertion=classes
+M17.exclude-uncertainty KILLED witness=17 assertion=classes
+M17.drop-unclassified-count KILLED witness=17 assertion=counts
+M18.unknown-exit-word KILLED witness=18 assertion=classes
+M18.entry-stamp KILLED witness=exit-stamp assertion=counts
+M19.raw62-count KILLED witness=19 assertion=counts
+M19.ignore-endpoints KILLED witness=19 assertion=scheduler
+M20.raw63-named KILLED witness=20 assertion=classes
+M21.point-duration KILLED witness=21 assertion=classes
+M21.point-at-exit KILLED witness=21 assertion=counts
+M21.omit-row-point KILLED witness=21 assertion=counts
+M22.every-raw32 KILLED witness=22 assertion=counts
+M23.per-episode KILLED witness=23 assertion=counts
+M24.attached-latch-point KILLED witness=24 assertion=counts
+M24.substitute-latch-word KILLED witness=24 assertion=classes
+M25.drop-orphan-point KILLED witness=25 assertion=counts
+M26.complete-bound KILLED witness=26 assertion=counts
+M26.consumed-marker KILLED witness=26 assertion=counts
+M27.sum-supports KILLED witness=27 assertion=classes
+M27.choose-conflicting-word KILLED witness=27 assertion=classes
+M28.store-priority KILLED witness=28 assertion=classes
+M28.call-priority KILLED witness=28 assertion=classes
+M28.restore-remainders KILLED witness=28 assertion=classes
+M29.exclude-raw-remainder KILLED witness=29 assertion=classes
+M30.counter-snapshots KILLED witness=30 assertion=scheduler
+M30.loss-overlay KILLED witness=30 assertion=classes
+M31.also-at-start KILLED witness=31 assertion=scheduler
+M32.reason3-snapshot KILLED witness=reason3-end assertion=scheduler
+M33.sum-mask-lengths KILLED witness=33 assertion=classes
+M34.restore-before-loss KILLED witness=34 assertion=classes
+M35.keep-named KILLED witness=35 assertion=counts
+M35.erase-completion KILLED witness=35 assertion=counts
+M35.query-clipped-mask KILLED witness=35 assertion=counts
+M36.reconstruct-in-loss KILLED witness=36 assertion=counts
+M36.omit-qualification KILLED witness=36 assertion=qualifications
+M37.discard-empty-before-W KILLED witness=37 assertion=counts
+M37.positive-empty-mask KILLED witness=37 assertion=classes
+M38.ignore-hook4-mask KILLED witness=38 assertion=classes
+M39.errno-snapshot KILLED witness=39 assertion=scheduler
+M39.syscall-snapshot KILLED witness=39 assertion=scheduler
+M40.witness-envelope KILLED witness=40 assertion=coverage
+M40.scheduler-envelope KILLED witness=40 assertion=coverage
+M41.diagnostic-split KILLED witness=41 assertion=scheduler
+M42.carry-forward KILLED witness=42 assertion=scheduler
+M42.terminal-pre1 KILLED witness=42 assertion=scheduler
+M43.omit-retry KILLED witness=43 assertion=scheduler
+M43.omit-timeout KILLED witness=43 assertion=scheduler
+M44.zero-is-null KILLED witness=44 assertion=scheduler
+M44.force-asleep KILLED witness=44 assertion=scheduler
+M45.wrap-negative-P KILLED witness=45 assertion=scheduler
+M45.clamp-negative-P KILLED witness=45 assertion=scheduler
+M45.remove-completion KILLED witness=45 assertion=counts
+M46.only-P-monotone KILLED witness=46 assertion=scheduler
+M47.clamp-CPU KILLED witness=47 assertion=scheduler
+M48.first KILLED witness=48 assertion=scheduler
+M48.last KILLED witness=48 assertion=scheduler
+M48.minimum KILLED witness=48 assertion=scheduler
+M48.maximum KILLED witness=48 assertion=scheduler
+M49.agreement-is-conflict KILLED witness=49 assertion=scheduler
+M50.outer-endpoints-only KILLED witness=50 assertion=qualifications
+M51.absent-is-zero KILLED witness=51 assertion=scheduler
+M51.empty-is-unavailable KILLED witness=51 assertion=scheduler
+M52.one-pid KILLED witness=52 assertion=scheduler
+M52.one-segment KILLED witness=wake-local assertion=scheduler
+M52.one-window KILLED witness=52 assertion=scheduler
+M53.sum-counters KILLED witness=53 assertion=missing_wake
+M53.select-first KILLED witness=53 assertion=missing_wake
+M53.select-last KILLED witness=53 assertion=missing_wake
+M53.drop-second-reason KILLED witness=53 assertion=scheduler
+M54.accept-no-flag16 KILLED witness=54 assertion=status
+M54.query-before-refusal KILLED witness=54 assertion=status
+M55.query-before-refusal KILLED witness=55 assertion=status
+M55.salvage-no-terminal KILLED witness=55 assertion=status
+M56.trust-terminal-close KILLED witness=56 assertion=status
+M57.default-writer-errors KILLED witness=57 assertion=status
+M58.boolean KILLED witness=58 assertion=status
+M58.string KILLED witness=58 assertion=status
+M58.fraction KILLED witness=58 assertion=status
+M58.oversized KILLED witness=oversized-window assertion=status
+M58.shape KILLED witness=58 assertion=status
+M59.equal-edges KILLED witness=59 assertion=status
+M60.swap-reversed KILLED witness=60 assertion=status
+M61.combine-cumulative-lifetimes KILLED witness=61 assertion=scheduler
+M62.carry-zero-store KILLED witness=62 assertion=counts
+M62.allocate-reuse-gap KILLED witness=62 assertion=coverage
+M63.binary64-totals KILLED witness=63 assertion=scheduler
+M64.binary64-stamps KILLED witness=64 assertion=classes
+M64.boundary-overflow KILLED witness=64 assertion=classes
+M65.exit-from-zero KILLED witness=65 assertion=coverage
+M66.extend-boundary KILLED witness=66 assertion=coverage
+M66.post-boundary-count KILLED witness=post-boundary assertion=counts
+M67.require-duration KILLED witness=67 assertion=counts
+M67.require-envelope-occupation KILLED witness=67 assertion=counts
+M68.drop-interior-snapshot KILLED witness=68 assertion=scheduler
+M68.invent-query-snapshot KILLED witness=68 assertion=scheduler
+M69.uncertainty-before-loss KILLED witness=69 assertion=classes
+M69.discard-secondary-reasons KILLED witness=69 assertion=scheduler
+M69.double-clipped-length KILLED witness=69 assertion=classes
+M70.first67-from-zero KILLED witness=first67-earlier-span assertion=classes
+M70.invent-completion KILLED witness=70 assertion=counts
+M70.invent-unclassified KILLED witness=70 assertion=counts
+M71.thread-hits-as-waits KILLED witness=71 assertion=counts
+M71.fabricate-thread-lifetimes KILLED witness=71 assertion=lifetimes
+M71.post-stop-diagnostic-evidence KILLED witness=71 assertion=qualifications
+M72.label-infers-missing-call KILLED witness=72 assertion=counts
+M72.unsupported-correction KILLED witness=72 assertion=scheduler
+M73.barrier-end-for-support KILLED witness=73 assertion=counts
+M73.barrier-end-for-disposition KILLED witness=73 assertion=counts
+M74.closed-address-edge KILLED witness=74 assertion=qualifications
+M75.skip-conflicted-adjacency KILLED witness=75 assertion=qualifications
+M76.query-local-qualifications KILLED witness=76 assertion=qualifications
+M76.lifetime-failure-poisons-local-split KILLED witness=76 assertion=scheduler
+M77.omit-reason2-end KILLED witness=reason2-conflict assertion=qualifications
+M77.also-at-start KILLED witness=77 assertion=scheduler
+M78.masked-named-completion KILLED witness=78 assertion=counts
+M78.erase-unattributed-completion KILLED witness=78 assertion=counts
+M79.erase-open-word KILLED witness=79 assertion=classes
+M79.open-is-named KILLED witness=79 assertion=classes
+M79.publish-open-split KILLED witness=79 assertion=scheduler
+M79.complete-open KILLED witness=79 assertion=counts
+M80.publish-CPU-alone KILLED witness=80 assertion=scheduler
+M81.omit-pre67-support KILLED witness=81 assertion=classes
+M81.use-unsequenced-witness KILLED witness=81 assertion=classes
+M82.store-before-barrier KILLED witness=82 assertion=counts
+M82.discard-empty-hook4 KILLED witness=82 assertion=counts
+M83.guess-flag256-word KILLED witness=83 assertion=classes
+M83.open-over-conflict KILLED witness=83 assertion=classes
+M84.open-over-start-unknown KILLED witness=84 assertion=classes
+M84.omit-open-disposition KILLED witness=84 assertion=counts
+M85.independent-lifetime-only KILLED witness=85 assertion=counts
+M85.all-on-one-word KILLED witness=85 assertion=counts
+M85.one-completion-per-word KILLED witness=85 assertion=counts
+M86.zero-support-inside-mask KILLED witness=86 assertion=counts
+M87.require-W-for-raw-conflict KILLED witness=87 assertion=classes
+M88.preceding-span-start KILLED witness=88 assertion=classes
+M89.bounded-over-conflict KILLED witness=89 assertion=classes
+M89.erase-unanimous-word KILLED witness=89 assertion=classes
+M89.sum-overlapping-supports KILLED witness=89 assertion=classes
+M90.start-unknown-over-loss KILLED witness=90 assertion=classes
+M90.loss-is-end-bound KILLED witness=90 assertion=classes
+M91.mutate-stream-runtime KILLED witness=2 assertion=input_unchanged complete_JSON=identical
+M91.mutate-waits-runtime KILLED witness=2 assertion=input_unchanged complete_JSON=identical
+M61.delivery-order NOT_EXPRESSED: The adapter supplies S-resolved lifetime records and W observations. It has no physical delivery positions; its cursor ordinals are canonical within a lifetime. P3 does not assign raw records across lifetime groups. A delivery-order assignment mutant belongs to S; an upstream admission failure would not be an accounting kill. M61.combine-cumulative-lifetimes separately tests P3 isolation.
+AM_RETAINED ids=91 alternatives=170 semantic_kills=169 not_expressed=1 survived=0 invalid=0 stored_rebuild_resume_replay_query=PASS elapsed_seconds=335.179 load_start=(2.9443359375, 9.84423828125, 21.08935546875) load_end=(6.99755859375, 8.03466796875, 16.5380859375)
+TIMING elapsed_seconds=340.844 load_start=(2.8525390625, 9.943359375, 21.1904296875) load_end=(6.99755859375, 8.03466796875, 16.5380859375)
+RUN am-guard-clang exit=0 elapsed_seconds=340.992 load_start=(2.8525390625, 9.943359375, 21.1904296875) load_end=(6.99755859375, 8.03466796875, 16.5380859375)
+```
+
+</details>
+
+<details>
+<summary>clang: --contract-waits (tape-read guard) RIG_ARGS — exit 0</summary>
+
+```console
+WAITS expected=95/95 reference=95/95
+MUTANT_CORPUS_UNION frozen-corpus=97
+M01 KILLED witness=01-empty assertion=lifetimes
+M02 KILLED witness=02-epoll assertion=duration_ns
+M03 KILLED witness=03-file assertion=syscall
+M04 KILLED witness=04-zero-call assertion=kind
+M05 KILLED witness=05-unequal-order assertion=id
+M06 KILLED witness=06-equal-without-retry assertion=episode
+M07.1 KILLED witness=07-retry-timeout assertion=id
+M07.2 KILLED witness=07-retry-timeout assertion=end
+M08 KILLED witness=08-retry-latch assertion=kind
+M09 KILLED witness=09-latch-without-retry assertion=notes
+M10 KILLED witness=10-point assertion=duration_ns
+M11 KILLED witness=11-zero-point assertion=kind
+M12 KILLED witness=12-orphan-markers assertion=kind
+M13.1 KILLED witness=13-bounded-next-call assertion=end
+M13.2 KILLED witness=13-bounded-next-call assertion=id
+M14 KILLED witness=14-zero-bound-store assertion=duration_ns
+M15.1 KILLED witness=15-terminated-call assertion=end
+M15.2 KILLED witness=15-terminated-call assertion=syscall
+M16.1 KILLED witness=16-first-stop-epoll assertion=end_upper
+M16.2 KILLED witness=16-first-stop-epoll assertion=exit_stamp
+M16.3 KILLED witness=16-first-stop-epoll assertion=word_status
+M17.1 KILLED witness=17-first-stop-file assertion=duration_ns
+M17.2 KILLED witness=17-first-stop-file assertion=word_status
+M18 KILLED witness=18-bounded-continuation assertion=source_seqs
+M19.1 KILLED witness=19-continuation-wrong-word assertion=source_seqs
+M19.2 KILLED witness=19-continuation-wrong-word assertion=no_kernel_wait
+M20 KILLED witness=20-continuation-wrong-bound assertion=source_seqs
+M21.1 KILLED witness=21-continuation-ownership assertion=source_seqs
+M21.2 KILLED witness=21-continuation-ownership assertion=no_kernel_wait
+M22.1 KILLED witness=22-unknown-epoll assertion=word
+M22.2 KILLED witness=22-unknown-epoll assertion=source_seqs
+M23 KILLED witness=23-unknown-pread assertion=syscall
+M24 KILLED witness=24-unknown-preadv assertion=syscall
+M25 KILLED witness=25-unknown-pwrite assertion=syscall
+M26 KILLED witness=26-unknown-pwritev assertion=syscall
+M27 KILLED witness=27-unknown-uring assertion=syscall
+M28 KILLED witness=28-exit-word-epoll assertion=source_seqs
+M29 KILLED witness=29-exit-word-file assertion=word_status
+M30 KILLED witness=30-exit-nonwait-epoll assertion=kind
+M31 KILLED witness=31-exit-nonio-file assertion=kind
+M32.1 KILLED witness=32-missing-entry-failure assertion=syscall
+M32.2 KILLED witness=32-missing-entry-failure assertion=notes
+M33.1 KILLED witness=33-ambiguous-entry-failure assertion=syscall
+M33.2 KILLED witness=33-ambiguous-entry-failure assertion=source_seqs
+M34.1 KILLED witness=34-intervening-ra-failure assertion=syscall
+M34.2 KILLED witness=34-intervening-ra-failure assertion=source_seqs
+M35 KILLED witness=35-wrong-failure-stamp assertion=source_seqs
+M36 KILLED witness=36-noncall-failures assertion=kind
+M37 KILLED witness=37-unknown-stop assertion=kind
+M38.1 KILLED witness=38-unknown-bound assertion=kind
+M38.2 KILLED witness=38-unknown-bound assertion=syscall
+M39 KILLED witness=39-ownership-unknown assertion=ownership
+M40 KILLED witness=40-word-and-ownership-unknown assertion=ownership
+M41 KILLED witness=41-store-interval assertion=end
+M42 KILLED witness=42-store-word-change assertion=word
+M43 KILLED witness=43-redundant-store assertion=id
+M44 KILLED witness=44-first-nonzero-store assertion=start
+M45 KILLED witness=45-first-zero-store assertion=kind
+M46 KILLED witness=46-on-store assertion=kind
+M47.1 KILLED witness=47-trailing-store-exit assertion=end_upper
+M47.2 KILLED witness=47-trailing-store-exit assertion=end
+M47.3 KILLED witness=47-trailing-store-exit assertion=timing_source
+M48 KILLED witness=48-trailing-store-stop assertion=duration_ns
+M49.1 KILLED witness=49-store-contains-call assertion=ownership
+M49.2 KILLED witness=49-store-contains-call assertion=duration_ns
+M49.3 KILLED witness=49-store-contains-call assertion=source_seqs
+M50.1 KILLED witness=50-missing-zero-before-call assertion=end
+M50.2 KILLED witness=50-missing-zero-before-call assertion=ownership
+M51.1 KILLED witness=51-store-loss-recovery assertion=end
+M51.2 KILLED witness=51-store-loss-recovery assertion=source_seqs
+M51.3 KILLED witness=51-store-loss-recovery assertion=source_seqs
+M52 KILLED witness=52-address-loss assertion=id
+M53 KILLED witness=53-loss-extents-only assertion=kind
+M54.1 KILLED witness=54-test-diagnostics assertion=kind
+M54.2 KILLED witness=54-test-diagnostics assertion=lifetimes
+M55 KILLED witness=55-unmatched-exits assertion=kind
+M56.1 KILLED witness=56-run-facts assertion=end
+M56.2 KILLED witness=56-run-facts assertion=schema
+M57 KILLED witness=57-optional-facts-absent assertion=end
+M58 KILLED witness=58-pid-reuse assertion=lifetimes
+M59.2 KILLED witness=59-equal-stamp-order assertion=id
+M60 KILLED witness=60-thread-counters assertion=lifetimes
+M62 KILLED witness=62-unfinished assertion=status
+M63 KILLED witness=63-close-failed assertion=status
+M64 KILLED witness=64-refusal assertion=status
+M65 KILLED witness=65-program-skip assertion=status
+M66 KILLED witness=66-invalid-priority assertion=reason
+M67.1 KILLED witness=67-overlapping-calls assertion=ownership
+M67.2 KILLED witness=67-overlapping-calls assertion=duration_ns
+M68 KILLED witness=68-call-in-loss assertion=notes
+M69 KILLED witness=69-orphan-entry-failure assertion=kind
+M70.1 KILLED witness=70-retry-open-stop assertion=id
+M70.2 KILLED witness=70-retry-open-stop assertion=episode
+M71.1 KILLED witness=71-zero-loss-same-word assertion=id
+M71.2 KILLED witness=71-zero-loss-same-word assertion=source_seqs
+M72 KILLED witness=72-retry-word-change assertion=episode
+M73 KILLED witness=73-exit-word-ownership assertion=ownership
+M75.1 KILLED witness=75-stop-before-store assertion=ownership
+M75.2 KILLED witness=75-stop-before-store assertion=end
+M76.1 KILLED witness=76-retry-latch-at-lifetime-start assertion=no_kernel_wait
+M76.2 KILLED witness=76-retry-latch-at-lifetime-start assertion=source_seqs
+M76.3 KILLED witness=76-retry-latch-at-lifetime-start assertion=start
+M77.1 KILLED witness=77-unknown-word-call-retry-latch assertion=kind
+M77.2 KILLED witness=77-unknown-word-call-retry-latch assertion=word
+M78 KILLED witness=78-nonjoining-call-then-latch assertion=kind
+M79.1 KILLED witness=79-triple-inside-armed-episode assertion=episode
+M79.2 KILLED witness=79-triple-inside-armed-episode assertion=source_seqs
+M80 KILLED witness=80-on-store-inside-address-loss assertion=kind
+M81 KILLED witness=81-call-bound-touches-store-start assertion=ownership
+M82 KILLED witness=82-pid-reuse-store-state assertion=start
+M83 KILLED witness=83-retry-latch-read-failure-next-call assertion=episode
+M84 KILLED witness=84-retry-entry-failure-exit-word-next-call assertion=episode
+M85 KILLED witness=85-retry-zero-store-next-call assertion=episode
+M86.1 KILLED witness=86-retry-latch-unequal assertion=source_seqs
+M86.2 KILLED witness=86-retry-latch-unequal assertion=word
+M87 KILLED witness=87-retry-latch-zero assertion=source_seqs
+M88.1 KILLED witness=88-loss-start-store assertion=source_seqs
+M88.2 KILLED witness=barrier-tie assertion=source_seqs
+M89.1 KILLED witness=89-first-store-read-anchors assertion=start
+M89.2 KILLED witness=89-first-store-read-anchors assertion=start
+M89.3 KILLED witness=exit-stamp assertion=start
+M89.4 KILLED witness=89-first-store-read-anchors assertion=source_seqs
+M90.1 KILLED witness=90-first-store-barriers assertion=start
+M90.2 KILLED witness=90-first-store-barriers assertion=start
+M90.4 KILLED witness=90-first-store-barriers assertion=start
+M90.3 KILLED witness=90-first-store-barriers assertion=start
+M91 KILLED witness=91-first-store-later-same-word assertion=start
+M92.1 KILLED witness=92-call-family-evidence assertion=call_family
+M92.2 KILLED witness=92-call-family-evidence assertion=call_family
+M92.3 KILLED witness=92-call-family-evidence assertion=syscall
+M93.1 KILLED witness=93-on-store-zero-in-address-loss assertion=start
+M93.2 KILLED witness=93-on-store-zero-in-address-loss assertion=start
+M94.1 KILLED witness=94-repeated-retry assertion=source_seqs
+M94.2 KILLED witness=94-repeated-retry assertion=episode
+M95.1 KILLED witness=95-failure-two-outcomes assertion=source_seqs
+M95.2 KILLED witness=95-failure-two-outcomes assertion=source_seqs
+M96.1 KILLED witness=54-test-diagnostics assertion=identity complete_object=unchanged
+M96.2 KILLED witness=56-run-facts assertion=nonmutation complete_object=unchanged
+M59.1 NOT_EXPRESSIBLE reason=Physical delivery order is erased by A1 before this cursor; canonical test ordinals cannot recover it.
+M61 NOT_EXPRESSIBLE reason=Scenario id/description is absent from both the wire and the C evaluator interface; 02 and 61 are byte-identical.
+M74 NOT_EXPRESSIBLE reason=Missing writer count has no wire representation; the reviewed logical adapter rejects it before C.
+MUTANTS ids=96 variants=141 killed=138 survived=0 invalid=0 not_expressible=3
+WM_RETAINED ids=96 variants=141 stored_rebuild_resume_project=PASS upstream_composition=separate elapsed_seconds=466.816 load_start=(6.029296875, 6.751953125, 9.0087890625) load_end=(50.701171875, 42.40771484375, 26.20361328125)
+TIMING elapsed_seconds=474.400 load_start=(5.77099609375, 6.71435546875, 9.00927734375) load_end=(47.60205078125, 41.90283203125, 26.1201171875)
+RUN wm-guard-clang exit=0 elapsed_seconds=474.586 load_start=(5.77099609375, 6.71435546875, 9.00927734375) load_end=(47.60205078125, 41.90283203125, 26.1201171875)
+```
+
+</details>
+
+<details>
+<summary>gcc-16: --contract-waits (tape-read guard) RIG_ARGS — exit 0</summary>
+
+```console
+WAITS expected=95/95 reference=95/95
+MUTANT_CORPUS_UNION frozen-corpus=97
+M01 KILLED witness=01-empty assertion=lifetimes
+M02 KILLED witness=02-epoll assertion=duration_ns
+M03 KILLED witness=03-file assertion=syscall
+M04 KILLED witness=04-zero-call assertion=kind
+M05 KILLED witness=05-unequal-order assertion=id
+M06 KILLED witness=06-equal-without-retry assertion=episode
+M07.1 KILLED witness=07-retry-timeout assertion=id
+M07.2 KILLED witness=07-retry-timeout assertion=end
+M08 KILLED witness=08-retry-latch assertion=kind
+M09 KILLED witness=09-latch-without-retry assertion=notes
+M10 KILLED witness=10-point assertion=duration_ns
+M11 KILLED witness=11-zero-point assertion=kind
+M12 KILLED witness=12-orphan-markers assertion=kind
+M13.1 KILLED witness=13-bounded-next-call assertion=end
+M13.2 KILLED witness=13-bounded-next-call assertion=id
+M14 KILLED witness=14-zero-bound-store assertion=duration_ns
+M15.1 KILLED witness=15-terminated-call assertion=end
+M15.2 KILLED witness=15-terminated-call assertion=syscall
+M16.1 KILLED witness=16-first-stop-epoll assertion=end_upper
+M16.2 KILLED witness=16-first-stop-epoll assertion=exit_stamp
+M16.3 KILLED witness=16-first-stop-epoll assertion=word_status
+M17.1 KILLED witness=17-first-stop-file assertion=duration_ns
+M17.2 KILLED witness=17-first-stop-file assertion=word_status
+M18 KILLED witness=18-bounded-continuation assertion=source_seqs
+M19.1 KILLED witness=19-continuation-wrong-word assertion=source_seqs
+M19.2 KILLED witness=19-continuation-wrong-word assertion=no_kernel_wait
+M20 KILLED witness=20-continuation-wrong-bound assertion=source_seqs
+M21.1 KILLED witness=21-continuation-ownership assertion=source_seqs
+M21.2 KILLED witness=21-continuation-ownership assertion=no_kernel_wait
+M22.1 KILLED witness=22-unknown-epoll assertion=word
+M22.2 KILLED witness=22-unknown-epoll assertion=source_seqs
+M23 KILLED witness=23-unknown-pread assertion=syscall
+M24 KILLED witness=24-unknown-preadv assertion=syscall
+M25 KILLED witness=25-unknown-pwrite assertion=syscall
+M26 KILLED witness=26-unknown-pwritev assertion=syscall
+M27 KILLED witness=27-unknown-uring assertion=syscall
+M28 KILLED witness=28-exit-word-epoll assertion=source_seqs
+M29 KILLED witness=29-exit-word-file assertion=word_status
+M30 KILLED witness=30-exit-nonwait-epoll assertion=kind
+M31 KILLED witness=31-exit-nonio-file assertion=kind
+M32.1 KILLED witness=32-missing-entry-failure assertion=syscall
+M32.2 KILLED witness=32-missing-entry-failure assertion=notes
+M33.1 KILLED witness=33-ambiguous-entry-failure assertion=syscall
+M33.2 KILLED witness=33-ambiguous-entry-failure assertion=source_seqs
+M34.1 KILLED witness=34-intervening-ra-failure assertion=syscall
+M34.2 KILLED witness=34-intervening-ra-failure assertion=source_seqs
+M35 KILLED witness=35-wrong-failure-stamp assertion=source_seqs
+M36 KILLED witness=36-noncall-failures assertion=kind
+M37 KILLED witness=37-unknown-stop assertion=kind
+M38.1 KILLED witness=38-unknown-bound assertion=kind
+M38.2 KILLED witness=38-unknown-bound assertion=syscall
+M39 KILLED witness=39-ownership-unknown assertion=ownership
+M40 KILLED witness=40-word-and-ownership-unknown assertion=ownership
+M41 KILLED witness=41-store-interval assertion=end
+M42 KILLED witness=42-store-word-change assertion=word
+M43 KILLED witness=43-redundant-store assertion=id
+M44 KILLED witness=44-first-nonzero-store assertion=start
+M45 KILLED witness=45-first-zero-store assertion=kind
+M46 KILLED witness=46-on-store assertion=kind
+M47.1 KILLED witness=47-trailing-store-exit assertion=end_upper
+M47.2 KILLED witness=47-trailing-store-exit assertion=end
+M47.3 KILLED witness=47-trailing-store-exit assertion=timing_source
+M48 KILLED witness=48-trailing-store-stop assertion=duration_ns
+M49.1 KILLED witness=49-store-contains-call assertion=ownership
+M49.2 KILLED witness=49-store-contains-call assertion=duration_ns
+M49.3 KILLED witness=49-store-contains-call assertion=source_seqs
+M50.1 KILLED witness=50-missing-zero-before-call assertion=end
+M50.2 KILLED witness=50-missing-zero-before-call assertion=ownership
+M51.1 KILLED witness=51-store-loss-recovery assertion=end
+M51.2 KILLED witness=51-store-loss-recovery assertion=source_seqs
+M51.3 KILLED witness=51-store-loss-recovery assertion=source_seqs
+M52 KILLED witness=52-address-loss assertion=id
+M53 KILLED witness=53-loss-extents-only assertion=kind
+M54.1 KILLED witness=54-test-diagnostics assertion=kind
+M54.2 KILLED witness=54-test-diagnostics assertion=lifetimes
+M55 KILLED witness=55-unmatched-exits assertion=kind
+M56.1 KILLED witness=56-run-facts assertion=end
+M56.2 KILLED witness=56-run-facts assertion=schema
+M57 KILLED witness=57-optional-facts-absent assertion=end
+M58 KILLED witness=58-pid-reuse assertion=lifetimes
+M59.2 KILLED witness=59-equal-stamp-order assertion=id
+M60 KILLED witness=60-thread-counters assertion=lifetimes
+M62 KILLED witness=62-unfinished assertion=status
+M63 KILLED witness=63-close-failed assertion=status
+M64 KILLED witness=64-refusal assertion=status
+M65 KILLED witness=65-program-skip assertion=status
+M66 KILLED witness=66-invalid-priority assertion=reason
+M67.1 KILLED witness=67-overlapping-calls assertion=ownership
+M67.2 KILLED witness=67-overlapping-calls assertion=duration_ns
+M68 KILLED witness=68-call-in-loss assertion=notes
+M69 KILLED witness=69-orphan-entry-failure assertion=kind
+M70.1 KILLED witness=70-retry-open-stop assertion=id
+M70.2 KILLED witness=70-retry-open-stop assertion=episode
+M71.1 KILLED witness=71-zero-loss-same-word assertion=id
+M71.2 KILLED witness=71-zero-loss-same-word assertion=source_seqs
+M72 KILLED witness=72-retry-word-change assertion=episode
+M73 KILLED witness=73-exit-word-ownership assertion=ownership
+M75.1 KILLED witness=75-stop-before-store assertion=ownership
+M75.2 KILLED witness=75-stop-before-store assertion=end
+M76.1 KILLED witness=76-retry-latch-at-lifetime-start assertion=no_kernel_wait
+M76.2 KILLED witness=76-retry-latch-at-lifetime-start assertion=source_seqs
+M76.3 KILLED witness=76-retry-latch-at-lifetime-start assertion=start
+M77.1 KILLED witness=77-unknown-word-call-retry-latch assertion=kind
+M77.2 KILLED witness=77-unknown-word-call-retry-latch assertion=word
+M78 KILLED witness=78-nonjoining-call-then-latch assertion=kind
+M79.1 KILLED witness=79-triple-inside-armed-episode assertion=episode
+M79.2 KILLED witness=79-triple-inside-armed-episode assertion=source_seqs
+M80 KILLED witness=80-on-store-inside-address-loss assertion=kind
+M81 KILLED witness=81-call-bound-touches-store-start assertion=ownership
+M82 KILLED witness=82-pid-reuse-store-state assertion=start
+M83 KILLED witness=83-retry-latch-read-failure-next-call assertion=episode
+M84 KILLED witness=84-retry-entry-failure-exit-word-next-call assertion=episode
+M85 KILLED witness=85-retry-zero-store-next-call assertion=episode
+M86.1 KILLED witness=86-retry-latch-unequal assertion=source_seqs
+M86.2 KILLED witness=86-retry-latch-unequal assertion=word
+M87 KILLED witness=87-retry-latch-zero assertion=source_seqs
+M88.1 KILLED witness=88-loss-start-store assertion=source_seqs
+M88.2 KILLED witness=barrier-tie assertion=source_seqs
+M89.1 KILLED witness=89-first-store-read-anchors assertion=start
+M89.2 KILLED witness=89-first-store-read-anchors assertion=start
+M89.3 KILLED witness=exit-stamp assertion=start
+M89.4 KILLED witness=89-first-store-read-anchors assertion=source_seqs
+M90.1 KILLED witness=90-first-store-barriers assertion=start
+M90.2 KILLED witness=90-first-store-barriers assertion=start
+M90.4 KILLED witness=90-first-store-barriers assertion=start
+M90.3 KILLED witness=90-first-store-barriers assertion=start
+M91 KILLED witness=91-first-store-later-same-word assertion=start
+M92.1 KILLED witness=92-call-family-evidence assertion=call_family
+M92.2 KILLED witness=92-call-family-evidence assertion=call_family
+M92.3 KILLED witness=92-call-family-evidence assertion=syscall
+M93.1 KILLED witness=93-on-store-zero-in-address-loss assertion=start
+M93.2 KILLED witness=93-on-store-zero-in-address-loss assertion=start
+M94.1 KILLED witness=94-repeated-retry assertion=source_seqs
+M94.2 KILLED witness=94-repeated-retry assertion=episode
+M95.1 KILLED witness=95-failure-two-outcomes assertion=source_seqs
+M95.2 KILLED witness=95-failure-two-outcomes assertion=source_seqs
+M96.1 KILLED witness=54-test-diagnostics assertion=identity complete_object=unchanged
+M96.2 KILLED witness=56-run-facts assertion=nonmutation complete_object=unchanged
+M59.1 NOT_EXPRESSIBLE reason=Physical delivery order is erased by A1 before this cursor; canonical test ordinals cannot recover it.
+M61 NOT_EXPRESSIBLE reason=Scenario id/description is absent from both the wire and the C evaluator interface; 02 and 61 are byte-identical.
+M74 NOT_EXPRESSIBLE reason=Missing writer count has no wire representation; the reviewed logical adapter rejects it before C.
+MUTANTS ids=96 variants=141 killed=138 survived=0 invalid=0 not_expressible=3
+WM_RETAINED ids=96 variants=141 stored_rebuild_resume_project=PASS upstream_composition=separate elapsed_seconds=1165.405 load_start=(18.04150390625, 33.4248046875, 24.4267578125) load_end=(34.87353515625, 33.85986328125, 34.56396484375)
+TIMING elapsed_seconds=1198.714 load_start=(22.99609375, 35.86474609375, 24.9345703125) load_end=(34.87353515625, 33.85986328125, 34.56396484375)
+RUN wm-guard-gcc exit=0 elapsed_seconds=1199.030 load_start=(22.99609375, 35.86474609375, 24.9345703125) load_end=(34.87353515625, 33.85986328125, 34.56396484375)
+```
+
+</details>
+
+<details>
+<summary>clang: --old-new-control (typed decision and clean baseline) RIG_ARGS — exit 0</summary>
+
+```console
+CONTROL-OLD-NEW-query-index KILLED assertion=OLD_NEW_JSON_INDEX original_API_execution=0,0 reached=true complete_byte_comparison=different baseline=equal cleanup=true elapsed_seconds=0.422 load_start=(5.7001953125, 8.71142578125, 10.880859375) load_end=(5.7001953125, 8.71142578125, 10.880859375)
+TIMING elapsed_seconds=21.886 load_start=(6.3583984375, 9.0888671875, 11.07470703125) load_end=(5.7001953125, 8.71142578125, 10.880859375)
+RUN old-new-typed-control-fixed-clang exit=0 elapsed_seconds=22.049 load_start=(6.3583984375, 9.0888671875, 11.07470703125) load_end=(5.7001953125, 8.71142578125, 10.880859375)
+```
+
+</details>
+
+<details>
+<summary>gcc-16: --old-new-control (typed decision and clean baseline) RIG_ARGS — exit 0</summary>
+
+```console
+CONTROL-OLD-NEW-query-index KILLED assertion=OLD_NEW_JSON_INDEX original_API_execution=0,0 reached=true complete_byte_comparison=different baseline=equal cleanup=true elapsed_seconds=0.275 load_start=(5.99169921875, 7.236328125, 9.8203125) load_end=(5.99169921875, 7.236328125, 9.8203125)
+TIMING elapsed_seconds=73.671 load_start=(4.82080078125, 7.4619140625, 10.1337890625) load_end=(5.99169921875, 7.236328125, 9.8203125)
+RUN old-new-typed-control-fixed-gcc exit=0 elapsed_seconds=73.854 load_start=(4.82080078125, 7.4619140625, 10.1337890625) load_end=(5.99169921875, 7.236328125, 9.8203125)
+```
+
+</details>
+
+<details>
+<summary>clang: --b-cost (tape-read guard) RIG_ARGS — exit 0</summary>
+
+```console
+B_COST_SAMPLE shape=calls N=100000 build=1 complete_N=100000 physical_calls=25860 descriptor_bound=110512 logical_seeks=118669 work=82641746 work_bound=1473604976 R=0_stricter
+B_COST_SAMPLE shape=calls N=100000 build=2 complete_N=100001 physical_calls=25860 descriptor_bound=110513 logical_seeks=118672 work=82642779 work_bound=1473619712 R=0_stricter
+B_COST_SHAPE shape=calls N=100000 builds=2 elapsed_seconds=11.017 load_start=(14.791015625, 12.65478515625, 13.41748046875) load_end=(14.55712890625, 12.6806640625, 13.41748046875)
+B_COST_SAMPLE shape=calls N=1000000 build=1 complete_N=1000000 physical_calls=255647 descriptor_bound=1100512 logical_seeks=1181369 work=894619362 work_bound=17040005744 R=0_stricter
+B_COST_SAMPLE shape=calls N=1000000 build=2 complete_N=1000001 physical_calls=255646 descriptor_bound=1100513 logical_seeks=1181370 work=894617672 work_bound=17040022784 R=0_stricter
+B_COST_SHAPE shape=calls N=1000000 builds=2 elapsed_seconds=111.419 load_start=(14.55712890625, 12.6806640625, 13.41748046875) load_end=(11.7197265625, 12.2724609375, 13.16064453125)
+B_COST_SAMPLE shape=touching N=100000 build=1 complete_N=100000 physical_calls=18949 descriptor_bound=80513 logical_seeks=113427 work=64639037 work_bound=1468805024 R=0_stricter
+B_COST_SAMPLE shape=touching N=100000 build=2 complete_N=100001 physical_calls=18949 descriptor_bound=80514 logical_seeks=113430 work=64641581 work_bound=1468819760 R=0_stricter
+B_COST_SHAPE shape=touching N=100000 builds=2 elapsed_seconds=7.687 load_start=(11.7197265625, 12.2724609375, 13.16064453125) load_end=(11.90185546875, 12.30078125, 13.16552734375)
+B_COST_SAMPLE shape=touching N=1000000 build=1 complete_N=1000000 physical_calls=186783 descriptor_bound=800513 logical_seeks=1129104 work=702080806 work_bound=16992005792 R=0_stricter
+B_COST_SAMPLE shape=touching N=1000000 build=2 complete_N=1000001 physical_calls=186781 descriptor_bound=800514 logical_seeks=1129110 work=702074943 work_bound=16992022832 R=0_stricter
+B_COST_SHAPE shape=touching N=1000000 builds=2 elapsed_seconds=84.530 load_start=(11.90185546875, 12.30078125, 13.16552734375) load_end=(11.546875, 12.17529296875, 13.03759765625)
+B_COST_SAMPLE shape=masks N=100000 build=1 complete_N=100000 physical_calls=20909 descriptor_bound=90512 logical_seeks=65073 work=73198820 work_bound=933604720 R=0_stricter
+B_COST_SAMPLE shape=masks N=100000 build=2 complete_N=100001 physical_calls=20909 descriptor_bound=90513 logical_seeks=65076 work=73200828 work_bound=933618688 R=0_stricter
+B_COST_SHAPE shape=masks N=100000 builds=2 elapsed_seconds=7.735 load_start=(11.546875, 12.17529296875, 13.03759765625) load_end=(11.2626953125, 12.10595703125, 13.0078125)
+B_COST_SAMPLE shape=masks N=1000000 build=1 complete_N=1000000 physical_calls=206285 descriptor_bound=900512 logical_seeks=645527 work=803745331 work_bound=10872005488 R=0_stricter
+B_COST_SAMPLE shape=masks N=1000000 build=2 complete_N=1000001 physical_calls=206285 descriptor_bound=900513 logical_seeks=645532 work=803760745 work_bound=10872021760 R=0_stricter
+B_COST_SHAPE shape=masks N=1000000 builds=2 elapsed_seconds=90.077 load_start=(11.2626953125, 12.10595703125, 13.0078125) load_end=(10.94970703125, 11.79296875, 12.7900390625)
+B_COST_SAMPLE shape=failures N=100000 build=1 complete_N=100000 physical_calls=13520 descriptor_bound=65512 logical_seeks=59603 work=47279826 work_bound=1159204672 R=0_stricter
+B_COST_SAMPLE shape=failures N=100000 build=2 complete_N=100001 physical_calls=13520 descriptor_bound=65513 logical_seeks=59610 work=47282809 work_bound=1159213984 R=0_stricter
+B_COST_SHAPE shape=failures N=100000 builds=2 elapsed_seconds=5.234 load_start=(10.94970703125, 11.79296875, 12.7900390625) load_end=(11.03369140625, 11.79638671875, 12.78515625)
+B_COST_SAMPLE shape=failures N=1000000 build=1 complete_N=1000000 physical_calls=132566 descriptor_bound=650512 logical_seeks=591003 work=514968738 work_bound=14152005696 R=0_stricter
+B_COST_SAMPLE shape=failures N=1000000 build=2 complete_N=1000001 physical_calls=132566 descriptor_bound=650513 logical_seeks=591008 work=514974582 work_bound=14152017056 R=0_stricter
+B_COST_SHAPE shape=failures N=1000000 builds=2 elapsed_seconds=51.658 load_start=(11.03369140625, 11.79638671875, 12.78515625) load_end=(10.52392578125, 11.53369140625, 12.6298828125)
+B_COST_SAMPLE shape=closure N=100000 build=1 complete_N=100000 physical_calls=776 descriptor_bound=20513 logical_seeks=40 work=9884192 work_bound=921609440 R=0_stricter
+B_COST_SAMPLE shape=closure N=100000 build=2 complete_N=100001 physical_calls=1012 descriptor_bound=20513 logical_seeks=285 work=10285466 work_bound=921618704 R=0_stricter
+B_COST_SHAPE shape=closure N=100000 builds=2 elapsed_seconds=0.605 load_start=(10.52392578125, 11.53369140625, 12.6298828125) load_end=(10.52392578125, 11.53369140625, 12.6298828125)
+B_COST_SAMPLE shape=closure N=1000000 build=1 complete_N=1000000 physical_calls=7040 descriptor_bound=200513 logical_seeks=40 work=108662284 work_bound=10752010976 R=0_stricter
+B_COST_SAMPLE shape=closure N=1000000 build=2 complete_N=1000001 physical_calls=9261 descriptor_bound=200513 logical_seeks=2266 work=112671587 work_bound=10752021776 R=0_stricter
+B_COST_SHAPE shape=closure N=1000000 builds=2 elapsed_seconds=7.128 load_start=(10.52392578125, 11.53369140625, 12.6298828125) load_end=(10.24169921875, 11.4580078125, 12.5966796875)
+B_COST_SAMPLE shape=catalog N=100000 build=1 complete_N=100000 physical_calls=30806 descriptor_bound=120512 logical_seeks=121053 work=103096211 work_bound=1475204960 R=0_stricter
+B_COST_SHAPE shape=catalog N=100000 builds=1 elapsed_seconds=6.880 load_start=(10.24169921875, 11.4580078125, 12.5966796875) load_end=(10.056640625, 11.376953125, 12.55419921875)
+B_COST_SAMPLE shape=catalog N=1000000 build=1 complete_N=1000000 physical_calls=304976 descriptor_bound=1200512 logical_seeks=1205178 work=1139865371 work_bound=17056005728 R=0_stricter
+B_COST_SHAPE shape=catalog N=1000000 builds=1 elapsed_seconds=68.631 load_start=(10.056640625, 11.376953125, 12.55419921875) load_end=(9.19189453125, 10.81005859375, 12.2431640625)
+B_COST_SAMPLE shape=horizon N=100000 build=1 complete_N=100000 physical_calls=635 descriptor_bound=10512 logical_seeks=86 work=5914680 work_bound=435204496 R=0_stricter
+B_COST_SAMPLE shape=horizon N=100000 build=2 complete_N=100001 physical_calls=635 descriptor_bound=10513 logical_seeks=86 work=5914732 work_bound=435208848 R=0_stricter
+B_COST_SAMPLE shape=horizon N=100000 build=3 complete_N=100001 physical_calls=635 descriptor_bound=10513 logical_seeks=86 work=5914732 work_bound=435208848 R=0_stricter
+B_COST_SHAPE shape=horizon N=100000 builds=3 elapsed_seconds=0.850 load_start=(9.19189453125, 10.81005859375, 12.2431640625) load_end=(9.19189453125, 10.81005859375, 12.2431640625)
+B_COST_SAMPLE shape=horizon N=1000000 build=1 complete_N=1000000 physical_calls=5690 descriptor_bound=100512 logical_seeks=86 work=65706979 work_bound=5120005264 R=0_stricter
+B_COST_SAMPLE shape=horizon N=1000000 build=2 complete_N=1000001 physical_calls=5690 descriptor_bound=100513 logical_seeks=86 work=65707339 work_bound=5120010384 R=0_stricter
+B_COST_SAMPLE shape=horizon N=1000000 build=3 complete_N=1000001 physical_calls=5690 descriptor_bound=100513 logical_seeks=86 work=65707339 work_bound=5120010384 R=0_stricter
+B_COST_SHAPE shape=horizon N=1000000 builds=3 elapsed_seconds=7.371 load_start=(9.19189453125, 10.81005859375, 12.2431640625) load_end=(9.09619140625, 10.76318359375, 12.21826171875)
+B_COST_SAMPLE shape=loss N=100000 build=1 complete_N=100000 physical_calls=12076 descriptor_bound=58012 logical_seeks=33739 work=50153245 work_bound=813204736 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=2 complete_N=100001 physical_calls=12076 descriptor_bound=58013 logical_seeks=33737 work=50153520 work_bound=813209424 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=3 complete_N=100002 physical_calls=12076 descriptor_bound=58014 logical_seeks=33739 work=50154452 work_bound=813214112 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=4 complete_N=100003 physical_calls=12062 descriptor_bound=58014 logical_seeks=33737 work=50155663 work_bound=813218800 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=5 complete_N=100003 physical_calls=12062 descriptor_bound=58014 logical_seeks=33737 work=50155663 work_bound=813218800 R=0_stricter
+B_COST_SHAPE shape=loss N=100000 builds=5 elapsed_seconds=11.556 load_start=(9.09619140625, 10.76318359375, 12.21826171875) load_end=(9.39501953125, 10.77099609375, 12.20361328125)
+B_COST_SAMPLE shape=loss N=1000000 build=1 complete_N=1000000 physical_calls=118337 descriptor_bound=575512 logical_seeks=332511 work=556823881 work_bound=9476005504 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=2 complete_N=1000001 physical_calls=118339 descriptor_bound=575513 logical_seeks=332513 work=556828848 work_bound=9476010960 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=3 complete_N=1000002 physical_calls=118336 descriptor_bound=575514 logical_seeks=332510 work=556825667 work_bound=9476016416 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=4 complete_N=1000003 physical_calls=118336 descriptor_bound=575514 logical_seeks=332516 work=556828204 work_bound=9476021872 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=5 complete_N=1000003 physical_calls=118336 descriptor_bound=575514 logical_seeks=332516 work=556828204 work_bound=9476021872 R=0_stricter
+B_COST_SHAPE shape=loss N=1000000 builds=5 elapsed_seconds=130.117 load_start=(9.39501953125, 10.77099609375, 12.20361328125) load_end=(10.0126953125, 10.54541015625, 11.9033203125)
+B_COST PASS shapes=8 scales=100000,1000000 builds=38 physical_descriptors_and_complete_work=bounded hash=3dfa0cd635749b0a7f9a7fc24bf7559b08fd00d95fa504327dd8d624fea52fb8
+TIMING elapsed_seconds=617.606 load_start=(11.25830078125, 11.900390625, 13.1708984375) load_end=(10.0126953125, 10.54541015625, 11.9033203125)
+RUN b-cost-guard-clang exit=0 elapsed_seconds=618.448 load_start=(11.25830078125, 11.900390625, 13.1708984375) load_end=(10.0126953125, 10.54541015625, 11.9033203125)
+```
+
+</details>
+
+<details>
+<summary>gcc-16: --b-cost (tape-read guard) RIG_ARGS — exit 0</summary>
+
+```console
+B_COST_SAMPLE shape=calls N=100000 build=1 complete_N=100000 physical_calls=25860 descriptor_bound=110512 logical_seeks=118669 work=82641746 work_bound=1473604976 R=0_stricter
+B_COST_SAMPLE shape=calls N=100000 build=2 complete_N=100001 physical_calls=25860 descriptor_bound=110513 logical_seeks=118672 work=82642779 work_bound=1473619712 R=0_stricter
+B_COST_SHAPE shape=calls N=100000 builds=2 elapsed_seconds=5.446 load_start=(6.3583984375, 9.0888671875, 11.07470703125) load_end=(6.16943359375, 9.00390625, 11.033203125)
+B_COST_SAMPLE shape=calls N=1000000 build=1 complete_N=1000000 physical_calls=255647 descriptor_bound=1100512 logical_seeks=1181369 work=894619362 work_bound=17040005744 R=0_stricter
+B_COST_SAMPLE shape=calls N=1000000 build=2 complete_N=1000001 physical_calls=255646 descriptor_bound=1100513 logical_seeks=1181370 work=894617672 work_bound=17040022784 R=0_stricter
+B_COST_SHAPE shape=calls N=1000000 builds=2 elapsed_seconds=59.783 load_start=(6.16943359375, 9.00390625, 11.033203125) load_end=(4.8955078125, 8.13232421875, 10.568359375)
+B_COST_SAMPLE shape=touching N=100000 build=1 complete_N=100000 physical_calls=18949 descriptor_bound=80513 logical_seeks=113427 work=64639037 work_bound=1468805024 R=0_stricter
+B_COST_SAMPLE shape=touching N=100000 build=2 complete_N=100001 physical_calls=18949 descriptor_bound=80514 logical_seeks=113430 work=64641581 work_bound=1468819760 R=0_stricter
+B_COST_SHAPE shape=touching N=100000 builds=2 elapsed_seconds=4.680 load_start=(4.8955078125, 8.13232421875, 10.568359375) load_end=(4.74365234375, 8.046875, 10.52392578125)
+B_COST_SAMPLE shape=touching N=1000000 build=1 complete_N=1000000 physical_calls=186783 descriptor_bound=800513 logical_seeks=1129104 work=702080806 work_bound=16992005792 R=0_stricter
+B_COST_SAMPLE shape=touching N=1000000 build=2 complete_N=1000001 physical_calls=186781 descriptor_bound=800514 logical_seeks=1129110 work=702074943 work_bound=16992022832 R=0_stricter
+B_COST_SHAPE shape=touching N=1000000 builds=2 elapsed_seconds=42.225 load_start=(4.74365234375, 8.046875, 10.52392578125) load_end=(5.0517578125, 7.685546875, 10.27490234375)
+B_COST_SAMPLE shape=masks N=100000 build=1 complete_N=100000 physical_calls=20909 descriptor_bound=90512 logical_seeks=65073 work=73198820 work_bound=933604720 R=0_stricter
+B_COST_SAMPLE shape=masks N=100000 build=2 complete_N=100001 physical_calls=20909 descriptor_bound=90513 logical_seeks=65076 work=73200828 work_bound=933618688 R=0_stricter
+B_COST_SHAPE shape=masks N=100000 builds=2 elapsed_seconds=4.038 load_start=(5.0517578125, 7.685546875, 10.27490234375) load_end=(5.04736328125, 7.640625, 10.24365234375)
+B_COST_SAMPLE shape=masks N=1000000 build=1 complete_N=1000000 physical_calls=206285 descriptor_bound=900512 logical_seeks=645527 work=803745331 work_bound=10872005488 R=0_stricter
+B_COST_SAMPLE shape=masks N=1000000 build=2 complete_N=1000001 physical_calls=206285 descriptor_bound=900513 logical_seeks=645532 work=803760745 work_bound=10872021760 R=0_stricter
+B_COST_SHAPE shape=masks N=1000000 builds=2 elapsed_seconds=51.109 load_start=(5.04736328125, 7.640625, 10.24365234375) load_end=(5.52587890625, 7.35888671875, 9.98779296875)
+B_COST_SAMPLE shape=failures N=100000 build=1 complete_N=100000 physical_calls=13520 descriptor_bound=65512 logical_seeks=59603 work=47279826 work_bound=1159204672 R=0_stricter
+B_COST_SAMPLE shape=failures N=100000 build=2 complete_N=100001 physical_calls=13520 descriptor_bound=65513 logical_seeks=59610 work=47282809 work_bound=1159213984 R=0_stricter
+B_COST_SHAPE shape=failures N=100000 builds=2 elapsed_seconds=3.020 load_start=(5.52587890625, 7.35888671875, 9.98779296875) load_end=(5.4833984375, 7.3193359375, 9.95849609375)
+B_COST_SAMPLE shape=failures N=1000000 build=1 complete_N=1000000 physical_calls=132566 descriptor_bound=650512 logical_seeks=591003 work=514968738 work_bound=14152005696 R=0_stricter
+B_COST_SAMPLE shape=failures N=1000000 build=2 complete_N=1000001 physical_calls=132566 descriptor_bound=650513 logical_seeks=591008 work=514974582 work_bound=14152017056 R=0_stricter
+B_COST_SHAPE shape=failures N=1000000 builds=2 elapsed_seconds=34.645 load_start=(5.4833984375, 7.3193359375, 9.95849609375) load_end=(5.99169921875, 7.236328125, 9.8203125)
+B_COST_SAMPLE shape=closure N=100000 build=1 complete_N=100000 physical_calls=776 descriptor_bound=20513 logical_seeks=40 work=9884192 work_bound=921609440 R=0_stricter
+B_COST_SAMPLE shape=closure N=100000 build=2 complete_N=100001 physical_calls=1012 descriptor_bound=20513 logical_seeks=285 work=10285466 work_bound=921618704 R=0_stricter
+B_COST_SHAPE shape=closure N=100000 builds=2 elapsed_seconds=0.457 load_start=(5.99169921875, 7.236328125, 9.8203125) load_end=(5.99169921875, 7.236328125, 9.8203125)
+B_COST_SAMPLE shape=closure N=1000000 build=1 complete_N=1000000 physical_calls=7040 descriptor_bound=200513 logical_seeks=40 work=108662284 work_bound=10752010976 R=0_stricter
+B_COST_SAMPLE shape=closure N=1000000 build=2 complete_N=1000001 physical_calls=9261 descriptor_bound=200513 logical_seeks=2266 work=112671587 work_bound=10752021776 R=0_stricter
+B_COST_SHAPE shape=closure N=1000000 builds=2 elapsed_seconds=4.024 load_start=(5.99169921875, 7.236328125, 9.8203125) load_end=(5.912109375, 7.19873046875, 9.7919921875)
+B_COST_SAMPLE shape=catalog N=100000 build=1 complete_N=100000 physical_calls=30806 descriptor_bound=120512 logical_seeks=121053 work=103096211 work_bound=1475204960 R=0_stricter
+B_COST_SHAPE shape=catalog N=100000 builds=1 elapsed_seconds=4.093 load_start=(5.912109375, 7.19873046875, 9.7919921875) load_end=(5.8388671875, 7.162109375, 9.763671875)
+B_COST_SAMPLE shape=catalog N=1000000 build=1 complete_N=1000000 physical_calls=304976 descriptor_bound=1200512 logical_seeks=1205178 work=1139865371 work_bound=17056005728 R=0_stricter
+B_COST_SHAPE shape=catalog N=1000000 builds=1 elapsed_seconds=44.620 load_start=(5.8388671875, 7.162109375, 9.763671875) load_end=(6.14892578125, 7.08935546875, 9.6171875)
+B_COST_SAMPLE shape=horizon N=100000 build=1 complete_N=100000 physical_calls=635 descriptor_bound=10512 logical_seeks=86 work=5914680 work_bound=435204496 R=0_stricter
+B_COST_SAMPLE shape=horizon N=100000 build=2 complete_N=100001 physical_calls=635 descriptor_bound=10513 logical_seeks=86 work=5914732 work_bound=435208848 R=0_stricter
+B_COST_SAMPLE shape=horizon N=100000 build=3 complete_N=100001 physical_calls=635 descriptor_bound=10513 logical_seeks=86 work=5914732 work_bound=435208848 R=0_stricter
+B_COST_SHAPE shape=horizon N=100000 builds=3 elapsed_seconds=0.435 load_start=(6.14892578125, 7.08935546875, 9.6171875) load_end=(6.056640625, 7.05419921875, 9.58984375)
+B_COST_SAMPLE shape=horizon N=1000000 build=1 complete_N=1000000 physical_calls=5690 descriptor_bound=100512 logical_seeks=86 work=65706979 work_bound=5120005264 R=0_stricter
+B_COST_SAMPLE shape=horizon N=1000000 build=2 complete_N=1000001 physical_calls=5690 descriptor_bound=100513 logical_seeks=86 work=65707339 work_bound=5120010384 R=0_stricter
+B_COST_SAMPLE shape=horizon N=1000000 build=3 complete_N=1000001 physical_calls=5690 descriptor_bound=100513 logical_seeks=86 work=65707339 work_bound=5120010384 R=0_stricter
+B_COST_SHAPE shape=horizon N=1000000 builds=3 elapsed_seconds=4.087 load_start=(6.056640625, 7.05419921875, 9.58984375) load_end=(6.056640625, 7.05419921875, 9.58984375)
+B_COST_SAMPLE shape=loss N=100000 build=1 complete_N=100000 physical_calls=12076 descriptor_bound=58012 logical_seeks=33739 work=50153245 work_bound=813204736 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=2 complete_N=100001 physical_calls=12076 descriptor_bound=58013 logical_seeks=33737 work=50153520 work_bound=813209424 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=3 complete_N=100002 physical_calls=12076 descriptor_bound=58014 logical_seeks=33739 work=50154452 work_bound=813214112 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=4 complete_N=100003 physical_calls=12062 descriptor_bound=58014 logical_seeks=33737 work=50155663 work_bound=813218800 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=5 complete_N=100003 physical_calls=12062 descriptor_bound=58014 logical_seeks=33737 work=50155663 work_bound=813218800 R=0_stricter
+B_COST_SHAPE shape=loss N=100000 builds=5 elapsed_seconds=6.993 load_start=(6.056640625, 7.05419921875, 9.58984375) load_end=(6.041015625, 7.01904296875, 9.54736328125)
+B_COST_SAMPLE shape=loss N=1000000 build=1 complete_N=1000000 physical_calls=118337 descriptor_bound=575512 logical_seeks=332511 work=556823881 work_bound=9476005504 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=2 complete_N=1000001 physical_calls=118339 descriptor_bound=575513 logical_seeks=332513 work=556828848 work_bound=9476010960 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=3 complete_N=1000002 physical_calls=118336 descriptor_bound=575514 logical_seeks=332510 work=556825667 work_bound=9476016416 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=4 complete_N=1000003 physical_calls=118336 descriptor_bound=575514 logical_seeks=332516 work=556828204 work_bound=9476021872 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=5 complete_N=1000003 physical_calls=118336 descriptor_bound=575514 logical_seeks=332516 work=556828204 work_bound=9476021872 R=0_stricter
+B_COST_SHAPE shape=loss N=1000000 builds=5 elapsed_seconds=80.464 load_start=(6.041015625, 7.01904296875, 9.54736328125) load_end=(6.56298828125, 6.94287109375, 9.28857421875)
+B_COST PASS shapes=8 scales=100000,1000000 builds=38 physical_descriptors_and_complete_work=bounded hash=3dfa0cd635749b0a7f9a7fc24bf7559b08fd00d95fa504327dd8d624fea52fb8
+TIMING elapsed_seconds=369.538 load_start=(7.0419921875, 9.3916015625, 11.22607421875) load_end=(6.56298828125, 6.94287109375, 9.28857421875)
+RUN b-cost-guard-gcc exit=0 elapsed_seconds=369.960 load_start=(7.0419921875, 9.3916015625, 11.22607421875) load_end=(6.56298828125, 6.94287109375, 9.28857421875)
+```
+
+</details>
+
+<details>
+<summary>clang: --self-test RIG_ARGS — exit 0</summary>
+
+```console
+SELF_FRONTIER unrelated_fields_identity_and_refusal=rejected intended_kind=detected PASS
+SELF_FULL_WORK name=replay-one-over rejected=PASS
+SELF_FULL_WORK name=audit-one-over rejected=PASS
+SELF_FULL_WORK name=missing-output-charge rejected=PASS
+SELF_B_DESCRIPTORS per_replacement_one_over=rejected spare_later_budget=ignored PASS
+SELF_B_PHYSICAL_DESCRIPTORS one_over=rejected spare_later_budget=ignored PASS
+SELF_B_WORK one_over=rejected PASS
+SELF_B_COST gate=B_DESCRIPTORS one_over=rejected PASS
+SELF_B_COST gate=B_WORK one_over=rejected PASS
+SELF_B_COST gate=B_COST missing_instrumentation=rejected PASS
+SELF_FOOTPRINT separate_raw_and_observation_identity unchanged_t=0 changed_t=1 PASS
+SELF_SEMANTIC name=survivor classification=1 PASS
+SELF_SEMANTIC name=crash classification=2 PASS
+SELF_SEMANTIC name=unreached classification=2 PASS
+SELF_SEMANTIC name=other-request classification=2 PASS
+SELF_SEMANTIC name=wrong-baseline classification=2 PASS
+SELF_SEMANTIC name=unrelated classification=2 PASS
+SELF_CONTROL name=survivor classification=1 PASS
+SELF_CONTROL name=crash classification=2 PASS
+SELF_CONTROL name=upstream-rejection classification=2 PASS
+SELF_CONTROL name=unreachable classification=2 PASS
+SELF_CONTROL name=another-request-reach classification=2 PASS
+SELF_CONTROL name=unrelated-numerical-difference classification=2 PASS
+SELF_CONTROL name=unrelated-resource-assertion classification=2 PASS
+SELF_COMPARATOR name=bool-int rejected=PASS
+SELF_COMPARATOR name=float-int rejected=PASS
+SELF_COMPARATOR name=missing-field rejected=PASS
+SELF_COMPARATOR name=array-order rejected=PASS
+SELF_OLD_NEW missing_family=rejected PASS
+SELF_OLD_NEW missing_generated_input=rejected PASS
+SELF_TEST PASS scope=production_counter_decisions_typed_comparator_and_migration_inventory
+TIMING elapsed_seconds=0.075 load_start=(9.708984375, 12.828125, 14.33642578125) load_end=(9.708984375, 12.828125, 14.33642578125)
+RUN self-union exit=0 elapsed_seconds=0.396 load_start=(9.708984375, 12.828125, 14.33642578125) load_end=(9.708984375, 12.828125, 14.33642578125)
+```
+
+</details>
+
+<details>
+<summary>clang: --old-new-control RIG_ARGS — exit 0</summary>
+
+```console
+CONTROL-OLD-NEW-query-index KILLED original_API_execution=0,0 reached=true complete_byte_comparison=different elapsed_seconds=0.284 load_start=(13.67626953125, 14.345703125, 14.36572265625) load_end=(13.67626953125, 14.345703125, 14.36572265625)
+TIMING elapsed_seconds=29.665 load_start=(14.8251953125, 14.61083984375, 14.45751953125) load_end=(13.67626953125, 14.345703125, 14.36572265625)
+RUN old-new-control-clang exit=0 elapsed_seconds=30.232 load_start=(14.8251953125, 14.61083984375, 14.45751953125) load_end=(13.67626953125, 14.345703125, 14.36572265625)
+```
+
+</details>
+
+<details>
+<summary>gcc-16: --old-new-control RIG_ARGS — exit 0</summary>
+
+```console
+CONTROL-OLD-NEW-query-index KILLED original_API_execution=0,0 reached=true complete_byte_comparison=different elapsed_seconds=0.331 load_start=(11.69970703125, 12.01708984375, 13.2412109375) load_end=(11.69970703125, 12.01708984375, 13.2412109375)
+TIMING elapsed_seconds=83.903 load_start=(9.57958984375, 12.1533203125, 13.4296875) load_end=(11.69970703125, 12.01708984375, 13.2412109375)
+RUN old-new-control-gcc exit=0 elapsed_seconds=84.247 load_start=(9.57958984375, 12.1533203125, 13.4296875) load_end=(11.69970703125, 12.01708984375, 13.2412109375)
+```
+
+</details>
+
+<details>
+<summary>clang: --io-resources --resource-foundation --limit-diagnostic (tape-read guard) RIG_ARGS — exit 0</summary>
+
+```console
+LIMIT_DIAGNOSTIC PASS limit=9913510 used=9827719 requested=85792 exact_fit=PASS one_under=LIMIT cleanup=0
+RESOURCE_INJECTIONS {"allocations":169,"callbacks":[9,0,0,54,296,1117],"tested":3290}
+RESOURCE_INJECTIONS {"allocations":192,"callbacks":[8,0,0,61,331,1612],"tested":4408}
+RESOURCE_INJECTIONS {"allocations":192,"callbacks":[9,0,0,55,301,1552],"tested":4218}
+RESOURCE_INJECTIONS {"allocations":224,"callbacks":[138,0,0,942,4744,1287],"tested":14670}
+RESOURCE_FOUNDATION witnesses=4 injections=26586 cleanup=PASS scope=rebuild_project_replay_allocations_and_adapter_callbacks
+IO_PHASE phase=0 events=[18,36,30,452,257,402,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=1 events=[0,0,5,30,17,39,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=2 events=[0,0,6,141,0,66,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=3 events=[0,0,7,290,0,119,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=4 events=[0,0,0,0,0,18,18,18] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=5 events=[0,0,0,0,0,0,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=6 events=[0,0,2,1,24,14,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=7 events=[0,0,0,9,0,6,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=8 allocations=20 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=8 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=8 events=[0,0,122,392,178,337,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=9 events=[0,0,0,0,0,0,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=10 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=10 callbacks=556 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=10 events=[0,0,52,282,0,165,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=11 events=[0,0,10,61,0,37,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=12 allocations=25 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=12 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=12 events=[0,0,58,197,121,208,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=13 allocations=4 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=13 callbacks=17 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=13 events=[0,0,31,172,0,123,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=14 allocations=14 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=14 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=14 events=[0,0,41,155,65,148,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=15 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=15 events=[0,0,8,48,0,30,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=16 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=16 callbacks=477 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=16 events=[0,0,19,215,0,124,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=17 allocations=4 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=17 callbacks=26 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=17 events=[0,0,55,301,0,205,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=18 allocations=22 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=18 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=18 events=[0,0,62,220,89,195,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=19 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=19 events=[0,0,6,43,0,28,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=20 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=20 callbacks=414 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=20 events=[0,0,20,149,0,78,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=21 allocations=4 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=21 callbacks=20 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=21 events=[0,0,39,220,0,148,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=22 allocations=20 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=22 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=22 events=[0,0,111,350,177,310,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=23 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=23 events=[0,0,8,45,0,20,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=24 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=24 callbacks=514 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=24 events=[0,0,63,249,0,141,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=25 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=25 callbacks=36 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=25 events=[0,0,95,469,0,288,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=26 allocations=20 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=26 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=26 events=[0,0,123,369,170,338,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=27 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=27 events=[0,0,11,57,0,38,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=28 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=28 callbacks=564 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=28 events=[0,0,58,267,0,165,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=29 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=29 callbacks=31 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=29 events=[0,0,97,408,0,250,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=30 allocations=22 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=30 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=30 events=[0,0,125,392,189,345,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=31 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=31 events=[0,0,16,58,0,34,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=32 allocations=11 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=32 callbacks=757 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=32 events=[0,0,69,312,0,183,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=33 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=33 callbacks=37 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=33 events=[0,0,114,470,0,310,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=34 allocations=69 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=34 callbacks=6 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=34 events=[18,36,21,108,108,136,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=35 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=35 events=[0,0,1,17,0,8,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=36 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=36 callbacks=371 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=36 events=[0,0,12,81,0,36,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=37 allocations=2 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=37 callbacks=9 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=37 events=[0,0,4,51,0,23,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=38 allocations=96 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=38 callbacks=12 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=38 events=[18,36,25,303,203,302,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=39 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=39 events=[0,0,4,43,0,24,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=40 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=40 callbacks=559 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=40 events=[0,0,6,132,0,66,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=41 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=41 callbacks=27 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=41 events=[0,0,8,206,0,90,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=range all_reached_failures=PASS
+IO_RESOURCE injections=43642 kinds=8 cleanup=PASS candidate_publication=none_on_failure
+WIDE_OFFSETS metadata_index_sources=4295032832 ordinal_bits=41 sources=2 used=0 peak=80099
+CANONICAL_WORD_PADDING PASS padded_bytes=3 padding_only=equal real_field_change=rejected native_byte_guard=retained cleanup=0
+TIMING elapsed_seconds=711.037 load_start=(9.95556640625, 13.37841796875, 14.609375) load_end=(9.978515625, 12.2744140625, 13.4794921875)
+RUN io-guard-clang exit=0 elapsed_seconds=711.376 load_start=(9.95556640625, 13.37841796875, 14.609375) load_end=(9.978515625, 12.2744140625, 13.4794921875)
+```
+
+</details>
+
+<details>
+<summary>gcc-16: --io-resources --resource-foundation --limit-diagnostic (tape-read guard) RIG_ARGS — exit 0</summary>
+
+```console
+LIMIT_DIAGNOSTIC PASS limit=9915598 used=9829783 requested=85816 exact_fit=PASS one_under=LIMIT cleanup=0
+RESOURCE_INJECTIONS {"allocations":169,"callbacks":[9,0,0,54,296,1117],"tested":3290}
+RESOURCE_INJECTIONS {"allocations":192,"callbacks":[8,0,0,61,331,1612],"tested":4408}
+RESOURCE_INJECTIONS {"allocations":192,"callbacks":[9,0,0,55,301,1552],"tested":4218}
+RESOURCE_INJECTIONS {"allocations":224,"callbacks":[138,0,0,942,4744,1287],"tested":14670}
+RESOURCE_FOUNDATION witnesses=4 injections=26586 cleanup=PASS scope=rebuild_project_replay_allocations_and_adapter_callbacks
+IO_PHASE phase=0 events=[18,36,30,452,257,402,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=1 events=[0,0,5,30,17,39,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=2 events=[0,0,6,141,0,66,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=3 events=[0,0,7,290,0,119,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=4 events=[0,0,0,0,0,18,18,18] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=5 events=[0,0,0,0,0,0,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=6 events=[0,0,2,1,24,14,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=7 events=[0,0,0,9,0,6,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=8 allocations=20 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=8 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=8 events=[0,0,122,392,178,337,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=9 events=[0,0,0,0,0,0,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=10 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=10 callbacks=556 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=10 events=[0,0,52,282,0,165,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=11 events=[0,0,10,61,0,37,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=12 allocations=25 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=12 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=12 events=[0,0,58,197,121,208,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=13 allocations=4 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=13 callbacks=17 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=13 events=[0,0,31,172,0,123,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=14 allocations=14 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=14 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=14 events=[0,0,41,155,65,148,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=15 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=15 events=[0,0,8,48,0,30,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=16 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=16 callbacks=477 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=16 events=[0,0,19,215,0,124,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=17 allocations=4 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=17 callbacks=26 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=17 events=[0,0,55,301,0,205,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=18 allocations=22 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=18 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=18 events=[0,0,62,220,89,195,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=19 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=19 events=[0,0,6,43,0,28,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=20 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=20 callbacks=414 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=20 events=[0,0,20,149,0,78,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=21 allocations=4 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=21 callbacks=20 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=21 events=[0,0,39,220,0,148,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=22 allocations=20 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=22 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=22 events=[0,0,111,350,177,310,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=23 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=23 events=[0,0,8,45,0,20,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=24 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=24 callbacks=514 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=24 events=[0,0,63,249,0,141,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=25 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=25 callbacks=36 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=25 events=[0,0,95,469,0,288,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=26 allocations=20 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=26 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=26 events=[0,0,123,369,170,338,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=27 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=27 events=[0,0,11,57,0,38,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=28 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=28 callbacks=564 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=28 events=[0,0,58,267,0,165,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=29 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=29 callbacks=31 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=29 events=[0,0,97,408,0,250,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=30 allocations=22 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=30 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=30 events=[0,0,125,392,189,345,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=31 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=31 events=[0,0,16,58,0,34,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=32 allocations=11 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=32 callbacks=757 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=32 events=[0,0,69,312,0,183,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=33 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=33 callbacks=37 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=33 events=[0,0,114,470,0,310,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=34 allocations=69 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=34 callbacks=6 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=34 events=[18,36,21,108,108,136,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=35 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=35 events=[0,0,1,17,0,8,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=36 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=36 callbacks=371 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=36 events=[0,0,12,81,0,36,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=37 allocations=2 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=37 callbacks=9 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=37 events=[0,0,4,51,0,23,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=38 allocations=96 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=38 callbacks=12 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=38 events=[18,36,25,303,203,302,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=39 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=39 events=[0,0,4,43,0,24,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=40 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=40 callbacks=559 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=40 events=[0,0,6,132,0,66,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=41 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=41 callbacks=27 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=41 events=[0,0,8,206,0,90,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=range all_reached_failures=PASS
+IO_RESOURCE injections=43642 kinds=8 cleanup=PASS candidate_publication=none_on_failure
+WIDE_OFFSETS metadata_index_sources=4295032832 ordinal_bits=41 sources=2 used=0 peak=80291
+CANONICAL_WORD_PADDING PASS padded_bytes=3 padding_only=equal real_field_change=rejected native_byte_guard=retained cleanup=0
+TIMING elapsed_seconds=741.844 load_start=(8.94189453125, 11.93310546875, 13.33642578125) load_end=(9.84326171875, 10.4833984375, 11.83544921875)
+RUN io-guard-gcc exit=0 elapsed_seconds=742.185 load_start=(8.94189453125, 11.93310546875, 13.33642578125) load_end=(9.84326171875, 10.4833984375, 11.83544921875)
+```
+
+</details>
+
+<details>
+<summary>clang: --b-cost RIG_ARGS — exit 0</summary>
+
+```console
+B_COST_SAMPLE shape=calls N=100000 build=1 complete_N=100000 physical_calls=25860 descriptor_bound=110512 logical_seeks=118669 work=82641746 work_bound=1473604976 R=0_stricter
+B_COST_SAMPLE shape=calls N=100000 build=2 complete_N=100001 physical_calls=25860 descriptor_bound=110513 logical_seeks=118672 work=82642779 work_bound=1473619712 R=0_stricter
+B_COST_SHAPE shape=calls N=100000 builds=2 elapsed_seconds=8.278 load_start=(6.71923828125, 16.04638671875, 29.65673828125) load_end=(7.06982421875, 15.81396484375, 29.4150390625)
+B_COST_SAMPLE shape=calls N=1000000 build=1 complete_N=1000000 physical_calls=255647 descriptor_bound=1100512 logical_seeks=1181369 work=894619362 work_bound=17040005744 R=0_stricter
+B_COST_SAMPLE shape=calls N=1000000 build=2 complete_N=1000001 physical_calls=255646 descriptor_bound=1100513 logical_seeks=1181370 work=894617672 work_bound=17040022784 R=0_stricter
+B_COST_SHAPE shape=calls N=1000000 builds=2 elapsed_seconds=100.632 load_start=(7.06982421875, 15.81396484375, 29.4150390625) load_end=(21.7568359375, 18.0966796875, 28.76806640625)
+B_COST_SAMPLE shape=touching N=100000 build=1 complete_N=100000 physical_calls=18949 descriptor_bound=80513 logical_seeks=113427 work=64639037 work_bound=1468805024 R=0_stricter
+B_COST_SAMPLE shape=touching N=100000 build=2 complete_N=100001 physical_calls=18949 descriptor_bound=80514 logical_seeks=113430 work=64641581 work_bound=1468819760 R=0_stricter
+B_COST_SHAPE shape=touching N=100000 builds=2 elapsed_seconds=7.392 load_start=(21.7568359375, 18.0966796875, 28.76806640625) load_end=(21.37548828125, 18.078125, 28.69873046875)
+B_COST_SAMPLE shape=touching N=1000000 build=1 complete_N=1000000 physical_calls=186783 descriptor_bound=800513 logical_seeks=1129104 work=702080806 work_bound=16992005792 R=0_stricter
+B_COST_SAMPLE shape=touching N=1000000 build=2 complete_N=1000001 physical_calls=186781 descriptor_bound=800514 logical_seeks=1129110 work=702074943 work_bound=16992022832 R=0_stricter
+B_COST_SHAPE shape=touching N=1000000 builds=2 elapsed_seconds=76.179 load_start=(21.37548828125, 18.078125, 28.69873046875) load_end=(17.90625, 17.6904296875, 27.6513671875)
+B_COST_SAMPLE shape=masks N=100000 build=1 complete_N=100000 physical_calls=20909 descriptor_bound=90512 logical_seeks=65073 work=73198820 work_bound=933604720 R=0_stricter
+B_COST_SAMPLE shape=masks N=100000 build=2 complete_N=100001 physical_calls=20909 descriptor_bound=90513 logical_seeks=65076 work=73200828 work_bound=933618688 R=0_stricter
+B_COST_SHAPE shape=masks N=100000 builds=2 elapsed_seconds=8.501 load_start=(17.90625, 17.6904296875, 27.6513671875) load_end=(20.9697265625, 18.3310546875, 27.7607421875)
+B_COST_SAMPLE shape=masks N=1000000 build=1 complete_N=1000000 physical_calls=206285 descriptor_bound=900512 logical_seeks=645527 work=803745331 work_bound=10872005488 R=0_stricter
+B_COST_SAMPLE shape=masks N=1000000 build=2 complete_N=1000001 physical_calls=206285 descriptor_bound=900513 logical_seeks=645532 work=803760745 work_bound=10872021760 R=0_stricter
+B_COST_SHAPE shape=masks N=1000000 builds=2 elapsed_seconds=114.918 load_start=(20.9697265625, 18.3310546875, 27.7607421875) load_end=(31.23828125, 22.94140625, 28.3857421875)
+B_COST_SAMPLE shape=failures N=100000 build=1 complete_N=100000 physical_calls=13520 descriptor_bound=65512 logical_seeks=59603 work=47279826 work_bound=1159204672 R=0_stricter
+B_COST_SAMPLE shape=failures N=100000 build=2 complete_N=100001 physical_calls=13520 descriptor_bound=65513 logical_seeks=59610 work=47282809 work_bound=1159213984 R=0_stricter
+B_COST_SHAPE shape=failures N=100000 builds=2 elapsed_seconds=8.781 load_start=(31.23828125, 22.94140625, 28.3857421875) load_end=(31.86376953125, 23.35302734375, 28.46826171875)
+B_COST_SAMPLE shape=failures N=1000000 build=1 complete_N=1000000 physical_calls=132566 descriptor_bound=650512 logical_seeks=591003 work=514968738 work_bound=14152005696 R=0_stricter
+B_COST_SAMPLE shape=failures N=1000000 build=2 complete_N=1000001 physical_calls=132566 descriptor_bound=650513 logical_seeks=591008 work=514974582 work_bound=14152017056 R=0_stricter
+B_COST_SHAPE shape=failures N=1000000 builds=2 elapsed_seconds=94.313 load_start=(31.86376953125, 23.35302734375, 28.46826171875) load_end=(30.94921875, 24.97119140625, 28.52880859375)
+B_COST_SAMPLE shape=closure N=100000 build=1 complete_N=100000 physical_calls=776 descriptor_bound=20513 logical_seeks=40 work=9884192 work_bound=921609440 R=0_stricter
+B_COST_SAMPLE shape=closure N=100000 build=2 complete_N=100001 physical_calls=1012 descriptor_bound=20513 logical_seeks=285 work=10285466 work_bound=921618704 R=0_stricter
+B_COST_SHAPE shape=closure N=100000 builds=2 elapsed_seconds=1.511 load_start=(30.94921875, 24.97119140625, 28.52880859375) load_end=(30.94921875, 24.97119140625, 28.52880859375)
+B_COST_SAMPLE shape=closure N=1000000 build=1 complete_N=1000000 physical_calls=7040 descriptor_bound=200513 logical_seeks=40 work=108662284 work_bound=10752010976 R=0_stricter
+B_COST_SAMPLE shape=closure N=1000000 build=2 complete_N=1000001 physical_calls=9261 descriptor_bound=200513 logical_seeks=2266 work=112671587 work_bound=10752021776 R=0_stricter
+B_COST_SHAPE shape=closure N=1000000 builds=2 elapsed_seconds=14.287 load_start=(30.94921875, 24.97119140625, 28.52880859375) load_end=(32.3408203125, 25.53515625, 28.66552734375)
+B_COST_SAMPLE shape=catalog N=100000 build=1 complete_N=100000 physical_calls=30806 descriptor_bound=120512 logical_seeks=121053 work=103096211 work_bound=1475204960 R=0_stricter
+B_COST_SHAPE shape=catalog N=100000 builds=1 elapsed_seconds=11.914 load_start=(32.3408203125, 25.53515625, 28.66552734375) load_end=(32.54736328125, 25.7978515625, 28.7216796875)
+B_COST_SAMPLE shape=catalog N=1000000 build=1 complete_N=1000000 physical_calls=304976 descriptor_bound=1200512 logical_seeks=1205178 work=1139865371 work_bound=17056005728 R=0_stricter
+B_COST_SHAPE shape=catalog N=1000000 builds=1 elapsed_seconds=132.691 load_start=(32.54736328125, 25.7978515625, 28.7216796875) load_end=(28.5244140625, 26.1279296875, 28.380859375)
+B_COST_SAMPLE shape=horizon N=100000 build=1 complete_N=100000 physical_calls=635 descriptor_bound=10512 logical_seeks=86 work=5914680 work_bound=435204496 R=0_stricter
+B_COST_SAMPLE shape=horizon N=100000 build=2 complete_N=100001 physical_calls=635 descriptor_bound=10513 logical_seeks=86 work=5914732 work_bound=435208848 R=0_stricter
+B_COST_SAMPLE shape=horizon N=100000 build=3 complete_N=100001 physical_calls=635 descriptor_bound=10513 logical_seeks=86 work=5914732 work_bound=435208848 R=0_stricter
+B_COST_SHAPE shape=horizon N=100000 builds=3 elapsed_seconds=1.738 load_start=(28.5244140625, 26.1279296875, 28.380859375) load_end=(28.5244140625, 26.1279296875, 28.380859375)
+B_COST_SAMPLE shape=horizon N=1000000 build=1 complete_N=1000000 physical_calls=5690 descriptor_bound=100512 logical_seeks=86 work=65706979 work_bound=5120005264 R=0_stricter
+B_COST_SAMPLE shape=horizon N=1000000 build=2 complete_N=1000001 physical_calls=5690 descriptor_bound=100513 logical_seeks=86 work=65707339 work_bound=5120010384 R=0_stricter
+B_COST_SAMPLE shape=horizon N=1000000 build=3 complete_N=1000001 physical_calls=5690 descriptor_bound=100513 logical_seeks=86 work=65707339 work_bound=5120010384 R=0_stricter
+B_COST_SHAPE shape=horizon N=1000000 builds=3 elapsed_seconds=17.006 load_start=(28.5244140625, 26.1279296875, 28.380859375) load_end=(27.3720703125, 26.0078125, 28.2841796875)
+B_COST_SAMPLE shape=loss N=100000 build=1 complete_N=100000 physical_calls=12076 descriptor_bound=58012 logical_seeks=33739 work=50153245 work_bound=813204736 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=2 complete_N=100001 physical_calls=12076 descriptor_bound=58013 logical_seeks=33737 work=50153520 work_bound=813209424 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=3 complete_N=100002 physical_calls=12076 descriptor_bound=58014 logical_seeks=33739 work=50154452 work_bound=813214112 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=4 complete_N=100003 physical_calls=12062 descriptor_bound=58014 logical_seeks=33737 work=50155663 work_bound=813218800 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=5 complete_N=100003 physical_calls=12062 descriptor_bound=58014 logical_seeks=33737 work=50155663 work_bound=813218800 R=0_stricter
+B_COST_SHAPE shape=loss N=100000 builds=5 elapsed_seconds=23.358 load_start=(27.3720703125, 26.0078125, 28.2841796875) load_end=(31.3759765625, 26.9970703125, 28.5849609375)
+B_COST_SAMPLE shape=loss N=1000000 build=1 complete_N=1000000 physical_calls=118337 descriptor_bound=575512 logical_seeks=332511 work=556823881 work_bound=9476005504 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=2 complete_N=1000001 physical_calls=118339 descriptor_bound=575513 logical_seeks=332513 work=556828848 work_bound=9476010960 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=3 complete_N=1000002 physical_calls=118336 descriptor_bound=575514 logical_seeks=332510 work=556825667 work_bound=9476016416 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=4 complete_N=1000003 physical_calls=118336 descriptor_bound=575514 logical_seeks=332516 work=556828204 work_bound=9476021872 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=5 complete_N=1000003 physical_calls=118336 descriptor_bound=575514 logical_seeks=332516 work=556828204 work_bound=9476021872 R=0_stricter
+B_COST_SHAPE shape=loss N=1000000 builds=5 elapsed_seconds=212.567 load_start=(31.3759765625, 26.9970703125, 28.5849609375) load_end=(28.45947265625, 28.08203125, 28.71826171875)
+B_COST PASS shapes=8 scales=100000,1000000 builds=38 physical_descriptors_and_complete_work=bounded hash=3dfa0cd635749b0a7f9a7fc24bf7559b08fd00d95fa504327dd8d624fea52fb8
+TIMING elapsed_seconds=841.636 load_start=(6.376953125, 16.30322265625, 29.9072265625) load_end=(28.45947265625, 28.08203125, 28.71826171875)
+RUN b-cost-final-clang exit=0 elapsed_seconds=841.726 load_start=(6.376953125, 16.30322265625, 29.9072265625) load_end=(28.45947265625, 28.08203125, 28.71826171875)
+```
+
+</details>
+
+<details>
+<summary>gcc-16: --b-cost RIG_ARGS — exit 0</summary>
+
+```console
+B_COST_SAMPLE shape=calls N=100000 build=1 complete_N=100000 physical_calls=25860 descriptor_bound=110512 logical_seeks=118669 work=82641746 work_bound=1473604976 R=0_stricter
+B_COST_SAMPLE shape=calls N=100000 build=2 complete_N=100001 physical_calls=25860 descriptor_bound=110513 logical_seeks=118672 work=82642779 work_bound=1473619712 R=0_stricter
+B_COST_SHAPE shape=calls N=100000 builds=2 elapsed_seconds=8.893 load_start=(9.60205078125, 18.98828125, 24.73046875) load_end=(9.72998046875, 18.7080078125, 24.56396484375)
+B_COST_SAMPLE shape=calls N=1000000 build=1 complete_N=1000000 physical_calls=255647 descriptor_bound=1100512 logical_seeks=1181369 work=894619362 work_bound=17040005744 R=0_stricter
+B_COST_SAMPLE shape=calls N=1000000 build=2 complete_N=1000001 physical_calls=255646 descriptor_bound=1100513 logical_seeks=1181370 work=894617672 work_bound=17040022784 R=0_stricter
+B_COST_SHAPE shape=calls N=1000000 builds=2 elapsed_seconds=74.532 load_start=(9.72998046875, 18.7080078125, 24.56396484375) load_end=(8.79150390625, 16.46044921875, 23.2177734375)
+B_COST_SAMPLE shape=touching N=100000 build=1 complete_N=100000 physical_calls=18949 descriptor_bound=80513 logical_seeks=113427 work=64639037 work_bound=1468805024 R=0_stricter
+B_COST_SAMPLE shape=touching N=100000 build=2 complete_N=100001 physical_calls=18949 descriptor_bound=80514 logical_seeks=113430 work=64641581 work_bound=1468819760 R=0_stricter
+B_COST_SHAPE shape=touching N=100000 builds=2 elapsed_seconds=5.013 load_start=(8.79150390625, 16.46044921875, 23.2177734375) load_end=(8.72802734375, 16.31982421875, 23.12841796875)
+B_COST_SAMPLE shape=touching N=1000000 build=1 complete_N=1000000 physical_calls=186783 descriptor_bound=800513 logical_seeks=1129104 work=702080806 work_bound=16992005792 R=0_stricter
+B_COST_SAMPLE shape=touching N=1000000 build=2 complete_N=1000001 physical_calls=186781 descriptor_bound=800514 logical_seeks=1129110 work=702074943 work_bound=16992022832 R=0_stricter
+B_COST_SHAPE shape=touching N=1000000 builds=2 elapsed_seconds=52.625 load_start=(8.72802734375, 16.31982421875, 23.12841796875) load_end=(7.09716796875, 14.58203125, 22.0537109375)
+B_COST_SAMPLE shape=masks N=100000 build=1 complete_N=100000 physical_calls=20909 descriptor_bound=90512 logical_seeks=65073 work=73198820 work_bound=933604720 R=0_stricter
+B_COST_SAMPLE shape=masks N=100000 build=2 complete_N=100001 physical_calls=20909 descriptor_bound=90513 logical_seeks=65076 work=73200828 work_bound=933618688 R=0_stricter
+B_COST_SHAPE shape=masks N=100000 builds=2 elapsed_seconds=5.161 load_start=(7.09716796875, 14.58203125, 22.0537109375) load_end=(7.16943359375, 14.47265625, 21.97119140625)
+B_COST_SAMPLE shape=masks N=1000000 build=1 complete_N=1000000 physical_calls=206285 descriptor_bound=900512 logical_seeks=645527 work=803745331 work_bound=10872005488 R=0_stricter
+B_COST_SAMPLE shape=masks N=1000000 build=2 complete_N=1000001 physical_calls=206285 descriptor_bound=900513 logical_seeks=645532 work=803760745 work_bound=10872021760 R=0_stricter
+B_COST_SHAPE shape=masks N=1000000 builds=2 elapsed_seconds=58.119 load_start=(7.16943359375, 14.47265625, 21.97119140625) load_end=(6.34033203125, 13.0380859375, 20.96826171875)
+B_COST_SAMPLE shape=failures N=100000 build=1 complete_N=100000 physical_calls=13520 descriptor_bound=65512 logical_seeks=59603 work=47279826 work_bound=1159204672 R=0_stricter
+B_COST_SAMPLE shape=failures N=100000 build=2 complete_N=100001 physical_calls=13520 descriptor_bound=65513 logical_seeks=59610 work=47282809 work_bound=1159213984 R=0_stricter
+B_COST_SHAPE shape=failures N=100000 builds=2 elapsed_seconds=3.514 load_start=(6.34033203125, 13.0380859375, 20.96826171875) load_end=(6.23291015625, 12.904296875, 20.87451171875)
+B_COST_SAMPLE shape=failures N=1000000 build=1 complete_N=1000000 physical_calls=132566 descriptor_bound=650512 logical_seeks=591003 work=514968738 work_bound=14152005696 R=0_stricter
+B_COST_SAMPLE shape=failures N=1000000 build=2 complete_N=1000001 physical_calls=132566 descriptor_bound=650513 logical_seeks=591008 work=514974582 work_bound=14152017056 R=0_stricter
+B_COST_SHAPE shape=failures N=1000000 builds=2 elapsed_seconds=36.451 load_start=(6.23291015625, 12.904296875, 20.87451171875) load_end=(6.3623046875, 12.20068359375, 20.29638671875)
+B_COST_SAMPLE shape=closure N=100000 build=1 complete_N=100000 physical_calls=776 descriptor_bound=20513 logical_seeks=40 work=9884192 work_bound=921609440 R=0_stricter
+B_COST_SAMPLE shape=closure N=100000 build=2 complete_N=100001 physical_calls=1012 descriptor_bound=20513 logical_seeks=285 work=10285466 work_bound=921618704 R=0_stricter
+B_COST_SHAPE shape=closure N=100000 builds=2 elapsed_seconds=0.463 load_start=(6.3623046875, 12.20068359375, 20.29638671875) load_end=(6.3623046875, 12.20068359375, 20.29638671875)
+B_COST_SAMPLE shape=closure N=1000000 build=1 complete_N=1000000 physical_calls=7040 descriptor_bound=200513 logical_seeks=40 work=108662284 work_bound=10752010976 R=0_stricter
+B_COST_SAMPLE shape=closure N=1000000 build=2 complete_N=1000001 physical_calls=9261 descriptor_bound=200513 logical_seeks=2266 work=112671587 work_bound=10752021776 R=0_stricter
+B_COST_SHAPE shape=closure N=1000000 builds=2 elapsed_seconds=4.415 load_start=(6.3623046875, 12.20068359375, 20.29638671875) load_end=(6.3330078125, 12.09765625, 20.21240234375)
+B_COST_SAMPLE shape=catalog N=100000 build=1 complete_N=100000 physical_calls=30806 descriptor_bound=120512 logical_seeks=121053 work=103096211 work_bound=1475204960 R=0_stricter
+B_COST_SHAPE shape=catalog N=100000 builds=1 elapsed_seconds=4.442 load_start=(6.3330078125, 12.09765625, 20.21240234375) load_end=(6.38623046875, 12.0126953125, 20.134765625)
+B_COST_SAMPLE shape=catalog N=1000000 build=1 complete_N=1000000 physical_calls=304976 descriptor_bound=1200512 logical_seeks=1205178 work=1139865371 work_bound=17056005728 R=0_stricter
+B_COST_SHAPE shape=catalog N=1000000 builds=1 elapsed_seconds=51.041 load_start=(6.38623046875, 12.0126953125, 20.134765625) load_end=(6.6689453125, 11.17236328125, 19.35595703125)
+B_COST_SAMPLE shape=horizon N=100000 build=1 complete_N=100000 physical_calls=635 descriptor_bound=10512 logical_seeks=86 work=5914680 work_bound=435204496 R=0_stricter
+B_COST_SAMPLE shape=horizon N=100000 build=2 complete_N=100001 physical_calls=635 descriptor_bound=10513 logical_seeks=86 work=5914732 work_bound=435208848 R=0_stricter
+B_COST_SAMPLE shape=horizon N=100000 build=3 complete_N=100001 physical_calls=635 descriptor_bound=10513 logical_seeks=86 work=5914732 work_bound=435208848 R=0_stricter
+B_COST_SHAPE shape=horizon N=100000 builds=3 elapsed_seconds=0.533 load_start=(6.6689453125, 11.17236328125, 19.35595703125) load_end=(6.6689453125, 11.17236328125, 19.35595703125)
+B_COST_SAMPLE shape=horizon N=1000000 build=1 complete_N=1000000 physical_calls=5690 descriptor_bound=100512 logical_seeks=86 work=65706979 work_bound=5120005264 R=0_stricter
+B_COST_SAMPLE shape=horizon N=1000000 build=2 complete_N=1000001 physical_calls=5690 descriptor_bound=100513 logical_seeks=86 work=65707339 work_bound=5120010384 R=0_stricter
+B_COST_SAMPLE shape=horizon N=1000000 build=3 complete_N=1000001 physical_calls=5690 descriptor_bound=100513 logical_seeks=86 work=65707339 work_bound=5120010384 R=0_stricter
+B_COST_SHAPE shape=horizon N=1000000 builds=3 elapsed_seconds=5.017 load_start=(6.6689453125, 11.17236328125, 19.35595703125) load_end=(6.85546875, 11.13623046875, 19.294921875)
+B_COST_SAMPLE shape=loss N=100000 build=1 complete_N=100000 physical_calls=12076 descriptor_bound=58012 logical_seeks=33739 work=50153245 work_bound=813204736 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=2 complete_N=100001 physical_calls=12076 descriptor_bound=58013 logical_seeks=33737 work=50153520 work_bound=813209424 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=3 complete_N=100002 physical_calls=12076 descriptor_bound=58014 logical_seeks=33739 work=50154452 work_bound=813214112 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=4 complete_N=100003 physical_calls=12062 descriptor_bound=58014 logical_seeks=33737 work=50155663 work_bound=813218800 R=0_stricter
+B_COST_SAMPLE shape=loss N=100000 build=5 complete_N=100003 physical_calls=12062 descriptor_bound=58014 logical_seeks=33737 work=50155663 work_bound=813218800 R=0_stricter
+B_COST_SHAPE shape=loss N=100000 builds=5 elapsed_seconds=8.253 load_start=(6.85546875, 11.13623046875, 19.294921875) load_end=(6.87060546875, 10.99951171875, 19.15087890625)
+B_COST_SAMPLE shape=loss N=1000000 build=1 complete_N=1000000 physical_calls=118337 descriptor_bound=575512 logical_seeks=332511 work=556823881 work_bound=9476005504 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=2 complete_N=1000001 physical_calls=118339 descriptor_bound=575513 logical_seeks=332513 work=556828848 work_bound=9476010960 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=3 complete_N=1000002 physical_calls=118336 descriptor_bound=575514 logical_seeks=332510 work=556825667 work_bound=9476016416 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=4 complete_N=1000003 physical_calls=118336 descriptor_bound=575514 logical_seeks=332516 work=556828204 work_bound=9476021872 R=0_stricter
+B_COST_SAMPLE shape=loss N=1000000 build=5 complete_N=1000003 physical_calls=118336 descriptor_bound=575514 logical_seeks=332516 work=556828204 work_bound=9476021872 R=0_stricter
+B_COST_SHAPE shape=loss N=1000000 builds=5 elapsed_seconds=89.180 load_start=(6.87060546875, 10.99951171875, 19.15087890625) load_end=(6.30859375, 9.81494140625, 17.87890625)
+B_COST PASS shapes=8 scales=100000,1000000 builds=38 physical_descriptors_and_complete_work=bounded hash=3dfa0cd635749b0a7f9a7fc24bf7559b08fd00d95fa504327dd8d624fea52fb8
+TIMING elapsed_seconds=439.622 load_start=(9.4833984375, 19.97265625, 25.27197265625) load_end=(6.30859375, 9.81494140625, 17.87890625)
+RUN b-cost-final-gcc exit=0 elapsed_seconds=439.764 load_start=(9.4833984375, 19.97265625, 25.27197265625) load_end=(6.30859375, 9.81494140625, 17.87890625)
+```
+
+</details>
+
+<details>
+<summary>clang: --b-catalog-access --catalog-scale --controls RIG_ARGS — exit 0</summary>
+
+```console
+B_CATALOG_ACCESS N=100000 source=previous elapsed_seconds=21.168 load_start=(7.06982421875, 15.81396484375, 29.4150390625) load_end=(10.4716796875, 16.02099609375, 29.17236328125)
+B_CATALOG_ACCESS N=100000 source=sequential elapsed_seconds=8.307 load_start=(10.4716796875, 16.02099609375, 29.17236328125) load_end=(10.75390625, 15.9873046875, 29.0830078125)
+B_CATALOG_BYTES N=100000 initial_and_after_append=equal bytes=208401958 differences=0 hash=14fb80361341d7b51263f0b9f7fcd1c7a530bf305087d0aa6e5c9988419fd72b
+B_CATALOG_ACCESS N=1000000 source=previous elapsed_seconds=363.334 load_start=(10.75390625, 15.9873046875, 29.0830078125) load_end=(31.09765625, 24.6025390625, 28.48779296875)
+B_CATALOG_ACCESS N=1000000 source=sequential elapsed_seconds=153.611 load_start=(31.09765625, 24.6025390625, 28.48779296875) load_end=(28.4228515625, 25.91064453125, 28.37548828125)
+B_CATALOG_BYTES N=1000000 initial_and_after_append=equal bytes=2084001958 differences=0 hash=a389af811abe0dff80baa4d8e7077de79d5d69bb5f0bec6b445889ff782920fc
+CONTROL-B-catalog-row-walk KILLED assertion=B_DESCRIPTORS physical_calls=5933429 bound=120512 elapsed_seconds=83.679 load_start=(27.92138671875, 26.04248046875, 28.33740234375) load_end=(28.9658203125, 27.16845703125, 28.56591796875)
+B_CATALOG_ACCESS PASS complete_W_A_and_sources=byte_identical continuation_after_B=equal
+CATALOG_SAMPLE {"N": 100000, "W_observations": 100001, "before": 107654900, "numerical_hash": "abf2bcb758cc6127f73ad31982564dc1e17cde45fd9a2d9371d40ca6c9f373b1", "peak": 107841564, "queries": [[2000116, 0, 0, 0, 0, 0, 0], [2000115, 0, 0, 0, 0, 0, 0]], "reached": false, "retained": 107832844, "status": "OK", "used": 0, "work": [3188, 41, 0, 1, 1122, 2209, 0]} elapsed_seconds=24.513 load_start=(28.9658203125, 27.16845703125, 28.56591796875) load_end=(30.634765625, 27.77783203125, 28.7490234375)
+CATALOG_SAMPLE {"N": 1000000, "W_observations": 1000001, "before": 826978036, "numerical_hash": "46f3960a7cf194a40ec4223bd92a6037d8a7a6a241781f89c27767674fe4c793", "peak": 827164700, "queries": [[20000116, 0, 0, 0, 0, 0, 0], [20000115, 0, 0, 0, 0, 0, 0]], "reached": false, "retained": 827155980, "status": "OK", "used": 0, "work": [3744, 41, 0, 1, 1609, 2698, 0]} elapsed_seconds=167.495 load_start=(30.634765625, 27.77783203125, 28.7490234375) load_end=(21.85888671875, 26.53759765625, 28.13671875)
+CATALOG_SAMPLE {"N": 100000, "W_observations": 100001, "before": 107654900, "numerical_hash": "abf2bcb758cc6127f73ad31982564dc1e17cde45fd9a2d9371d40ca6c9f373b1", "peak": 107841564, "queries": [[2000116, 0, 0, 0, 0, 0, 0], [2000115, 0, 0, 0, 0, 0, 0]], "reached": true, "retained": 107832844, "status": "OK", "used": 0, "work": [1403001, 41, 0, 1, 1122, 2209, 0]} elapsed_seconds=10.044 load_start=(20.7490234375, 26.2294921875, 28.0185546875) load_end=(18.794921875, 25.62939453125, 27.7841796875)
+CONTROL-catalog-linear-lookup KILLED assertion=APPEND_WORK complete_independent_rows_and_typed_W=equal
+CATALOG_SCALE PASS records=100000,1000000 complete_rows=streamed real_cardinality=charged clean_LIMIT_separate_from_semantic_depth results=OK,OK
+TIMING elapsed_seconds=890.629 load_start=(6.376953125, 16.30322265625, 29.9072265625) load_end=(18.794921875, 25.62939453125, 27.7841796875)
+RUN b-catalog-clang exit=0 elapsed_seconds=890.734 load_start=(6.376953125, 16.30322265625, 29.9072265625) load_end=(18.794921875, 25.62939453125, 27.7841796875)
+```
+
+</details>
+
+<details>
+<summary>gcc-16: --b-catalog-access RIG_ARGS — exit 0</summary>
+
+```console
+B_CATALOG_ACCESS N=100000 source=previous elapsed_seconds=19.196 load_start=(10.4208984375, 10.27685546875, 17.40869140625) load_end=(9.6591796875, 10.11181640625, 17.18359375)
+B_CATALOG_ACCESS N=100000 source=sequential elapsed_seconds=6.511 load_start=(9.6591796875, 10.11181640625, 17.18359375) load_end=(9.52587890625, 10.07666015625, 17.12939453125)
+B_CATALOG_BYTES N=100000 initial_and_after_append=equal bytes=208401958 differences=0 hash=14fb80361341d7b51263f0b9f7fcd1c7a530bf305087d0aa6e5c9988419fd72b
+B_CATALOG_ACCESS N=1000000 source=previous elapsed_seconds=271.678 load_start=(9.52587890625, 10.07666015625, 17.12939453125) load_end=(14.02978515625, 10.744140625, 15.3974609375)
+B_CATALOG_ACCESS N=1000000 source=sequential elapsed_seconds=100.136 load_start=(14.02978515625, 10.744140625, 15.3974609375) load_end=(19.26708984375, 14.74755859375, 16.52392578125)
+B_CATALOG_BYTES N=1000000 initial_and_after_append=equal bytes=2084001958 differences=0 hash=a389af811abe0dff80baa4d8e7077de79d5d69bb5f0bec6b445889ff782920fc
+CONTROL-B-catalog-row-walk KILLED assertion=B_DESCRIPTORS physical_calls=5933429 bound=120512 elapsed_seconds=53.363 load_start=(19.62744140625, 15.5791015625, 16.71728515625) load_end=(17.46826171875, 15.7333984375, 16.70703125)
+B_CATALOG_ACCESS PASS complete_W_A_and_sources=byte_identical continuation_after_B=equal
+TIMING elapsed_seconds=565.491 load_start=(6.193359375, 9.6728515625, 17.73388671875) load_end=(17.46826171875, 15.7333984375, 16.70703125)
+RUN b-catalog-gcc exit=0 elapsed_seconds=566.082 load_start=(6.193359375, 9.6728515625, 17.73388671875) load_end=(17.46826171875, 15.7333984375, 16.70703125)
+```
+
+</details>
+
+<details>
+<summary>clang: --contract-accounting RIG_ARGS — exit 0</summary>
+
+```console
+M01.fields KILLED witness=1 assertion=schema
+M01.no-answer KILLED witness=1 assertion=schema
+M02.right-inclusive KILLED witness=2 assertion=counts
+M02.left-exclusive KILLED witness=2 assertion=counts
+M02.apportion KILLED witness=2 assertion=scheduler
+M03.closing-values KILLED witness=3 assertion=scheduler
+M04.bridge-gap KILLED witness=4 assertion=classes
+M04.omit-outside KILLED witness=4 assertion=classes
+M05.earlier-zero KILLED witness=5 assertion=classes
+M06.invent-start KILLED witness=6 assertion=classes
+M06.drop-subrow-word KILLED witness=6 assertion=classes
+M07.lexical KILLED witness=lexical assertion=classes
+M07.merge-counts KILLED witness=7 assertion=counts
+M08.redundant-completion KILLED witness=8 assertion=counts
+M08.discard-boundary KILLED witness=8 assertion=scheduler
+M09.exit-as-close KILLED witness=9 assertion=counts
+M09.publish-bounded KILLED witness=9 assertion=scheduler
+M10.complete-at-stop KILLED witness=10 assertion=counts
+M11.bound-as-return KILLED witness=11 assertion=counts
+M11.named-bound KILLED witness=11 assertion=classes
+M12.double-disposition KILLED witness=12 assertion=counts
+M13.require-predecessor KILLED witness=13 assertion=coverage
+M13.erase-known-word KILLED witness=13 assertion=classes
+M14.named-file-endpoints KILLED witness=14 assertion=classes
+M15.ignore-ownership-occupation KILLED witness=15 assertion=classes
+M15.ignore-ownership-count KILLED witness=15 assertion=counts
+M16.word-zero KILLED witness=16 assertion=classes
+M16.outside KILLED witness=16 assertion=classes
+M17.exclude-uncertainty KILLED witness=17 assertion=classes
+M17.drop-unclassified-count KILLED witness=17 assertion=counts
+M18.unknown-exit-word KILLED witness=18 assertion=classes
+M18.entry-stamp KILLED witness=exit-stamp assertion=counts
+M19.raw62-count KILLED witness=19 assertion=counts
+M19.ignore-endpoints KILLED witness=19 assertion=scheduler
+M20.raw63-named KILLED witness=20 assertion=classes
+M21.point-duration KILLED witness=21 assertion=classes
+M21.point-at-exit KILLED witness=21 assertion=counts
+M21.omit-row-point KILLED witness=21 assertion=counts
+M22.every-raw32 KILLED witness=22 assertion=counts
+M23.per-episode KILLED witness=23 assertion=counts
+M24.attached-latch-point KILLED witness=24 assertion=counts
+M24.substitute-latch-word KILLED witness=24 assertion=classes
+M25.drop-orphan-point KILLED witness=25 assertion=counts
+M26.complete-bound KILLED witness=26 assertion=counts
+M26.consumed-marker KILLED witness=26 assertion=counts
+M27.sum-supports KILLED witness=27 assertion=classes
+M27.choose-conflicting-word KILLED witness=27 assertion=classes
+M28.store-priority KILLED witness=28 assertion=classes
+M28.call-priority KILLED witness=28 assertion=classes
+M28.restore-remainders KILLED witness=28 assertion=classes
+M29.exclude-raw-remainder KILLED witness=29 assertion=classes
+M30.counter-snapshots KILLED witness=30 assertion=scheduler
+M30.loss-overlay KILLED witness=30 assertion=classes
+M31.also-at-start KILLED witness=31 assertion=scheduler
+M32.reason3-snapshot KILLED witness=reason3-end assertion=scheduler
+M33.sum-mask-lengths KILLED witness=33 assertion=classes
+M34.restore-before-loss KILLED witness=34 assertion=classes
+M35.keep-named KILLED witness=35 assertion=counts
+M35.erase-completion KILLED witness=35 assertion=counts
+M35.query-clipped-mask KILLED witness=35 assertion=counts
+M36.reconstruct-in-loss KILLED witness=36 assertion=counts
+M36.omit-qualification KILLED witness=36 assertion=qualifications
+M37.discard-empty-before-W KILLED witness=37 assertion=counts
+M37.positive-empty-mask KILLED witness=37 assertion=classes
+M38.ignore-hook4-mask KILLED witness=38 assertion=classes
+M39.errno-snapshot KILLED witness=39 assertion=scheduler
+M39.syscall-snapshot KILLED witness=39 assertion=scheduler
+M40.witness-envelope KILLED witness=40 assertion=coverage
+M40.scheduler-envelope KILLED witness=40 assertion=coverage
+M41.diagnostic-split KILLED witness=41 assertion=scheduler
+M42.carry-forward KILLED witness=42 assertion=scheduler
+M42.terminal-pre1 KILLED witness=42 assertion=scheduler
+M43.omit-retry KILLED witness=43 assertion=scheduler
+M43.omit-timeout KILLED witness=43 assertion=scheduler
+M44.zero-is-null KILLED witness=44 assertion=scheduler
+M44.force-asleep KILLED witness=44 assertion=scheduler
+M45.wrap-negative-P KILLED witness=45 assertion=scheduler
+M45.clamp-negative-P KILLED witness=45 assertion=scheduler
+M45.remove-completion KILLED witness=45 assertion=counts
+M46.only-P-monotone KILLED witness=46 assertion=scheduler
+M47.clamp-CPU KILLED witness=47 assertion=scheduler
+M48.first KILLED witness=48 assertion=scheduler
+M48.last KILLED witness=48 assertion=scheduler
+M48.minimum KILLED witness=48 assertion=scheduler
+M48.maximum KILLED witness=48 assertion=scheduler
+M49.agreement-is-conflict KILLED witness=49 assertion=scheduler
+M50.outer-endpoints-only KILLED witness=50 assertion=qualifications
+M51.absent-is-zero KILLED witness=51 assertion=scheduler
+M51.empty-is-unavailable KILLED witness=51 assertion=scheduler
+M52.one-pid KILLED witness=52 assertion=scheduler
+M52.one-segment KILLED witness=wake-local assertion=scheduler
+M52.one-window KILLED witness=52 assertion=scheduler
+M53.sum-counters KILLED witness=53 assertion=missing_wake
+M53.select-first KILLED witness=53 assertion=missing_wake
+M53.select-last KILLED witness=53 assertion=missing_wake
+M53.drop-second-reason KILLED witness=53 assertion=scheduler
+M54.accept-no-flag16 KILLED witness=54 assertion=status
+M54.query-before-refusal KILLED witness=54 assertion=status
+M55.query-before-refusal KILLED witness=55 assertion=status
+M55.salvage-no-terminal KILLED witness=55 assertion=status
+M56.trust-terminal-close KILLED witness=56 assertion=status
+M57.default-writer-errors KILLED witness=57 assertion=status
+M58.boolean KILLED witness=58 assertion=status
+M58.string KILLED witness=58 assertion=status
+M58.fraction KILLED witness=58 assertion=status
+M58.oversized KILLED witness=oversized-window assertion=status
+M58.shape KILLED witness=58 assertion=status
+M59.equal-edges KILLED witness=59 assertion=status
+M60.swap-reversed KILLED witness=60 assertion=status
+M61.combine-cumulative-lifetimes KILLED witness=61 assertion=scheduler
+M62.carry-zero-store KILLED witness=62 assertion=counts
+M62.allocate-reuse-gap KILLED witness=62 assertion=coverage
+M63.binary64-totals KILLED witness=63 assertion=scheduler
+M64.binary64-stamps KILLED witness=64 assertion=classes
+M64.boundary-overflow KILLED witness=64 assertion=classes
+M65.exit-from-zero KILLED witness=65 assertion=coverage
+M66.extend-boundary KILLED witness=66 assertion=coverage
+M66.post-boundary-count KILLED witness=post-boundary assertion=counts
+M67.require-duration KILLED witness=67 assertion=counts
+M67.require-envelope-occupation KILLED witness=67 assertion=counts
+M68.drop-interior-snapshot KILLED witness=68 assertion=scheduler
+M68.invent-query-snapshot KILLED witness=68 assertion=scheduler
+M69.uncertainty-before-loss KILLED witness=69 assertion=classes
+M69.discard-secondary-reasons KILLED witness=69 assertion=scheduler
+M69.double-clipped-length KILLED witness=69 assertion=classes
+M70.first67-from-zero KILLED witness=first67-earlier-span assertion=classes
+M70.invent-completion KILLED witness=70 assertion=counts
+M70.invent-unclassified KILLED witness=70 assertion=counts
+M71.thread-hits-as-waits KILLED witness=71 assertion=counts
+M71.fabricate-thread-lifetimes KILLED witness=71 assertion=lifetimes
+M71.post-stop-diagnostic-evidence KILLED witness=71 assertion=qualifications
+M72.label-infers-missing-call KILLED witness=72 assertion=counts
+M72.unsupported-correction KILLED witness=72 assertion=scheduler
+M73.barrier-end-for-support KILLED witness=73 assertion=counts
+M73.barrier-end-for-disposition KILLED witness=73 assertion=counts
+M74.closed-address-edge KILLED witness=74 assertion=qualifications
+M75.skip-conflicted-adjacency KILLED witness=75 assertion=qualifications
+M76.query-local-qualifications KILLED witness=76 assertion=qualifications
+M76.lifetime-failure-poisons-local-split KILLED witness=76 assertion=scheduler
+M77.omit-reason2-end KILLED witness=reason2-conflict assertion=qualifications
+M77.also-at-start KILLED witness=77 assertion=scheduler
+M78.masked-named-completion KILLED witness=78 assertion=counts
+M78.erase-unattributed-completion KILLED witness=78 assertion=counts
+M79.erase-open-word KILLED witness=79 assertion=classes
+M79.open-is-named KILLED witness=79 assertion=classes
+M79.publish-open-split KILLED witness=79 assertion=scheduler
+M79.complete-open KILLED witness=79 assertion=counts
+M80.publish-CPU-alone KILLED witness=80 assertion=scheduler
+M81.omit-pre67-support KILLED witness=81 assertion=classes
+M81.use-unsequenced-witness KILLED witness=81 assertion=classes
+M82.store-before-barrier KILLED witness=82 assertion=counts
+M82.discard-empty-hook4 KILLED witness=82 assertion=counts
+M83.guess-flag256-word KILLED witness=83 assertion=classes
+M83.open-over-conflict KILLED witness=83 assertion=classes
+M84.open-over-start-unknown KILLED witness=84 assertion=classes
+M84.omit-open-disposition KILLED witness=84 assertion=counts
+M85.independent-lifetime-only KILLED witness=85 assertion=counts
+M85.all-on-one-word KILLED witness=85 assertion=counts
+M85.one-completion-per-word KILLED witness=85 assertion=counts
+M86.zero-support-inside-mask KILLED witness=86 assertion=counts
+M87.require-W-for-raw-conflict KILLED witness=87 assertion=classes
+M88.preceding-span-start KILLED witness=88 assertion=classes
+M89.bounded-over-conflict KILLED witness=89 assertion=classes
+M89.erase-unanimous-word KILLED witness=89 assertion=classes
+M89.sum-overlapping-supports KILLED witness=89 assertion=classes
+M90.start-unknown-over-loss KILLED witness=90 assertion=classes
+M90.loss-is-end-bound KILLED witness=90 assertion=classes
+M91.mutate-stream-runtime KILLED witness=2 assertion=input_unchanged complete_JSON=identical
+M91.mutate-waits-runtime KILLED witness=2 assertion=input_unchanged complete_JSON=identical
+M61.delivery-order NOT_EXPRESSED: The adapter supplies S-resolved lifetime records and W observations. It has no physical delivery positions; its cursor ordinals are canonical within a lifetime. P3 does not assign raw records across lifetime groups. A delivery-order assignment mutant belongs to S; an upstream admission failure would not be an accounting kill. M61.combine-cumulative-lifetimes separately tests P3 isolation.
+AM_RETAINED ids=91 alternatives=170 semantic_kills=169 not_expressed=1 survived=0 invalid=0 stored_rebuild_resume_replay_query=PASS elapsed_seconds=826.272 load_start=(6.90185546875, 15.92919921875, 29.53564453125) load_end=(29.9794921875, 28.37060546875, 28.82275390625)
+TIMING elapsed_seconds=835.378 load_start=(6.3466796875, 16.1318359375, 29.76708984375) load_end=(29.9794921875, 28.37060546875, 28.82275390625)
+RUN am-final-clang exit=0 elapsed_seconds=835.484 load_start=(6.3466796875, 16.1318359375, 29.76708984375) load_end=(29.9794921875, 28.37060546875, 28.82275390625)
+```
+
+</details>
+
+<details>
+<summary>clang: --io-resources --resource-foundation --limit-diagnostic RIG_ARGS — exit 0</summary>
+
+```console
+LIMIT_DIAGNOSTIC PASS limit=9913510 used=9827719 requested=85792 exact_fit=PASS one_under=LIMIT cleanup=0
+RESOURCE_INJECTIONS {"allocations":169,"callbacks":[9,0,0,54,296,1117],"tested":3290}
+RESOURCE_INJECTIONS {"allocations":192,"callbacks":[8,0,0,61,331,1612],"tested":4408}
+RESOURCE_INJECTIONS {"allocations":192,"callbacks":[9,0,0,55,301,1552],"tested":4218}
+RESOURCE_INJECTIONS {"allocations":224,"callbacks":[138,0,0,942,4744,1287],"tested":14670}
+RESOURCE_FOUNDATION witnesses=4 injections=26586 cleanup=PASS scope=rebuild_project_replay_allocations_and_adapter_callbacks
+IO_PHASE phase=0 events=[18,36,30,452,257,402,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=1 events=[0,0,5,30,17,39,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=2 events=[0,0,6,141,0,66,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=3 events=[0,0,7,290,0,119,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=4 events=[0,0,0,0,0,18,18,18] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=5 events=[0,0,0,0,0,0,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=6 events=[0,0,2,1,24,14,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=7 events=[0,0,0,9,0,6,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=8 allocations=20 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=8 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=8 events=[0,0,122,392,178,337,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=9 events=[0,0,0,0,0,0,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=10 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=10 callbacks=556 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=10 events=[0,0,52,282,0,165,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=11 events=[0,0,10,61,0,37,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=12 allocations=25 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=12 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=12 events=[0,0,58,197,121,208,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=13 allocations=4 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=13 callbacks=17 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=13 events=[0,0,31,172,0,123,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=14 allocations=14 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=14 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=14 events=[0,0,41,155,65,148,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=15 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=15 events=[0,0,8,48,0,30,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=16 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=16 callbacks=477 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=16 events=[0,0,19,215,0,124,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=17 allocations=4 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=17 callbacks=26 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=17 events=[0,0,55,301,0,205,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=18 allocations=22 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=18 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=18 events=[0,0,62,220,89,195,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=19 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=19 events=[0,0,6,43,0,28,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=20 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=20 callbacks=414 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=20 events=[0,0,20,149,0,78,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=21 allocations=4 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=21 callbacks=20 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=21 events=[0,0,39,220,0,148,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=22 allocations=20 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=22 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=22 events=[0,0,111,350,177,310,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=23 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=23 events=[0,0,8,45,0,20,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=24 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=24 callbacks=514 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=24 events=[0,0,63,249,0,141,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=25 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=25 callbacks=36 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=25 events=[0,0,95,469,0,288,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=26 allocations=20 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=26 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=26 events=[0,0,123,369,170,338,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=27 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=27 events=[0,0,11,57,0,38,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=28 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=28 callbacks=564 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=28 events=[0,0,58,267,0,165,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=29 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=29 callbacks=31 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=29 events=[0,0,97,408,0,250,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=30 allocations=22 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=30 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=30 events=[0,0,125,392,189,345,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=31 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=31 events=[0,0,16,58,0,34,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=32 allocations=11 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=32 callbacks=757 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=32 events=[0,0,69,312,0,183,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=33 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=33 callbacks=37 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=33 events=[0,0,114,470,0,310,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=34 allocations=69 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=34 callbacks=6 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=34 events=[18,36,21,108,108,136,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=35 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=35 events=[0,0,1,17,0,8,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=36 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=36 callbacks=371 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=36 events=[0,0,12,81,0,36,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=37 allocations=2 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=37 callbacks=9 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=37 events=[0,0,4,51,0,23,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=38 allocations=96 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=38 callbacks=12 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=38 events=[18,36,25,303,203,302,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=39 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=39 events=[0,0,4,43,0,24,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=40 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=40 callbacks=559 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=40 events=[0,0,6,132,0,66,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=41 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=41 callbacks=27 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=41 events=[0,0,8,206,0,90,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=range all_reached_failures=PASS
+IO_RESOURCE injections=43642 kinds=8 cleanup=PASS candidate_publication=none_on_failure
+WIDE_OFFSETS metadata_index_sources=4295032832 ordinal_bits=41 sources=2 used=0 peak=80099
+CANONICAL_WORD_PADDING PASS padded_bytes=3 padding_only=equal real_field_change=rejected native_byte_guard=retained cleanup=0
+TIMING elapsed_seconds=869.504 load_start=(17.142578125, 17.56640625, 27.78759765625) load_end=(10.47216796875, 18.71240234375, 24.53125)
+RUN io-final-clang exit=0 elapsed_seconds=869.720 load_start=(17.142578125, 17.56640625, 27.78759765625) load_end=(10.47216796875, 18.71240234375, 24.53125)
+```
+
+</details>
+
+<details>
+<summary>gcc-16: --io-resources --resource-foundation --limit-diagnostic RIG_ARGS — exit 0</summary>
+
+```console
+LIMIT_DIAGNOSTIC PASS limit=9915598 used=9829783 requested=85816 exact_fit=PASS one_under=LIMIT cleanup=0
+RESOURCE_INJECTIONS {"allocations":169,"callbacks":[9,0,0,54,296,1117],"tested":3290}
+RESOURCE_INJECTIONS {"allocations":192,"callbacks":[8,0,0,61,331,1612],"tested":4408}
+RESOURCE_INJECTIONS {"allocations":192,"callbacks":[9,0,0,55,301,1552],"tested":4218}
+RESOURCE_INJECTIONS {"allocations":224,"callbacks":[138,0,0,942,4744,1287],"tested":14670}
+RESOURCE_FOUNDATION witnesses=4 injections=26586 cleanup=PASS scope=rebuild_project_replay_allocations_and_adapter_callbacks
+IO_PHASE phase=0 events=[18,36,30,452,257,402,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=1 events=[0,0,5,30,17,39,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=2 events=[0,0,6,141,0,66,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=3 events=[0,0,7,290,0,119,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=4 events=[0,0,0,0,0,18,18,18] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=5 events=[0,0,0,0,0,0,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=6 events=[0,0,2,1,24,14,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=7 events=[0,0,0,9,0,6,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=8 allocations=20 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=8 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=8 events=[0,0,122,392,178,337,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=9 events=[0,0,0,0,0,0,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=10 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=10 callbacks=556 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=10 events=[0,0,52,282,0,165,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=11 events=[0,0,10,61,0,37,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=12 allocations=25 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=12 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=12 events=[0,0,58,197,121,208,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=13 allocations=4 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=13 callbacks=17 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=13 events=[0,0,31,172,0,123,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=14 allocations=14 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=14 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=14 events=[0,0,41,155,65,148,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=15 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=15 events=[0,0,8,48,0,30,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=16 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=16 callbacks=477 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=16 events=[0,0,19,215,0,124,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=17 allocations=4 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=17 callbacks=26 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=17 events=[0,0,55,301,0,205,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=18 allocations=22 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=18 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=18 events=[0,0,62,220,89,195,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=19 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=19 events=[0,0,6,43,0,28,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=20 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=20 callbacks=414 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=20 events=[0,0,20,149,0,78,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=21 allocations=4 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=21 callbacks=20 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=21 events=[0,0,39,220,0,148,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=22 allocations=20 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=22 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=22 events=[0,0,111,350,177,310,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=23 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=23 events=[0,0,8,45,0,20,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=24 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=24 callbacks=514 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=24 events=[0,0,63,249,0,141,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=25 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=25 callbacks=36 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=25 events=[0,0,95,469,0,288,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=26 allocations=20 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=26 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=26 events=[0,0,123,369,170,338,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=27 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=27 events=[0,0,11,57,0,38,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=28 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=28 callbacks=564 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=28 events=[0,0,58,267,0,165,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=29 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=29 callbacks=31 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=29 events=[0,0,97,408,0,250,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=30 allocations=22 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=30 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=30 events=[0,0,125,392,189,345,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=31 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=31 events=[0,0,16,58,0,34,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=32 allocations=11 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=32 callbacks=757 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=32 events=[0,0,69,312,0,183,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=33 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=33 callbacks=37 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=33 events=[0,0,114,470,0,310,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=34 allocations=69 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=34 callbacks=6 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=34 events=[18,36,21,108,108,136,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=35 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=35 events=[0,0,1,17,0,8,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=36 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=36 callbacks=371 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=36 events=[0,0,12,81,0,36,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=37 allocations=2 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=37 callbacks=9 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=37 events=[0,0,4,51,0,23,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=38 allocations=96 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=38 callbacks=12 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=38 events=[18,36,25,303,203,302,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=39 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=39 events=[0,0,4,43,0,24,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=40 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=40 callbacks=559 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=40 events=[0,0,6,132,0,66,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=41 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=41 callbacks=27 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=41 events=[0,0,8,206,0,90,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=range all_reached_failures=PASS
+IO_RESOURCE injections=43642 kinds=8 cleanup=PASS candidate_publication=none_on_failure
+WIDE_OFFSETS metadata_index_sources=4295032832 ordinal_bits=41 sources=2 used=0 peak=80291
+CANONICAL_WORD_PADDING PASS padded_bytes=3 padding_only=equal real_field_change=rejected native_byte_guard=retained cleanup=0
+TIMING elapsed_seconds=689.394 load_start=(6.193359375, 9.6728515625, 17.73388671875) load_end=(10.91748046875, 13.62548828125, 15.71875)
+RUN io-final-gcc exit=0 elapsed_seconds=689.711 load_start=(6.193359375, 9.6728515625, 17.73388671875) load_end=(10.91748046875, 13.62548828125, 15.71875)
+```
+
+</details>
+
+<details>
+<summary>gcc-16: --frontier-edits --product-edits --controls --horizon-work --frontier-coverage --audit-coverage --random-histories 600 --jobs 4 RIG_ARGS — exit 0</summary>
+
+```console
+APPEND_REGRESSIONS packets=11 kinds={"APPEND_WORK": 1, "B1": 6, "B2": 2, "B3": 1, "EXIT_CONFLICT": 1} differences=0
+RANDOM_APPEND_PROGRESS histories=100 transitions=1200
+RANDOM_APPEND_PROGRESS histories=200 transitions=2463
+RANDOM_APPEND_PROGRESS histories=300 transitions=3679
+RANDOM_APPEND_PROGRESS histories=400 transitions=4879
+RANDOM_APPEND_PROGRESS histories=500 transitions=6116
+RANDOM_APPEND_PROGRESS histories=600 transitions=7351
+RANDOM_APPEND histories=600 seed=202612026 transitions=7351 differences=0 hash=69c8ea5f17b1e5c6e815f8fecfe7898b6d29a43f9ea4322c373375b4e7168aa5 corpus_hash=c0981950d000d9fda0b88f8e5afbeb41ef97d6c963caf0b0caddd4333936ba78 routes={"NEEDS_BATCH": 2194, "READY": 5157}
+RANDOM_EPISODES {"call": 523, "call0": 403, "call22": 202, "callstore": 417, "cont": 183, "exit": 366, "exit_after_callstore": 58, "exit_after_hook4": 62, "exit_after_k61": 65, "exit_after_none": 122, "exit_after_store": 59, "hook1": 127, "hook4": 521, "k61": 253, "overlap": 73, "p32": 276, "raw62": 171, "raw63": 126, "retry": 197, "snap": 225, "store": 649, "store0": 267}
+RANDOM_CONTEXT {"empty_moves": 3231, "jumps_ge_60s": 64, "lands_on_next_stamp": 1502, "max_chain": 4}
+RANDOM_SKIPPED {}
+RANDOM_RANGE_REFERENCE PASS transitions=7351 selection=independent_W_A_objects values=exact_fresh_B_bytes
+RANDOM_LIVE_REFERENCE PASS transitions=7351 summaries_and_segments=cumulative_and_trailing after=EVERY_APPEND oracle=independent_F
+RANDOM_APPEND_ROUTE PASS ordinary_B=0 mandatory_B=retained
+RANDOM_APPEND_WORK_WORST {"bound": 2688, "d": 3, "departures": [], "family": "random", "label": "work_fragment_521:2", "n": 6, "reason": "incremental", "route": "READY", "rows": 26842464257, "t": 3, "work": [1866, 49, 0, 3, 13, 534, 0]}
+RANDOM_DEFECT_CONTROL B1 KILLED assertion=completed_waits_category witness=random:202612026:7:12 execution=OK source=random_composition fresh_B_and_independent=equal
+RANDOM_DEFECT_CONTROL B2 KILLED assertion=extended_segment_end witness=random:202612026:1:6 execution=OK source=random_composition fresh_B_and_independent=equal
+RANDOM_DEFECT_CONTROL B3 KILLED assertion=independent_F_live_summary_pending_and_labels witness=random:202612026:422:1 execution=OK source=random_composition fresh_B_and_independent=equal
+CONTROL-append-write-fragments KILLED assertion=APPEND_WORK witness=work_fragment_521:2 work=2706 bound=2688 complete_objects=equal
+RANDOM_RANGE_CONTROL KILLED assertion=independent_dependency_closure witness=random:202612026:20:7 execution=OK complete_W_A_and_figures=equal shared_B_omission=true
+FRONTIER_SUPPLEMENT histories=44 transitions=155 complete_B_and_independent=equal route_and_work=PASS
+FRONTIER-W R06 KILLED assertion=zero-call-is-point witness=random:202612026:245:1 discarded_execution_probes=0 elapsed_seconds=46.898 load_start=(10.21630859375, 21.00439453125, 25.78271484375) load_end=(9.443359375, 19.27783203125, 24.89892578125)
+FRONTIER-W R07 KILLED assertion=retain-unique-failure-after-second-user witness=frontier:failure_multiplicities:1:0 discarded_execution_probes=0 elapsed_seconds=35.257 load_start=(9.443359375, 19.27783203125, 24.89892578125) load_end=(10.01171875, 18.34228515625, 24.33154296875)
+FRONTIER-W R08 KILLED assertion=discard-raw-read-anchor witness=frontier:raw-anchor-joint:0:0 discarded_execution_probes=0 elapsed_seconds=25.816 load_start=(10.01171875, 18.34228515625, 24.33154296875) load_end=(9.16455078125, 17.4775390625, 23.84619140625)
+FRONTIER-W R09 KILLED assertion=tighten-bounded-end-to-entry witness=frontier:continuation_triples:1:0 discarded_execution_probes=0 elapsed_seconds=26.814 load_start=(9.16455078125, 17.4775390625, 23.84619140625) load_end=(8.6865234375, 16.56982421875, 23.2958984375)
+FRONTIER-W R10 KILLED assertion=stop-is-observed-return witness=95-failure-two-outcomes source=actual-finish-anchor
+FRONTIER-W R11 KILLED assertion=forget-retained-episode-identity witness=frontier:known-retry:0:1 discarded_execution_probes=0 elapsed_seconds=24.536 load_start=(7.962890625, 15.7802734375, 22.81640625) load_end=(7.3310546875, 15.00830078125, 22.333984375)
+FRONTIER-W R12 KILLED assertion=discard-retry-source witness=frontier:retries:1:0 discarded_execution_probes=0 elapsed_seconds=24.443 load_start=(7.3310546875, 15.00830078125, 22.333984375) load_end=(7.07568359375, 14.33154296875, 21.87744140625)
+FRONTIER-W R13 KILLED assertion=ignore-transparent-predecessor witness=frontier:transparent-predecessor:0:0 discarded_execution_probes=0 elapsed_seconds=24.415 load_start=(7.07568359375, 14.33154296875, 21.87744140625) load_end=(7.09130859375, 13.87060546875, 21.53662109375)
+FRONTIER-W R14 KILLED assertion=approximate-continuation-word witness=frontier:mismatched-triple:0:0 discarded_execution_probes=0 elapsed_seconds=24.971 load_start=(7.09130859375, 13.87060546875, 21.53662109375) load_end=(6.45703125, 13.173828125, 21.0625)
+FRONTIER-W R15 KILLED assertion=discard-first-store-anchor witness=frontier:latest_read_ties:0:0 discarded_execution_probes=0 elapsed_seconds=24.27 load_start=(6.45703125, 13.173828125, 21.0625) load_end=(6.31005859375, 12.59716796875, 20.62548828125)
+FRONTIER-W R16 KILLED assertion=discard-closing-store-source witness=frontier:latest_read_ties:0:1 discarded_execution_probes=0 elapsed_seconds=24.185 load_start=(6.31005859375, 12.59716796875, 20.62548828125) load_end=(6.3330078125, 12.09765625, 20.21240234375)
+FRONTIER-W R17 KILLED assertion=ignore-exit-interruption witness=random:202612026:29:0 discarded_execution_probes=0 elapsed_seconds=39.138 load_start=(6.3330078125, 12.09765625, 20.21240234375) load_end=(6.1162109375, 11.31640625, 19.55224609375)
+FRONTIER-W R18 KILLED assertion=skip-kind61-batch-dependency witness=frontier:store_closure_at_h:0:2 discarded_execution_probes=0 elapsed_seconds=27.049 load_start=(6.1162109375, 11.31640625, 19.55224609375) load_end=(6.94677734375, 11.083984375, 19.228515625)
+FRONTIER-W R19 KILLED assertion=ignore-open-store-overlap witness=random:202612026:157:0 discarded_execution_probes=0 elapsed_seconds=40.408 load_start=(6.94677734375, 11.083984375, 19.228515625) load_end=(7.095703125, 10.626953125, 18.68701171875)
+FRONTIER-W R20 KILLED assertion=omit-symmetric-overlap-qualification witness=frontier:same-batch-overlap:0:0 discarded_execution_probes=0 elapsed_seconds=24.783 load_start=(7.095703125, 10.626953125, 18.68701171875) load_end=(6.72021484375, 10.25439453125, 18.318359375)
+FRONTIER-W R21 KILLED assertion=ignore-accounting-only-67 witness=frontier:masks_67:0:1 discarded_execution_probes=0 elapsed_seconds=32.616 load_start=(6.72021484375, 10.25439453125, 18.318359375) load_end=(6.12353515625, 9.71826171875, 17.79736328125)
+FRONTIER-W R22 KILLED assertion=freeze-silent-stop-view witness=frontier:silent-stop:0:0 discarded_execution_probes=0 elapsed_seconds=26.569 load_start=(6.12353515625, 9.71826171875, 17.79736328125) load_end=(6.33544921875, 9.48193359375, 17.4775390625)
+FRONTIER-A R05 KILLED assertion=freeze-envelope-end witness=frontier:silent_context_changes:0:0 discarded_execution_probes=124 elapsed_seconds=44.64 load_start=(6.33544921875, 9.48193359375, 17.4775390625) load_end=(10.2265625, 10.23876953125, 17.353515625)
+FRONTIER-A R06 KILLED assertion=discard-exterior-query-duration witness=frontier:failure_multiplicities:0:0 discarded_execution_probes=0 elapsed_seconds=30.086 load_start=(10.2265625, 10.23876953125, 17.353515625) load_end=(9.66552734375, 10.08984375, 17.05126953125)
+FRONTIER-A R07 KILLED assertion=forget-67-predecessor-support witness=frontier:masks_67:0:1 discarded_execution_probes=0 elapsed_seconds=41.799 load_start=(9.66552734375, 10.08984375, 17.05126953125) load_end=(9.0068359375, 9.84619140625, 16.64013671875)
+FRONTIER-A R08 KILLED assertion=keep-hook4-mask-open-after-store witness=frontier:hook4_closures:0:2 discarded_execution_probes=0 elapsed_seconds=37.225 load_start=(9.0068359375, 9.84619140625, 16.64013671875) load_end=(9.05419921875, 9.7412109375, 16.2880859375)
+FRONTIER-A R09 KILLED assertion=repartition-only-suffix-of-changed-support witness=frontier:same_word_provenance:0:3 discarded_execution_probes=0 elapsed_seconds=43.314 load_start=(9.05419921875, 9.7412109375, 16.2880859375) load_end=(9.72216796875, 9.84521484375, 16.025390625)
+FRONTIER-A R10 KILLED assertion=retain-old-h-evidence-boundary witness=frontier:old-h-scheduler:0:1 discarded_execution_probes=0 elapsed_seconds=31.358 load_start=(9.72216796875, 9.84521484375, 16.025390625) load_end=(9.61376953125, 9.798828125, 15.75830078125)
+FRONTIER-A R11 KILLED assertion=deduplicate-snapshot-by-stamp witness=frontier:snapshot_ambiguity:0:0 discarded_execution_probes=0 elapsed_seconds=35.272 load_start=(9.61376953125, 9.798828125, 15.75830078125) load_end=(9.0927734375, 9.63232421875, 15.4560546875)
+FRONTIER-A R12 KILLED assertion=lose-wake-context witness=frontier:failure_multiplicities:0:0 discarded_execution_probes=0 elapsed_seconds=31.137 load_start=(9.0927734375, 9.63232421875, 15.4560546875) load_end=(9.1748046875, 9.6015625, 15.2421875)
+FRONTIER-A R13 KILLED assertion=forget-conflicted-adjacency witness=random:202612026:414:1 discarded_execution_probes=0 elapsed_seconds=179.01 load_start=(9.1748046875, 9.6015625, 15.2421875) load_end=(20.85693359375, 15.5791015625, 16.7373046875)
+FRONTIER-A R14 KILLED assertion=lose-Sc-band-update witness=frontier:Sc-only-advance:0:0 discarded_execution_probes=0 elapsed_seconds=47.306 load_start=(20.85693359375, 15.5791015625, 16.7373046875) load_end=(19.3291015625, 15.916015625, 16.7998046875)
+FRONTIER-A R15 KILLED assertion=omit-new-aggregate-contributions witness=frontier:new-qualification:0:0 discarded_execution_probes=0 elapsed_seconds=42.309 load_start=(19.3291015625, 15.916015625, 16.7998046875) load_end=(15.482421875, 15.3935546875, 16.5615234375)
+FRONTIER-A R16 KILLED assertion=omit-crossing-query-segment witness=frontier:failure_multiplicities:0:0 discarded_execution_probes=0 elapsed_seconds=33.39 load_start=(15.482421875, 15.3935546875, 16.5615234375) load_end=(12.0048828125, 14.54541015625, 16.21240234375)
+FRONTIER-A R17 KILLED assertion=ignore-original-mask-for-completion witness=random:202612026:26:0 discarded_execution_probes=0 elapsed_seconds=59.617 load_start=(12.0048828125, 14.54541015625, 16.21240234375) load_end=(10.68896484375, 13.712890625, 15.7861328125)
+FRONTIER-A R18 KILLED assertion=discard-point_events witness=frontier:mismatched-triple:0:0 discarded_execution_probes=0 elapsed_seconds=34.21 load_start=(10.68896484375, 13.712890625, 15.7861328125) load_end=(10.5087890625, 13.3564453125, 15.5732421875)
+FRONTIER-A R19 KILLED assertion=discard-unclassified_calls witness=frontier:retries:1:0 discarded_execution_probes=0 elapsed_seconds=31.477 load_start=(10.5087890625, 13.3564453125, 15.5732421875) load_end=(9.31494140625, 12.80810546875, 15.29736328125)
+FRONTIER-A R20 KILLED assertion=move-interruption-disposition-to-current-stop witness=frontier:barrier-disposition:0:1 discarded_execution_probes=0 elapsed_seconds=28.893 load_start=(9.31494140625, 12.80810546875, 15.29736328125) load_end=(8.4501953125, 12.2666015625, 15.01416015625)
+FRONTIER-A R21 KILLED assertion=include-count-at-h-in-final witness=frontier:failure_multiplicities:0:0 discarded_execution_probes=0 elapsed_seconds=24.577 load_start=(8.4501953125, 12.2666015625, 15.01416015625) load_end=(7.85791015625, 11.8251953125, 14.77490234375)
+FRONTIER-A R22 KILLED assertion=retain-stale-qualification-catalog witness=frontier:new-qualification:0:0 discarded_execution_probes=0 elapsed_seconds=25.381 load_start=(7.85791015625, 11.8251953125, 14.77490234375) load_end=(7.2333984375, 11.3564453125, 14.52001953125)
+FRONTIER_EDIT_RESULTS [["W R06", "KILLED"], ["W R07", "KILLED"], ["W R08", "KILLED"], ["W R09", "KILLED"], ["W R10", "KILLED"], ["W R11", "KILLED"], ["W R12", "KILLED"], ["W R13", "KILLED"], ["W R14", "KILLED"], ["W R15", "KILLED"], ["W R16", "KILLED"], ["W R17", "KILLED"], ["W R18", "KILLED"], ["W R19", "KILLED"], ["W R20", "KILLED"], ["W R21", "KILLED"], ["W R22", "KILLED"], ["A R05", "KILLED"], ["A R06", "KILLED"], ["A R07", "KILLED"], ["A R08", "KILLED"], ["A R09", "KILLED"], ["A R10", "KILLED"], ["A R11", "KILLED"], ["A R12", "KILLED"], ["A R13", "KILLED"], ["A R14", "KILLED"], ["A R15", "KILLED"], ["A R16", "KILLED"], ["A R17", "KILLED"], ["A R18", "KILLED"], ["A R19", "KILLED"], ["A R20", "KILLED"], ["A R21", "KILLED"], ["A R22", "KILLED"]]
+FRONTIER_MUTANTS killed=35 survived=0 invalid=0
+PRODUCT-stale-closed-fragment KILLED assertion=stale-closed-fragment witness=frontier:unknown-start-loss:0:1 discarded_execution_probes=0 elapsed_seconds=47.634 load_start=(7.2333984375, 11.3564453125, 14.52001953125) load_end=(13.23193359375, 12.310546875, 14.6884765625)
+PRODUCT-retained-old-h KILLED assertion=retained-old-h witness=frontier:old-h-scheduler:0:1 discarded_execution_probes=0 elapsed_seconds=48.051 load_start=(13.23193359375, 12.310546875, 14.6884765625) load_end=(16.7734375, 13.4326171875, 14.98095703125)
+PRODUCT-stale-count-cause-after-B KILLED assertion=stale-count-cause-after-B witness=frontier:unknown-start-loss:0:1 discarded_execution_probes=0 elapsed_seconds=46.014 load_start=(16.7734375, 13.4326171875, 14.98095703125) load_end=(15.49072265625, 13.55859375, 14.94580078125)
+PRODUCT-query-limited-comparison KILLED assertion=query-limited-comparison witness=frontier:observed-start-loss:0:2 discarded_execution_probes=0 elapsed_seconds=48.233 load_start=(15.49072265625, 13.55859375, 14.94580078125) load_end=(15.96826171875, 14.041015625, 15.04736328125)
+PRODUCT-stale-generation-accumulator KILLED assertion=stale-generation-accumulator witness=frontier:mismatched-triple:0:0 discarded_execution_probes=0 elapsed_seconds=53.282 load_start=(15.96826171875, 14.041015625, 15.04736328125) load_end=(17.3203125, 14.6015625, 15.18359375)
+PRODUCT-omitted-WINDOW_CUT KILLED assertion=omitted-WINDOW_CUT witness=random:202612026:157:0 discarded_execution_probes=0 elapsed_seconds=83.716 load_start=(17.3203125, 14.6015625, 15.18359375) load_end=(15.83837890625, 14.67822265625, 15.1484375)
+PRODUCT-subtraction-of-published-answers KILLED assertion=subtraction-of-published-answers witness=random:202612026:145:0 discarded_execution_probes=0 elapsed_seconds=68.746 load_start=(15.83837890625, 14.67822265625, 15.1484375) load_end=(14.5048828125, 14.74267578125, 15.14990234375)
+PRODUCT-partial-generation-publication KILLED assertion=partial-generation-publication measurements=[{"attempts": 1049, "exposed": 990, "reached": 990, "trusted_preserved": true, "used": 0}]
+PRODUCT-uncharged-buffer KILLED assertion=uncharged-buffer measurements=[{"buffer": 256, "charged": 33, "reached": true, "required": 1057, "used": 0}, {"buffer": 65536, "charged": 33, "reached": true, "required": 262177, "used": 0}]
+RANDOM_APPEND_WORK PASS bound=128(d+t+1)ceil(log2(n+2))+8p
+RANDOM_FULL_REPLAY_WORST {"I": [17, 18], "N": "random:202612026:22:18", "P": [15, 15], "R": [20, 21], "Z": [119, 120], "audit": [469, 70, 0, 20, 0, 159, 41], "bound": 544, "direct": {"C": true, "D": 0, "E": 0, "H": 1, "S": 23, "T": 2}, "generation": 1, "output": [119, 120], "replay": [[182, 86, 15, 10, 0, 133, 0], [185, 86, 15, 10, 0, 135, 0]], "work": 431}
+RANDOM_FULL_AUDIT_WORST {"I": [2, 2], "N": "random:202612026:447:14", "P": [30, 30], "R": [24, 24], "Z": [130, 130], "audit": [641, 104, 60, 30, 0, 172, 48], "bound": 1536, "direct": {"C": true, "D": 0, "E": 0, "H": 1, "S": 25, "T": 0}, "output": [130, 130], "replay": [[171, 103, 30, 15, 0, 134, 0], [171, 103, 30, 15, 0, 134, 0]], "work": 1055}
+RANDOM_FULL_REPLAY_AUDIT PASS replay_bound=3Z+8P+64 audit_bound=3Z+8P+3R+15I+4Q+64+J
+HORIZON_INPUT_REMOVAL PASS horizon_driver=gone complete_independent_and_B=equal replay_and_audit_work=bounded
+HORIZON_NUMERICS PASS records=102 complete_independent_W_A_F_B=equal
+HORIZON_REPLAY_WORK PASS bound=3Z+8P+64
+HORIZON_AUDIT_SAMPLE {"I": [0, 0], "N": "horizon-only-long-prefix:0", "P": [0, 0], "R": [101, 102], "Z": [9, 9], "audit": [112, 2, 0, 0, 0, 6, 203], "bound": 735, "direct": {"C": false, "D": 0, "E": 0, "H": 0, "S": 1, "T": 0}, "output": [9, 9], "replay": [[16, 9, 0, 0, 0, 0, 0], [25, 9, 0, 0, 0, 0, 0]], "work": 323}
+HORIZON_AUDIT_SAMPLE {"I": [0, 0], "N": "horizon-only-long-prefix:1", "P": [0, 0], "R": [102, 102], "Z": [9, 9], "audit": [114, 2, 0, 0, 0, 6, 204], "bound": 738, "direct": {"C": false, "D": 0, "E": 0, "H": 0, "S": 1, "T": 0}, "output": [9, 9], "replay": [[25, 9, 0, 0, 0, 0, 0], [16, 9, 0, 0, 0, 0, 0]], "work": 326}
+HORIZON_AUDIT_WORK PASS bound=3Z+8P+3R+15I+4Q+64+J raw_walk=retained
+HORIZON_QUADRATIC_SAMPLE work=32351 bound=735
+HORIZON_QUADRATIC_SAMPLE work=32660 bound=738
+CONTROL-horizon-quadratic-raw-audit KILLED assertion=FULL_AUDIT complete_independent_and_B=equal
+RAW_INDEX_INPUT_REMOVAL drivers=gone index_entries=0 complete_independent_W_A_F_B=equal
+RAW_INDEX_AUDIT_SAMPLE {"I": [0, 6000], "N": "raw-only-shuffled-ordinals:0", "P": [0, 0], "R": [1, 6001], "Z": [9, 9], "audit": [19642, 1, 0, 0, 9639, 14496, 6002], "bound": 108132, "direct": {"C": false, "D": 0, "E": 0, "H": 1, "S": 1, "T": 0}, "output": [9, 9], "replay": [[16, 9, 0, 0, 0, 0, 0], [18, 8, 0, 0, 0, 8, 0]], "work": 49780}
+RAW_INDEX_AUDIT_SAMPLE {"I": [6000, 0], "N": "raw-only-shuffled-ordinals:1", "P": [0, 0], "R": [6001, 6001], "Z": [9, 9], "audit": [19657, 1, 0, 0, 9642, 14497, 12002], "bound": 126156, "direct": {"C": true, "D": 0, "E": 0, "H": 1, "S": 1, "T": 0}, "output": [9, 9], "replay": [[18, 8, 0, 0, 0, 8, 0], [16, 9, 0, 0, 0, 0, 0]], "work": 55799}
+RAW_INDEX_AUDIT PASS raw_records=6001 shuffled_ordinals=6000 page_fragment_and_descriptor_work=counted complete_independent_W_A_F_B=equal append_work=bounded
+DENSE_PAIR_AUDIT_SAMPLE {"I": [0, 0], "N": "dense-B-removed:0", "P": [0, 0], "R": [128, 128], "Z": [267, 267], "audit": [152, 3, 0, 0, 0, 158, 256], "bound": 2442, "direct": {"C": false, "D": 0, "E": 0, "H": 128, "S": 128, "T": 0}, "lookup_bound": 0, "output": [267, 267], "replay": [[20, 267, 0, 0, 0, 1, 0], [287, 267, 0, 0, 0, 1, 0]], "work": 569}
+DENSE_PAIR_AUDIT_SAMPLE {"I": [0, 0], "N": "dense-B-removed:1", "P": [0, 0], "R": [128, 128], "Z": [267, 267], "audit": [168, 3, 0, 0, 0, 31, 256], "bound": 2442, "direct": {"C": true, "D": 0, "E": 0, "H": 128, "S": 128, "T": 0}, "lookup_bound": 0, "output": [267, 267], "replay": [[287, 267, 0, 0, 0, 1, 0], [20, 267, 0, 0, 0, 1, 0]], "work": 458}
+DENSE_PAIR_INPUT_REMOVAL dense-B-removed direct_lookup_drivers=gone independent_W_A_F_B=equal
+DENSE_PAIR_AUDIT_SAMPLE {"I": [0, 0], "N": "dense-B:0", "P": [0, 0], "R": [128, 256], "Z": [267, 523], "audit": [1176, 899, 0, 0, 0, 31, 384], "bound": 13834, "direct": {"C": false, "D": 128, "E": 0, "H": 128, "S": 128, "T": 0}, "lookup_bound": 10240, "output": [267, 523], "replay": [[20, 267, 0, 0, 0, 1, 0], [545, 523, 0, 0, 0, 2, 0]], "work": 2490}
+DENSE_PAIR_AUDIT_SAMPLE {"I": [0, 0], "N": "dense-B:1", "P": [0, 0], "R": [256, 256], "Z": [523, 523], "audit": [300, 3, 0, 0, 0, 35, 512], "bound": 4746, "direct": {"C": false, "D": 0, "E": 0, "H": 256, "S": 256, "T": 0}, "lookup_bound": 0, "output": [523, 523], "replay": [[545, 523, 0, 0, 0, 2, 0], [22, 523, 0, 0, 0, 2, 0]], "work": 850}
+CONTROL-linear-horizon-pair-lookup KILLED assertion=FULL_AUDIT complete_independent_W_A_F_B=equal
+DENSE_PAIR_AUDIT_SAMPLE {"I": [0, 256], "N": "dense-COW-removed:0", "P": [0, 0], "R": [1, 257], "Z": [9, 526], "audit": [532, 1, 0, 0, 26, 276, 258], "bound": 6291, "direct": {"C": false, "D": 0, "E": 0, "H": 1, "S": 1, "T": 0}, "lookup_bound": 0, "output": [9, 526], "replay": [[16, 9, 0, 0, 0, 0, 0], [583, 269, 0, 0, 86, 570, 0]], "work": 1093}
+DENSE_PAIR_AUDIT_SAMPLE {"I": [256, 256], "N": "dense-COW-removed:1", "P": [0, 0], "R": [257, 257], "Z": [526, 526], "audit": [821, 5, 0, 0, 44, 816, 514], "bound": 12450, "direct": {"C": true, "D": 0, "E": 0, "H": 256, "S": 257, "T": 0}, "lookup_bound": 0, "output": [526, 526], "replay": [[584, 269, 0, 0, 88, 571, 0], [583, 269, 0, 0, 86, 570, 0]], "work": 2200}
+DENSE_PAIR_AUDIT_SAMPLE {"I": [256, 0], "N": "dense-COW-removed:2", "P": [0, 0], "R": [257, 257], "Z": [526, 526], "audit": [558, 5, 0, 0, 32, 295, 514], "bound": 8610, "direct": {"C": true, "D": 0, "E": 0, "H": 256, "S": 257, "T": 0}, "lookup_bound": 0, "output": [526, 526], "replay": [[584, 269, 0, 0, 88, 571, 0], [23, 526, 0, 0, 0, 2, 0]], "work": 1404}
+DENSE_PAIR_INPUT_REMOVAL dense-COW-removed direct_lookup_drivers=gone independent_W_A_F_B=equal
+DENSE_PAIR_AUDIT_SAMPLE {"I": [0, 256], "N": "dense-COW:0", "P": [0, 0], "R": [1, 257], "Z": [9, 526], "audit": [532, 1, 0, 0, 26, 276, 258], "bound": 6291, "direct": {"C": false, "D": 0, "E": 0, "H": 1, "S": 1, "T": 0}, "lookup_bound": 0, "output": [9, 526], "replay": [[16, 9, 0, 0, 0, 0, 0], [583, 269, 0, 0, 86, 570, 0]], "work": 1093}
+DENSE_PAIR_AUDIT_SAMPLE {"I": [256, 0], "N": "dense-COW:1", "P": [0, 0], "R": [257, 513], "Z": [526, 1038], "audit": [19762, 5, 0, 0, 3620, 17193, 770], "bound": 407202, "direct": {"C": true, "D": 256, "E": 0, "H": 256, "S": 257, "T": 0}, "lookup_bound": 396288, "output": [526, 1038], "replay": [[584, 269, 0, 0, 88, 571, 0], [1065, 1038, 0, 0, 2, 4, 0]], "work": 41350}
+DENSE_PAIR_AUDIT_SAMPLE {"I": [0, 0], "N": "dense-COW:2", "P": [0, 0], "R": [513, 513], "Z": [1038, 1038], "audit": [566, 5, 0, 0, 0, 39, 1026], "bound": 9378, "direct": {"C": false, "D": 0, "E": 0, "H": 512, "S": 513, "T": 0}, "lookup_bound": 0, "output": [1038, 1038], "replay": [[1065, 1038, 0, 0, 4, 4, 0], [27, 1038, 0, 0, 2, 4, 0]], "work": 1636}
+CONTROL-omitted-direct-lookup-term KILLED assertion=FULL_AUDIT
+DENSE_PAIR_AUDIT PASS B=128 COW=256 direct_lookup_term=input_derived replay_bound=unchanged no_ordinary_append_exemption=PASS
+WINDOW_SAMPLE {"N":100000,"advance":[696,7,0,0,154,409,0],"advance_peak":5249516,"advance_retained":5249516,"cumulative_work":[112,0,0,0,0,0,0],"hash":17435133388545095222,"live_hash":"605b10c89aa85b28dcdf642c7bb3bf3cbb15a438b501bfa553c96a3f2b8ef3c7","peak":80027508,"project":[354,64,0,0,96,278,0],"range":[1937,70,6,6,455,1341,3],"rebuild":[76297343,4800050,600002,400000,25917,118673,400000],"resume":[2,0,0,0,2,0,0],"resume_peak":5065412,"resume_retained":5065412,"retained":4901804,"trailing_work":[112,0,0,0,0,0,0]} elapsed_seconds=4.905 load_average=(10.50634765625, 12.59228515625, 14.1767578125)
+WINDOW_SAMPLE {"N":1000000,"advance":[812,7,0,0,238,481,0],"advance_peak":5249516,"advance_retained":5249516,"cumulative_work":[112,0,0,0,0,0,0],"hash":9242868433365584876,"live_hash":"3aad8279eeef69f370942f8fe246e1687216c163acdfbbcf6a1356767e4d15a7","peak":579149684,"project":[406,64,0,0,152,320,0],"range":[2228,70,6,6,713,1566,3],"rebuild":[831182472,48000050,6000002,4000000,255704,1181373,4000000],"resume":[2,0,0,0,2,0,0],"resume_peak":5065412,"resume_retained":5065412,"retained":4901804,"trailing_work":[112,0,0,0,0,0,0]} elapsed_seconds=54.634 load_average=(9.49267578125, 12.0517578125, 13.88818359375)
+WINDOW_BOUND N=100000 path=project work=792 bound=7232 data_items=64
+WINDOW_BOUND N=100000 path=range work=3818 bound=15728 data_items=70
+WINDOW_BOUND N=1000000 path=project work=942 bound=7424 data_items=64
+WINDOW_BOUND N=1000000 path=range work=4592 bound=15920 data_items=70
+WINDOW_VISITS PASS
+REBUILD_RESIDENT bytes_100k=4901804 bytes_1M=4901804
+LIVE_SUMMARY_BOUND N=100000 cumulative=112 trailing=112 bound=13056 resume_retained=5065412 resume_peak=5065412 advance=1266 advance_retained=5249516 advance_peak=5249516
+LIVE_SUMMARY_BOUND N=1000000 cumulative=112 trailing=112 bound=15360 resume_retained=5065412 resume_peak=5065412 advance=1538 advance_retained=5249516 advance_peak=5249516
+LIVE_SUMMARY PASS scope=unchanged_resume
+RESIDENT_FLAT PASS scope=unchanged_resume
+WINDOW_SAMPLE {"N":100000,"advance":[696,7,0,0,154,409,0],"advance_peak":5249516,"advance_retained":5249516,"cumulative_work":[112,0,0,0,0,0,0],"hash":17435133388545095222,"live_hash":"605b10c89aa85b28dcdf642c7bb3bf3cbb15a438b501bfa553c96a3f2b8ef3c7","peak":80027508,"project":[1205733,1200024,0,0,2862,2859,0],"range":[1939,70,6,6,459,1343,3],"rebuild":[76297343,4800050,600002,400000,25917,118673,400000],"resume":[2,0,0,0,2,0,0],"resume_peak":5065412,"resume_retained":5065412,"retained":4901804,"trailing_work":[112,0,0,0,0,0,0]} elapsed_seconds=4.821 load_average=(9.0869140625, 11.6083984375, 13.63916015625)
+WINDOW_SAMPLE {"N":1000000,"advance":[812,7,0,0,238,481,0],"advance_peak":5249516,"advance_retained":5249516,"cumulative_work":[112,0,0,0,0,0,0],"hash":9242868433365584876,"live_hash":"3aad8279eeef69f370942f8fe246e1687216c163acdfbbcf6a1356767e4d15a7","peak":579149684,"project":[12056491,12000024,0,0,28570,28567,0],"range":[2230,70,6,6,717,1568,3],"rebuild":[831182472,48000050,6000002,4000000,255704,1181373,4000000],"resume":[2,0,0,0,2,0,0],"resume_peak":5065412,"resume_retained":5065412,"retained":4901804,"trailing_work":[112,0,0,0,0,0,0]} elapsed_seconds=69.567 load_average=(13.8251953125, 12.6318359375, 13.87060546875)
+PRODUCT-full-scan-range-cursor KILLED assertion=WINDOW_VISITS project witness=fixed-calls-window-100k-1M numerical_JSON=identical
+WINDOW_SAMPLE {"N":100000,"advance":[696,7,0,0,154,409,0],"advance_peak":5249516,"advance_retained":5249516,"cumulative_work":[12606255,600012,0,0,3072,203133,0],"hash":17435133388545095222,"live_hash":"605b10c89aa85b28dcdf642c7bb3bf3cbb15a438b501bfa553c96a3f2b8ef3c7","peak":80027508,"project":[354,64,0,0,96,278,0],"range":[1937,70,6,6,455,1341,3],"rebuild":[76297343,4800050,600002,400000,25917,118673,400000],"resume":[2,0,0,0,2,0,0],"resume_peak":5065412,"resume_retained":5065412,"retained":4901804,"trailing_work":[558,14,0,0,100,270,0]} elapsed_seconds=7.324 load_average=(13.90576171875, 12.91943359375, 13.9013671875)
+WINDOW_SAMPLE {"N":1000000,"advance":[812,7,0,0,238,481,0],"advance_peak":5249516,"advance_retained":5249516,"cumulative_work":[126057965,6000012,0,0,29710,2028889,0],"hash":9242868433365584876,"live_hash":"3aad8279eeef69f370942f8fe246e1687216c163acdfbbcf6a1356767e4d15a7","peak":579149684,"project":[406,64,0,0,152,320,0],"range":[2228,70,6,6,713,1566,3],"rebuild":[831182472,48000050,6000002,4000000,255704,1181373,4000000],"resume":[2,0,0,0,2,0,0],"resume_peak":5065412,"resume_retained":5065412,"retained":4901804,"trailing_work":[634,14,0,0,156,318,0]} elapsed_seconds=79.552 load_average=(15.53271484375, 13.75, 14.13427734375)
+PRODUCT-full-history-cumulative-summary-refresh KILLED assertion=LIVE_SUMMARY witness=fixed-calls-live-100k-1M numerical_JSON=identical
+W_SCALE_SAMPLE {"N":100000,"before":3232742,"null_waits":[[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]],"peak":3319742,"replay":[109285,1,100004,2,6225,180408,0],"retained":3318558,"sources":100001,"work":[86,1,0,1,24,62,0]} append_bound=6528 audit_bound=800099 elapsed_seconds=0.308 load_average=(15.53271484375, 13.75, 14.13427734375)
+W_SCALE_SAMPLE {"N":1000000,"before":3232742,"null_waits":[[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]],"peak":3319742,"replay":[1119316,1,1000004,2,90052,1712209,0],"retained":3318558,"sources":1000001,"work":[97,1,0,1,42,79,0]} append_bound=7680 audit_bound=8000099 elapsed_seconds=2.110 load_average=(15.56982421875, 13.787109375, 14.14501953125)
+NULL_WAITS_SINK PASS base_and_incremental zero_observation_and_provenance_work
+W_SCALE_COUNTERS PASS shape=long_same_word_sources complete_batch_object=equal
+W_SCALE_SAMPLE {"N":100000,"before":3232742,"null_waits":[[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]],"peak":37868990,"replay":[109285,1,100004,2,6225,180408,0],"retained":3318558,"sources":100001,"work":[1700292,1,0,1,135,63,100000]} append_bound=6528 audit_bound=800099 elapsed_seconds=0.577 load_average=(20.849609375, 15.298828125, 14.671875)
+W_SCALE_SAMPLE {"N":1000000,"before":3232742,"null_waits":[[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]],"peak":280090046,"replay":[1119316,1,1000004,2,90052,1712209,0],"retained":3318558,"sources":1000001,"work":[17002171,1,0,1,1142,80,1000000]} append_bound=7680 audit_bound=8000099 elapsed_seconds=2.695 load_average=(20.849609375, 15.298828125, 14.671875)
+PRODUCT-whole-prefix-replay KILLED assertion=W_APPEND complete_batch_object=equal
+W_SCALE_SAMPLE {"N":100000,"before":4032782,"null_waits":[[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]],"peak":4119790,"replay":[109285,1,100004,2,6225,180408,0],"retained":4118606,"sources":100001,"work":[86,1,0,1,24,62,0]} append_bound=6528 audit_bound=800099 elapsed_seconds=0.435 load_average=(16.57470703125, 14.89794921875, 14.552734375)
+W_SCALE_SAMPLE {"N":1000000,"before":11232782,"null_waits":[[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]],"peak":11319790,"replay":[1119316,1,1000004,2,90052,1712209,0],"retained":11318606,"sources":1000001,"work":[97,1,0,1,42,79,0]} append_bound=7680 audit_bound=8000099 elapsed_seconds=1.851 load_average=(16.1279296875, 14.8330078125, 14.53173828125)
+PRODUCT-lifetime-sized-resident-index KILLED assertion=W_RESIDENT complete_batch_object=equal
+W_SCALE_SAMPLE {"N":100000,"before":3232742,"null_waits":[[5,1,0,1,0,0,0],[9,1,0,2,0,1,0]],"peak":3319742,"replay":[109285,1,100004,2,6225,180408,0],"retained":3318558,"sources":100001,"work":[86,1,0,1,24,62,0]} append_bound=6528 audit_bound=800099 elapsed_seconds=0.470 load_average=(13.99658203125, 14.41943359375, 14.3916015625)
+W_SCALE_SAMPLE {"N":1000000,"before":3232742,"null_waits":[[5,1,0,1,0,0,0],[9,1,0,2,0,1,0]],"peak":3319742,"replay":[1119316,1,1000004,2,90052,1712209,0],"retained":3318558,"sources":1000001,"work":[97,1,0,1,42,79,0]} append_bound=7680 audit_bound=8000099 elapsed_seconds=2.094 load_average=(13.99658203125, 14.41943359375, 14.3916015625)
+PRODUCT-observation-traversal-null-waits-sink KILLED assertion=NULL_WAITS_SINK complete_batch_object=equal
+COMPARISON_BRANCHES pairs=25 unpreserved=12 normal_audit=equal cleanup=0
+SC_APPEND_SAMPLE {"I":[0,1],"N":100000,"P":[100000,100001],"R":[100000,100001],"Z":[900007,900016],"audit":[2208599,799998,0,200000,2922,504149,200001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1513,2,0,0,148,874,2],"output":[900007,900016],"peak":5254916,"project":[373,64,0,0,10,235,0],"range":[2371,86,6,6,46,1024,3],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[508482,900007,100000,100000,4294,4286,0],[510086,700013,100001,100001,5187,905084,0]],"replay_hash":[17163691401830925841,3938131304015818936],"replay_reached":false,"retained":5079540,"sc_reached":false,"sc_work":[358,6,0,0,166,269,0],"used":0,"warm":[230,0,0,0,0,0,0],"work":[2853,39,0,1,1053,2096,0]} bound=13056 d=1 t=4 r=0 elapsed_seconds=8.352 load_start=(13.99658203125, 14.41943359375, 14.3916015625) load_end=(13.3818359375, 14.2734375, 14.33984375)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[1617069, 2320372] bounds=[3500085, 3500120] audit=3915669 audit_bound=7601039
+SC_APPEND_SAMPLE {"I":[0,1],"N":1000000,"P":[1000000,1000001],"R":[1000000,1000001],"Z":[9000007,9000016],"audit":[22084347,7999998,0,2000000,28152,5040436,2000001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[2044,2,0,0,223,1165,2],"output":[9000007,9000016],"peak":5254916,"project":[405,64,0,0,9,265,0],"range":[2659,86,6,6,56,1209,3],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[5084672,9000007,1000000,1000000,42911,42848,0],[5098108,7000013,1000001,1000001,50171,9049950,0]],"replay_hash":[8936266939150598649,353115991817011030],"replay_reached":false,"retained":5079540,"sc_reached":false,"sc_work":[409,6,0,0,216,320,0],"used":0,"warm":[230,0,0,0,0,0,0],"work":[3325,39,0,1,1500,2555,0]} bound=15360 d=1 t=4 r=0 elapsed_seconds=83.302 load_start=(13.3818359375, 14.2734375, 14.33984375) load_end=(11.1455078125, 13.22216796875, 13.92236328125)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[16170438, 23198244] bounds=[35000085, 35000120] audit=39152934 audit_bound=76008951
+SC_CONTEXT_BOUND N=100000 work=799 bound=4352 d=0 t=1 ancient_segment=[99,101)
+SC_CONTEXT_BOUND N=1000000 work=951 bound=5120 d=0 t=1 ancient_segment=[99,101)
+SC_CONTEXT PASS prior_accounting_append=true exact_batch_and_independent_geometry=equal
+CHANGED_BLOCKS PASS shared_generations=100k,1M fixed_delta=1 preserved=true direct=null
+A_APPEND_SCALE PASS complete_batch_windows_and_range_evidence=equal independent_live=equal
+A_RESIDENT_FLAT PASS fixed_rows_and_dependencies=5 before_retained_and_candidate_peak=flat
+SC_APPEND_SAMPLE {"I":[0,1],"N":100000,"P":[100000,100001],"R":[100000,100001],"Z":[900007,900016],"audit":[2208599,799998,0,200000,2922,504149,200001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1513,2,0,0,148,874,2],"output":[900007,900016],"peak":39793580,"project":[373,64,0,0,10,235,0],"range":[2371,86,6,6,46,1024,3],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[508482,900007,100000,100000,4294,4286,0],[510086,700013,100001,100001,5187,905084,0]],"replay_hash":[17163691401830925841,3938131304015818936],"replay_reached":false,"retained":5079540,"sc_reached":false,"sc_work":[1600580,6,0,0,277,272,100001],"used":0,"warm":[230,0,0,0,0,0,0],"work":[1603058,39,0,1,1164,2097,100000]} bound=13056 d=1 t=4 r=0 elapsed_seconds=8.346 load_start=(10.8388671875, 12.8798828125, 13.76318359375) load_end=(10.69140625, 12.8154296875, 13.73486328125)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[1617069, 2320372] bounds=[3500085, 3500120] audit=3915669 audit_bound=7601039
+SC_APPEND_SAMPLE {"I":[0,1],"N":1000000,"P":[1000000,1000001],"R":[1000000,1000001],"Z":[9000007,9000016],"audit":[22084347,7999998,0,2000000,28152,5040436,2000001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[2044,2,0,0,223,1165,2],"output":[9000007,9000016],"peak":282014636,"project":[405,64,0,0,9,265,0],"range":[2659,86,6,6,56,1209,3],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[5084672,9000007,1000000,1000000,42911,42848,0],[5098108,7000013,1000001,1000001,50171,9049950,0]],"replay_hash":[8936266939150598649,353115991817011030],"replay_reached":false,"retained":5079540,"sc_reached":false,"sc_work":[16002499,6,0,0,1316,323,1000001],"used":0,"warm":[230,0,0,0,0,0,0],"work":[16005398,39,0,1,2600,2556,1000000]} bound=15360 d=1 t=4 r=0 elapsed_seconds=82.982 load_start=(10.69140625, 12.8154296875, 13.73486328125) load_end=(9.00244140625, 11.7568359375, 13.240234375)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[16170438, 23198244] bounds=[35000085, 35000120] audit=39152934 audit_bound=76008951
+CONTROL-Sc-whole-prefix-replay KILLED assertion=SC_CONTEXT
+SC_APPEND_SAMPLE {"I":[0,1],"N":100000,"P":[100000,100001],"R":[100000,100001],"Z":[900007,900016],"audit":[2208599,799998,0,200000,2922,504149,200001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1513,2,0,0,148,874,2],"output":[900007,900016],"peak":5254444,"project":[373,64,0,0,10,235,0],"range":[2371,86,6,6,46,1024,3],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[508482,900007,100000,100000,4294,4286,0],[510086,700013,100001,100001,5187,905084,0]],"replay_hash":[17163691401830925841,3938131304015818936],"replay_reached":false,"retained":5079540,"sc_reached":true,"sc_work":[25,2,0,0,4,19,0],"used":0,"warm":[230,0,0,0,0,0,0],"work":[2853,39,0,1,1053,2096,0]} bound=13056 d=1 t=4 r=0 elapsed_seconds=9.333 load_start=(10.76171875, 11.8642578125, 13.21044921875) load_end=(11.49951171875, 11.98388671875, 13.23681640625)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[1617069, 2320372] bounds=[3500085, 3500120] audit=3915669 audit_bound=7601039
+SC_APPEND_SAMPLE {"I":[0,1],"N":1000000,"P":[1000000,1000001],"R":[1000000,1000001],"Z":[9000007,9000016],"audit":[22084347,7999998,0,2000000,28152,5040436,2000001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[2044,2,0,0,223,1165,2],"output":[9000007,9000016],"peak":5254444,"project":[405,64,0,0,9,265,0],"range":[2659,86,6,6,56,1209,3],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[5084672,9000007,1000000,1000000,42911,42848,0],[5098108,7000013,1000001,1000001,50171,9049950,0]],"replay_hash":[8936266939150598649,353115991817011030],"replay_reached":false,"retained":5079540,"sc_reached":true,"sc_work":[28,2,0,0,4,22,0],"used":0,"warm":[230,0,0,0,0,0,0],"work":[3325,39,0,1,1500,2555,0]} bound=15360 d=1 t=4 r=0 elapsed_seconds=98.261 load_start=(11.49951171875, 11.98388671875, 13.23681640625) load_end=(12.40283203125, 12.3994140625, 13.27099609375)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[16170438, 23198244] bounds=[35000085, 35000120] audit=39152934 audit_bound=76008951
+PRODUCT-lost-Sc-advance KILLED assertion=SC_ELIGIBILITY complete_batch=equal only_cumulative_outside_scheduler=changed
+SC_FEATURE_REMOVAL PASS empty_Sc_advance=removed reach=false complete_figures=equal
+APPEND_BATCH histories=16 transitions=61 differences=0 hash=edfa749068d28520b961925790dcb40c295213178f11b973bd3728e6b148f0e1 routes={'NEEDS_BATCH': 23, 'READY': 38} scope=private_generations_with_B
+APPEND_CLASSES {"calls": 1, "continuation_triples": 1, "exit_reuse_extreme_stamps": 1, "failure_multiplicities": 1, "hook4_closures": 1, "latest_read_ties": 1, "masks_67": 1, "non_hook4_horizons": 1, "overlaps": 1, "points": 1, "raw_anchors": 1, "retries": 1, "same_word_provenance": 1, "silent_context_changes": 1, "snapshot_ambiguity": 1, "store_closure_at_h": 1}
+APPEND_CLASS family=calls incremental=1 B=2 ordinary_B=1 reasons={"CONTROL_forced_ordinary_B": 1, "actual_finish": 1}
+APPEND_CLASS family=points incremental=2 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=retries incremental=3 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=continuation_triples incremental=2 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=failure_multiplicities incremental=0 B=2 ordinary_B=0 reasons={"O1_only_old_h": 1, "actual_finish": 1}
+APPEND_CLASS family=latest_read_ties incremental=2 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=same_word_provenance incremental=4 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=store_closure_at_h incremental=2 B=2 ordinary_B=0 reasons={"actual_finish": 1, "kind61": 1}
+APPEND_CLASS family=hook4_closures incremental=4 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=non_hook4_horizons incremental=3 B=2 ordinary_B=0 reasons={"O1_only_old_h": 1, "actual_finish": 1}
+APPEND_CLASS family=raw_anchors incremental=3 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=overlaps incremental=0 B=2 ordinary_B=0 reasons={"actual_finish": 1, "strict_support_overlap": 1}
+APPEND_CLASS family=masks_67 incremental=3 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=snapshot_ambiguity incremental=1 B=2 ordinary_B=1 reasons={"CONTROL_forced_ordinary_B": 1, "actual_finish": 1}
+APPEND_CLASS family=silent_context_changes incremental=4 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=exit_reuse_extreme_stamps incremental=4 B=2 ordinary_B=1 reasons={"CONTROL_forced_ordinary_B": 1, "actual_finish": 1}
+APPEND_ROW row="W R06" incremental=8 B=0 reasons={}
+APPEND_ROW row="W R07" incremental=0 B=0 reasons={}
+APPEND_ROW row="W R08" incremental=0 B=0 reasons={}
+APPEND_ROW row="W R09" incremental=0 B=0 reasons={}
+APPEND_ROW row="W R10" incremental=0 B=16 reasons={"actual_finish": 16}
+APPEND_ROW row="W R11" incremental=2 B=0 reasons={}
+APPEND_ROW row="W R12" incremental=2 B=0 reasons={}
+APPEND_ROW row="W R13" incremental=3 B=0 reasons={}
+APPEND_ROW row="W R14" incremental=3 B=0 reasons={}
+APPEND_ROW row="W R15" incremental=13 B=0 reasons={}
+APPEND_ROW row="W R16" incremental=4 B=0 reasons={}
+APPEND_ROW row="W R17" incremental=3 B=0 reasons={}
+APPEND_ROW row="W R18" incremental=0 B=1 reasons={"kind61": 1}
+APPEND_ROW row="W R19" incremental=0 B=1 reasons={"strict_support_overlap": 1}
+APPEND_ROW row="W R20" incremental=0 B=1 reasons={"strict_support_overlap": 1}
+APPEND_ROW row="W R21" incremental=35 B=23 reasons={"CONTROL_forced_ordinary_B": 3, "O1_only_old_h": 2, "actual_finish": 16, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="W R22" incremental=38 B=18 reasons={"actual_finish": 16, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R05" incremental=35 B=23 reasons={"CONTROL_forced_ordinary_B": 3, "O1_only_old_h": 2, "actual_finish": 16, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R06" incremental=38 B=23 reasons={"CONTROL_forced_ordinary_B": 3, "O1_only_old_h": 2, "actual_finish": 16, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R07" incremental=23 B=22 reasons={"CONTROL_forced_ordinary_B": 3, "O1_only_old_h": 2, "actual_finish": 15, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R08" incremental=2 B=3 reasons={"actual_finish": 2, "kind61": 1}
+APPEND_ROW row="A R09" incremental=31 B=22 reasons={"CONTROL_forced_ordinary_B": 3, "O1_only_old_h": 2, "actual_finish": 15, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R10" incremental=31 B=22 reasons={"CONTROL_forced_ordinary_B": 3, "O1_only_old_h": 2, "actual_finish": 15, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R11" incremental=27 B=22 reasons={"CONTROL_forced_ordinary_B": 3, "O1_only_old_h": 2, "actual_finish": 15, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R12" incremental=38 B=7 reasons={"CONTROL_forced_ordinary_B": 3, "O1_only_old_h": 2, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R13" incremental=27 B=23 reasons={"CONTROL_forced_ordinary_B": 3, "O1_only_old_h": 2, "actual_finish": 16, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R14" incremental=31 B=22 reasons={"CONTROL_forced_ordinary_B": 3, "O1_only_old_h": 2, "actual_finish": 15, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R15" incremental=35 B=23 reasons={"CONTROL_forced_ordinary_B": 3, "O1_only_old_h": 2, "actual_finish": 16, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R16" incremental=38 B=23 reasons={"CONTROL_forced_ordinary_B": 3, "O1_only_old_h": 2, "actual_finish": 16, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R17" incremental=12 B=15 reasons={"CONTROL_forced_ordinary_B": 3, "O1_only_old_h": 1, "actual_finish": 10, "strict_support_overlap": 1}
+APPEND_ROW row="A R18" incremental=2 B=1 reasons={"actual_finish": 1}
+APPEND_ROW row="A R19" incremental=0 B=2 reasons={"O1_only_old_h": 1, "actual_finish": 1}
+APPEND_ROW row="A R20" incremental=11 B=4 reasons={"actual_finish": 3, "kind61": 1}
+APPEND_ROW row="A R21" incremental=38 B=21 reasons={"CONTROL_forced_ordinary_B": 3, "O1_only_old_h": 2, "actual_finish": 14, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R22" incremental=35 B=4 reasons={"CONTROL_forced_ordinary_B": 1, "actual_finish": 2, "strict_support_overlap": 1}
+APPEND_WORK_WORST {"bound": 1280, "d": 1, "departures": [], "family": "raw_anchors", "label": "raw_anchors:0:0", "n": 2, "reason": "incremental", "route": "READY", "rows": 30600561152, "t": 3, "work": [662, 34, 0, 1, 11, 123, 0]}
+PRODUCT-forced-ordinary-B KILLED assertion=APPEND_ROUTE
+CONTROL_FAIL: APPEND_ROUTE ordinary append took B: calls:0:0 reason=CONTROL_forced_ordinary_B
+APPEND_BATCH histories=16 transitions=61 differences=0 hash=edfa749068d28520b961925790dcb40c295213178f11b973bd3728e6b148f0e1 routes={'READY': 39, 'NEEDS_BATCH': 22} scope=private_generations_with_B
+APPEND_CLASSES {"calls": 1, "continuation_triples": 1, "exit_reuse_extreme_stamps": 1, "failure_multiplicities": 1, "hook4_closures": 1, "latest_read_ties": 1, "masks_67": 1, "non_hook4_horizons": 1, "overlaps": 1, "points": 1, "raw_anchors": 1, "retries": 1, "same_word_provenance": 1, "silent_context_changes": 1, "snapshot_ambiguity": 1, "store_closure_at_h": 1}
+APPEND_CLASS family=calls incremental=2 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=points incremental=2 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=retries incremental=3 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=continuation_triples incremental=2 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=failure_multiplicities incremental=0 B=2 ordinary_B=0 reasons={"O1_only_old_h": 1, "actual_finish": 1}
+APPEND_CLASS family=latest_read_ties incremental=2 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=same_word_provenance incremental=4 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=store_closure_at_h incremental=2 B=2 ordinary_B=0 reasons={"actual_finish": 1, "kind61": 1}
+APPEND_CLASS family=hook4_closures incremental=4 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=non_hook4_horizons incremental=3 B=2 ordinary_B=0 reasons={"O1_only_old_h": 1, "actual_finish": 1}
+APPEND_CLASS family=raw_anchors incremental=3 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=overlaps incremental=0 B=2 ordinary_B=0 reasons={"actual_finish": 1, "strict_support_overlap": 1}
+APPEND_CLASS family=masks_67 incremental=2 B=2 ordinary_B=1 reasons={"CONTROL_forced_exit_B": 1, "actual_finish": 1}
+APPEND_CLASS family=snapshot_ambiguity incremental=2 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=silent_context_changes incremental=4 B=1 ordinary_B=0 reasons={"actual_finish": 1}
+APPEND_CLASS family=exit_reuse_extreme_stamps incremental=4 B=2 ordinary_B=1 reasons={"CONTROL_forced_exit_B": 1, "actual_finish": 1}
+APPEND_ROW row="W R06" incremental=11 B=0 reasons={}
+APPEND_ROW row="W R07" incremental=0 B=0 reasons={}
+APPEND_ROW row="W R08" incremental=0 B=0 reasons={}
+APPEND_ROW row="W R09" incremental=0 B=0 reasons={}
+APPEND_ROW row="W R10" incremental=0 B=16 reasons={"actual_finish": 16}
+APPEND_ROW row="W R11" incremental=2 B=0 reasons={}
+APPEND_ROW row="W R12" incremental=2 B=0 reasons={}
+APPEND_ROW row="W R13" incremental=3 B=0 reasons={}
+APPEND_ROW row="W R14" incremental=3 B=0 reasons={}
+APPEND_ROW row="W R15" incremental=13 B=0 reasons={}
+APPEND_ROW row="W R16" incremental=4 B=0 reasons={}
+APPEND_ROW row="W R17" incremental=1 B=0 reasons={}
+APPEND_ROW row="W R18" incremental=0 B=1 reasons={"kind61": 1}
+APPEND_ROW row="W R19" incremental=0 B=1 reasons={"strict_support_overlap": 1}
+APPEND_ROW row="W R20" incremental=0 B=1 reasons={"strict_support_overlap": 1}
+APPEND_ROW row="W R21" incremental=36 B=22 reasons={"CONTROL_forced_exit_B": 2, "O1_only_old_h": 2, "actual_finish": 16, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="W R22" incremental=39 B=18 reasons={"actual_finish": 16, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R05" incremental=36 B=22 reasons={"CONTROL_forced_exit_B": 2, "O1_only_old_h": 2, "actual_finish": 16, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R06" incremental=39 B=22 reasons={"CONTROL_forced_exit_B": 2, "O1_only_old_h": 2, "actual_finish": 16, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R07" incremental=26 B=21 reasons={"CONTROL_forced_exit_B": 2, "O1_only_old_h": 2, "actual_finish": 15, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R08" incremental=2 B=3 reasons={"actual_finish": 2, "kind61": 1}
+APPEND_ROW row="A R09" incremental=32 B=21 reasons={"CONTROL_forced_exit_B": 2, "O1_only_old_h": 2, "actual_finish": 15, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R10" incremental=32 B=21 reasons={"CONTROL_forced_exit_B": 2, "O1_only_old_h": 2, "actual_finish": 15, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R11" incremental=28 B=21 reasons={"CONTROL_forced_exit_B": 2, "O1_only_old_h": 2, "actual_finish": 15, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R12" incremental=39 B=6 reasons={"CONTROL_forced_exit_B": 2, "O1_only_old_h": 2, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R13" incremental=28 B=22 reasons={"CONTROL_forced_exit_B": 2, "O1_only_old_h": 2, "actual_finish": 16, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R14" incremental=32 B=21 reasons={"CONTROL_forced_exit_B": 2, "O1_only_old_h": 2, "actual_finish": 15, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R15" incremental=36 B=22 reasons={"CONTROL_forced_exit_B": 2, "O1_only_old_h": 2, "actual_finish": 16, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R16" incremental=39 B=22 reasons={"CONTROL_forced_exit_B": 2, "O1_only_old_h": 2, "actual_finish": 16, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R17" incremental=15 B=13 reasons={"CONTROL_forced_exit_B": 1, "O1_only_old_h": 1, "actual_finish": 10, "strict_support_overlap": 1}
+APPEND_ROW row="A R18" incremental=2 B=1 reasons={"actual_finish": 1}
+APPEND_ROW row="A R19" incremental=0 B=2 reasons={"O1_only_old_h": 1, "actual_finish": 1}
+APPEND_ROW row="A R20" incremental=11 B=4 reasons={"actual_finish": 3, "kind61": 1}
+APPEND_ROW row="A R21" incremental=39 B=20 reasons={"CONTROL_forced_exit_B": 2, "O1_only_old_h": 2, "actual_finish": 14, "kind61": 1, "strict_support_overlap": 1}
+APPEND_ROW row="A R22" incremental=36 B=3 reasons={"actual_finish": 2, "strict_support_overlap": 1}
+APPEND_WORK_WORST {"bound": 1024, "d": 1, "departures": [], "family": "exit_reuse_extreme_stamps", "label": "exit_reuse_extreme_stamps:0:0", "n": 2, "reason": "incremental", "route": "READY", "rows": 26842464257, "t": 2, "work": [549, 25, 0, 1, 11, 104, 0]}
+CONTROL-forced-exit-B KILLED assertion=APPEND_ROUTE
+CONTROL_FAIL: APPEND_ROUTE ordinary append took B: masks_67:0:2 reason=CONTROL_forced_exit_B
+PRODUCT-nearest-failure-match KILLED assertion=MATCH_MULTIPLICITY complete_batch_and_numeric=equal old_call_sources=[2]->[1,2]
+PRODUCT-wrong-F-count-finality KILLED assertion=COUNT_FINALITY complete_batch_and_observed=equal only_F_point_events=changed
+COUNT_FINALITY_FEATURE_REMOVAL PASS point_at_h=removed reach=false complete_figures=equal
+RANGE_EVIDENCE queries=16 ancient_supports=6 differences=0 hash=3def06da33b38effaec6c5aca68921df896eae74623852212bd31bee2885238c
+PRODUCT-lost-anchor-link KILLED assertion=original_ancient_anchor_support complete_object_paths=6
+PRODUCT_INVENTORY ["full-history-cumulative-summary-refresh", "full-scan-range-cursor", "lifetime-sized-resident-index", "lost-Sc-advance", "lost-anchor-link", "nearest-failure-match", "observation-traversal-null-waits-sink", "omitted-WINDOW_CUT", "partial-generation-publication", "query-limited-comparison", "retained-old-h", "stale-closed-fragment", "stale-count-cause-after-B", "stale-generation-accumulator", "subtraction-of-published-answers", "uncharged-buffer", "whole-prefix-replay", "wrong-F-count-finality"]
+PRODUCT_MUTANTS killed=18 survived=0 invalid=0
+FRONTIER_ROW W R06 normal=matrix-calls exception=matrix-zero-call removal=matrix-remove-calls reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R07 normal=matrix-unique-failure exception=matrix-second-outcome removal=matrix-remove-failure reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R08 normal=matrix-read-anchor exception=matrix-read-anchor-same-word removal=matrix-remove-raw-read reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R09 normal=matrix-bounded exception=matrix-bounded-unknown removal=matrix-remove-bounded reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R10 normal=matrix-actual-open-call exception=matrix-actual-open-unknown removal=matrix-remove-open-call reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R11 normal=matrix-retry exception=matrix-retry-different-word removal=matrix-remove-episode reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R12 normal=matrix-retry exception=matrix-retry-different-word removal=matrix-remove-retry-source reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R13 normal=matrix-transparent exception=matrix-nontransparent removal=matrix-remove-nearest-retry reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R14 normal=matrix-triple exception=matrix-triple-mismatch removal=matrix-remove-triple reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R15 normal=matrix-read-anchor exception=matrix-read-anchor-same-word removal=matrix-remove-first-store-anchor reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R16 normal=matrix-store-close exception=matrix-store-barrier removal=matrix-remove-close-source reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R17 normal=matrix-store-exit exception=matrix-store-stop removal=matrix-remove-exit reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R18 normal=matrix-loss-known exception=matrix-loss-unknown removal=matrix-remove-loss reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R19 normal=matrix-store-call-overlap exception=matrix-store-call-touch removal=matrix-remove-store-conflict reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R20 normal=matrix-call-overlap exception=matrix-call-touch removal=matrix-remove-call-conflict reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R21 normal=matrix-unmatched-exit exception=matrix-first-unmatched-exit removal=matrix-remove-accounting-only reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R22 normal=matrix-silent-movement exception=matrix-store-exit removal=matrix-silent-movement-no-empty-cut reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R05 normal=matrix-silent-movement exception=matrix-store-exit removal=matrix-silent-movement-no-empty-cut reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R06 normal=matrix-calls-exterior exception=matrix-calls-cut removal=matrix-calls-interior reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R07 normal=matrix-unmatched-exit exception=matrix-first-unmatched-exit removal=matrix-remove-67-support reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R08 normal=matrix-masked-completion exception=matrix-empty-masked-completion removal=matrix-remove-mask reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R09 normal=matrix-store-close exception=matrix-store-call-overlap removal=matrix-remove-store-support reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R10 normal=matrix-transient-h exception=matrix-genuine-h removal=matrix-remove-transient-h reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R11 normal=matrix-conflicting-pairs exception=matrix-conflicting-pairs-duplicate removal=matrix-remove-distinct-pair reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R12 normal=matrix-calls-positive-wake exception=matrix-calls-absent-wake removal=matrix-calls reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R13 normal=matrix-conflicting-pairs exception=matrix-conflicting-pairs-duplicate removal=matrix-remove-snapshot-adjacency reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R14 normal=matrix-calls-cut exception=matrix-calls-interior removal=matrix-calls-interior reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R15 normal=matrix-calls-mixed-split exception=matrix-calls-whole-split removal=matrix-remove-aggregate-cut-call reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R16 normal=matrix-calls-cut exception=matrix-calls-exterior removal=matrix-calls-interior reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R17 normal=matrix-masked-completion exception=matrix-empty-masked-completion removal=matrix-remove-completion-mask reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R18 normal=matrix-points exception=matrix-triple removal=matrix-remove-point-count reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R19 normal=matrix-unknown exception=matrix-bounded-unknown removal=matrix-remove-unclassified-count reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R20 normal=matrix-store-exit exception=matrix-store-stop removal=matrix-remove-interruption-count reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R21 normal=matrix-points exception=matrix-points removal=matrix-remove-count-finality reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R22 normal=matrix-conflicting-pairs-outside-query exception=matrix-conflicting-pairs-duplicate-outside-query removal=matrix-remove-qualification reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER rows=35 uncovered=0 normal=35 exception=35 input_removal=35 histories=76 differences=0 hash=4efa6b640049a9397405e2dc6704fa83a24aaf3c13dce8a4eb6b2c1d8d358a9d
+AUDIT_INPUT_REMOVAL class=kind61-at-h-known feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=kind61-at-h-unknown feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=transient-h feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=ancient-anchor feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=overlap feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=failure-multiplicity feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=zero-support feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=open-mask feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=post-B-view-extension feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=distinct-snapshot-pair feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=point-count feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=exit-interruption feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=retry-episode-and-sources feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=exact-continuation-triple feature=gone complete_B_and_independent=equal
+AUDIT_COVERAGE classes=12 input_removal_controls=14 complete_objects=equal append_and_replay_work=PASS
+AUDIT_COVERAGE_SCOPE dependency_classes=12 full_row_matrix=--frontier-coverage
+TIMING elapsed_seconds=3909.164 load_start=(6.3466796875, 16.1318359375, 29.76708984375) load_end=(10.54345703125, 11.61865234375, 12.69189453125)
+RUN frontier-products-gcc exit=0 elapsed_seconds=3909.306 load_start=(6.3466796875, 16.1318359375, 29.76708984375) load_end=(10.54345703125, 11.61865234375, 12.69189453125)
+```
+
+</details>
+
+<details>
+<summary>gcc-16: --touching-scale --mask-scale --catalog-scale --replay-audit --exit-scale --failure-scale --closure-scale --controls RIG_ARGS — exit 0</summary>
+
+```console
+CATALOG_SAMPLE {"N": 100000, "W_observations": 100001, "before": 107655980, "numerical_hash": "abf2bcb758cc6127f73ad31982564dc1e17cde45fd9a2d9371d40ca6c9f373b1", "peak": 107842956, "queries": [[2000116, 0, 0, 0, 0, 0, 0], [2000115, 0, 0, 0, 0, 0, 0]], "reached": false, "retained": 107834188, "status": "OK", "used": 0, "work": [3188, 41, 0, 1, 1122, 2209, 0]} elapsed_seconds=11.805 load_start=(9.7939453125, 18.8720703125, 24.65576171875) load_end=(10.47216796875, 18.71240234375, 24.53125)
+CATALOG_SAMPLE {"N": 1000000, "W_observations": 1000001, "before": 826979116, "numerical_hash": "46f3960a7cf194a40ec4223bd92a6037d8a7a6a241781f89c27767674fe4c793", "peak": 827166092, "queries": [[20000116, 0, 0, 0, 0, 0, 0], [20000115, 0, 0, 0, 0, 0, 0]], "reached": false, "retained": 827157324, "status": "OK", "used": 0, "work": [3744, 41, 0, 1, 1609, 2698, 0]} elapsed_seconds=96.563 load_start=(10.47216796875, 18.71240234375, 24.53125) load_end=(7.7255859375, 15.60107421875, 22.7119140625)
+CATALOG_SAMPLE {"N": 100000, "W_observations": 100001, "before": 107655980, "numerical_hash": "abf2bcb758cc6127f73ad31982564dc1e17cde45fd9a2d9371d40ca6c9f373b1", "peak": 107842956, "queries": [[2000116, 0, 0, 0, 0, 0, 0], [2000115, 0, 0, 0, 0, 0, 0]], "reached": true, "retained": 107834188, "status": "OK", "used": 0, "work": [1403001, 41, 0, 1, 1122, 2209, 0]} elapsed_seconds=8.426 load_start=(7.30419921875, 14.875, 22.24365234375) load_end=(7.09716796875, 14.58203125, 22.0537109375)
+CONTROL-catalog-linear-lookup KILLED assertion=APPEND_WORK complete_independent_rows_and_typed_W=equal
+CATALOG_SCALE PASS records=100000,1000000 complete_rows=streamed real_cardinality=charged clean_LIMIT_separate_from_semantic_depth results=OK,OK
+METADATA_CODES values=256 lanes=32 invalid_rejected=PASS
+A_APPEND_SAMPLE {"I":[0,1],"N":100000,"P":[100000,100001],"R":[100000,100001],"Z":[900007,900016],"audit":[2208599,799998,0,200000,2922,504149,200001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1513,2,0,0,148,874,2],"output":[900007,900016],"peak":5083924,"project":[373,64,0,0,10,235,0],"range":[2371,86,6,6,46,1024,3],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[508482,900007,100000,100000,4294,4286,0],[510086,700013,100001,100001,5187,905084,0]],"replay_hash":[17163691401830925841,3938131304015818936],"replay_reached":false,"retained":5079540,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[230,0,0,0,0,0,0],"work":[2847,39,0,1,1053,2096,0]} bound=13056 d=1 t=4 r=0 elapsed_seconds=5.562 load_start=(7.09716796875, 14.58203125, 22.0537109375) load_end=(7.16943359375, 14.47265625, 21.97119140625)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[1617069, 2320372] bounds=[3500085, 3500120] audit=3915669 audit_bound=7601039
+A_APPEND_SAMPLE {"I":[0,1],"N":1000000,"P":[1000000,1000001],"R":[1000000,1000001],"Z":[9000007,9000016],"audit":[22084347,7999998,0,2000000,28152,5040436,2000001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[2044,2,0,0,223,1165,2],"output":[9000007,9000016],"peak":5083924,"project":[405,64,0,0,9,265,0],"range":[2659,86,6,6,56,1209,3],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[5084672,9000007,1000000,1000000,42911,42848,0],[5098108,7000013,1000001,1000001,50171,9049950,0]],"replay_hash":[8936266939150598649,353115991817011030],"replay_reached":false,"retained":5079540,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[230,0,0,0,0,0,0],"work":[3319,39,0,1,1500,2555,0]} bound=15360 d=1 t=4 r=0 elapsed_seconds=62.068 load_start=(7.16943359375, 14.47265625, 21.97119140625) load_end=(6.23291015625, 12.904296875, 20.87451171875)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[16170438, 23198244] bounds=[35000085, 35000120] audit=39152934 audit_bound=76008951
+FULL_REPLAY PASS generations=base,COW bound=3Z+8P+64 complete_B_fingerprint=equal
+FULL_AUDIT PASS bound=3Z+8P+3R+15I+4Q+64+J comparison=equal
+A_APPEND_SAMPLE {"I":[0,1],"N":100000,"P":[100000,100001],"R":[100000,100001],"Z":[900007,900016],"audit":[2208599,799998,0,200000,2922,504149,200001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1513,2,0,0,148,874,2],"output":[900007,900016],"peak":5083924,"project":[373,64,0,0,10,235,0],"range":[2371,86,6,6,46,1024,3],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[1916964,1800014,100000,200000,8580,8571,0],[1920178,1400026,100001,200002,10364,1810165,0]],"replay_hash":[17163691401830925841,3938131304015818936],"replay_reached":true,"retained":5079540,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[230,0,0,0,0,0,0],"work":[2847,39,0,1,1053,2096,0]} bound=13056 d=1 t=4 r=0 elapsed_seconds=6.344 load_start=(6.4287109375, 12.41259765625, 20.4658203125) load_end=(6.39404296875, 12.3056640625, 20.380859375)
+REPLAY_AUDIT_BUDGET UNQUALIFIED N=100000 replay=[4034129, 5440736] bounds=[3500085, 3500120] audit=3915669 audit_bound=7601039
+A_APPEND_SAMPLE {"I":[0,1],"N":1000000,"P":[1000000,1000001],"R":[1000000,1000001],"Z":[9000007,9000016],"audit":[22084347,7999998,0,2000000,28152,5040436,2000001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[2044,2,0,0,223,1165,2],"output":[9000007,9000016],"peak":5083924,"project":[405,64,0,0,9,265,0],"range":[2659,86,6,6,56,1209,3],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[19169289,18000014,1000000,2000000,85759,85695,0],[19196167,14000026,1000001,2000002,100277,18099897,0]],"replay_hash":[8936266939150598649,353115991817011030],"replay_reached":true,"retained":5079540,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[230,0,0,0,0,0,0],"work":[3319,39,0,1,1500,2555,0]} bound=15360 d=1 t=4 r=0 elapsed_seconds=67.020 load_start=(6.39404296875, 12.3056640625, 20.380859375) load_end=(6.85546875, 11.13623046875, 19.294921875)
+REPLAY_AUDIT_BUDGET UNQUALIFIED N=1000000 replay=[40340757, 54396370] bounds=[35000085, 35000120] audit=39152934 audit_bound=76008951
+CONTROL-full-replay-rescan KILLED assertion=FULL_REPLAY complete_representation_fingerprints_and_numerics=equal
+A_APPEND_SAMPLE {"I":[0,1],"N":100000,"P":[100000,100001],"R":[100000,100001],"Z":[900007,900016],"audit":[4417198,1599996,0,400000,5844,1008298,400002],"audit_reached":true,"batch_rounds":0,"before":4901804,"comparison":[1513,2,0,0,148,874,2],"output":[900007,900016],"peak":5083924,"project":[373,64,0,0,10,235,0],"range":[2371,86,6,6,46,1024,3],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[508482,900007,100000,100000,4294,4286,0],[510086,700013,100001,100001,5187,905084,0]],"replay_hash":[17163691401830925841,3938131304015818936],"replay_reached":false,"retained":5079540,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[230,0,0,0,0,0,0],"work":[2847,39,0,1,1053,2096,0]} bound=13056 d=1 t=4 r=0 elapsed_seconds=6.125 load_start=(7.373046875, 10.91552734375, 18.978515625) load_end=(7.5029296875, 10.88330078125, 18.919921875)
+REPLAY_AUDIT_BUDGET UNQUALIFIED N=100000 replay=[1617069, 2320372] bounds=[3500085, 3500120] audit=7831338 audit_bound=7601039
+A_APPEND_SAMPLE {"I":[0,1],"N":1000000,"P":[1000000,1000001],"R":[1000000,1000001],"Z":[9000007,9000016],"audit":[44168694,15999996,0,4000000,56303,10080872,4000002],"audit_reached":true,"batch_rounds":0,"before":4901804,"comparison":[2044,2,0,0,223,1165,2],"output":[9000007,9000016],"peak":5083924,"project":[405,64,0,0,9,265,0],"range":[2659,86,6,6,56,1209,3],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[5084672,9000007,1000000,1000000,42911,42848,0],[5098108,7000013,1000001,1000001,50171,9049950,0]],"replay_hash":[8936266939150598649,353115991817011030],"replay_reached":false,"retained":5079540,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[230,0,0,0,0,0,0],"work":[3319,39,0,1,1500,2555,0]} bound=15360 d=1 t=4 r=0 elapsed_seconds=63.321 load_start=(7.5029296875, 10.88330078125, 18.919921875) load_end=(6.4228515625, 9.896484375, 17.955078125)
+REPLAY_AUDIT_BUDGET UNQUALIFIED N=1000000 replay=[16170438, 23198244] bounds=[35000085, 35000120] audit=78305867 audit_bound=76008951
+CONTROL-full-audit-rescan KILLED assertion=FULL_AUDIT complete_representation_fingerprints_and_numerics=equal
+INDEX_GEOMETRY PASS shape=touching_calls counts=100,102 oracle=independent_F complete_cumulative_and_trailing=equal
+TOUCHING_APPEND_SAMPLE {"I":[0,1],"N":100000,"P":[100000,100001],"R":[100000,100001],"Z":[600010,600019],"audit":[1806377,600000,0,200000,2257,403021,200001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1434,2,0,0,141,829,2],"output":[600010,600019],"peak":5083924,"project":[343,52,0,0,12,227,0],"range":[2189,69,8,8,51,884,4],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[405664,600010,100000,100000,2866,2858,0],[407143,500015,100001,100001,3685,603588,0]],"replay_hash":[14226914495873765859,12688255201544724556],"replay_reached":false,"retained":5079540,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[230,0,0,0,0,0,0],"work":[2796,41,0,1,975,2003,0]} bound=13056 d=1 t=4 r=0 elapsed_seconds=4.697 load_start=(6.4228515625, 9.896484375, 17.955078125) load_end=(6.30859375, 9.81494140625, 17.87890625)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[1211398, 1714433] bounds=[2600094, 2600129] audit=3211656 audit_bound=5801057
+TOUCHING_APPEND_SAMPLE {"I":[0,1],"N":1000000,"P":[1000000,1000001],"R":[1000000,1000001],"Z":[6000010,6000019],"audit":[18062122,6000000,0,2000000,21547,4029197,2000001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1949,2,0,0,210,1112,2],"output":[6000010,6000019],"peak":5083924,"project":[376,52,0,0,8,264,0],"range":[2364,69,8,8,53,1050,4],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[4056475,6000010,1000000,1000000,28629,28566,0],[4068678,5000015,1000001,1000001,35132,6034930,0]],"replay_hash":[13039803207841755187,17901404746453131492],"replay_reached":false,"retained":5079540,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[230,0,0,0,0,0,0],"work":[3263,41,0,1,1432,2468,0]} bound=15360 d=1 t=4 r=0 elapsed_seconds=52.557 load_start=(6.30859375, 9.81494140625, 17.87890625) load_end=(10.74267578125, 10.31640625, 17.59228515625)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[12113680, 17138757] bounds=[26000094, 26000129] audit=32112867 audit_bound=58008969
+TOUCHING_INDEX PASS N=100000,1000000 nonempty_range=PASS independent_complete_summaries=equal complete_replay_and_range_vs_B=equal append_comparison_replay_audit=bounded resident=flat
+TOUCHING_APPEND_SAMPLE {"I":[0,1],"N":100000,"P":[100000,100001],"R":[100000,100001],"Z":[600010,600019],"audit":[1806377,600000,0,200000,2257,403021,200001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1434,2,0,0,141,829,2],"output":[600010,600019],"peak":5083924,"project":[805470,800040,0,0,2770,402716,0],"range":[2191,69,8,8,55,886,4],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[405664,600010,100000,100000,2866,2858,0],[407143,500015,100001,100001,3685,603588,0]],"replay_hash":[14226914495873765859,12688255201544724556],"replay_reached":false,"retained":5079540,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[230,0,0,0,0,0,0],"work":[2796,41,0,1,975,2003,0]} bound=13056 d=1 t=4 r=0 elapsed_seconds=5.442 load_start=(10.0478515625, 10.201171875, 17.29833984375) load_end=(9.8037109375, 10.14794921875, 17.23779296875)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[1211398, 1714433] bounds=[2600094, 2600129] audit=3211656 audit_bound=5801057
+TOUCHING_APPEND_SAMPLE {"I":[0,1],"N":1000000,"P":[1000000,1000001],"R":[1000000,1000001],"Z":[6000010,6000019],"audit":[18062122,6000000,0,2000000,21547,4029197,2000001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1949,2,0,0,210,1112,2],"output":[6000010,6000019],"peak":5083924,"project":[8052092,8000040,0,0,26550,4026466,0],"range":[2367,69,8,8,59,1053,4],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[4056475,6000010,1000000,1000000,28629,28566,0],[4068678,5000015,1000001,1000001,35132,6034930,0]],"replay_hash":[13039803207841755187,17901404746453131492],"replay_reached":false,"retained":5079540,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[230,0,0,0,0,0,0],"work":[3263,41,0,1,1432,2468,0]} bound=15360 d=1 t=4 r=0 elapsed_seconds=58.928 load_start=(9.8037109375, 10.14794921875, 17.23779296875) load_end=(9.0068359375, 9.84619140625, 16.64013671875)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[12113680, 17138757] bounds=[26000094, 26000129] audit=32112867 audit_bound=58008969
+CONTROL-TOUCHING_INDEX-full-range KILLED assertion=WINDOW_VISITS independent_complete_summaries_and_B=equal
+INDEX_GEOMETRY PASS shape=masks_snapshots counts=100,102 oracle=independent_F complete_cumulative_and_trailing=equal
+MASK_APPEND_SAMPLE {"I":[0,1],"N":100000,"P":[50000,50001],"R":[100000,100001],"Z":[750007,750016],"audit":[1556813,599999,0,100000,2231,403248,200001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1440,2,0,0,142,830,2],"output":[750007,750016],"peak":5084396,"project":[336,52,0,0,8,222,0],"range":[1720,67,2,2,94,827,1],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[357068,750007,50000,50000,3571,3571,0],[358602,600013,50001,50001,4415,754330,0]],"replay_hash":[4366006827363188095,4838922461028065033],"replay_reached":false,"retained":5080012,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[231,0,0,0,0,0,0],"work":[2782,36,0,1,1015,2072,0]} bound=13056 d=1 t=4 r=0 elapsed_seconds=5.633 load_start=(9.0068359375, 9.84619140625, 16.64013671875) load_end=(9.005859375, 9.83203125, 16.59521484375)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[1214217, 1817362] bounds=[2650085, 2650120] audit=2862292 audit_bound=5901039
+MASK_APPEND_SAMPLE {"I":[0,1],"N":1000000,"P":[500000,500001],"R":[1000000,1000001],"Z":[7500007,7500016],"audit":[15566527,5999999,0,1000000,21302,4031521,2000001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1959,2,0,0,213,1115,2],"output":[7500007,7500016],"peak":5084396,"project":[374,52,0,0,12,262,0],"range":[1938,67,2,2,127,996,1],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[3570541,7500007,500000,500000,35738,35706,0],[3583363,6000013,500001,500001,42621,7542442,0]],"replay_hash":[12717981194415342569,11586734004085442010],"replay_reached":false,"retained":5080012,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[231,0,0,0,0,0,0],"work":[3250,36,0,1,1451,2542,0]} bound=15360 d=1 t=4 r=0 elapsed_seconds=64.724 load_start=(9.005859375, 9.83203125, 16.59521484375) load_end=(10.13037109375, 9.92578125, 16.12646484375)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[12141992, 18168441] bounds=[26500085, 26500120] audit=28619350 audit_bound=59008951
+MASK_SNAPSHOT_INDEX PASS N=100000,1000000 nonempty_range=PASS independent_complete_summaries=equal complete_replay_and_range_vs_B=equal append_comparison_replay_audit=bounded resident=flat
+MASK_APPEND_SAMPLE {"I":[0,1],"N":100000,"P":[50000,50001],"R":[100000,100001],"Z":[750007,750016],"audit":[1556813,599999,0,100000,2231,403248,200001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1440,2,0,0,142,830,2],"output":[750007,750016],"peak":5084396,"project":[1006752,1000036,0,0,3422,503370,0],"range":[1722,67,2,2,98,829,1],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[357068,750007,50000,50000,3571,3571,0],[358602,600013,50001,50001,4415,754330,0]],"replay_hash":[4366006827363188095,4838922461028065033],"replay_reached":false,"retained":5080012,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[231,0,0,0,0,0,0],"work":[2782,36,0,1,1015,2072,0]} bound=13056 d=1 t=4 r=0 elapsed_seconds=6.381 load_start=(9.64599609375, 9.81005859375, 15.83251953125) load_end=(9.75439453125, 9.82958984375, 15.80419921875)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[1214217, 1817362] bounds=[2650085, 2650120] audit=2862292 audit_bound=5901039
+MASK_APPEND_SAMPLE {"I":[0,1],"N":1000000,"P":[500000,500001],"R":[1000000,1000001],"Z":[7500007,7500016],"audit":[15566527,5999999,0,1000000,21302,4031521,2000001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1959,2,0,0,213,1115,2],"output":[7500007,7500016],"peak":5084396,"project":[10065034,10000036,0,0,33158,5033062,0],"range":[1942,67,2,2,135,1000,1],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[3570541,7500007,500000,500000,35738,35706,0],[3583363,6000013,500001,500001,42621,7542442,0]],"replay_hash":[12717981194415342569,11586734004085442010],"replay_reached":false,"retained":5080012,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[231,0,0,0,0,0,0],"work":[3250,36,0,1,1451,2542,0]} bound=15360 d=1 t=4 r=0 elapsed_seconds=66.185 load_start=(9.75439453125, 9.82958984375, 15.80419921875) load_end=(9.1904296875, 9.61181640625, 15.279296875)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[12141992, 18168441] bounds=[26500085, 26500120] audit=28619350 audit_bound=59008951
+CONTROL-MASK_SNAPSHOT_INDEX-full-range KILLED assertion=WINDOW_VISITS independent_complete_summaries_and_B=equal
+CLOSURE_SAMPLE {"I":[0,1],"N":100000,"P":[100000,100001],"R":[100000,100001],"Z":[14,17],"audit":[100422,3,0,2,111,100009,200001],"before":4901804,"hash":"494bb6f9630a443defc6d43b56a7a0f1892cea917a47793e124278afadcf2b1e","output":[14,17],"peak":5092692,"replay":[[31,14,100000,1,8,1,0],[200404,15,100001,1,332,100289,0]],"retained":5079540,"t":6,"used":0,"work":[881,33,0,3,29,181,1]} bound=17408 d=1 t=6 p=0 elapsed_seconds=0.759 load_start=(9.1904296875, 9.61181640625, 15.279296875) load_end=(9.1904296875, 9.61181640625, 15.279296875)
+CLOSURE_SAMPLE {"I":[0,1],"N":1000000,"P":[1000000,1000001],"R":[1000000,1000001],"Z":[14,17],"audit":[1004048,3,0,2,1100,1000009,2000001],"before":4901804,"hash":"6a87ec31c83809c70f3948b94312267ca8d0e2b72c732b01cfb0628f5274b2b9","output":[14,17],"peak":5092692,"replay":[[86,14,1000000,1,63,1,0],[2003740,15,1000001,1,3358,1002746,0]],"retained":5079540,"t":6,"used":0,"work":[892,33,0,3,47,198,1]} bound=20480 d=1 t=6 p=0 elapsed_seconds=6.418 load_start=(9.1904296875, 9.61181640625, 15.279296875) load_end=(9.32080078125, 9.62451171875, 15.21728515625)
+CLOSURE_FULL_REPLAY_AUDIT PASS replay_bound=3Z+8P+64 audit_bound=3Z+8P+3R+15I+4Q+64+J complete_B_fingerprint=equal
+CLOSURE_APPEND PASS complete_batch_representation_and_live=equal independent_geometry=equal
+CLOSURE_RESIDENT PASS historical_sources=100k,1M fixed_boundaries_and_active_dependencies=true
+CLOSURE_SAMPLE {"I":[0,1],"N":100000,"P":[100000,100001],"R":[100000,100001],"Z":[14,17],"audit":[100422,3,0,2,111,100009,200001],"before":4901804,"hash":"494bb6f9630a443defc6d43b56a7a0f1892cea917a47793e124278afadcf2b1e","output":[14,17],"peak":39615844,"replay":[[31,14,100000,1,8,1,0],[200404,15,100001,1,332,100289,0]],"retained":5079540,"t":6,"used":0,"work":[1701087,33,0,3,140,182,100001]} bound=17408 d=1 t=6 p=0 elapsed_seconds=1.195 load_start=(14.5078125, 10.8974609375, 15.42431640625) load_end=(14.947265625, 11.04833984375, 15.45068359375)
+CLOSURE_SAMPLE {"I":[0,1],"N":1000000,"P":[1000000,1000001],"R":[1000000,1000001],"Z":[14,17],"audit":[1004048,3,0,2,1100,1000009,2000001],"before":4901804,"hash":"6a87ec31c83809c70f3948b94312267ca8d0e2b72c732b01cfb0628f5274b2b9","output":[14,17],"peak":281836900,"replay":[[86,14,1000000,1,63,1,0],[2003740,15,1000001,1,3358,1002746,0]],"retained":5079540,"t":6,"used":0,"work":[17002966,33,0,3,1147,199,1000001]} bound=20480 d=1 t=6 p=0 elapsed_seconds=11.291 load_start=(14.947265625, 11.04833984375, 15.45068359375) load_end=(24.85205078125, 13.31396484375, 16.2041015625)
+CONTROL-closure-whole-prefix-replay KILLED assertion=CLOSURE_APPEND
+FAILURE_FOOTPRINT PASS changed_old_objects=5 all_earlier_groups=unchanged
+FAILURE_APPEND_SAMPLE {"I":[0,1],"N":100000,"P":[100000,100000],"R":[100000,100001],"Z":[450004,450010],"audit":[1254578,399996,0,100000,1564,302123,200001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1464,4,0,2,158,864,2],"output":[450004,450010],"peak":5083452,"project":[296,40,0,0,8,206,0],"range":[1152,44,4,2,44,547,2],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[304252,450004,100000,50000,2152,2144,0],[305181,350008,100000,50001,2669,452579,0]],"replay_hash":[11925426421112815290,3473942161184919779],"replay_reached":false,"retained":5079068,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[229,0,0,0,0,0,0],"work":[2612,40,0,3,872,1894,1]} bound=15232 d=1 t=5 r=0 elapsed_seconds=6.572 load_start=(24.85205078125, 13.31396484375, 16.2041015625) load_end=(25.66455078125, 13.673828125, 16.31396484375)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[908552, 1260438] bounds=[2150076, 2150094] audit=2258262 audit_bound=4901004
+FAILURE_APPEND_SAMPLE {"I":[0,1],"N":1000000,"P":[1000000,1000000],"R":[1000000,1000001],"Z":[4500004,4500010],"audit":[12544289,3999996,0,1000000,14697,3020283,2000001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1989,4,0,2,242,1157,2],"output":[4500004,4500010],"peak":5083452,"project":[340,40,0,0,12,252,0],"range":[1302,44,4,2,58,661,2],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[3042375,4500004,1000000,500000,21488,21425,0],[3049261,3500008,1000000,500001,25241,4525035,0]],"replay_hash":[7040600165800558696,6178448353004910985],"replay_reached":false,"retained":5079068,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[229,0,0,0,0,0,0],"work":[3066,40,0,3,1327,2336,1]} bound=17920 d=1 t=5 r=0 elapsed_seconds=60.830 load_start=(25.66455078125, 13.673828125, 16.31396484375) load_end=(20.96630859375, 14.8212890625, 16.5810546875)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[9085292, 12599546] bounds=[21500076, 21500094] audit=22579266 audit_bound=49008916
+FAILURE_GROUPS_APPEND PASS 100k_and_1M_records complete_W_and_batch_windows=equal independent_geometry=equal d=1 t=5
+FAILURE_GROUPS_RESIDENT PASS historical_groups_grow fixed_live_multiplicity_and_rows=true
+FAILURE_APPEND_SAMPLE {"I":[0,1],"N":100000,"P":[100000,100000],"R":[100000,100001],"Z":[450004,450010],"audit":[1254578,399996,0,100000,1564,302123,200001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1464,4,0,2,158,864,2],"output":[450004,450010],"peak":39615844,"project":[296,40,0,0,8,206,0],"range":[1152,44,4,2,44,547,2],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[304252,450004,100000,50000,2152,2144,0],[305181,350008,100000,50001,2669,452579,0]],"replay_hash":[11925426421112815290,3473942161184919779],"replay_reached":false,"retained":5079068,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[229,0,0,0,0,0,0],"work":[3371745,40,0,3,983,1895,100001]} bound=15232 d=1 t=5 r=0 elapsed_seconds=6.010 load_start=(18.08349609375, 14.8837890625, 16.51025390625) load_end=(20.85693359375, 15.5791015625, 16.7373046875)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[908552, 1260438] bounds=[2150076, 2150094] audit=2258262 audit_bound=4901004
+FAILURE_APPEND_SAMPLE {"I":[0,1],"N":1000000,"P":[1000000,1000000],"R":[1000000,1000001],"Z":[4500004,4500010],"audit":[12544289,3999996,0,1000000,14697,3020283,2000001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1989,4,0,2,242,1157,2],"output":[4500004,4500010],"peak":281836900,"project":[340,40,0,0,12,252,0],"range":[1302,44,4,2,58,661,2],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[3042375,4500004,1000000,500000,21488,21425,0],[3049261,3500008,1000000,500001,25241,4525035,0]],"replay_hash":[7040600165800558696,6178448353004910985],"replay_reached":false,"retained":5079068,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[229,0,0,0,0,0,0],"work":[36956563,40,0,3,2427,2337,1000001]} bound=17920 d=1 t=5 r=0 elapsed_seconds=60.824 load_start=(20.85693359375, 15.5791015625, 16.7373046875) load_end=(18.01171875, 15.77587890625, 16.7333984375)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[9085292, 12599546] bounds=[21500076, 21500094] audit=22579266 audit_bound=49008916
+CONTROL-failure-whole-prefix-replay KILLED assertion=FAILURE_APPEND
+EXIT_APPEND_SAMPLE {"I":[0,1],"N":100000,"P":[100000,100000],"R":[100000,100001],"Z":[900007,900008],"audit":[2208508,799998,0,200000,2869,504121,200001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[848,2,0,0,102,514,2],"output":[900007,900008],"peak":5083452,"project":[366,64,0,0,72,238,0],"range":[2531,86,6,6,350,1189,3],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[508482,900007,100000,100000,4294,4286,0],[509937,700007,100000,100000,5101,905037,0]],"replay_hash":[17163691401830925841,14987032877085932200],"replay_reached":false,"retained":5079068,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[229,0,0,0,0,0,0],"work":[1674,32,0,0,586,1198,0]} bound=13056 d=1 t=4 r=0 elapsed_seconds=9.079 load_start=(18.01171875, 15.77587890625, 16.7333984375) load_end=(17.46826171875, 15.7333984375, 16.70703125)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[1617069, 2320082] bounds=[3500085, 3500088] audit=3915497 audit_bound=7601007
+EXIT_APPEND_SAMPLE {"I":[0,1],"N":1000000,"P":[1000000,1000000],"R":[1000000,1000001],"Z":[9000007,9000008],"audit":[22084230,7999998,0,2000000,28059,5040394,2000001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[1131,2,0,0,148,671,2],"output":[9000007,9000008],"peak":5083452,"project":[410,64,0,0,104,282,0],"range":[2888,86,6,6,509,1438,3],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[5084672,9000007,1000000,1000000,42911,42848,0],[5097917,7000007,1000000,1000000,50023,9049878,0]],"replay_hash":[8936266939150598649,10267937126458728418],"replay_reached":false,"retained":5079068,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[229,0,0,0,0,0,0],"work":[1951,32,0,0,849,1459,0]} bound=15360 d=1 t=4 r=0 elapsed_seconds=85.027 load_start=(17.46826171875, 15.7333984375, 16.70703125) load_end=(11.1767578125, 14.056640625, 15.9658203125)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[16170438, 23197825] bounds=[35000085, 35000088] audit=39152682 audit_bound=76008919
+EXIT_INCREMENTAL PASS records=100k,1M append_and_comparison=bounded fresh_B_and_independent_geometry=equal footprint=4 resident=flat
+EXIT_APPEND_SAMPLE {"I":[0,1],"N":100000,"P":[100000,100000],"R":[100000,100001],"Z":[900007,900008],"audit":[2208508,799998,0,200000,2869,504121,200001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[2208507,799998,0,200000,2867,504120,200001],"output":[900007,900008],"peak":5083452,"project":[366,64,0,0,72,238,0],"range":[2531,86,6,6,350,1189,3],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[508482,900007,100000,100000,4294,4286,0],[509937,700007,100000,100000,5101,905037,0]],"replay_hash":[17163691401830925841,14987032877085932200],"replay_reached":false,"retained":5079068,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[229,0,0,0,0,0,0],"work":[1674,32,0,0,586,1198,0]} bound=13056 d=1 t=4 r=0 elapsed_seconds=8.242 load_start=(10.91748046875, 13.62548828125, 15.71875) load_end=(10.84375, 13.56494140625, 15.68505859375)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[1617069, 2320082] bounds=[3500085, 3500088] audit=3915497 audit_bound=7601007
+EXIT_APPEND_SAMPLE {"I":[0,1],"N":1000000,"P":[1000000,1000000],"R":[1000000,1000001],"Z":[9000007,9000008],"audit":[22084230,7999998,0,2000000,28059,5040394,2000001],"audit_reached":false,"batch_rounds":0,"before":4901804,"comparison":[22084229,7999998,0,2000000,28057,5040393,2000001],"output":[9000007,9000008],"peak":5083452,"project":[410,64,0,0,104,282,0],"range":[2888,86,6,6,509,1438,3],"replacement":[0,0,0,0,0,0,0],"replacement_metrics":[],"replay":[[5084672,9000007,1000000,1000000,42911,42848,0],[5097917,7000007,1000000,1000000,50023,9049878,0]],"replay_hash":[8936266939150598649,10267937126458728418],"replay_reached":false,"retained":5079068,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[229,0,0,0,0,0,0],"work":[1951,32,0,0,849,1459,0]} bound=15360 d=1 t=4 r=0 elapsed_seconds=81.174 load_start=(10.84375, 13.56494140625, 15.68505859375) load_end=(8.4140625, 12.1953125, 14.97265625)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[16170438, 23197825] bounds=[35000085, 35000088] audit=39152682 audit_bound=76008919
+CONTROL-exit-full-comparison KILLED assertion=CHANGED_BLOCKS
+TIMING elapsed_seconds=1227.326 load_start=(9.4833984375, 19.97265625, 25.27197265625) load_end=(8.4140625, 12.1953125, 14.97265625)
+RUN scales-final-gcc exit=0 elapsed_seconds=1227.460 load_start=(9.4833984375, 19.97265625, 25.27197265625) load_end=(8.4140625, 12.1953125, 14.97265625)
+```
+
+</details>
+
+<details>
+<summary>gcc-16: --b-access --horizon-scale --loss-scale --generated 4096 --jobs 4 RIG_ARGS — exit 0</summary>
+
+```console
+B_ACCESS_PROGRESS fixtures=512
+B_ACCESS_PROGRESS fixtures=1024
+B_ACCESS_PROGRESS fixtures=1536
+B_ACCESS_PROGRESS fixtures=2048
+B_ACCESS_PROGRESS fixtures=2560
+B_ACCESS_PROGRESS fixtures=3072
+B_ACCESS_PROGRESS fixtures=3584
+B_ACCESS_PROGRESS fixtures=4096
+B_ACCESS_PROGRESS fixtures=4608
+B_ACCESS_PROGRESS fixtures=5120
+B_ACCESS_PROGRESS fixtures=5632
+B_ACCESS_PROGRESS fixtures=6144
+B_ACCESS_PROGRESS fixtures=6656
+B_ACCESS_PROGRESS fixtures=7168
+B_ACCESS_PROGRESS fixtures=7680
+B_ACCESS_PROGRESS fixtures=8192
+B_ACCESS_PROGRESS fixtures=8704
+B_ACCESS_PROGRESS fixtures=9216
+B_ACCESS_PROGRESS fixtures=9728
+B_ACCESS_PROGRESS fixtures=10240
+B_ACCESS_PROGRESS fixtures=10752
+B_ACCESS_PROGRESS fixtures=11264
+B_ACCESS_PROGRESS fixtures=11776
+B_ACCESS_PROGRESS fixtures=12288
+B_ACCESS_PROGRESS fixtures=12800
+B_ACCESS_PROGRESS fixtures=13312
+B_ACCESS_PROGRESS fixtures=13824
+B_ACCESS_PROGRESS fixtures=14336
+B_ACCESS_PROGRESS fixtures=14848
+B_ACCESS_PROGRESS fixtures=15360
+B_ACCESS_PROGRESS fixtures=15872
+B_ACCESS_PROGRESS fixtures=16384
+B_ACCESS_PROGRESS fixtures=16896
+B_ACCESS_PROGRESS fixtures=17408
+B_ACCESS_PROGRESS fixtures=17920
+B_ACCESS_PROGRESS fixtures=18432
+B_ACCESS_PROGRESS fixtures=18944
+B_ACCESS_PROGRESS fixtures=19456
+B_ACCESS_PROGRESS fixtures=19968
+B_ACCESS_PROGRESS fixtures=20480
+B_ACCESS_PROGRESS fixtures=20992
+B_ACCESS_PROGRESS fixtures=21504
+B_ACCESS_PROGRESS fixtures=22016
+B_ACCESS_PROGRESS fixtures=22528
+B_ACCESS_PROGRESS fixtures=23040
+B_ACCESS_PROGRESS fixtures=23552
+B_ACCESS_OBJECTS fixtures=23909 differences=0 bytes=canonical_complete_W_A query_window=full hash=6b3b7e10e893b6d50e56c8a9f11a3793ba802bacdccdd2c9c36ab0dd5c300138
+APPEND_REGRESSIONS packets=11 kinds={"APPEND_WORK": 1, "B1": 6, "B2": 2, "B3": 1, "EXIT_CONFLICT": 1} differences=0
+RANDOM_APPEND_PROGRESS histories=100 transitions=1200
+RANDOM_APPEND_PROGRESS histories=200 transitions=2463
+RANDOM_APPEND_PROGRESS histories=300 transitions=3679
+RANDOM_APPEND_PROGRESS histories=400 transitions=4879
+RANDOM_APPEND_PROGRESS histories=500 transitions=6116
+RANDOM_APPEND_PROGRESS histories=600 transitions=7351
+RANDOM_APPEND histories=600 seed=202612026 transitions=7351 differences=0 hash=69c8ea5f17b1e5c6e815f8fecfe7898b6d29a43f9ea4322c373375b4e7168aa5 corpus_hash=c0981950d000d9fda0b88f8e5afbeb41ef97d6c963caf0b0caddd4333936ba78 routes={"NEEDS_BATCH": 2194, "READY": 5157}
+RANDOM_EPISODES {"call": 523, "call0": 403, "call22": 202, "callstore": 417, "cont": 183, "exit": 366, "exit_after_callstore": 58, "exit_after_hook4": 62, "exit_after_k61": 65, "exit_after_none": 122, "exit_after_store": 59, "hook1": 127, "hook4": 521, "k61": 253, "overlap": 73, "p32": 276, "raw62": 171, "raw63": 126, "retry": 197, "snap": 225, "store": 649, "store0": 267}
+RANDOM_CONTEXT {"empty_moves": 3231, "jumps_ge_60s": 64, "lands_on_next_stamp": 1502, "max_chain": 4}
+RANDOM_SKIPPED {}
+RANDOM_RANGE_REFERENCE PASS transitions=7351 selection=independent_W_A_objects values=exact_fresh_B_bytes
+RANDOM_LIVE_REFERENCE PASS transitions=7351 summaries_and_segments=cumulative_and_trailing after=EVERY_APPEND oracle=independent_F
+RANDOM_APPEND_ROUTE PASS ordinary_B=0 mandatory_B=retained
+RANDOM_APPEND_WORK_WORST {"bound": 2688, "d": 3, "departures": [], "family": "random", "label": "work_fragment_521:2", "n": 6, "reason": "incremental", "route": "READY", "rows": 26842464257, "t": 3, "work": [1866, 49, 0, 3, 13, 534, 0]}
+RANDOM_APPEND_WORK PASS bound=128(d+t+1)ceil(log2(n+2))+8p
+RANDOM_FULL_REPLAY_WORST {"I": [17, 18], "N": "random:202612026:22:18", "P": [15, 15], "R": [20, 21], "Z": [119, 120], "audit": [469, 70, 0, 20, 0, 159, 41], "bound": 544, "direct": {"C": true, "D": 0, "E": 0, "H": 1, "S": 23, "T": 2}, "generation": 1, "output": [119, 120], "replay": [[182, 86, 15, 10, 0, 133, 0], [185, 86, 15, 10, 0, 135, 0]], "work": 431}
+RANDOM_FULL_AUDIT_WORST {"I": [2, 2], "N": "random:202612026:447:14", "P": [30, 30], "R": [24, 24], "Z": [130, 130], "audit": [641, 104, 60, 30, 0, 172, 48], "bound": 1536, "direct": {"C": true, "D": 0, "E": 0, "H": 1, "S": 25, "T": 0}, "output": [130, 130], "replay": [[171, 103, 30, 15, 0, 134, 0], [171, 103, 30, 15, 0, 134, 0]], "work": 1055}
+RANDOM_FULL_REPLAY_AUDIT PASS replay_bound=3Z+8P+64 audit_bound=3Z+8P+3R+15I+4Q+64+J
+B_ACCESS_APPEND transitions=7454 differences=0 independent_F_W_A=equal
+B_ACCESS_SCALE N=100000 source=previous exit=0 elapsed_seconds=14.394 load_start=(7.095703125, 10.626953125, 18.68701171875) load_end=(6.85888671875, 10.39990234375, 18.46435546875)
+B_ACCESS_SCALE N=100000 source=sequential exit=0 elapsed_seconds=7.767 load_start=(6.85888671875, 10.39990234375, 18.46435546875) load_end=(6.8701171875, 10.34326171875, 18.39697265625)
+B_ACCESS_BYTES N=100000 replacements=3 bytes=120979212 differences=0 complete_typed_representation_and_sources=equal
+B_ACCESS_SCALE N=1000000 source=previous exit=0 elapsed_seconds=200.167 load_start=(6.8701171875, 10.34326171875, 18.39697265625) load_end=(8.8564453125, 9.7578125, 16.4501953125)
+B_ACCESS_SCALE N=1000000 source=sequential exit=0 elapsed_seconds=104.124 load_start=(8.8564453125, 9.7578125, 16.4501953125) load_end=(9.21142578125, 9.7060546875, 15.6552734375)
+B_ACCESS_BYTES N=1000000 replacements=3 bytes=1209754212 differences=0 complete_typed_representation_and_sources=equal
+LOSS_B_SAMPLE {"I":[0,0],"N":100000,"P":[50000,50000],"R":[100000,100003],"Z":[425008,425023],"audit":[878311,349999,0,50000,1708,1498,200003],"audit_reached":false,"batch_rounds":3,"before":4901804,"comparison":[878311,349999,0,50000,1708,1498,200003],"output":[425008,425023],"peak":47672598,"project":[300,52,0,0,68,259,0],"range":[1256,48,4,2,260,889,2],"replacement":[144320082,6375300,900000,300000,1980986,2451577,750024],"replacement_metrics":[{"N":100001,"O":25000,"P":50000,"Z":425013,"calls":817159,"io_calls":659004,"reached":true,"work":[48103592,2125073,300000,100000,659004,817159,250004]},{"N":100002,"O":25000,"P":50000,"Z":425018,"calls":817187,"io_calls":663714,"reached":true,"work":[48110817,2125100,300000,100000,663714,817187,250008]},{"N":100003,"O":25000,"P":50000,"Z":425023,"calls":817231,"io_calls":658268,"reached":true,"work":[48105673,2125127,300000,100000,658268,817231,250012]}],"replay":[[229016,425008,50000,25000,2025,2025,0],[229022,425023,50000,25000,2025,2025,0]],"replay_hash":[8706805184734967516,16826492654238342168],"replay_reached":false,"retained":9803608,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[224,0,0,0,0,0,0],"work":[30,2,0,0,14,35,0]} route=kind61 rounds=3 elapsed_seconds=17.399 load_start=(9.158203125, 9.62744140625, 15.3857421875) load_end=(9.1904296875, 9.61181640625, 15.279296875)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[733074, 733095] bounds=[1675088, 1675133] audit=1481519 audit_bound=3951046
+LOSS_B_SAMPLE {"I":[0,0],"N":1000000,"P":[500000,500000],"R":[1000000,1000003],"Z":[4250008,4250023],"audit":[8782655,3499999,0,500000,16771,14363,2000003],"audit_reached":false,"batch_rounds":3,"before":4901804,"comparison":[8782655,3499999,0,500000,16771,14363,2000003],"output":[4250008,4250023],"peak":389296449,"project":[360,52,0,0,139,311,0],"range":[1466,48,4,2,445,1078,2],"replacement":[1618910785,63750300,9000000,3000000,29920761,29097963,7500024],"replacement_metrics":[{"N":1000001,"O":250000,"P":500000,"Z":4250013,"calls":9699281,"io_calls":9974585,"reached":true,"work":[539640521,21250073,3000000,1000000,9974585,9699281,2500004]},{"N":1000002,"O":250000,"P":500000,"Z":4250018,"calls":9699320,"io_calls":9973038,"reached":true,"work":[539633331,21250100,3000000,1000000,9973038,9699320,2500008]},{"N":1000003,"O":250000,"P":500000,"Z":4250023,"calls":9699362,"io_calls":9973138,"reached":true,"work":[539636933,21250127,3000000,1000000,9973138,9699362,2500012]}],"replay":[[2289996,4250008,500000,250000,20267,20235,0],[2290002,4250023,500000,250000,20267,20235,0]],"replay_hash":[16243980239918030066,9198416370341544102],"replay_reached":false,"retained":9803608,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[224,0,0,0,0,0,0],"work":[36,2,0,0,20,41,0]} route=kind61 rounds=3 elapsed_seconds=283.933 load_start=(9.1904296875, 9.61181640625, 15.279296875) load_end=(13.63623046875, 15.00146484375, 16.40869140625)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[7330506, 7330527] bounds=[16750088, 16750133] audit=14813791 audit_bound=39508958
+CONTROL-B-per-item-ordinal-lookups KILLED assertion=B_DESCRIPTORS
+CONTROL-B-cost-per-item-ordinal-lookups KILLED assertion=B_DESCRIPTORS
+CONTROL-B-repeated-key-sort KILLED assertion=B_WORK elapsed_seconds=34.715 load_start=(11.70751953125, 14.35498046875, 16.11474609375) load_end=(10.90966796875, 13.85693359375, 15.86083984375)
+CONTROL-B-cost-repeated-key-sort KILLED assertion=B_WORK
+B_ACCESS PASS bound=unchanged prior_B_bytes=identical logical_and_physical_calls=bounded
+HORIZON_GEOMETRY PASS counts=100,102 exact_B_dependency=O1_only_old_h complete_cumulative_and_trailing=independent_F
+HORIZON_B_SAMPLE {"I":[0,0],"N":100000,"P":[0,0],"R":[100000,100001],"Z":[9,9],"audit":[100424,2,0,0,222,6,200001],"audit_reached":false,"batch_rounds":1,"before":4901804,"comparison":[100424,2,0,0,222,6,200001],"output":[9,9],"peak":42770794,"project":[59,24,0,0,0,7,0],"range":[172,16,0,0,0,20,0],"replacement":[5713957,52,0,0,635,86,200002],"replacement_metrics":[{"N":100001,"O":0,"P":0,"Z":9,"calls":86,"io_calls":635,"reached":false,"work":[5713957,52,0,0,635,86,200002]}],"replay":[[16,9,0,0,0,0,0],[16,9,0,0,0,0,0]],"replay_hash":[6605505989252998340,17508664565116999028],"replay_reached":false,"retained":9803608,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[184,0,0,0,0,0,0],"work":[2,1,0,0,0,4,0]} route=O1_only_old_h delta=1 elapsed_seconds=0.704 load_start=(10.90966796875, 13.85693359375, 15.86083984375) load_end=(10.90966796875, 13.85693359375, 15.86083984375)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[25, 25] bounds=[91, 91] audit=300655 audit_bound=601001
+HORIZON_B_SAMPLE {"I":[0,0],"N":1000000,"P":[0,0],"R":[1000000,1000001],"Z":[9,9],"audit":[1004160,2,0,0,2200,6,2000001],"audit_reached":false,"batch_rounds":1,"before":4901804,"comparison":[1004160,2,0,0,2200,6,2000001],"output":[9,9],"peak":284991850,"project":[59,24,0,0,0,7,0],"range":[172,16,0,0,0,20,0],"replacement":[63701509,52,0,0,5690,86,2000002],"replacement_metrics":[{"N":1000001,"O":0,"P":0,"Z":9,"calls":86,"io_calls":5690,"reached":false,"work":[63701509,52,0,0,5690,86,2000002]}],"replay":[[16,9,0,0,0,0,0],[16,9,0,0,0,0,0]],"replay_hash":[14697989683167440368,9242138466068420776],"replay_reached":false,"retained":9803608,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[184,0,0,0,0,0,0],"work":[2,1,0,0,0,4,0]} route=O1_only_old_h delta=1 elapsed_seconds=7.012 load_start=(10.90966796875, 13.85693359375, 15.86083984375) load_end=(10.83642578125, 13.79248046875, 15.826171875)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[25, 25] bounds=[91, 91] audit=3006369 audit_bound=6008913
+B_DESCRIPTOR_SAMPLE N=100000 calls=86 sum_per_B_bounds=10513 rounds=1 bound=0.1(N+P+Z)+512_per_B
+B_DESCRIPTOR_SAMPLE N=1000000 calls=86 sum_per_B_bounds=100513 rounds=1 bound=0.1(N+P+Z)+512_per_B
+B_WORK_SAMPLE N=100001 replacement=1 work=5914732 bound=435208848 R=0_stricter physical_calls=635 descriptor_bound=10513
+B_WORK_SAMPLE N=1000001 replacement=1 work=65707339 bound=5120010384 R=0_stricter physical_calls=5690 descriptor_bound=100513
+HORIZON_B_SCALE PASS N=100000,1000000 route=O1_only_old_h candidate_null_before_B=PASS complete_independent_summaries_and_B=equal replay_audit=bounded resident=flat B_peak=within_cap
+LOSS_GEOMETRY PASS counts=100,104 exact_B_dependency=kind61 rounds=3 complete_cumulative_and_trailing=independent_F
+LOSS_B_SAMPLE {"I":[0,0],"N":100000,"P":[50000,50000],"R":[100000,100003],"Z":[425008,425023],"audit":[878311,349999,0,50000,1708,1498,200003],"audit_reached":false,"batch_rounds":3,"before":4901804,"comparison":[878311,349999,0,50000,1708,1498,200003],"output":[425008,425023],"peak":47672598,"project":[300,52,0,0,68,259,0],"range":[1256,48,4,2,260,889,2],"replacement":[141550884,6375300,900000,300000,36214,101213,1200024],"replacement_metrics":[{"N":100001,"O":25000,"P":50000,"Z":425013,"calls":33737,"io_calls":12076,"reached":false,"work":[47182630,2125073,300000,100000,12076,33737,400004]},{"N":100002,"O":25000,"P":50000,"Z":425018,"calls":33739,"io_calls":12076,"reached":false,"work":[47183529,2125100,300000,100000,12076,33739,400008]},{"N":100003,"O":25000,"P":50000,"Z":425023,"calls":33737,"io_calls":12062,"reached":false,"work":[47184725,2125127,300000,100000,12062,33737,400012]}],"replay":[[229016,425008,50000,25000,2025,2025,0],[229022,425023,50000,25000,2025,2025,0]],"replay_hash":[8706805184734967516,16826492654238342168],"replay_reached":false,"retained":9803608,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[224,0,0,0,0,0,0],"work":[30,2,0,0,14,35,0]} route=kind61 rounds=3 elapsed_seconds=10.590 load_start=(10.83642578125, 13.79248046875, 15.826171875) load_end=(11.2744140625, 13.78369140625, 15.798828125)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[733074, 733095] bounds=[1675088, 1675133] audit=1481519 audit_bound=3951046
+LOSS_B_SAMPLE {"I":[0,0],"N":1000000,"P":[500000,500000],"R":[1000000,1000003],"Z":[4250008,4250023],"audit":[8782655,3499999,0,500000,16771,14363,2000003],"audit_reached":false,"batch_rounds":3,"before":4901804,"comparison":[8782655,3499999,0,500000,16771,14363,2000003],"output":[4250008,4250023],"peak":389296449,"project":[360,52,0,0,139,311,0],"range":[1466,48,4,2,445,1078,2],"replacement":[1581379845,63750300,9000000,3000000,355011,997539,12000024],"replacement_metrics":[{"N":1000001,"O":250000,"P":500000,"Z":4250013,"calls":332513,"io_calls":118339,"reached":false,"work":[527127919,21250073,3000000,1000000,118339,332513,4000004]},{"N":1000002,"O":250000,"P":500000,"Z":4250018,"calls":332510,"io_calls":118336,"reached":false,"work":[527124713,21250100,3000000,1000000,118336,332510,4000008]},{"N":1000003,"O":250000,"P":500000,"Z":4250023,"calls":332516,"io_calls":118336,"reached":false,"work":[527127213,21250127,3000000,1000000,118336,332516,4000012]}],"replay":[[2289996,4250008,500000,250000,20267,20235,0],[2290002,4250023,500000,250000,20267,20235,0]],"replay_hash":[16243980239918030066,9198416370341544102],"replay_reached":false,"retained":9803608,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[224,0,0,0,0,0,0],"work":[36,2,0,0,20,41,0]} route=kind61 rounds=3 elapsed_seconds=102.196 load_start=(11.2744140625, 13.78369140625, 15.798828125) load_end=(8.1962890625, 12.02392578125, 14.87890625)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[7330506, 7330527] bounds=[16750088, 16750133] audit=14813791 audit_bound=39508958
+B_DESCRIPTOR_SAMPLE N=100000 calls=101213 sum_per_B_bounds=174041 rounds=3 bound=0.1(N+P+Z)+512_per_B
+B_DESCRIPTOR_SAMPLE N=1000000 calls=997539 sum_per_B_bounds=1726541 rounds=3 bound=0.1(N+P+Z)+512_per_B
+B_WORK_SAMPLE N=100001 replacement=1 work=50153520 bound=813209424 R=0_stricter physical_calls=12076 descriptor_bound=58013
+B_WORK_SAMPLE N=100002 replacement=2 work=50154452 bound=813214112 R=0_stricter physical_calls=12076 descriptor_bound=58014
+B_WORK_SAMPLE N=100003 replacement=3 work=50155663 bound=813218800 R=0_stricter physical_calls=12062 descriptor_bound=58014
+B_WORK_SAMPLE N=1000001 replacement=1 work=556828848 bound=9476010960 R=0_stricter physical_calls=118339 descriptor_bound=575513
+B_WORK_SAMPLE N=1000002 replacement=2 work=556825667 bound=9476016416 R=0_stricter physical_calls=118336 descriptor_bound=575514
+B_WORK_SAMPLE N=1000003 replacement=3 work=556828204 bound=9476021872 R=0_stricter physical_calls=118336 descriptor_bound=575514
+LOSS_B_SCALE PASS N=100000,1000000 route=kind61 rounds=3 candidate_null_before_B=PASS complete_independent_summaries_and_B=equal replay_audit=bounded resident=flat B_peak=within_cap
+TIMING elapsed_seconds=2058.692 load_start=(17.50341796875, 17.6435546875, 27.875) load_end=(8.1962890625, 12.02392578125, 14.87890625)
+RUN b-final-gcc exit=0 elapsed_seconds=2058.966 load_start=(17.50341796875, 17.6435546875, 27.875) load_end=(8.1962890625, 12.02392578125, 14.87890625)
+```
+
+</details>
+
+<details>
+<summary>clang: --b-access --horizon-scale --loss-scale --generated 4096 --jobs 4 RIG_ARGS — exit 0</summary>
+
+```console
+B_ACCESS_PROGRESS fixtures=512
+B_ACCESS_PROGRESS fixtures=1024
+B_ACCESS_PROGRESS fixtures=1536
+B_ACCESS_PROGRESS fixtures=2048
+B_ACCESS_PROGRESS fixtures=2560
+B_ACCESS_PROGRESS fixtures=3072
+B_ACCESS_PROGRESS fixtures=3584
+B_ACCESS_PROGRESS fixtures=4096
+B_ACCESS_PROGRESS fixtures=4608
+B_ACCESS_PROGRESS fixtures=5120
+B_ACCESS_PROGRESS fixtures=5632
+B_ACCESS_PROGRESS fixtures=6144
+B_ACCESS_PROGRESS fixtures=6656
+B_ACCESS_PROGRESS fixtures=7168
+B_ACCESS_PROGRESS fixtures=7680
+B_ACCESS_PROGRESS fixtures=8192
+B_ACCESS_PROGRESS fixtures=8704
+B_ACCESS_PROGRESS fixtures=9216
+B_ACCESS_PROGRESS fixtures=9728
+B_ACCESS_PROGRESS fixtures=10240
+B_ACCESS_PROGRESS fixtures=10752
+B_ACCESS_PROGRESS fixtures=11264
+B_ACCESS_PROGRESS fixtures=11776
+B_ACCESS_PROGRESS fixtures=12288
+B_ACCESS_PROGRESS fixtures=12800
+B_ACCESS_PROGRESS fixtures=13312
+B_ACCESS_PROGRESS fixtures=13824
+B_ACCESS_PROGRESS fixtures=14336
+B_ACCESS_PROGRESS fixtures=14848
+B_ACCESS_PROGRESS fixtures=15360
+B_ACCESS_PROGRESS fixtures=15872
+B_ACCESS_PROGRESS fixtures=16384
+B_ACCESS_PROGRESS fixtures=16896
+B_ACCESS_PROGRESS fixtures=17408
+B_ACCESS_PROGRESS fixtures=17920
+B_ACCESS_PROGRESS fixtures=18432
+B_ACCESS_PROGRESS fixtures=18944
+B_ACCESS_PROGRESS fixtures=19456
+B_ACCESS_PROGRESS fixtures=19968
+B_ACCESS_PROGRESS fixtures=20480
+B_ACCESS_PROGRESS fixtures=20992
+B_ACCESS_PROGRESS fixtures=21504
+B_ACCESS_PROGRESS fixtures=22016
+B_ACCESS_PROGRESS fixtures=22528
+B_ACCESS_PROGRESS fixtures=23040
+B_ACCESS_PROGRESS fixtures=23552
+B_ACCESS_OBJECTS fixtures=23909 differences=0 bytes=canonical_complete_W_A query_window=full hash=6b3b7e10e893b6d50e56c8a9f11a3793ba802bacdccdd2c9c36ab0dd5c300138
+APPEND_REGRESSIONS packets=11 kinds={"APPEND_WORK": 1, "B1": 6, "B2": 2, "B3": 1, "EXIT_CONFLICT": 1} differences=0
+RANDOM_APPEND_PROGRESS histories=100 transitions=1200
+RANDOM_APPEND_PROGRESS histories=200 transitions=2463
+RANDOM_APPEND_PROGRESS histories=300 transitions=3679
+RANDOM_APPEND_PROGRESS histories=400 transitions=4879
+RANDOM_APPEND_PROGRESS histories=500 transitions=6116
+RANDOM_APPEND_PROGRESS histories=600 transitions=7351
+RANDOM_APPEND histories=600 seed=202612026 transitions=7351 differences=0 hash=69c8ea5f17b1e5c6e815f8fecfe7898b6d29a43f9ea4322c373375b4e7168aa5 corpus_hash=c0981950d000d9fda0b88f8e5afbeb41ef97d6c963caf0b0caddd4333936ba78 routes={"NEEDS_BATCH": 2194, "READY": 5157}
+RANDOM_EPISODES {"call": 523, "call0": 403, "call22": 202, "callstore": 417, "cont": 183, "exit": 366, "exit_after_callstore": 58, "exit_after_hook4": 62, "exit_after_k61": 65, "exit_after_none": 122, "exit_after_store": 59, "hook1": 127, "hook4": 521, "k61": 253, "overlap": 73, "p32": 276, "raw62": 171, "raw63": 126, "retry": 197, "snap": 225, "store": 649, "store0": 267}
+RANDOM_CONTEXT {"empty_moves": 3231, "jumps_ge_60s": 64, "lands_on_next_stamp": 1502, "max_chain": 4}
+RANDOM_SKIPPED {}
+RANDOM_RANGE_REFERENCE PASS transitions=7351 selection=independent_W_A_objects values=exact_fresh_B_bytes
+RANDOM_LIVE_REFERENCE PASS transitions=7351 summaries_and_segments=cumulative_and_trailing after=EVERY_APPEND oracle=independent_F
+RANDOM_APPEND_ROUTE PASS ordinary_B=0 mandatory_B=retained
+RANDOM_APPEND_WORK_WORST {"bound": 2688, "d": 3, "departures": [], "family": "random", "label": "work_fragment_521:2", "n": 6, "reason": "incremental", "route": "READY", "rows": 26842464257, "t": 3, "work": [1866, 49, 0, 3, 13, 534, 0]}
+RANDOM_APPEND_WORK PASS bound=128(d+t+1)ceil(log2(n+2))+8p
+RANDOM_FULL_REPLAY_WORST {"I": [17, 18], "N": "random:202612026:22:18", "P": [15, 15], "R": [20, 21], "Z": [119, 120], "audit": [469, 70, 0, 20, 0, 159, 41], "bound": 544, "direct": {"C": true, "D": 0, "E": 0, "H": 1, "S": 23, "T": 2}, "generation": 1, "output": [119, 120], "replay": [[182, 86, 15, 10, 0, 133, 0], [185, 86, 15, 10, 0, 135, 0]], "work": 431}
+RANDOM_FULL_AUDIT_WORST {"I": [2, 2], "N": "random:202612026:447:14", "P": [30, 30], "R": [24, 24], "Z": [130, 130], "audit": [641, 104, 60, 30, 0, 172, 48], "bound": 1536, "direct": {"C": true, "D": 0, "E": 0, "H": 1, "S": 25, "T": 0}, "output": [130, 130], "replay": [[171, 103, 30, 15, 0, 134, 0], [171, 103, 30, 15, 0, 134, 0]], "work": 1055}
+RANDOM_FULL_REPLAY_AUDIT PASS replay_bound=3Z+8P+64 audit_bound=3Z+8P+3R+15I+4Q+64+J
+B_ACCESS_APPEND transitions=7454 differences=0 independent_F_W_A=equal
+B_ACCESS_SCALE N=100000 source=previous exit=0 elapsed_seconds=17.246 load_start=(9.978515625, 12.2744140625, 13.4794921875) load_end=(8.94189453125, 11.93310546875, 13.33642578125)
+B_ACCESS_SCALE N=100000 source=sequential exit=0 elapsed_seconds=11.508 load_start=(8.94189453125, 11.93310546875, 13.33642578125) load_end=(9.0029296875, 11.8037109375, 13.265625)
+B_ACCESS_BYTES N=100000 replacements=3 bytes=120979212 differences=0 complete_typed_representation_and_sources=equal
+B_ACCESS_SCALE N=1000000 source=previous exit=0 elapsed_seconds=284.048 load_start=(9.0029296875, 11.8037109375, 13.265625) load_end=(12.43701171875, 12.36865234375, 13.1298828125)
+B_ACCESS_SCALE N=1000000 source=sequential exit=0 elapsed_seconds=137.462 load_start=(12.43701171875, 12.36865234375, 13.1298828125) load_end=(10.95068359375, 11.76611328125, 12.7685546875)
+B_ACCESS_BYTES N=1000000 replacements=3 bytes=1209754212 differences=0 complete_typed_representation_and_sources=equal
+LOSS_B_SAMPLE {"I":[0,0],"N":100000,"P":[50000,50000],"R":[100000,100003],"Z":[425008,425023],"audit":[878311,349999,0,50000,1708,1498,200003],"audit_reached":false,"batch_rounds":3,"before":4900724,"comparison":[878311,349999,0,50000,1708,1498,200003],"output":[425008,425023],"peak":47669742,"project":[300,52,0,0,68,259,0],"range":[1256,48,4,2,260,889,2],"replacement":[144320082,6375300,900000,300000,1980986,2451577,750024],"replacement_metrics":[{"N":100001,"O":25000,"P":50000,"Z":425013,"calls":817159,"io_calls":659004,"reached":true,"work":[48103592,2125073,300000,100000,659004,817159,250004]},{"N":100002,"O":25000,"P":50000,"Z":425018,"calls":817187,"io_calls":663714,"reached":true,"work":[48110817,2125100,300000,100000,663714,817187,250008]},{"N":100003,"O":25000,"P":50000,"Z":425023,"calls":817231,"io_calls":658268,"reached":true,"work":[48105673,2125127,300000,100000,658268,817231,250012]}],"replay":[[229016,425008,50000,25000,2025,2025,0],[229022,425023,50000,25000,2025,2025,0]],"replay_hash":[8706805184734967516,16826492654238342168],"replay_reached":false,"retained":9801448,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[224,0,0,0,0,0,0],"work":[30,2,0,0,14,35,0]} route=kind61 rounds=3 elapsed_seconds=17.571 load_start=(10.67822265625, 11.6630859375, 12.7138671875) load_end=(10.53955078125, 11.5810546875, 12.66552734375)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[733074, 733095] bounds=[1675088, 1675133] audit=1481519 audit_bound=3951046
+LOSS_B_SAMPLE {"I":[0,0],"N":1000000,"P":[500000,500000],"R":[1000000,1000003],"Z":[4250008,4250023],"audit":[8782655,3499999,0,500000,16771,14363,2000003],"audit_reached":false,"batch_rounds":3,"before":4900724,"comparison":[8782655,3499999,0,500000,16771,14363,2000003],"output":[4250008,4250023],"peak":389293233,"project":[360,52,0,0,139,311,0],"range":[1466,48,4,2,445,1078,2],"replacement":[1618910785,63750300,9000000,3000000,29920761,29097963,7500024],"replacement_metrics":[{"N":1000001,"O":250000,"P":500000,"Z":4250013,"calls":9699281,"io_calls":9974585,"reached":true,"work":[539640521,21250073,3000000,1000000,9974585,9699281,2500004]},{"N":1000002,"O":250000,"P":500000,"Z":4250018,"calls":9699320,"io_calls":9973038,"reached":true,"work":[539633331,21250100,3000000,1000000,9973038,9699320,2500008]},{"N":1000003,"O":250000,"P":500000,"Z":4250023,"calls":9699362,"io_calls":9973138,"reached":true,"work":[539636933,21250127,3000000,1000000,9973138,9699362,2500012]}],"replay":[[2289996,4250008,500000,250000,20267,20235,0],[2290002,4250023,500000,250000,20267,20235,0]],"replay_hash":[16243980239918030066,9198416370341544102],"replay_reached":false,"retained":9801448,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[224,0,0,0,0,0,0],"work":[36,2,0,0,20,41,0]} route=kind61 rounds=3 elapsed_seconds=242.091 load_start=(10.53955078125, 11.5810546875, 12.66552734375) load_end=(10.0126953125, 10.54541015625, 11.9033203125)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[7330506, 7330527] bounds=[16750088, 16750133] audit=14813791 audit_bound=39508958
+CONTROL-B-per-item-ordinal-lookups KILLED assertion=B_DESCRIPTORS
+CONTROL-B-cost-per-item-ordinal-lookups KILLED assertion=B_DESCRIPTORS
+CONTROL-B-repeated-key-sort KILLED assertion=B_WORK elapsed_seconds=29.064 load_start=(10.65087890625, 10.65966796875, 11.927734375) load_end=(10.09423828125, 10.51611328125, 11.83056640625)
+CONTROL-B-cost-repeated-key-sort KILLED assertion=B_WORK
+B_ACCESS PASS bound=unchanged prior_B_bytes=identical logical_and_physical_calls=bounded
+HORIZON_GEOMETRY PASS counts=100,102 exact_B_dependency=O1_only_old_h complete_cumulative_and_trailing=independent_F
+HORIZON_B_SAMPLE {"I":[0,0],"N":100000,"P":[0,0],"R":[100000,100001],"Z":[9,9],"audit":[100424,2,0,0,222,6,200001],"audit_reached":false,"batch_rounds":1,"before":4900724,"comparison":[100424,2,0,0,222,6,200001],"output":[9,9],"peak":42769018,"project":[59,24,0,0,0,7,0],"range":[172,16,0,0,0,20,0],"replacement":[5713957,52,0,0,635,86,200002],"replacement_metrics":[{"N":100001,"O":0,"P":0,"Z":9,"calls":86,"io_calls":635,"reached":false,"work":[5713957,52,0,0,635,86,200002]}],"replay":[[16,9,0,0,0,0,0],[16,9,0,0,0,0,0]],"replay_hash":[6605505989252998340,17508664565116999028],"replay_reached":false,"retained":9801448,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[184,0,0,0,0,0,0],"work":[2,1,0,0,0,4,0]} route=O1_only_old_h delta=1 elapsed_seconds=0.642 load_start=(10.09423828125, 10.51611328125, 11.83056640625) load_end=(10.09423828125, 10.51611328125, 11.83056640625)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[25, 25] bounds=[91, 91] audit=300655 audit_bound=601001
+HORIZON_B_SAMPLE {"I":[0,0],"N":1000000,"P":[0,0],"R":[1000000,1000001],"Z":[9,9],"audit":[1004160,2,0,0,2200,6,2000001],"audit_reached":false,"batch_rounds":1,"before":4900724,"comparison":[1004160,2,0,0,2200,6,2000001],"output":[9,9],"peak":284990074,"project":[59,24,0,0,0,7,0],"range":[172,16,0,0,0,20,0],"replacement":[63701509,52,0,0,5690,86,2000002],"replacement_metrics":[{"N":1000001,"O":0,"P":0,"Z":9,"calls":86,"io_calls":5690,"reached":false,"work":[63701509,52,0,0,5690,86,2000002]}],"replay":[[16,9,0,0,0,0,0],[16,9,0,0,0,0,0]],"replay_hash":[14697989683167440368,9242138466068420776],"replay_reached":false,"retained":9801448,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[184,0,0,0,0,0,0],"work":[2,1,0,0,0,4,0]} route=O1_only_old_h delta=1 elapsed_seconds=6.220 load_start=(10.09423828125, 10.51611328125, 11.83056640625) load_end=(9.84619140625, 10.45751953125, 11.80224609375)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[25, 25] bounds=[91, 91] audit=3006369 audit_bound=6008913
+B_DESCRIPTOR_SAMPLE N=100000 calls=86 sum_per_B_bounds=10513 rounds=1 bound=0.1(N+P+Z)+512_per_B
+B_DESCRIPTOR_SAMPLE N=1000000 calls=86 sum_per_B_bounds=100513 rounds=1 bound=0.1(N+P+Z)+512_per_B
+B_WORK_SAMPLE N=100001 replacement=1 work=5914732 bound=435208848 R=0_stricter physical_calls=635 descriptor_bound=10513
+B_WORK_SAMPLE N=1000001 replacement=1 work=65707339 bound=5120010384 R=0_stricter physical_calls=5690 descriptor_bound=100513
+HORIZON_B_SCALE PASS N=100000,1000000 route=O1_only_old_h candidate_null_before_B=PASS complete_independent_summaries_and_B=equal replay_audit=bounded resident=flat B_peak=within_cap
+LOSS_GEOMETRY PASS counts=100,104 exact_B_dependency=kind61 rounds=3 complete_cumulative_and_trailing=independent_F
+LOSS_B_SAMPLE {"I":[0,0],"N":100000,"P":[50000,50000],"R":[100000,100003],"Z":[425008,425023],"audit":[878311,349999,0,50000,1708,1498,200003],"audit_reached":false,"batch_rounds":3,"before":4900724,"comparison":[878311,349999,0,50000,1708,1498,200003],"output":[425008,425023],"peak":47669742,"project":[300,52,0,0,68,259,0],"range":[1256,48,4,2,260,889,2],"replacement":[141550884,6375300,900000,300000,36214,101213,1200024],"replacement_metrics":[{"N":100001,"O":25000,"P":50000,"Z":425013,"calls":33737,"io_calls":12076,"reached":false,"work":[47182630,2125073,300000,100000,12076,33737,400004]},{"N":100002,"O":25000,"P":50000,"Z":425018,"calls":33739,"io_calls":12076,"reached":false,"work":[47183529,2125100,300000,100000,12076,33739,400008]},{"N":100003,"O":25000,"P":50000,"Z":425023,"calls":33737,"io_calls":12062,"reached":false,"work":[47184725,2125127,300000,100000,12062,33737,400012]}],"replay":[[229016,425008,50000,25000,2025,2025,0],[229022,425023,50000,25000,2025,2025,0]],"replay_hash":[8706805184734967516,16826492654238342168],"replay_reached":false,"retained":9801448,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[224,0,0,0,0,0,0],"work":[30,2,0,0,14,35,0]} route=kind61 rounds=3 elapsed_seconds=8.530 load_start=(9.84619140625, 10.45751953125, 11.80224609375) load_end=(9.5361328125, 10.375, 11.75732421875)
+REPLAY_AUDIT_BUDGET PASS N=100000 replay=[733074, 733095] bounds=[1675088, 1675133] audit=1481519 audit_bound=3951046
+LOSS_B_SAMPLE {"I":[0,0],"N":1000000,"P":[500000,500000],"R":[1000000,1000003],"Z":[4250008,4250023],"audit":[8782655,3499999,0,500000,16771,14363,2000003],"audit_reached":false,"batch_rounds":3,"before":4900724,"comparison":[8782655,3499999,0,500000,16771,14363,2000003],"output":[4250008,4250023],"peak":389293233,"project":[360,52,0,0,139,311,0],"range":[1466,48,4,2,445,1078,2],"replacement":[1581379845,63750300,9000000,3000000,355011,997539,12000024],"replacement_metrics":[{"N":1000001,"O":250000,"P":500000,"Z":4250013,"calls":332513,"io_calls":118339,"reached":false,"work":[527127919,21250073,3000000,1000000,118339,332513,4000004]},{"N":1000002,"O":250000,"P":500000,"Z":4250018,"calls":332510,"io_calls":118336,"reached":false,"work":[527124713,21250100,3000000,1000000,118336,332510,4000008]},{"N":1000003,"O":250000,"P":500000,"Z":4250023,"calls":332516,"io_calls":118336,"reached":false,"work":[527127213,21250127,3000000,1000000,118336,332516,4000012]}],"replay":[[2289996,4250008,500000,250000,20267,20235,0],[2290002,4250023,500000,250000,20267,20235,0]],"replay_hash":[16243980239918030066,9198416370341544102],"replay_reached":false,"retained":9801448,"sc_reached":false,"sc_work":[0,0,0,0,0,0,0],"used":0,"warm":[224,0,0,0,0,0,0],"work":[36,2,0,0,20,41,0]} route=kind61 rounds=3 elapsed_seconds=95.449 load_start=(9.5361328125, 10.375, 11.75732421875) load_end=(7.30712890625, 9.48291015625, 11.26904296875)
+REPLAY_AUDIT_BUDGET PASS N=1000000 replay=[7330506, 7330527] bounds=[16750088, 16750133] audit=14813791 audit_bound=39508958
+B_DESCRIPTOR_SAMPLE N=100000 calls=101213 sum_per_B_bounds=174041 rounds=3 bound=0.1(N+P+Z)+512_per_B
+B_DESCRIPTOR_SAMPLE N=1000000 calls=997539 sum_per_B_bounds=1726541 rounds=3 bound=0.1(N+P+Z)+512_per_B
+B_WORK_SAMPLE N=100001 replacement=1 work=50153520 bound=813209424 R=0_stricter physical_calls=12076 descriptor_bound=58013
+B_WORK_SAMPLE N=100002 replacement=2 work=50154452 bound=813214112 R=0_stricter physical_calls=12076 descriptor_bound=58014
+B_WORK_SAMPLE N=100003 replacement=3 work=50155663 bound=813218800 R=0_stricter physical_calls=12062 descriptor_bound=58014
+B_WORK_SAMPLE N=1000001 replacement=1 work=556828848 bound=9476010960 R=0_stricter physical_calls=118339 descriptor_bound=575513
+B_WORK_SAMPLE N=1000002 replacement=2 work=556825667 bound=9476016416 R=0_stricter physical_calls=118336 descriptor_bound=575514
+B_WORK_SAMPLE N=1000003 replacement=3 work=556828204 bound=9476021872 R=0_stricter physical_calls=118336 descriptor_bound=575514
+LOSS_B_SCALE PASS N=100000,1000000 route=kind61 rounds=3 candidate_null_before_B=PASS complete_independent_summaries_and_B=equal replay_audit=bounded resident=flat B_peak=within_cap
+TIMING elapsed_seconds=2057.759 load_start=(7.498046875, 11.6162109375, 14.666015625) load_end=(7.30712890625, 9.48291015625, 11.26904296875)
+RUN b-final-clang exit=0 elapsed_seconds=2058.088 load_start=(7.498046875, 11.6162109375, 14.666015625) load_end=(7.30712890625, 9.48291015625, 11.26904296875)
+```
+
+</details>
+
+<details>
+<summary>clang: --old-new-all --generated 4096 --jobs 4 (52 native states) RIG_ARGS — exit 0</summary>
+
+```console
+FRONTIER_SUPPLEMENT histories=44 transitions=155 complete_B_and_independent=equal route_and_work=PASS
+APPEND_REGRESSIONS packets=11 kinds={"APPEND_WORK": 1, "B1": 6, "B2": 2, "B3": 1, "EXIT_CONFLICT": 1} differences=0
+RANDOM_APPEND_PROGRESS histories=100 transitions=1200
+RANDOM_APPEND_PROGRESS histories=200 transitions=2463
+RANDOM_APPEND_PROGRESS histories=300 transitions=3679
+RANDOM_APPEND_PROGRESS histories=400 transitions=4879
+RANDOM_APPEND_PROGRESS histories=500 transitions=6116
+RANDOM_APPEND_PROGRESS histories=600 transitions=7351
+RANDOM_APPEND histories=600 seed=202612026 transitions=7351 differences=0 hash=69c8ea5f17b1e5c6e815f8fecfe7898b6d29a43f9ea4322c373375b4e7168aa5 corpus_hash=c0981950d000d9fda0b88f8e5afbeb41ef97d6c963caf0b0caddd4333936ba78 routes={"NEEDS_BATCH": 2194, "READY": 5157}
+RANDOM_EPISODES {"call": 523, "call0": 403, "call22": 202, "callstore": 417, "cont": 183, "exit": 366, "exit_after_callstore": 58, "exit_after_hook4": 62, "exit_after_k61": 65, "exit_after_none": 122, "exit_after_store": 59, "hook1": 127, "hook4": 521, "k61": 253, "overlap": 73, "p32": 276, "raw62": 171, "raw63": 126, "retry": 197, "snap": 225, "store": 649, "store0": 267}
+RANDOM_CONTEXT {"empty_moves": 3231, "jumps_ge_60s": 64, "lands_on_next_stamp": 1502, "max_chain": 4}
+RANDOM_SKIPPED {}
+RANDOM_RANGE_REFERENCE PASS transitions=7351 selection=independent_W_A_objects values=exact_fresh_B_bytes
+RANDOM_LIVE_REFERENCE PASS transitions=7351 summaries_and_segments=cumulative_and_trailing after=EVERY_APPEND oracle=independent_F
+RANDOM_APPEND_ROUTE PASS ordinary_B=0 mandatory_B=retained
+RANDOM_APPEND_WORK_WORST {"bound": 2688, "d": 3, "departures": [], "family": "random", "label": "work_fragment_521:2", "n": 6, "reason": "incremental", "route": "READY", "rows": 26842464257, "t": 3, "work": [1866, 49, 0, 3, 13, 534, 0]}
+RANDOM_APPEND_WORK PASS bound=128(d+t+1)ceil(log2(n+2))+8p
+RANDOM_FULL_REPLAY_WORST {"I": [17, 18], "N": "random:202612026:22:18", "P": [15, 15], "R": [20, 21], "Z": [119, 120], "audit": [469, 70, 0, 20, 0, 159, 41], "bound": 544, "direct": {"C": true, "D": 0, "E": 0, "H": 1, "S": 23, "T": 2}, "generation": 1, "output": [119, 120], "replay": [[182, 86, 15, 10, 0, 133, 0], [185, 86, 15, 10, 0, 135, 0]], "work": 431}
+RANDOM_FULL_AUDIT_WORST {"I": [2, 2], "N": "random:202612026:447:14", "P": [30, 30], "R": [24, 24], "Z": [130, 130], "audit": [641, 104, 60, 30, 0, 172, 48], "bound": 1536, "direct": {"C": true, "D": 0, "E": 0, "H": 1, "S": 25, "T": 0}, "output": [130, 130], "replay": [[171, 103, 30, 15, 0, 134, 0], [171, 103, 30, 15, 0, 134, 0]], "work": 1055}
+RANDOM_FULL_REPLAY_AUDIT PASS replay_bound=3Z+8P+64 audit_bound=3Z+8P+3R+15I+4Q+64+J
+HORIZON_INPUT_REMOVAL PASS horizon_driver=gone complete_independent_and_B=equal replay_and_audit_work=bounded
+HORIZON_NUMERICS PASS records=102 complete_independent_W_A_F_B=equal
+HORIZON_REPLAY_WORK PASS bound=3Z+8P+64
+HORIZON_AUDIT_SAMPLE {"I": [0, 0], "N": "horizon-only-long-prefix:0", "P": [0, 0], "R": [101, 102], "Z": [9, 9], "audit": [112, 2, 0, 0, 0, 6, 203], "bound": 735, "direct": {"C": false, "D": 0, "E": 0, "H": 0, "S": 1, "T": 0}, "output": [9, 9], "replay": [[16, 9, 0, 0, 0, 0, 0], [25, 9, 0, 0, 0, 0, 0]], "work": 323}
+HORIZON_AUDIT_SAMPLE {"I": [0, 0], "N": "horizon-only-long-prefix:1", "P": [0, 0], "R": [102, 102], "Z": [9, 9], "audit": [114, 2, 0, 0, 0, 6, 204], "bound": 738, "direct": {"C": false, "D": 0, "E": 0, "H": 0, "S": 1, "T": 0}, "output": [9, 9], "replay": [[25, 9, 0, 0, 0, 0, 0], [16, 9, 0, 0, 0, 0, 0]], "work": 326}
+HORIZON_AUDIT_WORK PASS bound=3Z+8P+3R+15I+4Q+64+J raw_walk=retained
+RAW_INDEX_INPUT_REMOVAL drivers=gone index_entries=0 complete_independent_W_A_F_B=equal
+RAW_INDEX_AUDIT_SAMPLE {"I": [0, 6000], "N": "raw-only-shuffled-ordinals:0", "P": [0, 0], "R": [1, 6001], "Z": [9, 9], "audit": [19642, 1, 0, 0, 9639, 14496, 6002], "bound": 108132, "direct": {"C": false, "D": 0, "E": 0, "H": 1, "S": 1, "T": 0}, "output": [9, 9], "replay": [[16, 9, 0, 0, 0, 0, 0], [18, 8, 0, 0, 0, 8, 0]], "work": 49780}
+RAW_INDEX_AUDIT_SAMPLE {"I": [6000, 0], "N": "raw-only-shuffled-ordinals:1", "P": [0, 0], "R": [6001, 6001], "Z": [9, 9], "audit": [19657, 1, 0, 0, 9642, 14497, 12002], "bound": 126156, "direct": {"C": true, "D": 0, "E": 0, "H": 1, "S": 1, "T": 0}, "output": [9, 9], "replay": [[18, 8, 0, 0, 0, 8, 0], [16, 9, 0, 0, 0, 0, 0]], "work": 55799}
+RAW_INDEX_AUDIT PASS raw_records=6001 shuffled_ordinals=6000 page_fragment_and_descriptor_work=counted complete_independent_W_A_F_B=equal append_work=bounded
+DENSE_PAIR_AUDIT_SAMPLE {"I": [0, 0], "N": "dense-B-removed:0", "P": [0, 0], "R": [128, 128], "Z": [267, 267], "audit": [152, 3, 0, 0, 0, 158, 256], "bound": 2442, "direct": {"C": false, "D": 0, "E": 0, "H": 128, "S": 128, "T": 0}, "lookup_bound": 0, "output": [267, 267], "replay": [[20, 267, 0, 0, 0, 1, 0], [287, 267, 0, 0, 0, 1, 0]], "work": 569}
+DENSE_PAIR_AUDIT_SAMPLE {"I": [0, 0], "N": "dense-B-removed:1", "P": [0, 0], "R": [128, 128], "Z": [267, 267], "audit": [168, 3, 0, 0, 0, 31, 256], "bound": 2442, "direct": {"C": true, "D": 0, "E": 0, "H": 128, "S": 128, "T": 0}, "lookup_bound": 0, "output": [267, 267], "replay": [[287, 267, 0, 0, 0, 1, 0], [20, 267, 0, 0, 0, 1, 0]], "work": 458}
+DENSE_PAIR_INPUT_REMOVAL dense-B-removed direct_lookup_drivers=gone independent_W_A_F_B=equal
+DENSE_PAIR_AUDIT_SAMPLE {"I": [0, 0], "N": "dense-B:0", "P": [0, 0], "R": [128, 256], "Z": [267, 523], "audit": [1176, 899, 0, 0, 0, 31, 384], "bound": 13834, "direct": {"C": false, "D": 128, "E": 0, "H": 128, "S": 128, "T": 0}, "lookup_bound": 10240, "output": [267, 523], "replay": [[20, 267, 0, 0, 0, 1, 0], [545, 523, 0, 0, 0, 2, 0]], "work": 2490}
+DENSE_PAIR_AUDIT_SAMPLE {"I": [0, 0], "N": "dense-B:1", "P": [0, 0], "R": [256, 256], "Z": [523, 523], "audit": [300, 3, 0, 0, 0, 35, 512], "bound": 4746, "direct": {"C": false, "D": 0, "E": 0, "H": 256, "S": 256, "T": 0}, "lookup_bound": 0, "output": [523, 523], "replay": [[545, 523, 0, 0, 0, 2, 0], [22, 523, 0, 0, 0, 2, 0]], "work": 850}
+DENSE_PAIR_AUDIT_SAMPLE {"I": [0, 256], "N": "dense-COW-removed:0", "P": [0, 0], "R": [1, 257], "Z": [9, 526], "audit": [532, 1, 0, 0, 26, 276, 258], "bound": 6291, "direct": {"C": false, "D": 0, "E": 0, "H": 1, "S": 1, "T": 0}, "lookup_bound": 0, "output": [9, 526], "replay": [[16, 9, 0, 0, 0, 0, 0], [583, 269, 0, 0, 86, 570, 0]], "work": 1093}
+DENSE_PAIR_AUDIT_SAMPLE {"I": [256, 256], "N": "dense-COW-removed:1", "P": [0, 0], "R": [257, 257], "Z": [526, 526], "audit": [821, 5, 0, 0, 44, 816, 514], "bound": 12450, "direct": {"C": true, "D": 0, "E": 0, "H": 256, "S": 257, "T": 0}, "lookup_bound": 0, "output": [526, 526], "replay": [[584, 269, 0, 0, 88, 571, 0], [583, 269, 0, 0, 86, 570, 0]], "work": 2200}
+DENSE_PAIR_AUDIT_SAMPLE {"I": [256, 0], "N": "dense-COW-removed:2", "P": [0, 0], "R": [257, 257], "Z": [526, 526], "audit": [558, 5, 0, 0, 32, 295, 514], "bound": 8610, "direct": {"C": true, "D": 0, "E": 0, "H": 256, "S": 257, "T": 0}, "lookup_bound": 0, "output": [526, 526], "replay": [[584, 269, 0, 0, 88, 571, 0], [23, 526, 0, 0, 0, 2, 0]], "work": 1404}
+DENSE_PAIR_INPUT_REMOVAL dense-COW-removed direct_lookup_drivers=gone independent_W_A_F_B=equal
+DENSE_PAIR_AUDIT_SAMPLE {"I": [0, 256], "N": "dense-COW:0", "P": [0, 0], "R": [1, 257], "Z": [9, 526], "audit": [532, 1, 0, 0, 26, 276, 258], "bound": 6291, "direct": {"C": false, "D": 0, "E": 0, "H": 1, "S": 1, "T": 0}, "lookup_bound": 0, "output": [9, 526], "replay": [[16, 9, 0, 0, 0, 0, 0], [583, 269, 0, 0, 86, 570, 0]], "work": 1093}
+DENSE_PAIR_AUDIT_SAMPLE {"I": [256, 0], "N": "dense-COW:1", "P": [0, 0], "R": [257, 513], "Z": [526, 1038], "audit": [19762, 5, 0, 0, 3620, 17193, 770], "bound": 407202, "direct": {"C": true, "D": 256, "E": 0, "H": 256, "S": 257, "T": 0}, "lookup_bound": 396288, "output": [526, 1038], "replay": [[584, 269, 0, 0, 88, 571, 0], [1065, 1038, 0, 0, 2, 4, 0]], "work": 41350}
+DENSE_PAIR_AUDIT_SAMPLE {"I": [0, 0], "N": "dense-COW:2", "P": [0, 0], "R": [513, 513], "Z": [1038, 1038], "audit": [566, 5, 0, 0, 0, 39, 1026], "bound": 9378, "direct": {"C": false, "D": 0, "E": 0, "H": 512, "S": 513, "T": 0}, "lookup_bound": 0, "output": [1038, 1038], "replay": [[1065, 1038, 0, 0, 4, 4, 0], [27, 1038, 0, 0, 2, 4, 0]], "work": 1636}
+DENSE_PAIR_AUDIT PASS B=128 COW=256 direct_lookup_term=input_derived replay_bound=unchanged no_ordinary_append_exemption=PASS
+RANGE_EVIDENCE queries=16 ancient_supports=6 differences=0 hash=3def06da33b38effaec6c5aca68921df896eae74623852212bd31bee2885238c
+LIFE anchors_W=95 anchors_A=212 differences=0
+LIFE_REBUILD histories=4096 differences=0 hash=84f22e4b318b51e9c7d17f03c853a0c78ac625ae98a7e2e3485fdc42d72b8286
+OLD_NEW union=STEP1 fixtures=4281 differences=0 hash=c426990b3fb7bb18f5af406a37fb3e6b12b1102bff1ec878258eefb38bcdba8f
+RANGE_EQUIVALENCE anchors_and_generated=PASS
+LOCAL_COMPARE fixtures_loaded=24 fixtures_reached=15 pairs=34 differences=0 hash=965265feae769316aff21c6f7166498f810ac97ed4050e8f9db0cc2683fd9d81
+RIG_REBUILD classes=25 fixed_loaded=19 histories=3086 responses=22205 derived_responses=15812 classes_with_numerics=25 candidate=REAL_WA differences=0 hash=3cf6808375569d16482e2d32724610b13821445394feab9ee98a7527fd4c1e0e scope=rebuild
+RIG_STREAM classes=25 fixed_loaded=19 responses=2290 candidate=REAL_WA differences=0 hash=d86d931702e51cb34df302700939c1a5bc84b75408156c83aaf480af8cda2e26 chunks=[1, 7, 64, 4096] scope=byte_protocol_and_rebuild
+W_RESUME histories=244 transitions=1516 ready=1204 batch=312 differences=0 hash=a436dfbb8d92252bb53c32beab8b65148efdccefc0700ff29e3a1f15aaa83cc2 scope=partial_W
+LIVE_INPUT logical_queries=170832 unique_inputs=170690 bytes=102542776
+LIVE_NUMERICS fixtures_loaded=606 malformed_skipped=1 queries=170690 differences=0 hash=aaa0a96a4fc6bd679ab3baf3800d002e71bb881097380d89b8b7a3ac667f7c0f scope=rebuild_and_unchanged_resume windows=all
+LIVE_REACHED {"cached": 3564, "cause:NO_RECORD_SINCE_H": 21239, "cause:OPEN_STORE_FRAGMENT": 2962, "cause:end_bounded": 9, "cause:end_unobserved": 2620, "cause:ownership_conflict": 4733, "cause:start_unknown": 1402, "class:named_wait": 7841, "class:outside_wait": 20193, "class:ownership_not_established": 8764, "class:pending": 24201, "class:unclassified_kernel_call": 2, "class:uncovered": 3269, "final": 40063, "reason:ASOF_HORIZON": 41210, "reason:ASOF_PENDING": 24201, "reason:ASOF_SPLIT_NOT_CHECKED": 23803, "reason:MISSING_SNAPSHOT": 31895, "reason:OFFCPU_EXCEEDS_SEGMENT": 2, "reason:OWNERSHIP_NOT_ESTABLISHED": 11726, "reason:SNAPSHOT_CONFLICT": 22, "reason:TOTAL_REGRESSION": 2, "reason:UNCOVERED": 3269, "reason:WINDOW_CUT": 43464, "segment": 64270, "split": 5379}
+LIFE_CONTEXT_INPUT histories=3436
+LIFE_CONTEXT histories=3436 transitions=20616 routes={'READY': 20616} differences=0 hash=ef53827a5390cdf155ed4603d1a4b7ce18a4199e48c7d5c304fc7432ecb9e76d scope=empty_delta_W_and_Sc_movement
+APPEND_PROGRESS histories=256 transitions=768
+APPEND_PROGRESS histories=512 transitions=1536
+APPEND_PROGRESS histories=768 transitions=2390
+APPEND_PROGRESS histories=1024 transitions=3158
+APPEND_PROGRESS histories=1280 transitions=3925
+APPEND_PROGRESS histories=1536 transitions=4693
+APPEND_PROGRESS histories=1792 transitions=5973
+APPEND_PROGRESS histories=2048 transitions=6997
+APPEND_PROGRESS histories=2304 transitions=8107
+APPEND_PROGRESS histories=2560 transitions=9387
+APPEND_PROGRESS histories=2816 transitions=10411
+APPEND_PROGRESS histories=3072 transitions=11179
+APPEND_PROGRESS histories=3328 transitions=12203
+APPEND_PROGRESS histories=3584 transitions=12971
+APPEND_PROGRESS histories=3840 transitions=14251
+APPEND_PROGRESS histories=4096 transitions=15532
+APPEND_BATCH histories=4096 transitions=15532 differences=0 hash=033f91d58fe197488c2b18921e000a1fd1d859eaabe2c56804cf4d147a94e83d routes={'READY': 10667, 'NEEDS_BATCH': 4865} scope=private_generations_with_B
+APPEND_CLASSES {"calls": 256, "continuation_triples": 256, "exit_reuse_extreme_stamps": 256, "failure_multiplicities": 256, "hook4_closures": 256, "latest_read_ties": 256, "masks_67": 256, "non_hook4_horizons": 256, "overlaps": 256, "points": 256, "raw_anchors": 256, "retries": 256, "same_word_provenance": 256, "silent_context_changes": 256, "snapshot_ambiguity": 256, "store_closure_at_h": 256}
+APPEND_FULL_REPLAY_WORST {"I": [2, 3], "N": "overlaps:1:2", "P": [6, 7], "R": [4, 5], "Z": [39, 48], "audit": [136, 20, 0, 6, 0, 43, 9], "bound": 264, "direct": {"C": true, "D": 0, "E": 0, "H": 1, "S": 6, "T": 0}, "generation": 1, "output": [39, 48], "replay": [[68, 32, 6, 3, 0, 41, 0], [80, 38, 7, 4, 0, 51, 0]], "work": 180}
+APPEND_FULL_AUDIT_WORST {"I": [2, 0], "N": "calls:4:2", "P": [3, 3], "R": [3, 3], "Z": [33, 33], "audit": [110, 20, 0, 6, 0, 24, 6], "bound": 366, "direct": {"C": true, "D": 0, "E": 0, "H": 1, "S": 6, "T": 0}, "output": [33, 33], "replay": [[58, 25, 3, 3, 0, 35, 0], [39, 33, 3, 3, 0, 1, 0]], "work": 166}
+APPEND_FULL_REPLAY_AUDIT PASS transitions=15532 replay_bound=3Z+8P+64 audit_bound=3Z+8P+3R+15I+4Q+64+J
+B_REPLACE_RESUME PASS transitions=384 complete_objects_and_live=equal
+APPEND_CLASS family=calls incremental=512 B=256 ordinary_B=0 reasons={"actual_finish": 256}
+APPEND_CLASS family=points incremental=512 B=256 ordinary_B=0 reasons={"actual_finish": 256}
+APPEND_CLASS family=retries incremental=598 B=256 ordinary_B=0 reasons={"actual_finish": 256}
+APPEND_CLASS family=continuation_triples incremental=512 B=256 ordinary_B=0 reasons={"actual_finish": 256}
+APPEND_CLASS family=failure_multiplicities incremental=510 B=257 ordinary_B=0 reasons={"O1_only_old_h": 1, "actual_finish": 256}
+APPEND_CLASS family=latest_read_ties incremental=512 B=256 ordinary_B=0 reasons={"actual_finish": 256}
+APPEND_CLASS family=same_word_provenance incremental=1024 B=256 ordinary_B=0 reasons={"actual_finish": 256}
+APPEND_CLASS family=store_closure_at_h incremental=512 B=512 ordinary_B=0 reasons={"actual_finish": 256, "kind61": 256}
+APPEND_CLASS family=hook4_closures incremental=854 B=256 ordinary_B=0 reasons={"actual_finish": 256}
+APPEND_CLASS family=non_hook4_horizons incremental=768 B=512 ordinary_B=0 reasons={"O1_only_old_h": 256, "actual_finish": 256}
+APPEND_CLASS family=raw_anchors incremental=768 B=256 ordinary_B=0 reasons={"actual_finish": 256}
+APPEND_CLASS family=overlaps incremental=256 B=512 ordinary_B=0 reasons={"actual_finish": 256, "strict_support_overlap": 256}
+APPEND_CLASS family=masks_67 incremental=768 B=256 ordinary_B=0 reasons={"actual_finish": 256}
+APPEND_CLASS family=snapshot_ambiguity incremental=512 B=256 ordinary_B=0 reasons={"actual_finish": 256}
+APPEND_CLASS family=silent_context_changes incremental=1024 B=256 ordinary_B=0 reasons={"actual_finish": 256}
+APPEND_CLASS family=exit_reuse_extreme_stamps incremental=1025 B=256 ordinary_B=0 reasons={"actual_finish": 256}
+APPEND_ROW row="W R06" incremental=3550 B=0 reasons={}
+APPEND_ROW row="W R07" incremental=665 B=0 reasons={}
+APPEND_ROW row="W R08" incremental=202 B=0 reasons={}
+APPEND_ROW row="W R09" incremental=304 B=0 reasons={}
+APPEND_ROW row="W R10" incremental=0 B=4096 reasons={"actual_finish": 4096}
+APPEND_ROW row="W R11" incremental=640 B=0 reasons={}
+APPEND_ROW row="W R12" incremental=640 B=0 reasons={}
+APPEND_ROW row="W R13" incremental=768 B=0 reasons={}
+APPEND_ROW row="W R14" incremental=768 B=0 reasons={}
+APPEND_ROW row="W R15" incremental=3498 B=0 reasons={}
+APPEND_ROW row="W R16" incremental=1194 B=0 reasons={}
+APPEND_ROW row="W R17" incremental=768 B=0 reasons={}
+APPEND_ROW row="W R18" incremental=0 B=256 reasons={"kind61": 256}
+APPEND_ROW row="W R19" incremental=0 B=256 reasons={"strict_support_overlap": 256}
+APPEND_ROW row="W R20" incremental=0 B=256 reasons={"strict_support_overlap": 256}
+APPEND_ROW row="W R21" incremental=10154 B=4865 reasons={"O1_only_old_h": 257, "actual_finish": 4096, "kind61": 256, "strict_support_overlap": 256}
+APPEND_ROW row="W R22" incremental=10667 B=4608 reasons={"actual_finish": 4096, "kind61": 256, "strict_support_overlap": 256}
+APPEND_ROW row="A R05" incremental=10154 B=4865 reasons={"O1_only_old_h": 257, "actual_finish": 4096, "kind61": 256, "strict_support_overlap": 256}
+APPEND_ROW row="A R06" incremental=10667 B=4865 reasons={"O1_only_old_h": 257, "actual_finish": 4096, "kind61": 256, "strict_support_overlap": 256}
+APPEND_ROW row="A R07" incremental=7762 B=4609 reasons={"O1_only_old_h": 257, "actual_finish": 3840, "kind61": 256, "strict_support_overlap": 256}
+APPEND_ROW row="A R08" incremental=342 B=768 reasons={"actual_finish": 512, "kind61": 256}
+APPEND_ROW row="A R09" incremental=9130 B=4609 reasons={"O1_only_old_h": 257, "actual_finish": 3840, "kind61": 256, "strict_support_overlap": 256}
+APPEND_ROW row="A R10" incremental=9130 B=4609 reasons={"O1_only_old_h": 257, "actual_finish": 3840, "kind61": 256, "strict_support_overlap": 256}
+APPEND_ROW row="A R11" incremental=8446 B=4609 reasons={"O1_only_old_h": 257, "actual_finish": 3840, "kind61": 256, "strict_support_overlap": 256}
+APPEND_ROW row="A R12" incremental=10667 B=769 reasons={"O1_only_old_h": 257, "kind61": 256, "strict_support_overlap": 256}
+APPEND_ROW row="A R13" incremental=8446 B=4865 reasons={"O1_only_old_h": 257, "actual_finish": 4096, "kind61": 256, "strict_support_overlap": 256}
+APPEND_ROW row="A R14" incremental=9130 B=4609 reasons={"O1_only_old_h": 257, "actual_finish": 3840, "kind61": 256, "strict_support_overlap": 256}
+APPEND_ROW row="A R15" incremental=10154 B=4865 reasons={"O1_only_old_h": 257, "actual_finish": 4096, "kind61": 256, "strict_support_overlap": 256}
+APPEND_ROW row="A R16" incremental=10667 B=4865 reasons={"O1_only_old_h": 257, "actual_finish": 4096, "kind61": 256, "strict_support_overlap": 256}
+APPEND_ROW row="A R17" incremental=3637 B=3225 reasons={"O1_only_old_h": 256, "actual_finish": 2713, "strict_support_overlap": 256}
+APPEND_ROW row="A R18" incremental=512 B=341 reasons={"actual_finish": 341}
+APPEND_ROW row="A R19" incremental=527 B=308 reasons={"O1_only_old_h": 1, "actual_finish": 307}
+APPEND_ROW row="A R20" incremental=3120 B=1107 reasons={"actual_finish": 851, "kind61": 256}
+APPEND_ROW row="A R21" incremental=10667 B=4353 reasons={"O1_only_old_h": 257, "actual_finish": 3584, "kind61": 256, "strict_support_overlap": 256}
+APPEND_ROW row="A R22" incremental=10154 B=768 reasons={"actual_finish": 512, "strict_support_overlap": 256}
+APPEND_WORK_WORST {"bound": 1024, "d": 1, "departures": [], "family": "exit_reuse_extreme_stamps", "label": "exit_reuse_extreme_stamps:0:0", "n": 2, "reason": "incremental", "route": "READY", "rows": 26842464257, "t": 2, "work": [549, 25, 0, 1, 11, 104, 0]}
+APPEND_ROUTE PASS ordinary_B=0 mandatory_B=retained
+APPEND_WORK PASS bound=128(d+t+1)ceil(log2(n+2))+8p r=0
+FRONTIER_ROW W R06 normal=matrix-calls exception=matrix-zero-call removal=matrix-remove-calls reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R07 normal=matrix-unique-failure exception=matrix-second-outcome removal=matrix-remove-failure reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R08 normal=matrix-read-anchor exception=matrix-read-anchor-same-word removal=matrix-remove-raw-read reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R09 normal=matrix-bounded exception=matrix-bounded-unknown removal=matrix-remove-bounded reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R10 normal=matrix-actual-open-call exception=matrix-actual-open-unknown removal=matrix-remove-open-call reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R11 normal=matrix-retry exception=matrix-retry-different-word removal=matrix-remove-episode reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R12 normal=matrix-retry exception=matrix-retry-different-word removal=matrix-remove-retry-source reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R13 normal=matrix-transparent exception=matrix-nontransparent removal=matrix-remove-nearest-retry reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R14 normal=matrix-triple exception=matrix-triple-mismatch removal=matrix-remove-triple reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R15 normal=matrix-read-anchor exception=matrix-read-anchor-same-word removal=matrix-remove-first-store-anchor reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R16 normal=matrix-store-close exception=matrix-store-barrier removal=matrix-remove-close-source reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R17 normal=matrix-store-exit exception=matrix-store-stop removal=matrix-remove-exit reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R18 normal=matrix-loss-known exception=matrix-loss-unknown removal=matrix-remove-loss reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R19 normal=matrix-store-call-overlap exception=matrix-store-call-touch removal=matrix-remove-store-conflict reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R20 normal=matrix-call-overlap exception=matrix-call-touch removal=matrix-remove-call-conflict reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R21 normal=matrix-unmatched-exit exception=matrix-first-unmatched-exit removal=matrix-remove-accounting-only reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW W R22 normal=matrix-silent-movement exception=matrix-store-exit removal=matrix-silent-movement-no-empty-cut reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R05 normal=matrix-silent-movement exception=matrix-store-exit removal=matrix-silent-movement-no-empty-cut reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R06 normal=matrix-calls-exterior exception=matrix-calls-cut removal=matrix-calls-interior reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R07 normal=matrix-unmatched-exit exception=matrix-first-unmatched-exit removal=matrix-remove-67-support reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R08 normal=matrix-masked-completion exception=matrix-empty-masked-completion removal=matrix-remove-mask reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R09 normal=matrix-store-close exception=matrix-store-call-overlap removal=matrix-remove-store-support reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R10 normal=matrix-transient-h exception=matrix-genuine-h removal=matrix-remove-transient-h reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R11 normal=matrix-conflicting-pairs exception=matrix-conflicting-pairs-duplicate removal=matrix-remove-distinct-pair reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R12 normal=matrix-calls-positive-wake exception=matrix-calls-absent-wake removal=matrix-calls reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R13 normal=matrix-conflicting-pairs exception=matrix-conflicting-pairs-duplicate removal=matrix-remove-snapshot-adjacency reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R14 normal=matrix-calls-cut exception=matrix-calls-interior removal=matrix-calls-interior reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R15 normal=matrix-calls-mixed-split exception=matrix-calls-whole-split removal=matrix-remove-aggregate-cut-call reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R16 normal=matrix-calls-cut exception=matrix-calls-exterior removal=matrix-calls-interior reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R17 normal=matrix-masked-completion exception=matrix-empty-masked-completion removal=matrix-remove-completion-mask reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R18 normal=matrix-points exception=matrix-triple removal=matrix-remove-point-count reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R19 normal=matrix-unknown exception=matrix-bounded-unknown removal=matrix-remove-unclassified-count reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R20 normal=matrix-store-exit exception=matrix-store-stop removal=matrix-remove-interruption-count reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R21 normal=matrix-points exception=matrix-points removal=matrix-remove-count-finality reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER_ROW A R22 normal=matrix-conflicting-pairs-outside-query exception=matrix-conflicting-pairs-duplicate-outside-query removal=matrix-remove-qualification reached_results=PASS complete_independent_W_A_F_B=equal
+FRONTIER rows=35 uncovered=0 normal=35 exception=35 input_removal=35 histories=76 differences=0 hash=4efa6b640049a9397405e2dc6704fa83a24aaf3c13dce8a4eb6b2c1d8d358a9d
+AUDIT_INPUT_REMOVAL class=kind61-at-h-known feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=kind61-at-h-unknown feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=transient-h feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=ancient-anchor feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=overlap feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=failure-multiplicity feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=zero-support feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=open-mask feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=post-B-view-extension feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=distinct-snapshot-pair feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=point-count feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=exit-interruption feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=retry-episode-and-sources feature=gone complete_B_and_independent=equal
+AUDIT_INPUT_REMOVAL class=exact-continuation-triple feature=gone complete_B_and_independent=equal
+AUDIT_COVERAGE classes=12 input_removal_controls=14 complete_objects=equal append_and_replay_work=PASS
+AUDIT_COVERAGE_SCOPE dependency_classes=12 full_row_matrix=--frontier-coverage
+OLD_NEW_CAPTURE_INVENTORY {"--p6-append-history": 27895, "--p6-compare": 21, "--p6-life-history": 10158, "--p6-live": 1753, "--p6-range-evidence": 8, "--p6-w-resume": 729, "candidate": 23637, "generated": 4096, "original": 185}
+OLD_NEW_CAPTURE_PROGRESS fixtures=512
+OLD_NEW_CAPTURE_PROGRESS fixtures=1024
+OLD_NEW_CAPTURE_PROGRESS fixtures=1536
+OLD_NEW_CAPTURE_PROGRESS fixtures=2048
+OLD_NEW_CAPTURE_PROGRESS fixtures=2560
+OLD_NEW_CAPTURE_PROGRESS fixtures=3072
+OLD_NEW_CAPTURE_PROGRESS fixtures=3584
+OLD_NEW_CAPTURE_PROGRESS fixtures=4096
+OLD_NEW_CAPTURE_PROGRESS fixtures=4608
+OLD_NEW_CAPTURE_PROGRESS fixtures=5120
+OLD_NEW_CAPTURE_PROGRESS fixtures=5632
+OLD_NEW_CAPTURE_PROGRESS fixtures=6144
+OLD_NEW_CAPTURE_PROGRESS fixtures=6656
+OLD_NEW_CAPTURE_PROGRESS fixtures=7168
+OLD_NEW_CAPTURE_PROGRESS fixtures=7680
+OLD_NEW_CAPTURE_PROGRESS fixtures=8192
+OLD_NEW_CAPTURE_PROGRESS fixtures=8704
+OLD_NEW_CAPTURE_PROGRESS fixtures=9216
+OLD_NEW_CAPTURE_PROGRESS fixtures=9728
+OLD_NEW_CAPTURE_PROGRESS fixtures=10240
+OLD_NEW_CAPTURE_PROGRESS fixtures=10752
+OLD_NEW_CAPTURE_PROGRESS fixtures=11264
+OLD_NEW_CAPTURE_PROGRESS fixtures=11776
+OLD_NEW_CAPTURE_PROGRESS fixtures=12288
+OLD_NEW_CAPTURE_PROGRESS fixtures=12800
+OLD_NEW_CAPTURE_PROGRESS fixtures=13312
+OLD_NEW_CAPTURE_PROGRESS fixtures=13824
+OLD_NEW_CAPTURE_PROGRESS fixtures=14336
+OLD_NEW_CAPTURE_PROGRESS fixtures=14848
+OLD_NEW_CAPTURE_PROGRESS fixtures=15360
+OLD_NEW_CAPTURE_PROGRESS fixtures=15872
+OLD_NEW_CAPTURE_PROGRESS fixtures=16384
+OLD_NEW_CAPTURE_PROGRESS fixtures=16896
+OLD_NEW_CAPTURE_PROGRESS fixtures=17408
+OLD_NEW_CAPTURE_PROGRESS fixtures=17920
+OLD_NEW_CAPTURE_PROGRESS fixtures=18432
+OLD_NEW_CAPTURE_PROGRESS fixtures=18944
+OLD_NEW_CAPTURE_PROGRESS fixtures=19456
+OLD_NEW_CAPTURE_PROGRESS fixtures=19968
+OLD_NEW_CAPTURE_PROGRESS fixtures=20480
+OLD_NEW_CAPTURE_PROGRESS fixtures=20992
+OLD_NEW_CAPTURE_PROGRESS fixtures=21504
+OLD_NEW_CAPTURE_PROGRESS fixtures=22016
+OLD_NEW_CAPTURE_PROGRESS fixtures=22528
+OLD_NEW_CAPTURE_PROGRESS fixtures=23040
+OLD_NEW_CAPTURE_PROGRESS fixtures=23552
+OLD_NEW_CAPTURE_PROGRESS fixtures=24064
+OLD_NEW_CAPTURE_PROGRESS fixtures=24576
+OLD_NEW_CAPTURE_PROGRESS fixtures=25088
+OLD_NEW_CAPTURE_PROGRESS fixtures=25600
+OLD_NEW_CAPTURE_PROGRESS fixtures=26112
+OLD_NEW_CAPTURE_PROGRESS fixtures=26624
+OLD_NEW_CAPTURE_PROGRESS fixtures=27136
+OLD_NEW_CAPTURE_PROGRESS fixtures=27648
+OLD_NEW_CAPTURE_PROGRESS fixtures=28160
+OLD_NEW_CAPTURE_PROGRESS fixtures=28672
+OLD_NEW_CAPTURE_PROGRESS fixtures=29184
+OLD_NEW_CAPTURE_PROGRESS fixtures=29696
+OLD_NEW_CAPTURE_PROGRESS fixtures=30208
+OLD_NEW_CAPTURE_PROGRESS fixtures=30720
+OLD_NEW_CAPTURE_PROGRESS fixtures=31232
+OLD_NEW_CAPTURE_PROGRESS fixtures=31744
+OLD_NEW_CAPTURE_PROGRESS fixtures=32256
+OLD_NEW_CAPTURE_PROGRESS fixtures=32768
+OLD_NEW_CAPTURE_PROGRESS fixtures=33280
+OLD_NEW_CAPTURE_PROGRESS fixtures=33792
+OLD_NEW_CAPTURE_PROGRESS fixtures=34304
+OLD_NEW_CAPTURE_PROGRESS fixtures=34816
+OLD_NEW_CAPTURE_PROGRESS fixtures=35328
+OLD_NEW_CAPTURE_PROGRESS fixtures=35840
+OLD_NEW_CAPTURE_PROGRESS fixtures=36352
+OLD_NEW_CAPTURE_PROGRESS fixtures=36864
+OLD_NEW_CAPTURE_PROGRESS fixtures=37376
+OLD_NEW_CAPTURE_PROGRESS fixtures=37888
+OLD_NEW_CAPTURE_PROGRESS fixtures=38400
+OLD_NEW_CAPTURE_PROGRESS fixtures=38912
+OLD_NEW_CAPTURE_PROGRESS fixtures=39424
+OLD_NEW_CAPTURE_PROGRESS fixtures=39936
+OLD_NEW_CAPTURE_PROGRESS fixtures=40448
+OLD_NEW_CAPTURE_PROGRESS fixtures=40960
+OLD_NEW_CAPTURE_PROGRESS fixtures=41472
+OLD_NEW_CAPTURE_PROGRESS fixtures=41984
+OLD_NEW_CAPTURE_PROGRESS fixtures=42496
+OLD_NEW_CAPTURE_PROGRESS fixtures=43008
+OLD_NEW_CAPTURE_PROGRESS fixtures=43520
+OLD_NEW_CAPTURE_PROGRESS fixtures=44032
+OLD_NEW_CAPTURE_PROGRESS fixtures=44544
+OLD_NEW_CAPTURE_PROGRESS fixtures=45056
+OLD_NEW_CAPTURE_PROGRESS fixtures=45568
+OLD_NEW_CAPTURE_PROGRESS fixtures=46080
+OLD_NEW_CAPTURE_PROGRESS fixtures=46592
+OLD_NEW_CAPTURE_PROGRESS fixtures=47104
+OLD_NEW_CAPTURE_PROGRESS fixtures=47616
+OLD_NEW_CAPTURE_PROGRESS fixtures=48128
+OLD_NEW_CAPTURE_PROGRESS fixtures=48640
+OLD_NEW_CAPTURE_PROGRESS fixtures=49152
+OLD_NEW_CAPTURE_PROGRESS fixtures=49664
+OLD_NEW_CAPTURE_PROGRESS fixtures=50176
+OLD_NEW_CAPTURE_PROGRESS fixtures=50688
+OLD_NEW_CAPTURE_PROGRESS fixtures=51200
+OLD_NEW_CAPTURE_PROGRESS fixtures=51712
+OLD_NEW_CAPTURE_PROGRESS fixtures=52224
+OLD_NEW_CAPTURE_PROGRESS fixtures=52736
+OLD_NEW_CAPTURE_PROGRESS fixtures=53248
+OLD_NEW_CAPTURE_PROGRESS fixtures=53760
+OLD_NEW_CAPTURE_PROGRESS fixtures=54272
+OLD_NEW_CAPTURE_PROGRESS fixtures=54784
+OLD_NEW_CAPTURE_PROGRESS fixtures=55296
+OLD_NEW_CAPTURE_PROGRESS fixtures=55808
+OLD_NEW_CAPTURE_PROGRESS fixtures=56320
+OLD_NEW_CAPTURE_PROGRESS fixtures=56832
+OLD_NEW_CAPTURE_PROGRESS fixtures=57344
+OLD_NEW_CAPTURE_PROGRESS fixtures=57856
+OLD_NEW_CAPTURE_PROGRESS fixtures=58368
+OLD_NEW_CAPTURE_PROGRESS fixtures=58880
+OLD_NEW_CAPTURE_PROGRESS fixtures=59392
+OLD_NEW_CAPTURE_PROGRESS fixtures=59904
+OLD_NEW_CAPTURE_PROGRESS fixtures=60416
+OLD_NEW_CAPTURE_PROGRESS fixtures=60928
+OLD_NEW_CAPTURE_PROGRESS fixtures=61440
+OLD_NEW_CAPTURE_PROGRESS fixtures=61952
+OLD_NEW_CAPTURE_PROGRESS fixtures=62464
+OLD_NEW_CAPTURE_PROGRESS fixtures=62976
+OLD_NEW_CAPTURE_PROGRESS fixtures=63488
+OLD_NEW_CAPTURE_PROGRESS fixtures=64000
+OLD_NEW_CAPTURE_PROGRESS fixtures=64512
+OLD_NEW_CAPTURE_PROGRESS fixtures=65024
+OLD_NEW_CAPTURE_PROGRESS fixtures=65536
+OLD_NEW_CAPTURE_PROGRESS fixtures=66048
+OLD_NEW_CAPTURE_PROGRESS fixtures=66560
+OLD_NEW_CAPTURE_PROGRESS fixtures=67072
+OLD_NEW_CAPTURE_PROGRESS fixtures=67584
+OLD_NEW_CAPTURE_PROGRESS fixtures=68096
+OLD_NEW union=CAPTURED fixtures=68215 differences=0 input_hash=42580ccd937bdf63bf72de4ce611a2a4f77bccab9d305097dcd2c5764ac1e0a4 hash=8dd8dc75af157b60ae6ba77880245d62a992f0f9b1368c5e4fefd1d286573f32
+OLD_NEW_NATIVE shape=calls N=100000 builds=2 complete_typed_W_A_sources_JSON=equal hash=0300ade90ad9ab8542776b6b56806ac8a3558426bd88cbdd8a0a0cb0034ae41e elapsed_seconds=23.064 load_start=(7.076171875, 6.970703125, 9.1748046875) load_end=(5.74267578125, 6.666015625, 9.00048828125)
+OLD_NEW_NATIVE shape=calls N=1000000 builds=2 complete_typed_W_A_sources_JSON=equal hash=986cbc143776e85893fd6748f10a28c0e847826f60991ce96a771496a6cc898e elapsed_seconds=234.161 load_start=(5.74267578125, 6.666015625, 9.00048828125) load_end=(2.5927734375, 4.45458984375, 7.45703125)
+OLD_NEW_NATIVE shape=touching N=100000 builds=2 complete_typed_W_A_sources_JSON=equal hash=e3928d3990ed504b8852a7a8df5f0d67c0a1cabbdc911af990dc9024961e3b06 elapsed_seconds=17.501 load_start=(2.5927734375, 4.45458984375, 7.45703125) load_end=(2.46044921875, 4.33349609375, 7.36083984375)
+OLD_NEW_NATIVE shape=touching N=1000000 builds=2 complete_typed_W_A_sources_JSON=equal hash=0666f0627ebe937d5e504eda5ae7a94c514951579d5d83eba1408d60fbf8c5ba elapsed_seconds=191.418 load_start=(2.46044921875, 4.33349609375, 7.36083984375) load_end=(3.7421875, 4.15625, 6.67578125)
+OLD_NEW_NATIVE shape=masks N=100000 builds=2 complete_typed_W_A_sources_JSON=equal hash=bd1c3df7d1ebb45fd173b3cf182a3d86ece57491bf6d51b1ae1ba694773ac795 elapsed_seconds=16.348 load_start=(3.7421875, 4.15625, 6.67578125) load_end=(3.4912109375, 4.08203125, 6.60498046875)
+OLD_NEW_NATIVE shape=masks N=1000000 builds=2 complete_typed_W_A_sources_JSON=equal hash=bcf7d91e748cffa360683ef54ac99fce2ac2b2593855935582d55f6dad4b0858 elapsed_seconds=178.499 load_start=(3.4912109375, 4.08203125, 6.60498046875) load_end=(4.34814453125, 4.1455078125, 6.1337890625)
+OLD_NEW_NATIVE shape=failures N=100000 builds=2 complete_typed_W_A_sources_JSON=equal hash=c247b8e0a561661a5983cf12d51a8041d9c3407fa3cf9eea995869e8d3510892 elapsed_seconds=11.361 load_start=(4.34814453125, 4.1455078125, 6.1337890625) load_end=(4.14013671875, 4.107421875, 6.0966796875)
+OLD_NEW_NATIVE shape=failures N=1000000 builds=2 complete_typed_W_A_sources_JSON=equal hash=ffd3e7db37142f4473e6913cdd4b19ebae572d81897a6ec7734e34c698a65e14 elapsed_seconds=124.89 load_start=(4.14013671875, 4.107421875, 6.0966796875) load_end=(3.40087890625, 3.77197265625, 5.685546875)
+OLD_NEW_NATIVE shape=closure N=100000 builds=2 complete_typed_W_A_sources_JSON=equal hash=a37b8d28092d44405cc98257ff17a6897a75218267706b1353ca2734d0da4354 elapsed_seconds=1.172 load_start=(3.40087890625, 3.77197265625, 5.685546875) load_end=(3.40087890625, 3.77197265625, 5.685546875)
+OLD_NEW_NATIVE shape=closure N=1000000 builds=2 complete_typed_W_A_sources_JSON=equal hash=75537420dc4bff4437cd253bb266803949022c4573fa28eddf0aedcc2f9820cb elapsed_seconds=11.086 load_start=(3.40087890625, 3.77197265625, 5.685546875) load_end=(3.3115234375, 3.7333984375, 5.6376953125)
+OLD_NEW_NATIVE shape=catalog N=100000 builds=2 complete_typed_W_A_sources_JSON=equal hash=099e97702d791d49007e5eb6111ccf15b1b8a3fadc2daa0b8a62109ba663a11b elapsed_seconds=25.267 load_start=(3.3115234375, 3.7333984375, 5.6376953125) load_end=(3.17041015625, 3.6591796875, 5.5546875)
+OLD_NEW_NATIVE shape=catalog N=1000000 builds=2 complete_typed_W_A_sources_JSON=equal hash=9f0f14aae186427f8ab2d0293ac0f7e17b039fec5c582ef97693091a86106803 elapsed_seconds=285.492 load_start=(3.17041015625, 3.6591796875, 5.5546875) load_end=(2.93603515625, 3.3134765625, 4.8544921875)
+OLD_NEW_NATIVE shape=horizon N=100000 builds=3 complete_typed_W_A_sources_JSON=equal hash=72b2473d45c6748c1c83bc44845dd5350780aab5ce897dff2d830875ade5a95b elapsed_seconds=1.244 load_start=(2.93603515625, 3.3134765625, 4.8544921875) load_end=(2.93603515625, 3.3134765625, 4.8544921875)
+OLD_NEW_NATIVE shape=horizon N=1000000 builds=3 complete_typed_W_A_sources_JSON=equal hash=537a15529c46c3df9bafa7bd5524ebdf0885d1377f537f925750ac61fb502a12 elapsed_seconds=12.596 load_start=(2.93603515625, 3.3134765625, 4.8544921875) load_end=(3.09912109375, 3.33544921875, 4.84375)
+OLD_NEW_NATIVE shape=loss N=100000 builds=5 complete_typed_W_A_sources_JSON=equal hash=2536bc3101e628d9de5fcef118e262b67a57624664dab095c2a7a837ff61b5a3 elapsed_seconds=27.104 load_start=(3.09912109375, 3.33544921875, 4.84375) load_end=(3.3115234375, 3.36474609375, 4.8017578125)
+OLD_NEW_NATIVE shape=loss N=1000000 builds=5 complete_typed_W_A_sources_JSON=equal hash=b96d03883062d5e9fb7e098d68eced8780c29cb05e5ac36922d740e79e7dc828 elapsed_seconds=274.089 load_start=(3.3115234375, 3.36474609375, 4.8017578125) load_end=(3.4951171875, 3.42626953125, 4.42431640625)
+OLD_NEW_NATIVE shape=exit N=100000 builds=2 complete_typed_W_A_sources_JSON=equal hash=1546cbb361be23ee770aa1cf32867e4c3063f2b67b0dac4caed1b0e8ca66b8fd elapsed_seconds=21.378 load_start=(3.4951171875, 3.42626953125, 4.42431640625) load_end=(3.2802734375, 3.38134765625, 4.384765625)
+OLD_NEW_NATIVE shape=exit N=1000000 builds=2 complete_typed_W_A_sources_JSON=equal hash=be8f60b22d2b4d8c31032f9397a252f8de6941b7e9688849c4b87739955e0452 elapsed_seconds=255.157 load_start=(3.2802734375, 3.38134765625, 4.384765625) load_end=(4.2216796875, 3.7138671875, 4.2548828125)
+OLD_NEW_NATIVE shape=context N=100000 builds=2 complete_typed_W_A_sources_JSON=equal hash=0300ade90ad9ab8542776b6b56806ac8a3558426bd88cbdd8a0a0cb0034ae41e elapsed_seconds=24.522 load_start=(4.2216796875, 3.7138671875, 4.2548828125) load_end=(4.150390625, 3.73583984375, 4.24658203125)
+OLD_NEW_NATIVE shape=context N=1000000 builds=2 complete_typed_W_A_sources_JSON=equal hash=986cbc143776e85893fd6748f10a28c0e847826f60991ce96a771496a6cc898e elapsed_seconds=251.384 load_start=(4.150390625, 3.73583984375, 4.24658203125) load_end=(4.4931640625, 4.10498046875, 4.2646484375)
+OLD_NEW_NATIVE shape=stores N=100000 builds=2 complete_typed_W_A_sources_JSON=equal hash=4193b872df3a9eef1d32f0098db6d34e5dadf5f95b309bceeb98429e6bc0962a elapsed_seconds=4.958 load_start=(4.4931640625, 4.10498046875, 4.2646484375) load_end=(4.45361328125, 4.10302734375, 4.2626953125)
+OLD_NEW_NATIVE shape=stores N=1000000 builds=2 complete_typed_W_A_sources_JSON=equal hash=b0f640c6ffdfe7b887bedfec4121c7bfefde20ab23021bd674ac050148279861 elapsed_seconds=50.628 load_start=(4.45361328125, 4.10302734375, 4.2626953125) load_end=(4.1064453125, 4.080078125, 4.2431640625)
+CONTROL-OLD-NEW-query-index KILLED assertion=OLD_NEW_JSON_INDEX original_API_execution=0,0 reached=true complete_byte_comparison=different baseline=equal cleanup=true elapsed_seconds=0.284 load_start=(3.86083984375, 4.0263671875, 4.22119140625) load_end=(3.86083984375, 4.0263671875, 4.22119140625)
+OLD_NEW union=NATIVE_SCALE builds=52 differences=0 hash=0b8dd47e22bafcbe61193b7b85f69a4b006221f0607c86e8c0f08282e8c103b7
+OLD_NEW union=ALL differences=0 captured=68215 native_states=52 hash=26674bc07a8991730ecbb6abd8d1863836670f6c2c64a428d1e4b23923beec59
+TIMING elapsed_seconds=3461.513 load_start=(5.3251953125, 8.9462890625, 19.7333984375) load_end=(3.86083984375, 4.0263671875, 4.22119140625)
+RUN old-new-union-complete-clang exit=0 elapsed_seconds=3461.806 load_start=(5.3251953125, 8.9462890625, 19.7333984375) load_end=(3.86083984375, 4.0263671875, 4.22119140625)
+```
+
+</details>
+
+Pending/unqualified at this evidence checkpoint:
+
+- `clang: --all --round 1 --seed 202612026 --generated 4096 --jobs 4`
+- `gcc-16: --all --round 1 --seed 202612026 --generated 4096 --jobs 4`
+- Complete `--all`/`--long` compiler/jobs 1/4 identity.
+
+<!-- sixth-final-evidence-end -->
+
+<!-- sixth-evidence-begin -->
+## Sixth-continuation evidence before catalog bulk initialization
+
+P6 commands use `PYENV_VERSION=3.11.7 CC=clang
+CFLAGS='-std=c11 -Wall -Wextra -Werror -pedantic
+-fsanitize=address,undefined -fno-omit-frame-pointer'
+python3 -B tests/test_pipeline_p6.py <selection>`.
+RIG_ARGS denotes the five runtime location arguments from the brief. The
+external B_WORK control builds the same owned driver with those flags and
+replaces the unique `cow_sort(nodes, count);` line with the repeated-sort edit
+now retained in `--b-access`, then runs `--p6-loss-scale 100000` and the
+production `batch_work_assertion`. Complete independent numerical objects and
+replay fingerprints agree before the intended work rejection.
+
+<details>
+<summary>--io-resources --resource-foundation --limit-diagnostic RIG_ARGS</summary>
+
+```console
+LIMIT_DIAGNOSTIC PASS limit=9913510 used=9827719 requested=85792 exact_fit=PASS one_under=LIMIT cleanup=0
+RESOURCE_INJECTIONS {"allocations":169,"callbacks":[9,0,0,54,296,1117],"tested":3290}
+RESOURCE_INJECTIONS {"allocations":192,"callbacks":[8,0,0,61,331,1612],"tested":4408}
+RESOURCE_INJECTIONS {"allocations":192,"callbacks":[9,0,0,55,301,1552],"tested":4218}
+RESOURCE_INJECTIONS {"allocations":224,"callbacks":[138,0,0,942,4744,1287],"tested":14670}
+RESOURCE_FOUNDATION witnesses=4 injections=26586 cleanup=PASS scope=rebuild_project_replay_allocations_and_adapter_callbacks
+IO_PHASE phase=0 events=[18,36,40,486,268,434,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=1 events=[0,0,5,30,17,39,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=2 events=[0,0,6,141,0,66,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=3 events=[0,0,7,290,0,119,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=4 events=[0,0,0,0,0,18,18,18] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=5 events=[0,0,0,0,0,0,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=6 events=[0,0,2,1,24,14,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=7 events=[0,0,0,9,0,6,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=8 allocations=20 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=8 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=8 events=[0,0,128,396,183,349,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=9 events=[0,0,0,0,0,0,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=10 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=10 callbacks=556 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=10 events=[0,0,66,279,0,165,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+IO_PHASE phase=11 events=[0,0,16,58,0,34,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=12 allocations=25 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=12 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=12 events=[0,0,71,227,122,230,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=13 allocations=4 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=13 callbacks=17 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=13 events=[0,0,33,173,0,123,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=14 allocations=14 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=14 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=14 events=[0,0,42,156,66,147,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=15 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=15 events=[0,0,8,48,0,30,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=16 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=16 callbacks=477 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=16 events=[0,0,19,215,0,124,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=17 allocations=4 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=17 callbacks=26 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=17 events=[0,0,48,301,0,204,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=18 allocations=22 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=18 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=18 events=[0,0,63,222,88,196,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=19 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=19 events=[0,0,10,46,0,36,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=20 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=20 callbacks=414 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=20 events=[0,0,29,163,0,96,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=21 allocations=4 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=21 callbacks=20 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=21 events=[0,0,40,217,0,138,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+A_ALLOCATION_PHASE phase=22 allocations=20 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=22 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=22 events=[0,0,110,358,175,303,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=23 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=23 events=[0,0,8,47,0,25,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=24 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=24 callbacks=514 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=24 events=[0,0,66,258,0,156,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=25 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=25 callbacks=36 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=25 events=[0,0,99,486,0,324,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=touching_calls operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=26 allocations=20 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=26 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=26 events=[0,0,119,372,171,327,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=27 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=27 events=[0,0,11,57,0,38,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=28 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=28 callbacks=564 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=28 events=[0,0,58,273,0,168,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=29 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=29 callbacks=31 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=29 events=[0,0,87,418,0,290,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=masks_snapshots operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=30 allocations=22 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=30 callbacks=8 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=30 events=[0,0,126,409,185,336,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=31 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=31 events=[0,0,15,58,0,33,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=32 allocations=11 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=32 callbacks=757 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=32 events=[0,0,66,315,0,177,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=33 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=33 callbacks=37 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=33 events=[0,0,101,478,0,314,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=catalog_growth operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=34 allocations=69 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=34 callbacks=6 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=34 events=[18,36,24,130,114,152,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=35 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=35 events=[0,0,1,17,0,8,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=36 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=36 callbacks=371 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=36 events=[0,0,12,81,0,36,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=37 allocations=2 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=37 callbacks=9 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=37 events=[0,0,4,51,0,23,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=O1_only_h_B operation=range all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=38 allocations=96 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=38 callbacks=12 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=38 events=[18,36,34,350,216,350,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=append all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=39 allocations=0 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=39 events=[0,0,4,43,0,24,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=compare all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=40 allocations=9 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=40 callbacks=559 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=40 events=[0,0,6,132,0,66,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=live all_reached_failures=PASS
+A_ALLOCATION_PHASE phase=41 allocations=6 LIMIT_OOM_CANCELLED=PASS trusted=equal cleanup=PASS
+A_CALLBACK_PHASE phase=41 callbacks=27 IO_CANCELLED=PASS trusted=equal cleanup=PASS
+IO_PHASE phase=41 events=[0,0,8,206,0,90,0,0] cleanup=PASS trusted_complete_representation=equal trusted_live_summary=equal
+INDEX_IO_SHAPE shape=store_loss_B operation=range all_reached_failures=PASS
+IO_RESOURCE injections=44686 kinds=8 cleanup=PASS candidate_publication=none_on_failure
+WIDE_OFFSETS metadata_index_sources=4295032832 ordinal_bits=41 sources=2 used=0 peak=80099
+CANONICAL_WORD_PADDING PASS padded_bytes=3 padding_only=equal real_field_change=rejected native_byte_guard=retained cleanup=0
+TIMING elapsed_seconds=548.050 load_start=(10.8056640625, 9.9638671875, 15.2275390625) load_end=(7.400390625, 8.84423828125, 12.333984375)
+RUN b-io-clang exit=0 elapsed_seconds=548.258 load_start=(10.8056640625, 9.9638671875, 15.2275390625) load_end=(7.400390625, 8.84423828125, 12.333984375)
+```
+
+</details>
+
+<details>
+<summary>--contract-waits</summary>
+
+```console
+WAITS expected=95/95 reference=95/95
+MUTANT_CORPUS_UNION frozen-corpus=97
+M01 KILLED witness=01-empty assertion=lifetimes
+M02 KILLED witness=02-epoll assertion=duration_ns
+M03 KILLED witness=03-file assertion=syscall
+M04 KILLED witness=04-zero-call assertion=kind
+M05 KILLED witness=05-unequal-order assertion=id
+M06 KILLED witness=06-equal-without-retry assertion=episode
+M07.1 KILLED witness=07-retry-timeout assertion=id
+M07.2 KILLED witness=07-retry-timeout assertion=end
+M08 KILLED witness=08-retry-latch assertion=kind
+M09 KILLED witness=09-latch-without-retry assertion=notes
+M10 KILLED witness=10-point assertion=duration_ns
+M11 KILLED witness=11-zero-point assertion=kind
+M12 KILLED witness=12-orphan-markers assertion=kind
+M13.1 KILLED witness=13-bounded-next-call assertion=end
+M13.2 KILLED witness=13-bounded-next-call assertion=id
+M14 KILLED witness=14-zero-bound-store assertion=duration_ns
+M15.1 KILLED witness=15-terminated-call assertion=end
+M15.2 KILLED witness=15-terminated-call assertion=syscall
+M16.1 KILLED witness=16-first-stop-epoll assertion=end_upper
+M16.2 KILLED witness=16-first-stop-epoll assertion=exit_stamp
+M16.3 KILLED witness=16-first-stop-epoll assertion=word_status
+M17.1 KILLED witness=17-first-stop-file assertion=duration_ns
+M17.2 KILLED witness=17-first-stop-file assertion=word_status
+M18 KILLED witness=18-bounded-continuation assertion=source_seqs
+M19.1 KILLED witness=19-continuation-wrong-word assertion=source_seqs
+M19.2 KILLED witness=19-continuation-wrong-word assertion=no_kernel_wait
+M20 KILLED witness=20-continuation-wrong-bound assertion=source_seqs
+M21.1 KILLED witness=21-continuation-ownership assertion=source_seqs
+M21.2 KILLED witness=21-continuation-ownership assertion=no_kernel_wait
+M22.1 KILLED witness=22-unknown-epoll assertion=word
+M22.2 KILLED witness=22-unknown-epoll assertion=source_seqs
+M23 KILLED witness=23-unknown-pread assertion=syscall
+M24 KILLED witness=24-unknown-preadv assertion=syscall
+M25 KILLED witness=25-unknown-pwrite assertion=syscall
+M26 KILLED witness=26-unknown-pwritev assertion=syscall
+M27 KILLED witness=27-unknown-uring assertion=syscall
+M28 KILLED witness=28-exit-word-epoll assertion=source_seqs
+M29 KILLED witness=29-exit-word-file assertion=word_status
+M30 KILLED witness=30-exit-nonwait-epoll assertion=kind
+M31 KILLED witness=31-exit-nonio-file assertion=kind
+M32.1 KILLED witness=32-missing-entry-failure assertion=syscall
+M32.2 KILLED witness=32-missing-entry-failure assertion=notes
+M33.1 KILLED witness=33-ambiguous-entry-failure assertion=syscall
+M33.2 KILLED witness=33-ambiguous-entry-failure assertion=source_seqs
+M34.1 KILLED witness=34-intervening-ra-failure assertion=syscall
+M34.2 KILLED witness=34-intervening-ra-failure assertion=source_seqs
+M35 KILLED witness=35-wrong-failure-stamp assertion=source_seqs
+M36 KILLED witness=36-noncall-failures assertion=kind
+M37 KILLED witness=37-unknown-stop assertion=kind
+M38.1 KILLED witness=38-unknown-bound assertion=kind
+M38.2 KILLED witness=38-unknown-bound assertion=syscall
+M39 KILLED witness=39-ownership-unknown assertion=ownership
+M40 KILLED witness=40-word-and-ownership-unknown assertion=ownership
+M41 KILLED witness=41-store-interval assertion=end
+M42 KILLED witness=42-store-word-change assertion=word
+M43 KILLED witness=43-redundant-store assertion=id
+M44 KILLED witness=44-first-nonzero-store assertion=start
+M45 KILLED witness=45-first-zero-store assertion=kind
+M46 KILLED witness=46-on-store assertion=kind
+M47.1 KILLED witness=47-trailing-store-exit assertion=end_upper
+M47.2 KILLED witness=47-trailing-store-exit assertion=end
+M47.3 KILLED witness=47-trailing-store-exit assertion=timing_source
+M48 KILLED witness=48-trailing-store-stop assertion=duration_ns
+M49.1 KILLED witness=49-store-contains-call assertion=ownership
+M49.2 KILLED witness=49-store-contains-call assertion=duration_ns
+M49.3 KILLED witness=49-store-contains-call assertion=source_seqs
+M50.1 KILLED witness=50-missing-zero-before-call assertion=end
+M50.2 KILLED witness=50-missing-zero-before-call assertion=ownership
+M51.1 KILLED witness=51-store-loss-recovery assertion=end
+M51.2 KILLED witness=51-store-loss-recovery assertion=source_seqs
+M51.3 KILLED witness=51-store-loss-recovery assertion=source_seqs
+M52 KILLED witness=52-address-loss assertion=id
+M53 KILLED witness=53-loss-extents-only assertion=kind
+M54.1 KILLED witness=54-test-diagnostics assertion=kind
+M54.2 KILLED witness=54-test-diagnostics assertion=lifetimes
+M55 KILLED witness=55-unmatched-exits assertion=kind
+M56.1 KILLED witness=56-run-facts assertion=end
+M56.2 KILLED witness=56-run-facts assertion=schema
+M57 KILLED witness=57-optional-facts-absent assertion=end
+M58 KILLED witness=58-pid-reuse assertion=lifetimes
+M59.2 KILLED witness=59-equal-stamp-order assertion=id
+M60 KILLED witness=60-thread-counters assertion=lifetimes
+M62 KILLED witness=62-unfinished assertion=status
+M63 KILLED witness=63-close-failed assertion=status
+M64 KILLED witness=64-refusal assertion=status
+M65 KILLED witness=65-program-skip assertion=status
+M66 KILLED witness=66-invalid-priority assertion=reason
+M67.1 KILLED witness=67-overlapping-calls assertion=ownership
+M67.2 KILLED witness=67-overlapping-calls assertion=duration_ns
+M68 KILLED witness=68-call-in-loss assertion=notes
+M69 KILLED witness=69-orphan-entry-failure assertion=kind
+M70.1 KILLED witness=70-retry-open-stop assertion=id
+M70.2 KILLED witness=70-retry-open-stop assertion=episode
+M71.1 KILLED witness=71-zero-loss-same-word assertion=id
+M71.2 KILLED witness=71-zero-loss-same-word assertion=source_seqs
+M72 KILLED witness=72-retry-word-change assertion=episode
+M73 KILLED witness=73-exit-word-ownership assertion=ownership
+M75.1 KILLED witness=75-stop-before-store assertion=ownership
+M75.2 KILLED witness=75-stop-before-store assertion=end
+M76.1 KILLED witness=76-retry-latch-at-lifetime-start assertion=no_kernel_wait
+M76.2 KILLED witness=76-retry-latch-at-lifetime-start assertion=source_seqs
+M76.3 KILLED witness=76-retry-latch-at-lifetime-start assertion=start
+M77.1 KILLED witness=77-unknown-word-call-retry-latch assertion=kind
+M77.2 KILLED witness=77-unknown-word-call-retry-latch assertion=word
+M78 KILLED witness=78-nonjoining-call-then-latch assertion=kind
+M79.1 KILLED witness=79-triple-inside-armed-episode assertion=episode
+M79.2 KILLED witness=79-triple-inside-armed-episode assertion=source_seqs
+M80 KILLED witness=80-on-store-inside-address-loss assertion=kind
+M81 KILLED witness=81-call-bound-touches-store-start assertion=ownership
+M82 KILLED witness=82-pid-reuse-store-state assertion=start
+M83 KILLED witness=83-retry-latch-read-failure-next-call assertion=episode
+M84 KILLED witness=84-retry-entry-failure-exit-word-next-call assertion=episode
+M85 KILLED witness=85-retry-zero-store-next-call assertion=episode
+M86.1 KILLED witness=86-retry-latch-unequal assertion=source_seqs
+M86.2 KILLED witness=86-retry-latch-unequal assertion=word
+M87 KILLED witness=87-retry-latch-zero assertion=source_seqs
+M88.1 KILLED witness=88-loss-start-store assertion=source_seqs
+M88.2 KILLED witness=barrier-tie assertion=source_seqs
+M89.1 KILLED witness=89-first-store-read-anchors assertion=start
+M89.2 KILLED witness=89-first-store-read-anchors assertion=start
+M89.3 KILLED witness=exit-stamp assertion=start
+M89.4 KILLED witness=89-first-store-read-anchors assertion=source_seqs
+M90.1 KILLED witness=90-first-store-barriers assertion=start
+M90.2 KILLED witness=90-first-store-barriers assertion=start
+M90.4 KILLED witness=90-first-store-barriers assertion=start
+M90.3 KILLED witness=90-first-store-barriers assertion=start
+M91 KILLED witness=91-first-store-later-same-word assertion=start
+M92.1 KILLED witness=92-call-family-evidence assertion=call_family
+M92.2 KILLED witness=92-call-family-evidence assertion=call_family
+M92.3 KILLED witness=92-call-family-evidence assertion=syscall
+M93.1 KILLED witness=93-on-store-zero-in-address-loss assertion=start
+M93.2 KILLED witness=93-on-store-zero-in-address-loss assertion=start
+M94.1 KILLED witness=94-repeated-retry assertion=source_seqs
+M94.2 KILLED witness=94-repeated-retry assertion=episode
+M95.1 KILLED witness=95-failure-two-outcomes assertion=source_seqs
+M95.2 KILLED witness=95-failure-two-outcomes assertion=source_seqs
+M96.1 KILLED witness=54-test-diagnostics assertion=identity complete_object=unchanged
+M96.2 KILLED witness=56-run-facts assertion=nonmutation complete_object=unchanged
+M59.1 NOT_EXPRESSIBLE reason=Physical delivery order is erased by A1 before this cursor; canonical test ordinals cannot recover it.
+M61 NOT_EXPRESSIBLE reason=Scenario id/description is absent from both the wire and the C evaluator interface; 02 and 61 are byte-identical.
+M74 NOT_EXPRESSIBLE reason=Missing writer count has no wire representation; the reviewed logical adapter rejects it before C.
+MUTANTS ids=96 variants=141 killed=138 survived=0 invalid=0 not_expressible=3
+WM_RETAINED ids=96 variants=141 stored_rebuild_resume_project=PASS upstream_composition=separate elapsed_seconds=591.448 load_start=(21.1416015625, 16.361328125, 14.375) load_end=(31.5439453125, 30.77490234375, 24.17333984375)
+TIMING elapsed_seconds=607.051 load_start=(19.8525390625, 15.869140625, 14.16943359375) load_end=(31.5439453125, 30.77490234375, 24.17333984375)
+RUN wm-clang exit=0 elapsed_seconds=607.221 load_start=(19.8525390625, 15.869140625, 14.16943359375) load_end=(31.5439453125, 30.77490234375, 24.17333984375)
+```
+
+</details>
+
+<details>
+<summary>--self-test</summary>
+
+```console
+SELF_FRONTIER unrelated_fields_identity_and_refusal=rejected intended_kind=detected PASS
+SELF_FULL_WORK name=replay-one-over rejected=PASS
+SELF_FULL_WORK name=audit-one-over rejected=PASS
+SELF_FULL_WORK name=missing-output-charge rejected=PASS
+SELF_B_DESCRIPTORS per_replacement_one_over=rejected spare_later_budget=ignored PASS
+SELF_B_PHYSICAL_DESCRIPTORS one_over=rejected spare_later_budget=ignored PASS
+SELF_B_WORK one_over=rejected PASS
+SELF_FOOTPRINT separate_raw_and_observation_identity unchanged_t=0 changed_t=1 PASS
+SELF_SEMANTIC name=survivor classification=1 PASS
+SELF_SEMANTIC name=crash classification=2 PASS
+SELF_SEMANTIC name=unreached classification=2 PASS
+SELF_SEMANTIC name=other-request classification=2 PASS
+SELF_SEMANTIC name=wrong-baseline classification=2 PASS
+SELF_SEMANTIC name=unrelated classification=2 PASS
+SELF_CONTROL name=survivor classification=1 PASS
+SELF_CONTROL name=crash classification=2 PASS
+SELF_CONTROL name=upstream-rejection classification=2 PASS
+SELF_CONTROL name=unreachable classification=2 PASS
+SELF_CONTROL name=another-request-reach classification=2 PASS
+SELF_CONTROL name=unrelated-numerical-difference classification=2 PASS
+SELF_CONTROL name=unrelated-resource-assertion classification=2 PASS
+SELF_COMPARATOR name=bool-int rejected=PASS
+SELF_COMPARATOR name=float-int rejected=PASS
+SELF_COMPARATOR name=missing-field rejected=PASS
+SELF_COMPARATOR name=array-order rejected=PASS
+SELF_TEST PASS scope=production_counter_decisions_and_typed_comparator
+TIMING elapsed_seconds=0.046 load_start=(10.08349609375, 10.4697265625, 14.13720703125) load_end=(10.08349609375, 10.4697265625, 14.13720703125)
+```
+
+</details>
+
+<details>
+<summary>tests/test_pipeline_p2.py --self-test</summary>
+
+```console
+CONTROL crash exit=2 PASS
+CONTROL unreachable exit=2 PASS
+CONTROL source-token exit=1 PASS
+CONTROL partial-output exit=1 PASS
+SELF_TEST PASS
+IDENTITY nonmutation=PASS refusal_nonleakage=PASS
+ELAPSED seconds=29.305 load_average=10.62
+RUN ['python3', '-B', 'tests/test_pipeline_p2.py', '--self-test'] exit=0 elapsed_seconds=29.429 load_start=(11.15673828125, 10.60205078125, 14.5390625) load_end=(10.6171875, 10.53955078125, 14.3798828125)
+```
+
+</details>
+
+<details>
+<summary>tests/test_pipeline_p3.py --self-test</summary>
+
+```console
+GENERATED_COVERAGE cause:end_bounded=3 cause:end_unobserved=1 cause:open_at_stop=0 cause:ownership_conflict=5 cause:start_unknown=3 class:named_wait=15 class:outside_wait=16 class:ownership_not_established=7 class:unclassified_kernel_call=0 class:uncovered=0 count:completed_waits=15 count:ends_not_observed=5 count:open_at_stop=0 count:point_events=0 count:unattributed_completions=6 count:unclassified_calls=3 points_without_occupation=0 qualification:AFTER_STORE_DURING_ADDRESS_LOSS=9 qualification:CALL_OVERLAP=42 qualification:EVIDENCE_AFTER_BOUNDARY=47 qualification:OFFCPU_EXCEEDS_SEGMENT=6 qualification:SNAPSHOT_CONFLICT=0 qualification:STORE_CALL_OVERLAP=49 qualification:TOTAL_REGRESSION=0 reason:MISSING_SNAPSHOT=13 reason:MISSING_WAKE=14 reason:MISSING_WAKE_COUNTER=0 reason:MULTIPLE_WAKE_COUNTERS=11 reason:OFFCPU_EXCEEDS_SEGMENT=4 reason:OWNERSHIP_NOT_ESTABLISHED=19 reason:SNAPSHOT_CONFLICT=0 reason:TOTAL_REGRESSION=0 reason:UNCOVERED=0 reason:WINDOW_CUT=6 retained_zero_rows=132 split:empty=400 split:full=9 split:none=35 split:partial=6 wake:absent=3 wake:multiple=9 wake:positive=3 wake:zero=24 zero_duration_completions=0
+CONTROL_DIAGNOSTIC generated-class-removal status=1 missing generated result-derived coverage: ["class:unclassified_kernel_call","class:uncovered","cause:open_at_stop","reason:UNCOVERED","reason:SNAPSHOT_CONFLICT","reason:TOTAL_REGRESSION","reason:MISSING_WAKE_COUNTER","qualification:SNAPSHOT_CONFLICT","qualification:TOTAL_REGRESSION","count:point_events","count:open_at_stop","zero_duration_completions","points_without_occupation"]
+CONTROL generated-class-removal exit=1 PASS
+CONTROL_DIAGNOSTIC join-reset status=1 scale comparison/index bound shape=calls N=100000 SCALE_COUNTER_LIMIT comparisons=63220723 bound=63220722
+CONTROL join-reset exit=1 PASS
+SELF_TEST PASS
+WALL_CLOCK seconds=11.479 load_average=10.52 10.52 14.33
+RUN ['python3', '-B', 'tests/test_pipeline_p3.py', '--self-test'] exit=0 elapsed_seconds=11.550 load_start=(10.6171875, 10.53955078125, 14.3798828125) load_end=(10.521484375, 10.52099609375, 14.328125)
+```
+
+</details>
+
+<details>
+<summary>external clang B_WORK text-edit check</summary>
+
+```console
+RUN exit 0 seconds 32.34583262493834 load (11.47509765625, 10.611328125, 14.68505859375) (11.38427734375, 10.658203125, 14.53564453125)
+WORK 987634852 bound 813209424
+WORK 987654534 bound 813214112
+WORK 987674495 bound 813218800
+CONTROL-B-repeated-key-sort KILLED assertion=B_WORK
+```
+
+</details>
+<!-- sixth-evidence-end -->
+
+## Fifth continuation handoff (historical)
+
 # P6 retained lifetimes — PARTIAL, fifth continuation of round 1
 
 This continuation stops at a measured round-1 B descriptor failure. The first
@@ -1625,50 +5751,41 @@ raw 62/63 anchors even without geometric overlap. K/S admission precedes P6.
 
 | Row | Serving state or exact B dependency | Text edit |
 |---|---|---|
-| [W R06](../../src/core/pure_life.c#L5149) | resume_record; shared W retained call descriptor | `zero-call-is-point` |
-| [W R07](../../src/core/pure_life.c#L5110) | retain_failures and invalidate_failure_call; full multiplicities and old users | `retain-unique-failure-after-second-user` |
+| [W R06](../../src/core/pure_life.c#L5224) | resume_record; shared W retained call descriptor | `zero-call-is-point` |
+| [W R07](../../src/core/pure_life.c#L5185) | retain_failures and invalidate_failure_call; full multiplicities and old users | `retain-unique-failure-after-second-user` |
 | [W R08](../../src/core/pure_life.c#L1811) | retain_reads and raw 62/63 supports; original first-store anchors | `discard-raw-read-anchor` |
-| [W R09](../../src/core/pure_life.c#L4964) | resume_record and narrow_continuation; bounded ends stay unobserved | `tighten-bounded-end-to-entry` |
+| [W R09](../../src/core/pure_life.c#L5039) | resume_record and narrow_continuation; bounded ends stay unobserved | `tighten-bounded-end-to-entry` |
 | [W R10](../../src/core/pure_life.c#L1720) | actual_finish B and waits_emit; actual stop never supplies an observed return | `stop-is-observed-return` |
 | [W R11](../../src/core/pure_life.c#L1764) | retain_sequence and retained pending_episode identity | `forget-retained-episode-identity` |
-| [W R12](../../src/core/pure_life.c#L4954) | annotate_observation; retained pending id, armed state and source tree | `discard-retry-source` |
+| [W R12](../../src/core/pure_life.c#L5029) | annotate_observation; retained pending id, armed state and source tree | `discard-retry-source` |
 | [W R13](../../src/core/pure_life.c#L1759) | record_transparent and nearest nontransparent predecessor/retry_target | `ignore-transparent-predecessor` |
-| [W R14](../../src/core/pure_life.c#L4964) | narrow_continuation and deferred last_two positive-sequence records | `approximate-continuation-word` |
-| [W R15](../../src/core/pure_life.c#L5034) | resume_store; latest eligible read agreement/barriers and unbounded-age anchor sources | `discard-first-store-anchor` |
-| [W R16](../../src/core/pure_life.c#L5011) | close_store; complete pending support; every new kind 61 still requires B | `discard-closing-store-source` |
-| [W R17](../../src/core/pure_life.c#L4973) | interrupt_fragment and interruption_root; ordinary exits resume, conflicted-store dependencies use W R19 B | `ignore-exit-interruption` |
-| [W R18](../../src/core/pure_life.c#L5333) | kind61 B; includes the whole fragment closed by a store at old h and cells below h | `skip-kind61-batch-dependency` |
-| [W R19](../../src/core/pure_life.c#L5364) | preflight original support/active-store conflicts B; includes raw 62/63 first-store anchor membership | `ignore-open-store-overlap` |
-| [W R20](../../src/core/pure_life.c#L5364) | preflight overlap/loss B; symmetric qualification comes from the complete B output | `omit-symmetric-overlap-qualification` |
-| [W R21](../../src/core/pure_life.c#L5149) | resume_record and cow_resume kind effects; kind 67 reaches A without a W observation | `ignore-accounting-only-67` |
-| [W R22](../../src/core/pure_life.c#L2138) | pgwt_life_resume stop/context movement; actual finish B | `freeze-silent-stop-view` |
-| [A R05](../../src/core/pure_life.c#L3328) | cow_item LIFE metadata and native envelope/view extension | `freeze-envelope-end` |
-| [A R06](../../src/core/pure_life.c#L2626) | pgwt_life_project/live_project and shared A envelope/window geometry | `discard-exterior-query-duration` |
-| [A R07](../../src/core/pure_life.c#L5527) | cow_resume support/count replacement and original kind-67 predecessor | `forget-67-predecessor-support` |
-| [A R08](../../src/core/pure_life.c#L5527) | pending mask tree, original extents and eligible-store closure; kind61 B | `keep-hook4-mask-open-after-store` |
-| [A R09](../../src/core/pure_life.c#L5527) | cow_resume lowers start to the complete changed support; shared retained region sweep | `repartition-only-suffix-of-changed-support` |
-| [A R10](../../src/core/pure_life.c#L2161) | O1_only_old_h B, transient live_next h split, no retained evidence boundary at an O1-only old h | `retain-old-h-evidence-boundary` |
-| [A R11](../../src/core/pure_life.c#L4788) | cow_snapshot and direct_record; all distinct pairs retained, including conflicts at h | `deduplicate-snapshot-by-stamp` |
-| [A R12](../../src/core/pure_life.c#L2626) | query wake/cursor context and original endpoint arithmetic; actual finish B | `lose-wake-context` |
-| [A R13](../../src/core/pure_life.c#L4788) | previous_pair/last_pair, cow_pair_bits and lifetime qualification counts | `forget-conflicted-adjacency` |
-| [A R14](../../src/core/pure_life.c#L2508) | whole segments, live_next O1/O2/O4 and life_advance_split crossed-Sc band | `lose-Sc-band-update` |
-| [A R15](../../src/core/pure_life.c#L5481) | cow_advance_live and paired original-evidence contribution adjustments; nullable aggregate rendering | `omit-new-aggregate-contributions` |
-| [A R16](../../src/core/pure_life.c#L2282) | range_rewind/range_next and replay_range dependency closure; crossing segments fetched whole | `omit-crossing-query-segment` |
-| [A R17](../../src/core/pure_life.c#L4840) | cow_count_masks; strict half-open mask intersections, including empty support | `ignore-original-mask-for-completion` |
-| [A R18](../../src/core/pure_life.c#L5149) | retained W point/triple recognition and shared retained-observation count reducer | `discard-point_events` |
-| [A R19](../../src/core/pure_life.c#L5149) | shared retained-observation unclassified completion reducer | `discard-unclassified_calls` |
-| [A R20](../../src/core/pure_life.c#L5454) | cow_interruption plus exit/barrier disposition; synthetic open counts remain excluded from live figures | `move-interruption-disposition-to-current-stop` |
-| [A R21](../../src/core/pure_life.c#L2594) | half-open selection, t<=b, strict t<h finality and closed-lifetime exemption | `include-count-at-h-in-final` |
-| [A R22](../../src/core/pure_life.c#L4741) | cow_publish_quals, original snapshots/adjacency and full replacement after B | `retain-stale-qualification-catalog` |
-
-
-
-
-
-
-
-
-
+| [W R14](../../src/core/pure_life.c#L5039) | narrow_continuation and deferred last_two positive-sequence records | `approximate-continuation-word` |
+| [W R15](../../src/core/pure_life.c#L5109) | resume_store; latest eligible read agreement/barriers and unbounded-age anchor sources | `discard-first-store-anchor` |
+| [W R16](../../src/core/pure_life.c#L5086) | close_store; complete pending support; every new kind 61 still requires B | `discard-closing-store-source` |
+| [W R17](../../src/core/pure_life.c#L5048) | interrupt_fragment and interruption_root; ordinary exits resume, conflicted-store dependencies use W R19 B | `ignore-exit-interruption` |
+| [W R18](../../src/core/pure_life.c#L5371) | kind61 B; includes the whole fragment closed by a store at old h and cells below h | `skip-kind61-batch-dependency` |
+| [W R19](../../src/core/pure_life.c#L5371) | preflight original support/active-store conflicts B; includes raw 62/63 first-store anchor membership | `ignore-open-store-overlap` |
+| [W R20](../../src/core/pure_life.c#L5371) | preflight overlap/loss B; symmetric qualification comes from the complete B output | `omit-symmetric-overlap-qualification` |
+| [W R21](../../src/core/pure_life.c#L5224) | resume_record and cow_resume kind effects; kind 67 reaches A without a W observation | `ignore-accounting-only-67` |
+| [W R22](../../src/core/pure_life.c#L2150) | pgwt_life_resume stop/context movement; actual finish B | `freeze-silent-stop-view` |
+| [A R05](../../src/core/pure_life.c#L3340) | cow_item LIFE metadata and native envelope/view extension | `freeze-envelope-end` |
+| [A R06](../../src/core/pure_life.c#L2638) | pgwt_life_project/live_project and shared A envelope/window geometry | `discard-exterior-query-duration` |
+| [A R07](../../src/core/pure_life.c#L5602) | cow_resume support/count replacement and original kind-67 predecessor | `forget-67-predecessor-support` |
+| [A R08](../../src/core/pure_life.c#L5602) | pending mask tree, original extents and eligible-store closure; kind61 B | `keep-hook4-mask-open-after-store` |
+| [A R09](../../src/core/pure_life.c#L5602) | cow_resume lowers start to the complete changed support; shared retained region sweep | `repartition-only-suffix-of-changed-support` |
+| [A R10](../../src/core/pure_life.c#L2150) | O1_only_old_h B, transient live_next h split, no retained evidence boundary at an O1-only old h | `retain-old-h-evidence-boundary` |
+| [A R11](../../src/core/pure_life.c#L4863) | cow_snapshot and direct_record; all distinct pairs retained, including conflicts at h | `deduplicate-snapshot-by-stamp` |
+| [A R12](../../src/core/pure_life.c#L2606) | query wake/cursor context and original endpoint arithmetic; actual finish B | `lose-wake-context` |
+| [A R13](../../src/core/pure_life.c#L4856) | previous_pair/last_pair, cow_pair_bits and lifetime qualification counts | `forget-conflicted-adjacency` |
+| [A R14](../../src/core/pure_life.c#L2520) | whole segments, live_next O1/O2/O4 and life_advance_split crossed-Sc band | `lose-Sc-band-update` |
+| [A R15](../../src/core/pure_life.c#L5556) | cow_advance_live and paired original-evidence contribution adjustments; nullable aggregate rendering | `omit-new-aggregate-contributions` |
+| [A R16](../../src/core/pure_life.c#L2294) | range_rewind/range_next and replay_range dependency closure; crossing segments fetched whole | `omit-crossing-query-segment` |
+| [A R17](../../src/core/pure_life.c#L4915) | cow_count_masks; strict half-open mask intersections, including empty support | `ignore-original-mask-for-completion` |
+| [A R18](../../src/core/pure_life.c#L5224) | retained W point/triple recognition and shared retained-observation count reducer | `discard-point_events` |
+| [A R19](../../src/core/pure_life.c#L5224) | shared retained-observation unclassified completion reducer | `discard-unclassified_calls` |
+| [A R20](../../src/core/pure_life.c#L5529) | cow_interruption plus exit/barrier disposition; synthetic open counts remain excluded from live figures | `move-interruption-disposition-to-current-stop` |
+| [A R21](../../src/core/pure_life.c#L2606) | half-open selection, t<=b, strict t<h finality and closed-lifetime exemption | `include-count-at-h-in-final` |
+| [A R22](../../src/core/pure_life.c#L4816) | cow_publish_quals, original snapshots/adjacency and full replacement after B | `retain-stale-qualification-catalog` |
 
 
 ## Historical command evidence before the third continuation

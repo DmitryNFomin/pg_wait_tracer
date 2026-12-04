@@ -190,7 +190,7 @@ def candidate_result(req, native):
     return dict(id=req['id'], exec=native['exec'], result=result, checks=native['checks'])
 
 
-def candidate_main(binary):
+def candidate_main(binary,capture=None):
     # This branch imports no reference module and never reads expected answers.
     # It retains only immutable source bytes; every numerical result is C output.
     from pipeline_p0.protocol import loads, dumps, validate_request
@@ -217,7 +217,10 @@ def candidate_main(binary):
                 raw = inputs[key]
             else:
                 raw = incoming
-            engine.stdin.write(candidate_packet(req, raw))
+            packet=candidate_packet(req, raw)
+            from pipeline_p6.migration import capture_candidate
+            capture_candidate(packet,capture)
+            engine.stdin.write(packet)
             engine.stdin.flush()
             reply = engine.stdout.readline()
             if not reply:
@@ -234,8 +237,9 @@ if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--candidate', type=Path, required=True)
+    parser.add_argument('--migration-capture',type=Path)
     arguments = parser.parse_args()
-    raise SystemExit(candidate_main(arguments.candidate.resolve()))
+    raise SystemExit(candidate_main(arguments.candidate.resolve(),arguments.migration_capture))
 
 
 def rebuild_suite(work, binary, args):
@@ -332,6 +336,8 @@ def rebuild_suite(work, binary, args):
             digest.update(dumps(actual).encode())
 
         command = [sys.executable, '-B', str(Path(__file__).resolve()), '--candidate', str(binary)]
+        from pipeline_p6.migration import candidate_command
+        command=candidate_command(command,binary)
         p0.pairs(command, jobs(), observe=observe)
         frozen.verify_unchanged()
         print(f'RIG_REBUILD classes={len(classes)} fixed_loaded={len(fixed)} histories={len(histories)}'
@@ -1073,6 +1079,8 @@ def stream_suite(work, binary, args, p3):
             counters['op:'+metadata[1]] += 1
             digest.update(dumps(answer).encode())
         command = [sys.executable, '-B', str(Path(__file__).resolve()), '--candidate', str(binary)]
+        from pipeline_p6.migration import candidate_command
+        command=candidate_command(command,binary)
         p0.pairs(command, jobs(), observe=observe)
         equal({1, 7, 64, 4096}, chunks_reached, 'stream chunk sizes actually split input')
         equal(set(round2_cases.CLASSES), {name for name in counters if name in round2_cases.CLASSES}, 'stream class inventory')

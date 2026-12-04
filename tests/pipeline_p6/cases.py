@@ -646,6 +646,8 @@ def batch_descriptor_bound(sample):
         raise AssertionError('B_DESCRIPTORS missing per-replacement metrics')
     if sum(m['calls'] for m in metrics) != sample['replacement'][5]:
         raise AssertionError('B_DESCRIPTORS descriptor charge mismatch')
+    if sum(m['io_calls'] for m in metrics) != sample['replacement'][4]:
+        raise AssertionError('B_DESCRIPTORS physical descriptor charge mismatch')
     return sum((m['N']+m['P']+m['Z'])//10+512 for m in metrics)
 
 
@@ -654,10 +656,42 @@ def batch_descriptor_assertion(samples):
         batch_descriptor_bound(sample)
         for index, m in enumerate(sample['replacement_metrics']):
             bound = (m['N']+m['P']+m['Z'])//10+512
-            if m['calls'] > bound:
+            if max(m['calls'], m['io_calls']) > bound:
                 raise AssertionError('B_DESCRIPTORS N='+str(sample['N'])+
                     ' replacement='+str(index+1)+' calls='+str(m['calls'])+
+                    ' io_calls='+str(m['io_calls'])+
                     ' bound='+str(bound)+' rule=0.1(N+P+Z)+512')
+
+
+def batch_work_assertion(samples):
+    for sample in samples:
+        metrics = sample['replacement_metrics']
+        if [sum(m['work'][k] for m in metrics) for k in range(7)] != sample['replacement']:
+            raise AssertionError('B_WORK per-replacement charge mismatch')
+        for m in metrics:
+            M = m['N']+m['O']+m['P']+1
+            # R is nonnegative. These shapes meet even the stricter R=0 bound;
+            # no measured relation/work counter is used to enlarge it.
+            bound = 256*M*logarithm(M+1)+16*m['Z']
+            if sum(m['work']) > bound:
+                raise AssertionError('B_WORK work='+str(sum(m['work']))+' bound='+str(bound))
+
+
+def batch_cost_assertion(metrics):
+    if not metrics:
+        raise AssertionError('B_COST empty inventory')
+    for m in metrics:
+        if m['exec'] != 0 or len(m['work']) != 7 or not m['N'] or not m['Z']:
+            raise AssertionError('B_COST execution/inventory')
+        if not m['work'][4] or m['work'][6]<m['N']:
+            raise AssertionError('B_COST missing descriptor/raw instrumentation')
+        descriptor_bound=(m['N']+m['P']+m['Z'])//10+512
+        if m['work'][4]>descriptor_bound:
+            raise AssertionError('B_DESCRIPTORS physical_calls='+str(m['work'][4])+' bound='+str(descriptor_bound))
+        M=m['N']+m['O']+m['P']+1
+        bound=256*M*logarithm(M+1)+16*m['Z']
+        if sum(m['work'])>bound:
+            raise AssertionError('B_WORK work='+str(sum(m['work']))+' bound='+str(bound))
 
 
 def full_replay_assertion(samples):

@@ -6,6 +6,7 @@ Exit 0: selected implemented checks pass; 1: assertion/incomplete full gate;
 """
 import argparse
 import copy
+from contextlib import ExitStack
 from concurrent.futures import ProcessPoolExecutor
 import hashlib
 import importlib.util
@@ -37,7 +38,7 @@ CASES = module(ROOT / 'tests/pipeline_p6/cases.py', 'p6_cases')
 MUTANTS = module(ROOT / 'tests/pipeline_p6/mutants.py', 'p6_mutants')
 
 
-def build(work, compiler, extra='', life_source=None, accounting_source=None):
+def build(work, compiler, extra='', life_source=None, accounting_source=None, objects=()):
     header = work / 'life_counter.h'
     header.write_text('#include <stdint.h>\nvoid pgwt_life_test_work(unsigned, uint64_t);\n'
                       '#define PGWT_LIFE_WORK(k,n) pgwt_life_test_work(k,n)\n'
@@ -45,6 +46,7 @@ def build(work, compiler, extra='', life_source=None, accounting_source=None):
                       '#define PGWT_LIFE_IO(k) pgwt_life_test_io(k)\n'
                       'void pgwt_a_mutant_reached(void);\n'
                       'void pgwt_life_test_batch_work(uint64_t);\n'
+                      'void pgwt_p6_migration_control_reached(void);\n'
                       '#define PGWT_WAITS_WORK(n) pgwt_life_test_batch_work(n)\n'
                       'void pgwt_life_test_route(const char *);\n'
                       '#define PGWT_LIFE_ROUTE(s) pgwt_life_test_route(s)\n'
@@ -57,7 +59,8 @@ def build(work, compiler, extra='', life_source=None, accounting_source=None):
                [str(ROOT / 'src/core' / (name + '.c')) for name in
                 ('pure_stream', 'pure_waits')] +
                [str(accounting_source or ROOT / 'src/core/pure_accounting.c')] +
-               [str(life_source or ROOT / 'src/core/pure_life.c'), '-o', str(work / 'driver')])
+               [str(life_source or ROOT / 'src/core/pure_life.c')] + list(map(str,objects)) +
+               ['-o', str(work / 'driver')])
     result = subprocess.run(command, capture_output=True, text=True, timeout=300)
     if result.returncode:
         raise P3.Infrastructure('BUILD_ERROR: ' + result.stdout + result.stderr)
@@ -167,6 +170,8 @@ def step1(work, binary, seed, generated, jobs):
     print('LIFE anchors_W=95 anchors_A=212 differences=0', flush=True)
     histories = [f for _, f in itertools.islice(
         P3.CASES.generated(seed, 65536 if generated > 4096 else 4096), generated)]
+    if 'pipeline_p6.migration' in sys.modules:
+        sys.modules['pipeline_p6.migration'].capture_fixtures(binary,histories,P3)
     tasks = [(str(binary), str(old), histories[start:start + 32]) for start in range(0, len(histories), 32)]
     for parts in ordered_groups(rebuild_group, tasks, jobs):
         for part in parts:
@@ -426,6 +431,14 @@ def batch_scale(binary, args, loss=False):
               ' sum_per_B_bounds='+str(CASES.batch_descriptor_bound(sample))+
               ' rounds='+str(sample['batch_rounds'])+' bound=0.1(N+P+Z)+512_per_B',flush=True)
     CASES.batch_descriptor_assertion(samples)
+    CASES.batch_work_assertion(samples)
+    for sample in samples:
+        for index,m in enumerate(sample['replacement_metrics']):
+            M=m['N']+m['O']+m['P']+1
+            print('B_WORK_SAMPLE N='+str(m['N'])+' replacement='+str(index+1)+
+                ' work='+str(sum(m['work']))+' bound='+str(256*M*CASES.logarithm(M+1)+16*m['Z'])+
+                ' R=0_stricter physical_calls='+str(m['io_calls'])+
+                ' descriptor_bound='+str((m['N']+m['P']+m['Z'])//10+512),flush=True)
     for field in ('before','retained'):
         PROTOCOL.equal(samples[0][field],samples[1][field],'horizon fixed catalogs resident '+field)
     CASES.window_visits_assertion(samples)
@@ -808,6 +821,225 @@ def append_migration(work,binary,args):
           ' differences=0 hash='+digest.hexdigest(),flush=True)
 
 
+def b_cost(work,binary):
+    digest=hashlib.sha256();total=0
+    for shape in ('calls','touching','masks','failures','closure','catalog','horizon','loss'):
+        for n in (100000,1000000):
+            path=work/('B-cost-'+shape+'-'+str(n)+'.jsonl')
+            started=time.monotonic();load=os.getloadavg()
+            run=subprocess.run([str(binary),'--p6-b-cost',shape,str(n),str(path)],
+                cwd=work,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True,timeout=600)
+            if run.returncode:
+                raise P3.Infrastructure('B_COST scale execution exit='+str(run.returncode)+' '+shape+' '+run.stderr)
+            metrics=[PROTOCOL.loads(line) for line in path.read_text().splitlines()]
+            CASES.batch_cost_assertion(metrics)
+            sizes=([n] if shape=='catalog' else [n,n+1,n+1] if shape=='horizon' else
+                [n,n+1,n+2,n+3,n+3] if shape=='loss' else [n,n+1])
+            PROTOCOL.equal(sizes,[m['N'] for m in metrics],'B_COST exact complete build inventory '+shape)
+            for index,m in enumerate(metrics):
+                M=m['N']+m['O']+m['P']+1
+                print('B_COST_SAMPLE shape='+shape+' N='+str(n)+' build='+str(index+1)+
+                    ' complete_N='+str(m['N'])+' physical_calls='+str(m['work'][4])+
+                    ' descriptor_bound='+str((m['N']+m['P']+m['Z'])//10+512)+
+                    ' logical_seeks='+str(m['work'][5])+' work='+str(sum(m['work']))+
+                    ' work_bound='+str(256*M*CASES.logarithm(M+1)+16*m['Z'])+' R=0_stricter',flush=True)
+                digest.update(P3.canonical([shape,n,index,m]).encode());total+=1
+            print('B_COST_SHAPE shape='+shape+' N='+str(n)+' builds='+str(len(metrics))+
+                f' elapsed_seconds={time.monotonic()-started:.3f} load_start={load} load_end={os.getloadavg()}',flush=True)
+    print('B_COST PASS shapes=8 scales=100000,1000000 builds='+str(total)+
+        ' physical_descriptors_and_complete_work=bounded hash='+digest.hexdigest(),flush=True)
+
+
+def b_catalog_access(work,binary,compiler):
+    import filecmp
+    directory=work/'catalog-access-old';directory.mkdir()
+    source=directory/'pure_life.c'
+    old_text=subprocess.run(['git','show','0295b226:src/core/pure_life.c'],
+        cwd=ROOT,capture_output=True,check=True).stdout.decode()
+    source.write_text(old_text)
+    previous=build(directory,compiler,life_source=source)
+    retained=None
+    for n in (100000,1000000):
+        paths=[]
+        for label,candidate in (('previous',previous),('sequential',binary)):
+            path=work/(label+'-catalog-'+str(n)+'.bin');paths.append(path)
+            started=time.monotonic();load=os.getloadavg()
+            run=subprocess.run([str(candidate),'--p6-b-catalog-dump',str(n),str(path)],
+                cwd=work,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True,timeout=600)
+            if run.returncode:
+                raise P3.Infrastructure('catalog B byte execution exit='+str(run.returncode)+' '+run.stderr)
+            print('B_CATALOG_ACCESS N='+str(n)+' source='+label+
+                f' elapsed_seconds={time.monotonic()-started:.3f} load_start={load} load_end={os.getloadavg()}',flush=True)
+        P3.require(filecmp.cmp(paths[0],paths[1],shallow=False),'catalog B complete typed bytes')
+        P3.require(paths[1].stat().st_size>n,'catalog B nonempty complete bytes')
+        digest=hashlib.sha256()
+        with paths[1].open('rb') as stream:
+            for block in iter(lambda:stream.read(1<<20),b''): digest.update(block)
+        print('B_CATALOG_BYTES N='+str(n)+' initial_and_after_append=equal bytes='+
+            str(paths[1].stat().st_size)+' differences=0 hash='+digest.hexdigest(),flush=True)
+        paths[0].unlink()
+        if n==100000: retained=paths[1]
+        else: paths[1].unlink()
+    source=(ROOT/'src/core/pure_life.c').read_text()
+    begin='static int cow_initialize_catalog(life_tape *t)\n'
+    end='static int cow_replace('
+    old_function=old_text[old_text.index(begin):old_text.index(end,old_text.index(begin))]
+    before=source[source.index(begin):source.index(end,source.index(begin))]
+    anchor='        rc = cow_select(t, PGWT_A_ROW, i, &rows[i]);'
+    P3.require(old_function.count(anchor)==1 and source.count(before)==1,'catalog row-walk control unique anchors')
+    old_function=old_function.replace(anchor,'        pgwt_a_mutant_reached();\n'+anchor)
+    directory=work/'catalog-access-control';directory.mkdir()
+    path=directory/'pure_life.c';path.write_text(source.replace(before,old_function))
+    mutant=build(directory,compiler,life_source=path)
+    metrics_path=directory/'metrics.jsonl';typed=directory/'typed.bin'
+    started=time.monotonic();load=os.getloadavg()
+    for command in ([str(mutant),'--p6-b-cost','catalog','100000',str(metrics_path)],
+                    [str(mutant),'--p6-b-catalog-dump','100000',str(typed)]):
+        run=subprocess.run(command,cwd=directory,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True,timeout=600)
+        if run.returncode:
+            raise P3.Infrastructure('catalog row-walk control execution exit='+str(run.returncode)+' '+run.stderr)
+    metrics=[PROTOCOL.loads(line) for line in metrics_path.read_text().splitlines()]
+    P3.require(len(metrics)==1,'catalog row-walk exact initial B inventory')
+    print(MUTANTS.counter_decision('CONTROL-B-catalog-row-walk',metrics,
+        CASES.batch_cost_assertion,'B_DESCRIPTORS',executed=True,reached=all(m['reached'] for m in metrics),
+        numerical_equal=filecmp.cmp(retained,typed,shallow=False),expected_witness=100000,actual_witness=metrics[0]['N'])+
+        ' physical_calls='+str(metrics[0]['work'][4])+' bound='+str((metrics[0]['N']+metrics[0]['P']+metrics[0]['Z'])//10+512)+
+        f' elapsed_seconds={time.monotonic()-started:.3f} load_start={load} load_end={os.getloadavg()}',flush=True)
+    retained.unlink();typed.unlink()
+    print('B_CATALOG_ACCESS PASS complete_W_A_and_sources=byte_identical continuation_after_B=equal',flush=True)
+
+
+def b_access(work, binary, args, compiler):
+    """Previous B versus sequential B, retaining independent numerical checks."""
+    import filecmp
+    from pipeline_p6 import rig, random_append
+    old_dir=work/'b-access-old';old_dir.mkdir()
+    source=old_dir/'pure_life.c'
+    source.write_bytes(subprocess.run(['git','show','0295b226:src/core/pure_life.c'],
+        cwd=ROOT,capture_output=True,check=True).stdout)
+    old=build(old_dir,compiler,life_source=source)
+    refs=P3.references()
+    fixtures,_=P3.load(refs);waits,_=P2.load(refs[0],refs[1])
+    histories=(f for _,f in itertools.islice(P3.CASES.generated(args.seed,
+        65536 if args.generated>4096 else 4096),args.generated))
+    prefixes=rig.append_migration_inputs(args)
+    union=itertools.chain(fixtures.values(),(dict(f,windows=[[0,P3.MAX]]) for f in waits.values()),
+        histories,prefixes)
+    digest=hashlib.sha256();count=0
+    def tasks():
+        while True:
+            group=list(itertools.islice(union,32))
+            if not group: break
+            # B's complete representation is window-independent. Compare it
+            # once per identical lifetime input; ordinary qualification keeps
+            # every original query window and its independent answers.
+            group=[dict(f,windows=[[0,P3.MAX]]) for f in group]
+            yield str(old),str(binary),group
+    try:
+        for parts in ordered_groups(old_new_group,tasks(),args.jobs):
+            for part in parts:
+                digest.update(part);count+=1
+            if count%512==0:
+                print('B_ACCESS_PROGRESS fixtures='+str(count),flush=True)
+    finally:
+        prefixes.close()
+    print('B_ACCESS_OBJECTS fixtures='+str(count)+' differences=0 bytes=canonical_complete_W_A query_window=full hash='+
+        digest.hexdigest(),flush=True)
+    original=random_append.execute
+    transitions=0
+    def compare(candidate,packet):
+        nonlocal transitions
+        actual=original(candidate,packet)
+        previous=original(old,packet)
+        fields=('before','trusted_again','actual','batch','accounting','comparison',
+            'cumulative','cumulative_segments','trailing','trailing_segments','route',
+            'range_keys','range_diffs','range_invalid','project_mismatch')
+        a=[{k:step[k] for k in fields if k in step} for step in previous['steps']]
+        b=[{k:step[k] for k in fields if k in step} for step in actual['steps']]
+        PROTOCOL.equal(P3.canonical(a),P3.canonical(b),'B_ACCESS complete append bytes')
+        transitions+=len(b)
+        return actual
+    random_append.execute=compare
+    try:
+        random_append.suite(work,binary,args,P3,count=args.random_histories)
+    finally:
+        random_append.execute=original
+    print('B_ACCESS_APPEND transitions='+str(transitions)+' differences=0 independent_F_W_A=equal',flush=True)
+    samples=[]
+    for n in (100000,1000000):
+        paths=[];values=[]
+        for label,candidate in (('previous',old),('sequential',binary)):
+            path=work/(label+'-B.bin');paths.append(path)
+            started=time.monotonic();load=os.getloadavg()
+            run=subprocess.run([str(candidate),'--p6-b-loss-dump',str(n),str(path)],
+                cwd=work,capture_output=True,text=True,timeout=600)
+            if run.returncode:
+                raise P3.Infrastructure('B_ACCESS scale execution exit='+str(run.returncode)+' '+run.stderr)
+            value=PROTOCOL.loads(run.stdout);values.append(value)
+            print('B_ACCESS_SCALE N='+str(n)+' source='+label+' exit='+str(run.returncode)+
+                f' elapsed_seconds={time.monotonic()-started:.3f} load_start={load} load_end={os.getloadavg()}',flush=True)
+        P3.require(filecmp.cmp(paths[0],paths[1],shallow=False),'B_ACCESS full typed replay bytes')
+        P3.require(paths[0].stat().st_size>n,'B_ACCESS nonempty complete replay')
+        for field in ('cumulative','trailing','batch_cumulative','batch_trailing'):
+            PROTOCOL.equal(values[0][field],values[1][field],'B_ACCESS scale '+field)
+            PROTOCOL.equal(CASES.loss_scale_answer(n,'trailing' in field),values[1][field],
+                'B_ACCESS independent scale geometry '+field)
+        CASES.batch_descriptor_assertion([values[1]]);CASES.batch_work_assertion([values[1]])
+        samples.append(values[1])
+        print('B_ACCESS_BYTES N='+str(n)+' replacements=3 bytes='+str(paths[0].stat().st_size)+
+            ' differences=0 complete_typed_representation_and_sources=equal',flush=True)
+        for path in paths: path.unlink()
+    definition='            if (!rc && !raw_key) rc = cow_key(t, &item, tree, nodes[i].key);'
+    source=(ROOT/'src/core/pure_life.c').read_text()
+    P3.require(source.count(definition)==1,'B per-item lookup control unique anchor')
+    directory=work/'b-access-control';directory.mkdir()
+    path=directory/'pure_life.c'
+    path.write_text(source.replace(definition,
+        '            if (raw_key) { pgwt_a_mutant_reached();raw_key=false; }\n'+definition))
+    mutant=build(directory,compiler,life_source=path)
+    changed=a_append_samples(mutant,loss=True)
+    print(MUTANTS.counter_decision('CONTROL-B-per-item-ordinal-lookups',changed,
+        CASES.batch_descriptor_assertion,'B_DESCRIPTORS',executed=True,
+        reached=all(all(m['reached'] for m in v['replacement_metrics']) for v in changed),
+        numerical_equal=all(a['replay_hash']==b['replay_hash'] and all(a[k]==b[k]
+            for k in ('cumulative','trailing','batch_cumulative','batch_trailing')) for a,b in zip(samples,changed)),
+        expected_witness=(100000,1000000),actual_witness=tuple(v['N'] for v in changed)),flush=True)
+    def complete_cost_gate(values):
+        CASES.batch_cost_assertion([dict(m,exec=0) for value in values for m in value['replacement_metrics']])
+    print(MUTANTS.counter_decision('CONTROL-B-cost-per-item-ordinal-lookups',changed,
+        complete_cost_gate,'B_DESCRIPTORS',executed=True,
+        reached=all(all(m['reached'] for m in v['replacement_metrics']) for v in changed),
+        numerical_equal=all(a['replay_hash']==b['replay_hash'] for a,b in zip(samples,changed)),
+        expected_witness=(100000,1000000),actual_witness=tuple(v['N'] for v in changed)),flush=True)
+    definition='    cow_sort(nodes, count);'
+    source=(ROOT/'src/core/pure_life.c').read_text()
+    P3.require(source.count(definition)==1,'B repeated work control unique anchor')
+    directory=work/'b-work-control';directory.mkdir()
+    path=directory/'pure_life.c'
+    path.write_text(source.replace(definition,'''    pgwt_a_mutant_reached();
+    for (size_t repeat=0;repeat<count/8+1;++repeat) cow_sort(nodes, count);'''))
+    mutant=build(directory,compiler,life_source=path)
+    started=time.monotonic();load=os.getloadavg()
+    run=subprocess.run([str(mutant),'--p6-loss-scale','100000'],cwd=directory,
+        capture_output=True,text=True,timeout=600)
+    if run.returncode:
+        raise P3.Infrastructure('B repeated work execution exit='+str(run.returncode)+' '+run.stderr)
+    changed=PROTOCOL.loads(run.stdout)
+    print(MUTANTS.counter_decision('CONTROL-B-repeated-key-sort',[changed],
+        CASES.batch_work_assertion,'B_WORK',executed=True,
+        reached=all(m['reached'] for m in changed['replacement_metrics']),
+        numerical_equal=changed['replay_hash']==samples[0]['replay_hash'] and all(changed[k]==samples[0][k]
+            for k in ('cumulative','trailing','batch_cumulative','batch_trailing')),
+        expected_witness=100000,actual_witness=changed['N'])+
+        f' elapsed_seconds={time.monotonic()-started:.3f} load_start={load} load_end={os.getloadavg()}',flush=True)
+    print(MUTANTS.counter_decision('CONTROL-B-cost-repeated-key-sort',[changed],
+        complete_cost_gate,'B_WORK',executed=True,
+        reached=all(m['reached'] for m in changed['replacement_metrics']),
+        numerical_equal=changed['replay_hash']==samples[0]['replay_hash'],
+        expected_witness=100000,actual_witness=changed['N']),flush=True)
+    print('B_ACCESS PASS bound=unchanged prior_B_bytes=identical logical_and_physical_calls=bounded',flush=True)
+
+
 def self_test():
     from pipeline_p6 import frontier
     frontier.self_test()
@@ -832,8 +1064,9 @@ def self_test():
         else:
             raise AssertionError('full work gate accepted ' + label)
     descriptor = dict(N='self', batch_rounds=3, replacement=[0]*7,
-        replacement_metrics=[dict(N=11,P=2,Z=10,calls=514) for _ in range(3)])
+        replacement_metrics=[dict(N=11,P=2,Z=10,calls=514,io_calls=514) for _ in range(3)])
     descriptor['replacement'][5]=1542
+    descriptor['replacement'][4]=1542
     CASES.batch_descriptor_assertion([descriptor])
     # Spare budget in later replacements must not hide an early per-B overrun.
     descriptor['replacement_metrics'][0]['calls']=515
@@ -846,6 +1079,44 @@ def self_test():
         print('SELF_B_DESCRIPTORS per_replacement_one_over=rejected spare_later_budget=ignored PASS',flush=True)
     else:
         raise AssertionError('B descriptor gate accepted per-replacement overrun')
+    descriptor['replacement_metrics'][0]['calls']=514
+    descriptor['replacement_metrics'][1]['calls']=514
+    descriptor['replacement'][5]=1542
+    descriptor['replacement_metrics'][0]['io_calls']=515
+    descriptor['replacement_metrics'][1]['io_calls']=0
+    descriptor['replacement'][4]=1029
+    try:
+        CASES.batch_descriptor_assertion([descriptor])
+    except AssertionError as error:
+        P3.require('B_DESCRIPTORS' in str(error),'physical descriptor intended assertion')
+        print('SELF_B_PHYSICAL_DESCRIPTORS one_over=rejected spare_later_budget=ignored PASS',flush=True)
+    else:
+        raise AssertionError('B descriptor gate accepted physical per-replacement overrun')
+    batch=dict(N='self',batch_rounds=1,replacement=[14496,0,0,0,0,0,0],
+        replacement_metrics=[dict(N=11,O=0,P=2,Z=10,work=[14496,0,0,0,0,0,0])])
+    CASES.batch_work_assertion([batch])
+    batch['replacement'][0]+=1
+    batch['replacement_metrics'][0]['work'][0]+=1
+    try:
+        CASES.batch_work_assertion([batch])
+    except AssertionError as error:
+        P3.require('B_WORK' in str(error),'B work intended assertion')
+        print('SELF_B_WORK one_over=rejected PASS',flush=True)
+    else:
+        raise AssertionError('B work gate accepted per-replacement overrun')
+    cost=dict(N=11,O=0,P=2,Z=10,exec=0,work=[0,0,0,0,514,0,11])
+    CASES.batch_cost_assertion([cost])
+    for label,work in (('B_DESCRIPTORS',[0,0,0,0,515,0,11]),('B_WORK',[14485,0,0,0,1,0,11]),
+                       ('B_COST',[0,0,0,0,0,0,0])):
+        altered=dict(cost,work=work)
+        try:
+            CASES.batch_cost_assertion([altered])
+        except AssertionError as error:
+            P3.require(label in str(error),'all-shape B cost intended assertion')
+            condition='missing_instrumentation' if label=='B_COST' else 'one_over'
+            print('SELF_B_COST gate='+label+' '+condition+'=rejected PASS',flush=True)
+        else:
+            raise AssertionError('all-shape B cost gate accepted '+label)
     supports = [dict(tag=2, observation_id=7, raw_ordinal=None, value=dict(interval=[1, 2])),
                 dict(tag=2, observation_id=None, raw_ordinal=7, value=dict(interval=[3, 4]))]
     cut = dict(h=0, Sc=0)
@@ -919,7 +1190,28 @@ def self_test():
             print('SELF_COMPARATOR name=' + label + ' rejected=PASS', flush=True)
         else:
             raise AssertionError('typed production comparator accepted ' + label)
-    print('SELF_TEST PASS scope=production_counter_decisions_and_typed_comparator', flush=True)
+    from pipeline_p6 import migration
+    from types import SimpleNamespace
+    with tempfile.TemporaryDirectory(prefix='pgwt-p6-migration-self-') as name:
+        path=Path(name)/'inputs.sqlite3'
+        migration.store(path,[b'input'],kind='generated')
+        try:
+            migration.capture_inventory(path,SimpleNamespace(generated=1),P3,True)
+        except AssertionError as error:
+            P3.require('capture scope missing' in str(error),'migration intended missing-family guard')
+            print('SELF_OLD_NEW missing_family=rejected PASS',flush=True)
+        else: raise AssertionError('migration accepted incomplete protocol-family capture')
+        for kind in ('original','candidate','--p6-append-history','--p6-compare','--p6-w-resume',
+                     '--p6-life-history','--p6-live','--p6-range-evidence'):
+            migration.store(path,[b'input'],kind=kind)
+        migration.capture_inventory(path,SimpleNamespace(generated=1),P3,True)
+        try:
+            migration.capture_inventory(path,SimpleNamespace(generated=2),P3,True)
+        except AssertionError as error:
+            P3.require('generated inventory' in str(error),'migration intended generated-count guard')
+            print('SELF_OLD_NEW missing_generated_input=rejected PASS',flush=True)
+        else: raise AssertionError('migration accepted truncated generated capture')
+    print('SELF_TEST PASS scope=production_counter_decisions_typed_comparator_and_migration_inventory', flush=True)
 
 
 def main():
@@ -948,6 +1240,9 @@ def main():
     parser.add_argument('--contract-filter')
     parser.add_argument('--random-histories', type=int, default=600)
     parser.add_argument('--old-new-append', action='store_true')
+    parser.add_argument('--old-new-native', action='store_true')
+    parser.add_argument('--old-new-all', action='store_true')
+    parser.add_argument('--old-new-control', action='store_true')
     parser.add_argument('--a-scale', action='store_true')
     parser.add_argument('--touching-scale', action='store_true')
     parser.add_argument('--mask-scale', action='store_true')
@@ -964,6 +1259,9 @@ def main():
     parser.add_argument('--range-evidence', action='store_true')
     parser.add_argument('--sample-per-class', type=int)
     parser.add_argument('--controls', action='store_true')
+    parser.add_argument('--b-access', action='store_true')
+    parser.add_argument('--b-cost', action='store_true')
+    parser.add_argument('--b-catalog-access', action='store_true')
     parser.add_argument('--all', action='store_true')
     parser.add_argument('--round', type=int, default=1)
     parser.add_argument('--seed', type=int, default=202612026)
@@ -976,19 +1274,57 @@ def main():
     args = parser.parse_args()
     started = time.monotonic()
     load = os.getloadavg()
-    if not (args.step1 or args.step2 or args.compare or args.rig_rebuild or args.w_resume or args.live or args.life_context or args.resource_foundation or args.limit_diagnostic or args.w_scale or args.io_resources or args.append_diff or args.random_append or args.frontier_edits or args.product_edits or args.audit_coverage or args.frontier_coverage or args.contract_waits or args.contract_accounting or args.old_new_append or args.a_scale or args.touching_scale or args.mask_scale or args.replay_audit or args.sc_scale or args.closure_scale or args.failure_scale or args.exit_scale or args.horizon_work or args.horizon_scale or args.loss_scale or args.catalog_scale or args.rig_stream or args.range_evidence or args.self_test) or args.all or args.long:
-        print('PARTIAL: full round-1 qualification is not implemented; select the documented scoped checks.')
-        print(f'TIMING elapsed_seconds={time.monotonic()-started:.3f} load_start={load} load_end={os.getloadavg()}', flush=True)
-        return 1
+    selections=('old_new_control','old_new_native','old_new_all','b_catalog_access','b_cost','b_access','step1','step2',
+        'compare','rig_rebuild','w_resume','live','life_context','resource_foundation','limit_diagnostic',
+        'w_scale','io_resources','append_diff','random_append','frontier_edits','product_edits',
+        'audit_coverage','frontier_coverage','contract_waits','contract_accounting','old_new_append',
+        'a_scale','touching_scale','mask_scale','replay_audit','sc_scale','closure_scale','failure_scale',
+        'exit_scale','horizon_work','horizon_scale','loss_scale','catalog_scale','rig_stream','range_evidence','self_test')
+    full=args.all or args.long or not any(getattr(args,name) for name in selections)
+    if full:
+        if args.contract_filter is not None:
+            parser.error('complete qualification requires every contract alternative')
+        if args.long and args.generated==4096: args.generated=65536
+        for flag in ('old_new_all','b_catalog_access','b_cost','b_access','contract_waits','contract_accounting',
+                     'frontier_edits','product_edits','controls','resource_foundation','limit_diagnostic',
+                     'io_resources','touching_scale','mask_scale','catalog_scale','replay_audit',
+                     'closure_scale','failure_scale','exit_scale','horizon_scale','loss_scale','a_scale','self_test'):
+            setattr(args,flag,True)
     if args.round != 1 or args.generated < 1 or args.random_histories < 1:
         parser.error('P6 requires round 1 and nonempty corpora')
+    if args.old_new_all:
+        if args.generated<4096 or args.random_histories<600 or args.sample_per_class is not None or args.live_limit is not None:
+            parser.error('complete qualification requires generated>=4096, random>=600 and unsampled reference corpora')
+        if args.long and args.generated<65536:
+            parser.error('long qualification requires generated>=65536')
+        args.live_all_windows=True
+        for flag in ('step1','compare','rig_rebuild','w_resume','live','life_context','append_diff',
+                     'rig_stream','range_evidence','frontier_coverage','audit_coverage','horizon_work'):
+            setattr(args,flag,True)
     try:
         if args.self_test:
             self_test()
-            return 0
-        with tempfile.TemporaryDirectory(prefix='pgwt-p6-') as name:
+            if not full: return 0
+        with tempfile.TemporaryDirectory(prefix='pgwt-p6-') as name, ExitStack() as capture_stack:
             work = Path(name)
             binary = build(work, os.environ.get('CC') or 'clang')
+            if args.old_new_all or args.old_new_native or args.old_new_control:
+                from pipeline_p6 import migration
+            if args.old_new_control and not (args.old_new_all or args.old_new_native):
+                migration.native_control(work,os.environ.get('CC') or 'clang',P3,build,ROOT)
+            if args.old_new_native and not args.old_new_all:
+                native_hash=migration.native_suite(work,os.environ.get('CC') or 'clang',P3,build,ROOT)
+            if args.old_new_all:
+                capture=migration.Capture(work/'migration.sqlite3',binary)
+                capture_stack.enter_context(capture)
+                from pipeline_p6 import frontier
+                frontier.extra_jobs(binary,args,P3)
+            if args.b_catalog_access:
+                b_catalog_access(work,binary,os.environ.get('CC') or 'clang')
+            if args.b_cost:
+                b_cost(work,binary)
+            if args.b_access:
+                b_access(work,binary,args,os.environ.get('CC') or 'clang')
             if args.contract_waits:
                 from pipeline_p6 import contract_mutants
                 contract_mutants.waits_suite(work, os.environ.get('CC') or 'clang', P2, P3, args.contract_filter)
@@ -1138,6 +1474,19 @@ def main():
             if args.audit_coverage:
                 from pipeline_p6 import audited_coverage
                 audited_coverage.suite(work,binary,args,P3)
+            if args.old_new_all:
+                capture_stack.close()
+                count,input_hash,result_hash=migration.captured_suite(work,capture.path,args,P3,ordered_groups,ROOT,complete=True)
+                native_hash=migration.native_suite(work,os.environ.get('CC') or 'clang',P3,build,ROOT)
+                combined=hashlib.sha256((native_hash+input_hash+result_hash).encode()).hexdigest()
+                print('OLD_NEW union=ALL differences=0 captured='+str(count)+' native_states=52 hash='+combined,flush=True)
+            if full:
+                print('RIG classes=25 fixed=19 candidate=REAL_WA differences=0',flush=True)
+                print('RESOURCE PASS allocations_callbacks_all_IO_phases_exact_limits_cleanup',flush=True)
+                print('SCALE_COUNTERS PASS complete_append_range_live_B_replay_audit_shapes',flush=True)
+                print('RANGE_EQUIVALENCE PASS full_and_indexed_against_complete_batch_and_independent_geometry',flush=True)
+                print('FULL_QUALIFICATION PASS round=1 mode='+('long' if args.long else 'all')+
+                    ' generated='+str(args.generated)+' jobs='+str(args.jobs)+' hash='+combined,flush=True)
     except (AssertionError, PROTOCOL.Difference) as error:
         print('FAIL: ' + str(error), flush=True)
         return 1

@@ -28,6 +28,20 @@ static bool p6_mask_scale;
 static bool p6_horizon_scale;
 static bool p6_loss_scale;
 static bool p6_range_evidence;
+static FILE *p6_b_capture;
+static FILE *p6_b_metrics;
+#ifdef PGWT_P6_MIGRATION
+static FILE *p6_migration_metrics;
+static FILE *p6_migration_capture;
+static int p6_migration_check(pgwt_waits_cursor *,const pgwt_life_cut *);
+#endif
+typedef struct {
+    uint64_t objects,sources,hash,observations;
+    buffer *canonical;
+    FILE *capture;
+    int error;
+} p6_replay_size;
+static int p6_measured_replay(void *,const pgwt_a_item *);
 static bool p6_publication_control;
 static uint64_t p6_publication_exposed, p6_publication_reached;
 static size_t p6_limit_used;
@@ -396,6 +410,53 @@ static void p6_print_counters(const uint64_t *values)
     for (unsigned i = 0; i < 7; ++i) printf("%s%" PRIu64, i ? "," : "", values[i]);
     fputc(']', stdout);
 }
+typedef struct { pgwt_waits_cursor cursor;uint64_t count; } p6_b_input;
+static int p6_b_rewind(void *ctx)
+{
+    p6_b_input *input=ctx;input->count=0;
+    return input->cursor.rewind(input->cursor.ctx);
+}
+static int p6_b_next(void *ctx,pgwt_stream_record *record,uint64_t *ordinal,bool *eof)
+{
+    p6_b_input *input=ctx;
+    int rc=input->cursor.next(input->cursor.ctx,record,ordinal,eof);
+    if (!rc && !*eof) ++input->count;
+    return rc;
+}
+static int p6_cost_rebuild(const pgwt_life *trusted,pgwt_waits_cursor *complete,
+                            const pgwt_life_cut *cut,pgwt_life **candidate)
+{
+#ifdef PGWT_P6_MIGRATION
+    if (p6_migration_metrics) {
+        int check=p6_migration_check(complete,cut);
+        if (check) { *candidate=NULL;return check; }
+    }
+#endif
+    if (!p6_b_metrics || !complete || !complete->rewind || !complete->next)
+        return pgwt_life_rebuild(trusted,complete,cut,candidate);
+    p6_b_input input={*complete,0};
+    pgwt_waits_cursor counted={&input,p6_b_rewind,p6_b_next};
+    uint64_t before[7],after[7];p6_work_snapshot(before);
+    reached=false;
+    int rc=pgwt_life_rebuild(trusted,&counted,cut,candidate);
+    bool build_reached=reached;
+    p6_work_snapshot(after);
+    /* Observe the completed output outside the measured B interval. Its
+     * extra traversal retains the ordinary replay work hooks. */
+    p6_replay_size size={0};pgwt_a_sink sink={&size,p6_measured_replay};
+    if (!rc) rc=pgwt_life_replay(*candidate,&sink);
+    fprintf(p6_b_metrics,"{\"N\":%" PRIu64 ",\"O\":%" PRIu64 ",\"P\":%" PRIu64
+        ",\"Z\":%" PRIu64 ",\"exec\":%d,\"reached\":%s,\"work\":[",input.count,size.observations,size.sources,size.objects,rc,
+        build_reached ? "true":"false");
+    for (unsigned k=0;k<7;++k) fprintf(p6_b_metrics,"%s%" PRIu64,k ? ",":"",after[k]-before[k]);
+    fputs("]}\n",p6_b_metrics);
+    if (ferror(p6_b_metrics) && !rc) rc=-3;
+    if (rc && candidate && *candidate) {
+        (void)pgwt_life_close(*candidate);*candidate=NULL;
+    }
+    return rc;
+}
+#define pgwt_life_rebuild p6_cost_rebuild
 static int p6_a_scale_run(pgwt_life *, raw_cursor *, pgwt_stream_record *, size_t, pgwt_life_cut, pgwt_life_config);
 static int p6_scale(const char *text, bool append)
 {
@@ -1484,7 +1545,11 @@ static int p6_w_scale(const char *text)
     pgwt_waits_cursor complete = {&raw, raw_rewind, raw_next};
     pgwt_waits_machine *trusted = NULL, *candidate = NULL;
     const char *phase = "rebuild";
-    int rc = pgwt_waits_machine_rebuild(&config, &input, &complete, &cut, &trusted);
+    int rc = 0;
+#ifdef PGWT_P6_MIGRATION
+    if (p6_migration_metrics) rc=p6_migration_check(&complete,&cut);
+#endif
+    if (!rc) rc = pgwt_waits_machine_rebuild(&config, &input, &complete, &cut, &trusted);
     size_t before = account.used;
     p6_one_record one = {records[n], (UINT64_C(1) << 40) + n, false};
     pgwt_waits_cursor delta = {&one, p6_one_rewind, p6_one_next};
@@ -1518,6 +1583,12 @@ static int p6_w_scale(const char *text)
     comparison.raw = raw;
     comparison.raw.n = n + 1;
     comparison.raw.input = comparison.input;
+#ifdef PGWT_P6_MIGRATION
+    if (!rc && p6_migration_metrics) {
+        pgwt_waits_cursor all={&comparison.raw,raw_rewind,raw_next};
+        rc=p6_migration_check(&all,&cut);
+    }
+#endif
     pgwt_waits_sink sink = {&comparison, p6_w_compare_candidate};
     memset(life_work, 0, sizeof(life_work));
     if (!rc) phase = "complete_projection";
@@ -1954,11 +2025,6 @@ static int p6_extended_next(void *ctx,pgwt_stream_record *record,uint64_t *ordin
     if (!rc && !*eof && *ordinal>=source->base) *ordinal+=UINT64_C(1)<<40;
     return rc;
 }
-typedef struct {
-    uint64_t objects,sources,hash;
-    buffer *canonical;
-    int error;
-} p6_replay_size;
 static void p6_hash_number(p6_replay_size *size,uint64_t value)
 {
     unsigned char bytes[8];
@@ -1966,6 +2032,8 @@ static void p6_hash_number(p6_replay_size *size,uint64_t value)
     size->hash=hash_bytes(size->hash,bytes,sizeof(bytes));
     if (size->canonical && !size->error)
         size->error=json_write(size->canonical,bytes,sizeof(bytes));
+    if (size->capture && !size->error && fwrite(bytes,1,sizeof(bytes),size->capture)!=sizeof(bytes))
+        size->error=-3;
 }
 static void p6_hash_option(p6_replay_size *size,pgwt_waits_optional value)
 {
@@ -1980,6 +2048,8 @@ static void p6_hash_string(p6_replay_size *size,const char *value)
         size->hash=hash_bytes(size->hash,(const unsigned char *)value,length);
         if (size->canonical && !size->error)
             size->error=json_write(size->canonical,(const unsigned char *)value,length);
+        if (size->capture && !size->error && fwrite(value,1,length,size->capture)!=length)
+            size->error=-3;
     }
 }
 static void p6_hash_row(p6_replay_size *size,pgwt_a_row row)
@@ -2006,6 +2076,7 @@ static int p6_measured_replay(void *ctx,const pgwt_a_item *item)
         p6_hash_option(size,item->value.life.a);p6_hash_number(size,item->value.life.b);
         p6_hash_number(size,item->value.life.ends_at_exit);break;
     case PGWT_A_OBSERVATION: {
+        ++size->observations;
         const pgwt_waits_observation *o=&item->value.observation;
         uint64_t numbers[]={o->id,o->observed_at,o->episode,o->word,o->word_unknown,o->no_kernel_wait,o->note_count,o->source_seqs.count};
         for (size_t i=0;i<sizeof(numbers)/sizeof(*numbers);++i) p6_hash_number(size,numbers[i]);
@@ -2139,16 +2210,18 @@ static int p6_a_scale_run(pgwt_life *trusted,raw_cursor *raw,pgwt_stream_record 
     const char *phase="append";
     int rc=pgwt_life_resume(trusted,&delta,&after,&candidate,&step);
     uint64_t append[7];p6_work_snapshot(append);
-    uint64_t replacement[7]={0},replacement_calls[3]={0};
+    uint64_t replacement[7]={0},replacement_work[3][7]={{0}};
+    bool replacement_reached[3]={false,false,false};
     p6_replay_size replacement_sizes[3]={{0},{0},{0}};
     if (!rc && (p6_horizon_scale || p6_loss_scale)) {
         const char *reason=p6_horizon_scale ? "O1_only_old_h":"kind61";
         if (step!=PGWT_LIFE_NEEDS_BATCH || candidate || !life_route_reason || strcmp(life_route_reason,reason)) rc=-4;
         p6_scale_source source={*raw,one.ordinal};source.raw.n=n+1;
         pgwt_waits_cursor complete={&source,p6_scale_source_rewind,p6_scale_source_next};
-        if (!rc) { phase="mandatory B";p6_work_reset();rc=pgwt_life_rebuild(trusted,&complete,&after,&candidate);p6_work_snapshot(replacement); }
+        if (!rc) { phase="mandatory B";p6_work_reset();reached=false;rc=pgwt_life_rebuild(trusted,&complete,&after,&candidate);p6_work_snapshot(replacement);replacement_reached[0]=reached; }
         if (!rc) {
-            replacement_calls[0]=replacement[5];
+            memcpy(replacement_work[0],replacement,sizeof(replacement));
+            replacement_sizes[0].capture=p6_b_capture;
             pgwt_a_sink measured={&replacement_sizes[0],p6_measured_replay};
             phase="replacement output size";rc=pgwt_life_replay(candidate,&measured);
         }
@@ -2167,10 +2240,13 @@ static int p6_a_scale_run(pgwt_life *trusted,raw_cursor *raw,pgwt_stream_record 
         pgwt_waits_cursor complete={&source,p6_extended_rewind,p6_extended_next};
         if (!rc) {
             uint64_t measured[7];p6_work_reset();phase="repeated loss B";
+            reached=false;
             rc=pgwt_life_rebuild(candidate,&complete,&after,&next);p6_work_snapshot(measured);
+            replacement_reached[round]=reached;
             for (unsigned lane=0;lane<7;++lane) replacement[lane]+=measured[lane];
             if (!rc) {
-                replacement_calls[round]=measured[5];
+                memcpy(replacement_work[round],measured,sizeof(measured));
+                replacement_sizes[round].capture=p6_b_capture;
                 pgwt_a_sink measured_output={&replacement_sizes[round],p6_measured_replay};
                 phase="replacement output size";rc=pgwt_life_replay(next,&measured_output);
             }
@@ -2283,9 +2359,12 @@ static int p6_a_scale_run(pgwt_life *trusted,raw_cursor *raw,pgwt_stream_record 
         printf(",\"batch_rounds\":%u",p6_loss_scale ? 3u:p6_horizon_scale ? 1u:0u);
         fputs(",\"replacement_metrics\":[",stdout);
         for (unsigned round=0;round<(p6_loss_scale ? 3u:p6_horizon_scale ? 1u:0u);++round) {
-            printf("%s{\"N\":%zu,\"P\":%" PRIu64 ",\"Z\":%" PRIu64 ",\"calls\":%" PRIu64 "}",
+            printf("%s{\"N\":%zu,\"P\":%" PRIu64 ",\"Z\":%" PRIu64 ",\"O\":%" PRIu64
+                ",\"calls\":%" PRIu64 ",\"io_calls\":%" PRIu64 ",\"reached\":%s,\"work\":",
                 round ? ",":"",n+round+1,replacement_sizes[round].sources,
-                replacement_sizes[round].objects,replacement_calls[round]);
+                replacement_sizes[round].objects,replacement_sizes[round].observations,
+                replacement_work[round][5],replacement_work[round][4],replacement_reached[round] ? "true":"false");
+            p6_print_counters(replacement_work[round]);fputc('}',stdout);
         }
         fputc(']',stdout);
         printf(",\"replay_hash\":[%" PRIu64 ",%" PRIu64 "]",sizes[0].hash,sizes[1].hash);
@@ -2521,6 +2600,7 @@ static int p6_catalog_scale(const char *text)
     int closed=pgwt_life_close(empty);if (!rc) rc=closed;
     bool limited=rc==-1 && !trusted;
     p6_catalog_check before={n,W,0,{0}},after={n,W,0,{0}};
+    before.replay.capture=p6_b_capture;after.replay.capture=p6_b_capture;
     pgwt_a_sink bs={&before,p6_catalog_emit},as={&after,p6_catalog_emit};
     if (!rc) rc=pgwt_life_replay(trusted,&bs);
     if (!rc && before.seen!=n) rc=-4;
@@ -2547,6 +2627,15 @@ static int p6_catalog_scale(const char *text)
         phase="candidate_replay";rc=pgwt_life_replay(candidate,&as);
         if (!rc && after.seen!=n+1) rc=-4;
     }
+#ifdef PGWT_P6_MIGRATION
+    if (!rc && p6_migration_metrics) {
+        /* Catalog growth normally has no fresh B. Compare its actual complete
+         * post-append input as well, retaining the extended global ordinal. */
+        p6_extended_source all={raw,n};all.raw.n=n+1;
+        pgwt_waits_cursor source={&all,p6_extended_rewind,p6_extended_next};
+        rc=p6_migration_check(&source,&cut);
+    }
+#endif
     if (!rc) {
         printf("{\"status\":\"OK\",\"N\":%zu,\"before\":%zu,\"retained\":%zu,\"peak\":%zu,\"work\":",n,baseline,retained,peak);
         p6_print_counters(work);printf(",\"reached\":%s,\"W_observations\":%" PRIu64 "}\n",marker ? "true":"false",after.seen);
