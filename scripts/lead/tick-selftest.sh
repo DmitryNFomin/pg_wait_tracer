@@ -123,7 +123,7 @@ class Fixture:
                         TICK_LOG=str(self.log), TICK_REPO=str(self.repo), GH_REPO='wrong/repo')
         self.data = {'prs': []}
 
-    def call(self, *args, timeout=5):
+    def call(self, *args, timeout=30):  # hang detector, not a speed budget (a loaded Mac tripped 1.5/5 s)
         self.file.write_text(json.dumps(self.data))
         try:
             result = subprocess.run(['bash', str(self.here / 'tick.sh'), *args],
@@ -238,7 +238,7 @@ def dedup(f):
 
 def watch(f):
     f.data['prs'] = [pr(state='DIRTY')]
-    needs(f.call('watch', '--interval', '0.02', timeout=1.5), 'NEEDS-LEAD pr-1-dirty', 'watch must exit on a new item')
+    needs(f.call('watch', '--interval', '0.02'), 'NEEDS-LEAD pr-1-dirty', 'watch must exit on a new item')
 
 
 CASES = [
