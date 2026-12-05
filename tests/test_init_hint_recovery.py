@@ -182,13 +182,13 @@ def kernel_major_minor():
     return match[1] if match else "unknown"
 
 
-def classify_churn(text, deltas, pids, short_lived, kernel):
+def classify_churn(text, deltas, pids, short_lived, kernel, before):
     """Pure, fail-closed classification; validate every remaining cohort check.
 
     Only the three complete measured signatures may be removed from the strict
-    cohort check. Counter reconciliation covers the entire daemon stream, so
-    an undiagnosed increment cannot hide behind them. Non-cohort postmaster
-    children need the same signatures; cohort members must be short-lived.
+    cohort check. Reconcile the entire daemon stream against the real baseline,
+    so pre-snapshot diagnostics cannot hide an undiagnosed increment. Non-cohort
+    postmaster children need the same signatures; cohort members must be short-lived.
     """
     records = {prefix: {} for prefix in
                ("INIT-LOST:", "WP-ATTACH-FAIL:", "EXIT-BEFORE-ATTACH:")}
@@ -305,8 +305,11 @@ def classify_churn(text, deltas, pids, short_lived, kernel):
         if prefix in records and match and int(match[1]) in known:
             continue
         kept.append(line)
+    # kept still spans daemon start: retain the arm's before-snapshot and
+    # subtract known outcomes only from its delta, not its historical counters.
+    residual_after = {key: before[key] + value for key, value in remaining.items()}
     check_cohort("\n".join(kept), pids - known, short_lived - known,
-                 dict.fromkeys(remaining, 0), remaining)
+                 before, residual_after)
     return {"K1": k1, "K2": k2, "K3": k3}
 
 
@@ -484,7 +487,7 @@ def run_arm(pm_pid, skip_store, churn=False):
                     try:
                         known = classify_churn(text, {key: after[key] - before[key] for key in before
                                                       if type(before[key]) is int}, pids, short_lived,
-                                               kernel_major_minor())
+                                               kernel_major_minor(), before=before)
                     except AssertionError as rejection:
                         # Rejected exceptions use the original assertion order,
                         # exception arguments and failing-PID diagnostics below.

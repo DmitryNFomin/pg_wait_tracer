@@ -32,6 +32,9 @@ EL8_K3_EXIT = ("EXIT-BEFORE-ATTACH: pid=1352707 opportunity=unknown entry_presen
 EL8_K3_WP = ("WP-ATTACH-FAIL: pid=1352707 site=bootstrap_watchpoint_open/backend_wait_addr_resolve "
              "errno=3 resolve_errno=5 liveness=exiting liveness_result=1 liveness_errno=0 exit_proof=2")
 HEALTHY = "INFO: PID 99 initialized (client)"
+NO_OP_EXIT = "EXIT-BEFORE-ATTACH: pid=42 opportunity=no"
+NO_OP_BASELINE = {recovery.EXIT_BEFORE_ATTACH: 1,
+                  recovery.EXIT_CLASSES["no_opportunity"]: 1}
 
 
 def fixture(k1=False, k2=False, k3=False):
@@ -78,9 +81,11 @@ def el8_fixture():
 class KnownClassCases(unittest.TestCase):
     module = recovery
 
-    def classify(self, data, kernel="6.8"):
+    def classify(self, data, kernel="6.8", baseline=None):
+        before = dict.fromkeys(data[1], 0)
+        before.update(baseline or {})
         try:
-            result = self.module.classify_churn(*data, kernel=kernel)
+            result = self.module.classify_churn(*data, kernel=kernel, before=before)
             return (93 if any(result.values()) else 0), result
         except AssertionError:
             return 1, None
@@ -195,7 +200,8 @@ class KnownClassCases(unittest.TestCase):
         # Leave counters unchanged to ensure the signature check itself fails.
         text = text.replace("liveness=exiting", "liveness=live").replace("exit_proof=2", "exit_proof=0")
         with self.assertRaisesRegex(AssertionError, "K3 attach failure lacks exact exit proof"):
-            self.module.classify_churn(text, deltas, pids, short, kernel="6.8")
+            self.module.classify_churn(text, deltas, pids, short, kernel="6.8",
+                                       before=dict.fromkeys(deltas, 0))
         self.assertEqual(self.classify((text, deltas, pids, short))[0], 1)
 
     def test_k3_exact_exit_proof(self):
@@ -242,7 +248,8 @@ class KnownClassCases(unittest.TestCase):
         text, deltas, pids, short = fixture(k1=True, k3=True)
         text = text.replace("pid=13 ", "pid=11 ")
         with self.assertRaisesRegex(AssertionError, "overlapping known-class outcomes"):
-            self.module.classify_churn(text, deltas, pids, short, kernel="6.8")
+            self.module.classify_churn(text, deltas, pids, short, kernel="6.8",
+                                       before=dict.fromkeys(deltas, 0))
 
     def test_all_classes_share_cap(self):
         self.assertEqual(self.classify(fixture(True, True, True))[0], 1)
@@ -325,14 +332,66 @@ class KnownClassCases(unittest.TestCase):
 
     def test_baseline_exit_race_matches_master(self):
         # A pre-cohort race remains in the full log and absolute counters.
-        # Master's check_cohort reconciles total diagnostics with after;
-        # the exception classifier's delta-only reconciliation rejects it.
+        # Both the classifier and strict check must reconcile with the baseline.
         text, deltas, pids, short = fixture()
         text += "\n" + K2_WP.replace("pid=12 ", "pid=42 ")
         data = text, deltas, pids, short
-        self.assertEqual(self.classify(data)[0], 1)
-        self.assertEqual(self.fake_arm(data, churn=True, baseline={"wp_attach_exit_race_total": 1}),
+        baseline = {"wp_attach_exit_race_total": 1}
+        self.assertEqual(self.classify(data, baseline=baseline)[0], 0)
+        self.assertEqual(self.fake_arm(data, churn=True, baseline=baseline),
                          {"K1": set(), "K2": set(), "K3": set()})
+        # A classifier rejection must still leave the original strict fallback
+        # in charge; force one now that this baseline no longer causes rejection.
+        with patch.object(self.module, "classify_churn",
+                          side_effect=self.module.CohortFailure("forced rejection", set())):
+            self.assertEqual(self.fake_arm(data, churn=True, baseline=baseline),
+                             {"K1": set(), "K2": set(), "K3": set()})
+
+    def test_baseline_no_opportunity_with_k3(self):
+        # A: the full log includes a non-cohort exit already counted in before.
+        text, deltas, pids, short = fixture(k3=True)
+        data = NO_OP_EXIT + "\n" + text, deltas, pids, short
+        code, calls, output = self.run_arms(churn_data=data, baseline=NO_OP_BASELINE)
+        self.assertEqual(code, 93)
+        self.assertEqual(calls, [(False, False), (False, True), (True, False)])
+        self.assertIn("KNOWN-CLASS #959 arm=churn K1=[] K2=[] K3=[13] count=1 cap=2", output)
+        self.assertNotIn("known-class classifier rejected:", output)
+
+    def test_baseline_cannot_cancel_missing_diagnostic(self):
+        # B: an old diagnostic cannot account for a new undiagnosed increment.
+        text, deltas, pids, short = fixture(k3=True)
+        for key in NO_OP_BASELINE:
+            deltas[key] += 1
+        data = NO_OP_EXIT + "\n" + text, deltas, pids, short
+        self.assertEqual(self.rejection_lines(data, raises=True, baseline=NO_OP_BASELINE), [
+            "known-class classifier rejected: "
+            "lifecycle_exit_before_attach_total delta does not match PID diagnostics pids=[]"])
+
+    def test_post_snapshot_no_opportunity_mismatch(self):
+        # C: check both directions with no pre-snapshot diagnostics to cancel.
+        for diagnostic, increment in ((False, True), (True, False)):
+            with self.subTest(diagnostic=diagnostic, increment=increment):
+                text, deltas, pids, short = fixture(k3=True)
+                if diagnostic:
+                    text += "\n" + NO_OP_EXIT
+                if increment:
+                    for key in NO_OP_BASELINE:
+                        deltas[key] += 1
+                self.assertEqual(self.rejection_lines((text, deltas, pids, short), raises=True), [
+                    "known-class classifier rejected: "
+                    "lifecycle_exit_before_attach_total delta does not match PID diagnostics pids=[]"])
+
+    def test_baseline_preserves_cap_and_signature_guards(self):
+        # D: a legitimate baseline must not widen either known-class guard.
+        for over_cap, reason in ((True, "known-class cap exceeded pids=[11, 12, 13]"),
+                                 (False, "K3 signature mismatch pids=[13]")):
+            with self.subTest(over_cap=over_cap):
+                text, deltas, pids, short = fixture(k1=over_cap, k2=over_cap, k3=True)
+                if not over_cap:
+                    text = text.replace("post_arm_ptr=0x0", "post_arm_ptr=0x1")
+                data = NO_OP_EXIT + "\n" + text, deltas, pids, short
+                self.assertEqual(self.rejection_lines(data, raises=True, baseline=NO_OP_BASELINE),
+                                 ["known-class classifier rejected: " + reason])
 
     def test_remaining_pid_still_checked(self):
         text, deltas, pids, short = fixture(k1=True)
@@ -393,8 +452,7 @@ class KnownClassCases(unittest.TestCase):
             "missing, partial or duplicate known-class diagnostic pids=[11]"])
         text, deltas, pids, short = fixture()
         text += "\n" + K2_WP.replace("pid=12 ", "pid=42 ")
-        self.assertEqual(self.rejection_lines((text, deltas, pids, short), raises=False,
-                                              baseline={"wp_attach_exit_race_total": 1}), [
+        self.assertEqual(self.rejection_lines((text, deltas, pids, short), raises=True), [
             "known-class classifier rejected: "
             "wp_attach_exit_race_total delta does not match PID diagnostics pids=[]"])
 
@@ -430,7 +488,7 @@ class KnownClassCases(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "no cohort backend entered pending bootstrap"):
                 self.fake_arm(fixture(k1=True), churn=True)
 
-    def run_arms(self, fail_control=False, known=True, churn_data=None, kernel="6.8"):
+    def run_arms(self, fail_control=False, known=True, churn_data=None, kernel="6.8", baseline=None):
         calls = []
         original_arm = self.module.run_arm
 
@@ -440,7 +498,8 @@ class KnownClassCases(unittest.TestCase):
                 raise AssertionError("skipped-store control failed")
             if churn and churn_data is not None:
                 with patch.object(self.module, "run_arm", original_arm):
-                    return self.fake_arm(churn_data, churn=True, output=output, kernel=kernel)
+                    return self.fake_arm(churn_data, churn=True, output=output, kernel=kernel,
+                                         baseline=baseline)
             return {"K1": {11} if churn and known else set(), "K2": set(), "K3": set()}
 
         output = io.StringIO()
@@ -548,6 +607,12 @@ def mutants():
          "                        raise\n", "test_baseline_exit_race_matches_master"),
         ("rejection reason not printed", "                        print(f\"known-class classifier rejected: \"",
          "                        (f\"known-class classifier rejected: \"", "test_rejection_reason_printed"),
+        ("zero baseline rejects pre-snapshot exit", "                 before, residual_after)",
+         "                 dict.fromkeys(remaining, 0), remaining)",
+         "test_baseline_no_opportunity_with_k3"),
+        ("zero baseline hides missing diagnostic", "                 before, residual_after)",
+         "                 dict.fromkeys(remaining, 0), remaining)",
+         "test_baseline_cannot_cancel_missing_diagnostic"),
     )
     for name, old, new, case in definitions:
         assert SOURCE.count(old) == 1, name
