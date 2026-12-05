@@ -3,6 +3,8 @@
 #define PGWT_CMDLINE_H
 
 #include <sys/types.h>
+#include <stdint.h>
+#include <stdbool.h>
 
 enum pgwt_backend_type {
     PGWT_BT_CLIENT = 0,
@@ -48,6 +50,10 @@ int pgwt_backend_target_live_fd(int fd, pid_t parent);
 /* Preseed failure proof on a pinned identity: 1 gone/Z/X, 2 PF_EXITING
  * with zero vsize, 0 live, -1 unknown. Parent mismatch is NOT an exit proof. */
 int pgwt_backend_no_command_fd(int fd, pid_t parent);
+
+/* Read task identity and PF_EXITING from a pinned stat fd. Returns 0 on
+ * success, -1 if unavailable/malformed (including a vanished task). */
+int pgwt_backend_identity_fd(int fd, uint64_t *start_time, bool *exiting);
 
 /* Human-readable name for a backend type. */
 const char *pgwt_backend_type_name(enum pgwt_backend_type bt);
