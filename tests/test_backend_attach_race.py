@@ -40,6 +40,7 @@ static int attempts, enables, closes, stat_opens, stat_closes, stat_reads;
 static int target_state, operation_failed, enable_failure, open_error, anchor_error;
 static int resolve_ready, direct_inits, replacement, allocation_failure, shared_result, shared_error, seed_failure;
 static int resolve_error, diagnostic_count, failure_reads, proof_state;
+static int identity_error_fd, identity_error, identity_bad_fd, enrollments, exits;
 static char diagnostic[1024];
 static int pinned_generation[32];
 enum { LIVE, GONE, ZOMBIE, FOREIGN, UNKNOWN, MALFORMED, REUSED, EXITING,
@@ -67,6 +68,12 @@ static ssize_t fake_pread(int fd, void *buf, size_t size, off_t offset)
 {
     CHECK(fd > 0 && fd <= stat_opens && offset == 0, "read retained stat fd");
     ++stat_reads;
+    if (fd == identity_error_fd) { errno = identity_error; return -1; }
+    if (fd == identity_bad_fd) {
+        const char *bad = "42 (backend) R 7";
+        memcpy(buf, bad, strlen(bad));
+        return (ssize_t)strlen(bad);
+    }
     int state = operation_failed ? target_state : LIVE;
     if (operation_failed && ++failure_reads == 2 && proof_state >= 0) state = proof_state;
     /* The pathname now names a live replacement with the SAME parent.
@@ -83,7 +90,8 @@ static ssize_t fake_pread(int fd, void *buf, size_t size, off_t offset)
     unsigned vsize = state == EXITING || state == ZERO_VSIZE ? 0 : 8192;
     char status = state == ZOMBIE ? 'Z' : state == DEAD ? 'X' : 'R';
     int parent = state == FOREIGN ? 8 : 7;
-    snprintf(stat_line, sizeof(stat_line), "42 (backend (worker)) %c %d 0 0 0 0 %u 0 0 0 0 0 0 0 0 0 0 0 0 123 %u", status, parent, flags, vsize);
+    snprintf(stat_line, sizeof(stat_line), "42 (backend (worker)) %c %d 0 0 0 0 %u 0 0 0 0 0 0 0 0 0 0 0 0 %u %u", status, parent, flags,
+             123u + (unsigned)pinned_generation[fd], vsize);
     const char *line = state == MALFORMED ? "broken stat" :
                        state == INCOMPLETE ? "42 (backend) R 7" :
                        state == EMPTY_STAT ? "" : stat_line;
@@ -127,16 +135,15 @@ static int pgwt_watchpoint_enable(int fd)
     return enable_failure == 1 ? -1 : 0;
 }
 static void pgwt_close_watchpoint(int fd)
-{ CHECK(fd == 99, "close failed watchpoint"); ++closes; errno = ENOTTY; }
+{ if (fd < 0) return; CHECK(fd == 99, "close failed watchpoint"); ++closes; errno = ENOTTY; }
 bool pgwt_pgbs_exclusion_contains(const struct pgwt_pgbs_exclusion_set *set, pid_t pid)
 { (void)set; (void)pid; return false; }
 int pgwt_handle_exit(struct pgwt_daemon *ctx, pid_t pid)
-{ (void)ctx; (void)pid; return 0; }
+{ (void)ctx; (void)pid; ++exits; return 0; }
 /* Sampler identity is independent of the retained watchpoint-target handle.
  * Model successful enrollment without /proc I/O, so it cannot change the
  * injected hardware errno, liveness state, or attach/race counters. The
- * finder below always returns NULL: duplicate-fork identity/reset are not
- * reached by these attach scenarios. */
+ * reader can be reset independently when a retained exit-race row is reused. */
 bool pgwt_pgbs_pid_is_original(pid_t pid, uint64_t start_time)
 { return pid == 42 && start_time == 1; }
 void pgwt_pgbs_reader_reset(struct pgwt_pgbs_reader *reader)
@@ -148,6 +155,7 @@ void pgwt_pgbs_reader_reset(struct pgwt_pgbs_reader *reader)
 int pgwt_sampler_enroll_backend(struct pgwt_backend *be, uint64_t tick_ts)
 {
     (void)tick_ts;
+    ++enrollments;
     if (be->pid <= 0) return -1;
     if (!be->sampled_reader.pid) {
         be->sampled_reader.pid = be->pid;
@@ -178,6 +186,8 @@ static int pgwt_addr_is_shared(pid_t pid, uint64_t ptr)
 { (void)pid; (void)ptr; errno = shared_error; return shared_result; }
 void pgwt_pending_init_add(struct pgwt_backend_table *bt, struct pgwt_backend *be)
 { (void)bt; (void)be; }
+void pgwt_pending_init_remove(struct pgwt_backend_table *bt, struct pgwt_backend *be)
+{ (void)bt; be->pending_init_slot = 0; }
 
 struct pgwt_counter_value pgwt_read_bpf_fail_counter(struct pgwt_daemon *ctx, uint32_t slot)
 { (void)ctx; (void)slot; return (struct pgwt_counter_value){0, true}; }
@@ -208,6 +218,7 @@ static void reset(int state)
     d.skel = &skel; d.postmaster_pid = 7; d.my_wait_ptr_addr = 1234;
     d.debug_dump_state = true;
     attempts = enables = closes = stat_opens = stat_closes = stat_reads = 0;
+    identity_error_fd = identity_error = identity_bad_fd = enrollments = exits = 0;
     operation_failed = enable_failure = anchor_error = resolve_ready = direct_inits = replacement = allocation_failure = 0;
     seed_failure = 0;
     open_error = ESRCH; target_state = state; shared_result = 1; shared_error = 0;
@@ -275,7 +286,10 @@ int main(void)
             check_counts(state, open_error);
             check_record(state, "bootstrap_watchpoint_open/backend_wait_addr_resolve",
                          open_error, EFAULT);
-            CHECK(stat_reads == 2 + (open_error == ESRCH), "eligibility and post-failure proof reads");
+            CHECK(stat_reads == 2 + (open_error == ESRCH) +
+                  (open_error == ESRCH && (state == GONE || state == ZOMBIE ||
+                   state == DEAD || state == REUSED || state == EXITING)),
+                  "eligibility, post-failure proof and retained identity reads");
             if (open_error == ESRCH && state == EXITING) {
                 CHECK(d.backends.entries[0].wp_attach_exit_race &&
                       d.backends.entries[0].pid == 42, "retain counted exit identity");
@@ -376,7 +390,7 @@ int main(void)
     struct pgwt_backend *old = alloc_backend(&d.backends, 42, false);
     old->wp_attach_exit_race = true; /* startup scan: no state, no EXIT before reuse */
     CHECK(pgwt_handle_fork(&d, 42) == -1 && d.counters.wp_attach_failures_total == 1 &&
-          attempts == 0, "live reused PID conflicting with startup race is counted");
+          attempts == 0, "unavailable retained identity is conservatively counted");
     reset(LIVE); enable_failure = 2; seed_failure = -1;
     d.exact_probes.core.generation = 9;
     be = (struct pgwt_backend){.pid=42, .wp_addr=1234, .wp_fd=-1};
@@ -536,9 +550,138 @@ def check_bounded_failure_output():
     print("bounded failure streams: last 40 each, 512 chars/line: PASS")
 
 
+def attach_functions(backend, cmdline):
+    return "\n\n".join([
+        *(function(cmdline, name) for name in (
+            "pgwt_backend_target_live_fd", "pgwt_backend_no_command_fd",
+            "pgwt_backend_target_live", "pgwt_backend_identity_fd")
+          if name in cmdline),
+        *(function(backend, name) for name in (
+            "open_watchpoint_target", "record_watchpoint_failure",
+            "pgwt_attach_backend_watchpoint", "enrollment_failure_counted", "enrollment_was_refused",
+            "remember_enrollment_refusal", "lifecycle_target", "pgwt_handle_fork")),
+    ])
+
+
+FORK_IDENTITY_MAIN = r'''
+int main(int argc, char **argv)
+{
+    CHECK(argc == 2, "one fork identity case");
+    int which = atoi(argv[1]);
+    reset(EXITING);
+    CHECK(pgwt_handle_fork(&d, 42) == -1, "initial exit race returned");
+    CHECK(d.counters.wp_attach_exit_race_total == 1 &&
+          d.counters.wp_attach_failures_total == 0 && enrollments == 1,
+          "initial exit race counted once");
+    struct pgwt_backend *old = &d.backends.entries[0];
+    if (which == 0 || which == 4) {
+        /* Same original task: PF_EXITING, with both zero and nonzero vsize. */
+        target_state = which == 0 ? EXITING : EXITING_VSIZE;
+    } else {
+        target_state = LIVE;
+    }
+    if (which == 1 || which == 5) {
+        /* Same parent and PID, different stat field 22. */
+        replacement = 1;
+        enable_failure = 2;
+        old->pg13_synthetic_cache = calloc(1, sizeof(*old->pg13_synthetic_cache));
+        old->pending_init_slot = 1;
+        if (which == 5) target_state = EXITING_VSIZE;
+    }
+    if (which == 2) {
+        /* Eligibility succeeds; the subsequent identity read fails. */
+        identity_error_fd = stat_opens + 2;
+        identity_error = EACCES;
+    }
+    if (which == 6) { identity_error_fd = stat_opens + 2; identity_error = ESRCH; }
+    if (which == 7) identity_bad_fd = stat_opens + 2;
+    int rc = pgwt_handle_fork(&d, 42);
+    printf("exit_races=%llu attach_failures=%llu new_enrollments=%d\n",
+           (unsigned long long)d.counters.wp_attach_exit_race_total,
+           (unsigned long long)d.counters.wp_attach_failures_total, enrollments - 1);
+    if (which == 2 || which == 6 || which == 7) {
+        CHECK(rc == -1 && d.counters.wp_attach_failures_total == 1 &&
+              old->wp_attach_failed && attempts == 1 && enrollments == 1,
+              "unreadable identity remains a conservative failure");
+    } else if (which == 1) {
+        struct pgwt_backend *current = pgwt_find_backend(&d.backends, 42);
+        CHECK(rc == 0 && d.counters.wp_attach_failures_total == 0 &&
+              old->pid == 0 && !old->is_alive && !old->sampled_reader.pid &&
+              !old->pg13_synthetic_cache && !old->pending_init_slot &&
+              current && current != old && !current->wp_attach_exit_race &&
+              current->bootstrap_armed && current->sampled_reader.pid == 42 &&
+              enrollments == 2 && attempts == 2 && exits == 0,
+              "different start time retires stale row and enrolls replacement");
+    } else {
+        CHECK(rc == 0 && d.counters.wp_attach_failures_total == 0 &&
+              old->wp_attach_exit_race && old->pid == 42 &&
+              enrollments == 1 && attempts == 1 && exits == 0,
+              "same task or PF_EXITING duplicate is not an attach failure");
+    }
+    CHECK(d.counters.wp_attach_exit_race_total == 1 && stat_opens == stat_closes,
+          "one exit race and no retained fd leak");
+    free(old->pg13_synthetic_cache);
+    return 0;
+}
+'''
+
+
+def fork_identity_cases(backend, cmdline, mutants, before_ref=None):
+    functions = attach_functions(backend, cmdline)
+    variants = []
+    if before_ref:
+        # Optional migration evidence; never make a moving Git ref a test oracle.
+        before_backend, before_cmdline = (subprocess.run(
+            ["git", "show", before_ref + ":src/" + name], cwd=ROOT,
+            check=True, capture_output=True, text=True).stdout
+            for name in ("backend.c", "cmdline.c"))
+        variants.append(("before", attach_functions(before_backend, before_cmdline)))
+    variants.append(("after", functions))
+    if mutants:
+        needle = "start_time == existing->wp_attach_exit_start_time"
+        assert functions.count(needle) == 1
+        variants.append(("drop_identity_comparison", functions.replace(needle, "true")))
+    cases = (
+        ("same exiting task", 0, "same task or PF_EXITING duplicate is not an attach failure"),
+        ("reused PID", 1, "different start time retires stale row and enrolls replacement"),
+        ("identity EACCES", 2, None),
+        ("same start time without PF_EXITING", 3, "same task or PF_EXITING duplicate is not an attach failure"),
+        ("PF_EXITING with nonzero vsize", 4, "same task or PF_EXITING duplicate is not an attach failure"),
+        ("replacement already PF_EXITING", 5, "same task or PF_EXITING duplicate is not an attach failure"),
+        ("identity task gone", 6, None),
+        ("identity malformed", 7, None),
+    )
+    with tempfile.TemporaryDirectory(prefix="pgwt-fork-identity-") as tmp:
+        for variant, source in variants:
+            harness = HARNESS.replace(function(HARNESS, "main"), FORK_IDENTITY_MAIN)
+            for unused in ("check_counts", "check_record"):
+                harness = harness.replace(function(HARNESS, unused), "")
+            cfile, binary = Path(tmp) / (variant + ".c"), Path(tmp) / variant
+            cfile.write_text(harness.replace("@FUNCTIONS@", source))
+            subprocess.run([*shlex.split(os.environ.get("CC", "cc")), "-std=gnu11",
+                            "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"),
+                            *shlex.split(os.environ.get("CFLAGS", "")), str(cfile),
+                            "-o", str(binary)], check=True)
+            for label, which, intended in cases:
+                if variant == "drop_identity_comparison" and which != 1:
+                    continue
+                result = subprocess.run([str(binary), str(which)], capture_output=True, text=True)
+                expected_failure = (variant == "before" and intended is not None) or \
+                    variant == "drop_identity_comparison"
+                if expected_failure:
+                    assert result.returncode == 1 and "FAIL " + intended in result.stderr, result
+                    print(f"fork identity {label}: {variant} " +
+                          (f"KILLED (built, reached intended assertion: FAIL {intended})"
+                           if variant == "drop_identity_comparison" else f"FAIL ({result.stdout.strip()})"))
+                else:
+                    assert result.returncode == 0, result
+                    print(f"fork identity {label}: {variant} PASS ({result.stdout.strip()})")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mutants", action="store_true")
+    parser.add_argument("--before-ref", help="Optional pre-change ref for fork identity regression evidence")
     parser.add_argument("--live-socket", help="Linux-only: prepared daemon's pgwt.sock")
     parser.add_argument("--dsn", default="dbname=pgbench user=postgres")
     parser.add_argument("--rounds", type=int, default=400)
@@ -549,15 +692,8 @@ def main():
         return
     backend = (ROOT / "src/backend.c").read_text()
     cmdline = (ROOT / "src/cmdline.c").read_text()
-    functions = "\n\n".join([
-        function(cmdline, "pgwt_backend_target_live_fd"),
-        function(cmdline, "pgwt_backend_no_command_fd"),
-        function(cmdline, "pgwt_backend_target_live"),
-        *(function(backend, name) for name in (
-            "open_watchpoint_target", "record_watchpoint_failure",
-            "pgwt_attach_backend_watchpoint", "enrollment_failure_counted", "enrollment_was_refused",
-            "remember_enrollment_refusal", "lifecycle_target", "pgwt_handle_fork")),
-    ])
+    fork_identity_cases(backend, cmdline, args.mutants, args.before_ref)
+    functions = attach_functions(backend, cmdline)
     control = (ROOT / "src/control.c").read_text()
     for name in ATTACH_COUNTERS:
         assert f'cjson_add_uint64(root, "{name}",' in control
@@ -573,7 +709,7 @@ def main():
              "confirmed exit counted separately"),
             ("ESRCH_alone_excused", "error == ESRCH && proof > 0", "error == ESRCH && proof >= -1",
              "live or unknown failure stays a real failure"),
-            ("PF_EXITING_mask_wrong", "flags & 0x4ULL", "flags & 0x8ULL",
+            ("PF_EXITING_mask_wrong", "return (flags & 0x4ULL)", "return (flags & 0x8ULL)",
              "live or unknown failure stays a real failure"),
             ("ignore_vsize", "(flags & 0x4ULL) && vsize == 0", "(flags & 0x4ULL) && (vsize || 1)",
              "live or unknown failure stays a real failure"),
@@ -588,9 +724,9 @@ def main():
             ("missing_allocation_failure_count", "d->counters.wp_attach_failures_total++;\n        remember_enrollment_refusal(d, child_pid);",
              "d->counters.wp_attach_failures_total += 0;\n        remember_enrollment_refusal(d, child_pid);",
              "allocation refusal gates even without state or EXIT"),
-            ("missing_reused_pid_count", "d->counters.wp_attach_failures_total++;\n            existing->wp_attach_failed = true;",
+            ("missing_unavailable_identity_count", "d->counters.wp_attach_failures_total++;\n            existing->wp_attach_failed = true;",
              "d->counters.wp_attach_failures_total += 0;\n            existing->wp_attach_failed = true;",
-             "live reused PID conflicting with startup race is counted"),
+             "unavailable retained identity is conservatively counted"),
             ("missing_shared_attached_proof", "be->init_attached = true;", ";",
              "shared helper retains completed attachment"),
             ("missing_unknown_count", "wp_attach_failures_unknown_total++", "wp_attach_failures_unknown_total += 0",

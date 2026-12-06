@@ -351,7 +351,13 @@ static void record_watchpoint_failure(struct pgwt_daemon *d, int target_fd,
     if (exit_race) {
         d->counters.wp_attach_exit_race_total++;
         struct pgwt_backend *be = pgwt_find_backend(&d->backends, pid);
-        if (be) be->wp_attach_exit_race = true;
+        if (be) {
+            be->wp_attach_exit_race = true;
+            bool exiting;
+            be->wp_attach_exit_start_time = 0;
+            pgwt_backend_identity_fd(target_fd, &be->wp_attach_exit_start_time,
+                                     &exiting);
+        }
     } else {
         d->counters.wp_attach_failures_total++;
         struct pgwt_backend *be = pgwt_find_backend(&d->backends, pid);
@@ -1007,18 +1013,43 @@ int pgwt_handle_fork(struct pgwt_daemon *d, pid_t child_pid)
     int live = lifecycle_target(d, child_pid);
     if (live <= 0) return live < 0 ? -1 : 0;
 
-    /* A startup exit-race entry may outlive its PID (no seeded state means
-     * no EXIT). A live FORK for that PID must never disappear as a duplicate.
-     * We cannot distinguish reuse from a queued duplicate of the dying task
-     * here. Count the refusal conservatively; do not retry a proven exit. */
+    /* A startup exit-race entry can survive without an EXIT record. Compare
+     * the pinned attach target with the current task before treating a FORK
+     * as either a duplicate or PID reuse. PF_EXITING is ineligible here even
+     * with an R/S state; keep attach-time liveness/proof diagnostics unchanged. */
     struct pgwt_backend *existing = pgwt_find_backend(&d->backends, child_pid);
-    if (existing) {
-        if (existing->wp_attach_exit_race) {
+    if (existing && existing->wp_attach_exit_race) {
+        uint64_t start_time = 0;
+        bool exiting = false;
+        int target_fd = open_watchpoint_target(child_pid);
+        int identity = pgwt_backend_identity_fd(target_fd, &start_time, &exiting);
+        int identity_error = identity < 0 ? errno : 0;
+        if (target_fd >= 0) close(target_fd);
+        if (identity == 0 && (exiting ||
+            (existing->wp_attach_exit_start_time != 0 &&
+             start_time == existing->wp_attach_exit_start_time)))
+            return 0; /* queued duplicate or PF_EXITING: no live enrollment */
+        if (identity < 0 || existing->wp_attach_exit_start_time == 0) {
             d->counters.wp_attach_failures_total++;
             existing->wp_attach_failed = true;
-            fprintf(stderr, "ERROR: live FORK PID %d conflicts with retained attach exit race; enrollment refused and counted\n", child_pid);
+            fprintf(stderr, "ERROR: live FORK PID %d conflicts with retained attach exit race; task identity unavailable (errno=%d retained_start=%llu); enrollment refused and counted\n",
+                    child_pid, identity_error,
+                    (unsigned long long)existing->wp_attach_exit_start_time);
             return -1;
         }
+        /* True PID reuse: discard only the old userspace row. EXIT cleanup
+         * would delete the NEW child's fork-seeded BPF maps and evidence. */
+        pgwt_pending_init_remove(&d->backends, existing);
+        pgwt_close_watchpoint(existing->wp_fd);
+        pgwt_close_watchpoint(existing->bootstrap_fd);
+        pgwt_pgbs_reader_reset(&existing->sampled_reader);
+        free(existing->pg13_synthetic_cache);
+        existing->pg13_synthetic_cache = NULL;
+        existing->is_alive = false;
+        existing->pid = 0;
+        existing = NULL;
+    }
+    if (existing) {
         /* A lost EXIT must not make a replacement PID inherit a stale row.
          * Identity checks happen on lifecycle delivery, never per steady tick. */
         if (existing->sampled_reader.pid != 0 &&
