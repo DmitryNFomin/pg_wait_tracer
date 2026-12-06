@@ -1,20 +1,125 @@
-# P6 retained lifetimes — sixth continuation of round 1
+# P6 retained lifetimes — round 1 worker-capture repair
 
-The descriptor repair and `OLD_NEW union=ALL` pass. Full round-1 status remains
-PARTIAL pending complete `--all`/`--long` compiler/jobs qualification. The clang
-`--all --round 1 --seed 202612026 --generated 4096 --jobs 4` run was interrupted
-for the round budget at 06:34:32 UTC on 2026-12-04, during product qualification.
-It completed B-cost, B-access, both contract suites, the 600-history differential
-and all 35 frontier edits. There is no complete full-command result or jobs identity.
-The interrupted command's external temporary work directory was removed.
-The wrapper commit message is ready in `.codex-commit-msg`; only the nine
-intentional implementation, test and evidence files remain in the working tree.
+Capture self-tests pass at jobs 1 and 4 under spawn, fork and forkserver;
+disabling worker capture is rejected by the production inventory gate. The
+full P6 driver builds with GCC 16 at `-O3 -Werror` under ASan/UBSan. The
+clang jobs-4 captured-corpus comparison covers 92,045 fixtures with zero
+differences and the prior serial input/result hashes. Complete compiler/jobs
+hash qualification remains pending.
 
-The completed clang migration run compares 68,215 captured fixtures and all
-52 native states with zero differences. Its combined SHA-256 is
-`26674bc07a8991730ecbb6abd8d1863836670f6c2c64a428d1e4b23923beec59`;
-the marked public-query-index control is killed after a clean equal baseline.
-The command, inventory, component hashes, timings and loads are pasted below.
+Migration capture now installs a fresh process-local `Capture` in every pool
+worker. The initializer receives only the shared SQLite path and current binary
+name; it removes any inherited patch before creating its own lock. This records
+actual requests before execution under spawn, fork and forkserver. SQLite's
+unique packet keys and sorted replay keep the population independent of jobs.
+
+Complete capture requires exact, frozen distinct counts for every family,
+including rejection of extra families or packets. The fixed profiles use seed
+`202612026`, 600 random histories and either 4,096 or 65,536 generated streams;
+other profiles fail explicitly rather than weakening the inventory gate.
+The scoped `--old-new-all` entry point retains exact inventories too: without
+`--b-access` or `--resource-foundation`, its original counts are 4,281 / 65,721.
+Those checks add frozen contributions of 23,814 / 379,654 and 16 respectively;
+the other protocol-family counts stay the same.
+
+| Capture family | All (4,096) | Long (65,536) |
+|---|---:|---:|
+| original | 28,111 | 445,391 |
+| generated | 4,096 | 65,536 |
+| candidate | 23,637 | 23,637 |
+| --p6-append-history | 27,895 | 320,811 |
+| --p6-compare | 21 | 21 |
+| --p6-life-history | 10,158 | 10,158 |
+| --p6-live | 1,753 | 1,753 |
+| --p6-range-evidence | 8 | 8 |
+| --p6-w-resume | 729 | 729 |
+
+The self-test exercises jobs 1 and 4 for every available start method. Its
+negative control executes the same four worker requests with capture disabled,
+retains all other inventory families and parent capture, and must fail the
+production exact-inventory assertion. A single missing input in each family is
+also rejected through `capture_inventory`, even when that family stays nonempty.
+
+<!-- worker-capture-evidence-begin -->
+The checks below ran serially through `scripts/check-lock.sh` on 2026-12-06.
+The full compiler/jobs hash identity remains pending; completed controls and
+build evidence do not replace the required full-command results.
+
+```console
+F='-std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer'
+$ PYENV_VERSION=3.11.7 CC=/opt/homebrew/bin/gcc-16 CFLAGS="$F -O3" python3 -B -c "import sys,tempfile,os; from pathlib import Path; sys.path.insert(0,'tests'); import test_pipeline_p6 as p6; directory=tempfile.TemporaryDirectory(prefix='pgwt-p6-O3-'); p6.build(Path(directory.name),os.environ['CC']); print('GCC16_O3 BUILD PASS full_P6_driver -O3 -Werror strict_ASan_UBSan'); directory.cleanup()"
+GCC16_O3 BUILD PASS full_P6_driver -O3 -Werror strict_ASan_UBSan
+exit=0 process_seconds=23.120
+
+$ PYENV_VERSION=3.11.7 python3 -B tests/test_pipeline_p6.py --self-test
+SELF_OLD_NEW missing_family=rejected PASS
+SELF_OLD_NEW extra_family=rejected PASS
+SELF_OLD_NEW extra_packet=rejected PASS
+SELF_OLD_NEW exact_inventory every_family_one_missing=rejected PASS
+SELF_OLD_NEW_WORKERS start=spawn jobs=1 worker_requests=4 exact_original=28111 result_hashes=equal PASS
+SELF_OLD_NEW_WORKERS start=spawn jobs=4 worker_requests=4 exact_original=28111 result_hashes=equal PASS
+CONTROL-OLD-NEW-drop-worker-capture start=spawn jobs=4 executed=4 parent_capture=28107 expected=28111 actual=28107 gate=OLD_NEW_CAPTURE_INVENTORY red=KILLED
+SELF_OLD_NEW_WORKERS start=fork jobs=1 worker_requests=4 exact_original=28111 result_hashes=equal PASS
+SELF_OLD_NEW_WORKERS start=fork jobs=4 worker_requests=4 exact_original=28111 result_hashes=equal PASS
+CONTROL-OLD-NEW-drop-worker-capture start=fork jobs=4 executed=4 parent_capture=28107 expected=28111 actual=28107 gate=OLD_NEW_CAPTURE_INVENTORY red=KILLED
+SELF_OLD_NEW_WORKERS start=forkserver jobs=1 worker_requests=4 exact_original=28111 result_hashes=equal PASS
+SELF_OLD_NEW_WORKERS start=forkserver jobs=4 worker_requests=4 exact_original=28111 result_hashes=equal PASS
+CONTROL-OLD-NEW-drop-worker-capture start=forkserver jobs=4 executed=4 parent_capture=28107 expected=28111 actual=28107 gate=OLD_NEW_CAPTURE_INVENTORY red=KILLED
+SELF_TEST PASS scope=production_counter_decisions_typed_comparator_and_migration_inventory
+TIMING elapsed_seconds=1.338 load_start=(4.23291015625, 5.29345703125, 6.16796875) load_end=(4.1337890625, 5.25537109375, 6.14892578125)
+exit=0 process_seconds=1.446
+```
+
+The completed jobs-4 captured-corpus comparison now covers all 92,045
+fixtures, with exact family counts and zero differences. Its input and result
+hashes match the previous complete clang jobs-1 run from the final review.
+The clang jobs-4 command stopped for the hand-back deadline at 02:54:00 UTC
+(budget stop 124, 6733.091 process seconds), during the native
+supplement after 22 of 52 validated states. All three complete `--all`
+compiler/jobs results remain required; the jobs-1 and GCC jobs-4 full commands
+were not started in this serial sequence.
+
+```console
+OLD_NEW_CAPTURE_INVENTORY {"--p6-append-history": 27895, "--p6-compare": 21, "--p6-life-history": 10158, "--p6-live": 1753, "--p6-range-evidence": 8, "--p6-w-resume": 729, "candidate": 23637, "generated": 4096, "original": 28111}
+OLD_NEW union=CAPTURED fixtures=92045 differences=0 input_hash=6241fa763c002dcde607bc99e039cfabb873aaa4585e53d5ed4a3935917280a4 hash=2564d48394d6c0eecf0e11e3c93c67e6e9fae9996ded8d8e85ddad504bda4351
+```
+
+The full commands use the same `F`, `PYENV_VERSION=3.11.7` and five runtime
+`RIG_ARGS` from the supplied qualification script. The clang jobs-4 command
+started at 01:01:46 UTC and stopped as recorded above. The three commands
+still requiring completed full-command results are:
+
+```console
+PYENV_VERSION=3.11.7 CC=clang CFLAGS="$F" python3 -B tests/test_pipeline_p6.py --all --round 1 --seed 202612026 --generated 4096 --jobs 4 RIG_ARGS
+PYENV_VERSION=3.11.7 CC=clang CFLAGS="$F" python3 -B tests/test_pipeline_p6.py --all --round 1 --seed 202612026 --generated 4096 --jobs 1 RIG_ARGS
+PYENV_VERSION=3.11.7 CC=/opt/homebrew/bin/gcc-16 CFLAGS="$F" python3 -B tests/test_pipeline_p6.py --all --round 1 --seed 202612026 --generated 4096 --jobs 4 RIG_ARGS
+```
+
+The additional release-only GCC build attempt (`-std=c11 -O3 -Wall -Wextra
+-Werror -pedantic`, production object and full P6 driver) remained queued
+behind P7's next machine-lock holder and stopped at 02:56:00 UTC, budget code
+124, before compilation. The completed sanitizer-enabled `-O3` build above
+is the successful build evidence for this repair.
+
+Final lightweight verification:
+
+```console
+$ scripts/lead/check-brief.sh /private/tmp/pgwt-codex/agent%2F1007-pipeline-p6.lock/checked.pQEK8O
+CHECK BRIEF: covered #1007
+$ scripts/check-test-registration.sh
+OK: test-registration guard (base a69965d7238599f11dd5cdb89d044d9b9bb83a15) — append-only invariant holds
+$ scripts/check-runner-registration.sh
+FAIL: runner-registration guard: unregistered test_pipeline_p0.py, test_pipeline_p1.py, test_pipeline_p2.py, test_pipeline_p3.py, test_pipeline_p4.py, test_pipeline_p6.py
+```
+
+The same runner-registration failure was reproduced from a `git archive
+00a8978b tests scripts` snapshot with `Makefile` extracted from that revision.
+The brief excludes changing the runners. `git diff --check` passes; the home-path
+grep over the four modified files returns 0 (grep exit 1).
+SEARCHED: pure_life.c, migration.py, test_pipeline_p6.py and this README.
+NOT SEARCHED: unrelated repository files and historical revisions.
+
+<!-- worker-capture-evidence-end -->
 
 `--old-new-all` now captures numerical inputs before the clean qualification
 executes: original-protocol anchors/generated requests, all P0 W/A selections,
@@ -25,7 +130,7 @@ indices are normalized to ordinary resources for this numerical migration;
 the failure matrices retain their separate operational assertions. Both the
 original and current four APIs run through the unchanged P3 driver, with full
 representation inspection, equal execution outcomes, identity and cleanup.
-Scope inventory rejects a missing protocol family or generated corpus.
+Scope inventory requires every frozen per-family count to match exactly.
 
 The native migration supplement invokes the original four APIs on the actual
 complete cursors of all eleven large recipes, including each loss replacement,
@@ -38,9 +143,8 @@ both original API executions succeed. This migration check supplies no expected
 answers to the separate independent W/A/F checks.
 
 The `--all` and `--long` entry points now dispatch the complete round-1 checks,
-including migration. They remain **unqualified** until their full invocations
-and required identities exit successfully. Historical partial entry-point
-messages below describe earlier revisions.
+including migration. The current compiler/jobs evidence is recorded above.
+Historical partial entry-point messages below describe earlier revisions.
 
 B now resolves raw-backed support/mask keys by sorting the already charged
 build nodes by original ordinal and merging them against the ordinal tape.

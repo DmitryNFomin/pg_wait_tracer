@@ -4308,7 +4308,7 @@ static int raw_by_sequence(pgwt_waits_machine *m, uint32_t sequence, life_raw *r
 static int raw_by_ordinal(pgwt_waits_machine *m, uint64_t ordinal, life_raw *raw, bool *found)
 {
     pgwt_waits_machine *origin = machine_origin(m);
-    uint64_t offset;
+    uint64_t offset = 0; /* Silence GCC's false positive across node_find's found guard. */
     LTRY(node_find(origin, m->ordinal_root, ordinal, &offset, found));
     if (*found) {
         LTRY(file_seek(&origin->future_raw, offset));

@@ -119,11 +119,14 @@ def old_new_group(task):
     return parts
 
 
-def ordered_groups(function, tasks, jobs):
+def ordered_groups(function, tasks, jobs, *, mp_context=None, capture_workers=True):
     if jobs == 1:
         yield from map(function, tasks)
     else:
-        with ProcessPoolExecutor(max_workers=jobs) as pool:
+        from pipeline_p6 import migration
+        configuration=migration.worker_capture() if capture_workers else None
+        with ProcessPoolExecutor(max_workers=jobs,mp_context=mp_context,
+                initializer=migration.initialize_worker,initargs=(configuration,)) as pool:
             yield from pool.map(function, tasks)
 
 
@@ -1192,25 +1195,95 @@ def self_test():
             raise AssertionError('typed production comparator accepted ' + label)
     from pipeline_p6 import migration
     from types import SimpleNamespace
+    import multiprocessing
+    import shutil
+    import sqlite3
+    import struct
+    profile=SimpleNamespace(seed=202612026,generated=4096,random_histories=600,
+        b_access=True,resource_foundation=True)
     with tempfile.TemporaryDirectory(prefix='pgwt-p6-migration-self-') as name:
-        path=Path(name)/'inputs.sqlite3'
-        migration.store(path,[b'input'],kind='generated')
-        try:
-            migration.capture_inventory(path,SimpleNamespace(generated=1),P3,True)
-        except AssertionError as error:
-            P3.require('capture scope missing' in str(error),'migration intended missing-family guard')
-            print('SELF_OLD_NEW missing_family=rejected PASS',flush=True)
-        else: raise AssertionError('migration accepted incomplete protocol-family capture')
-        for kind in ('original','candidate','--p6-append-history','--p6-compare','--p6-w-resume',
-                     '--p6-life-history','--p6-live','--p6-range-evidence'):
-            migration.store(path,[b'input'],kind=kind)
-        migration.capture_inventory(path,SimpleNamespace(generated=1),P3,True)
-        try:
-            migration.capture_inventory(path,SimpleNamespace(generated=2),P3,True)
-        except AssertionError as error:
-            P3.require('generated inventory' in str(error),'migration intended generated-count guard')
-            print('SELF_OLD_NEW missing_generated_input=rejected PASS',flush=True)
-        else: raise AssertionError('migration accepted truncated generated capture')
+        work=Path(name)
+        path=work/'inventory.sqlite3'
+        for kind,count in migration.CAPTURE_COUNTS.items():
+            migration.store(path,(str(i).encode() for i in range(count)),kind=kind)
+        migration.capture_inventory(path,profile,P3,True)
+        # Every family must reject a single lost packet, even when still nonempty.
+        baseline=migration.inventory(path)
+        for kind in baseline:
+            with sqlite3.connect(path) as connection:
+                key,=connection.execute('SELECT key FROM coverage WHERE kind=? LIMIT 1',(kind,)).fetchone()
+                connection.execute('DELETE FROM coverage WHERE kind=? AND key=?',(kind,key))
+            try:
+                migration.capture_inventory(path,profile,P3,True)
+            except AssertionError as error:
+                P3.require('capture inventory mismatch' in str(error),'migration intended exact-count guard')
+            else: raise AssertionError('migration accepted one missing '+kind+' input')
+            with sqlite3.connect(path) as connection:
+                connection.execute('INSERT INTO coverage VALUES (?,?)',(kind,key))
+        def rejected_inventory(label):
+            try:
+                migration.capture_inventory(path,profile,P3,True)
+            except AssertionError as error:
+                P3.require('capture inventory mismatch' in str(error),'migration intended '+label+' guard')
+                print('SELF_OLD_NEW '+label+'=rejected PASS',flush=True)
+            else: raise AssertionError('migration accepted '+label)
+        with sqlite3.connect(path) as connection:
+            missing=list(connection.execute("SELECT kind,key FROM coverage WHERE kind='candidate'"))
+            connection.execute("DELETE FROM coverage WHERE kind='candidate'")
+        rejected_inventory('missing_family')
+        with sqlite3.connect(path) as connection:
+            connection.executemany('INSERT INTO coverage VALUES (?,?)',missing)
+        migration.store(path,[b'0'],kind='unexpected')
+        rejected_inventory('extra_family')
+        with sqlite3.connect(path) as connection:
+            connection.execute("DELETE FROM coverage WHERE kind='unexpected'")
+        extra=b'extra capture probe'
+        migration.store(path,[extra])
+        rejected_inventory('extra_packet')
+        with sqlite3.connect(path) as connection:
+            key=hashlib.sha256(extra).digest()
+            connection.execute('DELETE FROM coverage WHERE key=?',(key,))
+            connection.execute('DELETE FROM inputs WHERE key=?',(key,))
+        migration.capture_inventory(path,profile,P3,True)
+        print('SELF_OLD_NEW exact_inventory every_family_one_missing=rejected PASS',flush=True)
+        binary=work/'echo-packets'
+        binary.write_text('#!/bin/sh\nexec cat\n');binary.chmod(0o700)
+        packets=[struct.pack('<BB14Q',0,1,i,*([0]*13)) for i in range(5)]
+        expected=migration.CAPTURE_COUNTS
+        parent_count=expected['original']-len(packets)+1
+        serial=None
+        for method in multiprocessing.get_all_start_methods():
+            for jobs,enabled in ((1,True),(4,True),(4,False)):
+                capture_path=work/(method+'-'+str(jobs)+'-'+str(enabled)+'.sqlite3')
+                shutil.copyfile(path,capture_path)
+                with sqlite3.connect(capture_path) as connection:
+                    connection.execute("DELETE FROM coverage WHERE kind='original' AND key IN "
+                        "(SELECT key FROM coverage WHERE kind='original' ORDER BY key LIMIT ?)",(len(packets),))
+                with migration.Capture(capture_path,binary):
+                    # A parent request makes the old >0 guard pass on the mutant.
+                    migration.capture_probe((str(binary),packets[0]))
+                    hashes=list(ordered_groups(migration.capture_probe,
+                        ((str(binary),packet) for packet in packets[1:]),jobs,
+                        mp_context=multiprocessing.get_context(method),capture_workers=enabled))
+                if serial is None: serial=hashes
+                PROTOCOL.equal(serial,hashes,'worker capture preserves complete execution/results')
+                coverage=migration.inventory(capture_path)
+                if enabled:
+                    migration.capture_inventory(capture_path,profile,P3,True)
+                    print('SELF_OLD_NEW_WORKERS start='+method+' jobs='+str(jobs)+
+                        ' worker_requests=4 exact_original='+str(expected['original'])+' result_hashes=equal PASS',flush=True)
+                else:
+                    PROTOCOL.equal(dict(expected,original=parent_count),coverage,
+                        'drop-worker control reached only the missing-worker state')
+                    try:
+                        migration.capture_inventory(capture_path,profile,P3,True)
+                    except AssertionError as error:
+                        P3.require('capture inventory mismatch' in str(error),'drop-worker intended assertion')
+                        print('CONTROL-OLD-NEW-drop-worker-capture start='+method+
+                            ' jobs=4 executed=4 parent_capture='+str(parent_count)+
+                            ' expected='+str(expected['original'])+' actual='+str(coverage['original'])+' '+
+                            'gate=OLD_NEW_CAPTURE_INVENTORY red=KILLED',flush=True)
+                    else: raise AssertionError('drop-worker capture control survived')
     print('SELF_TEST PASS scope=production_counter_decisions_typed_comparator_and_migration_inventory', flush=True)
 
 
@@ -1315,6 +1388,7 @@ def main():
             if args.old_new_native and not args.old_new_all:
                 native_hash=migration.native_suite(work,os.environ.get('CC') or 'clang',P3,build,ROOT)
             if args.old_new_all:
+                migration.expected_inventory(args,P3)
                 capture=migration.Capture(work/'migration.sqlite3',binary)
                 capture_stack.enter_context(capture)
                 from pipeline_p6 import frontier

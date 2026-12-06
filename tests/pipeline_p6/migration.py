@@ -20,6 +20,37 @@ from pipeline_p0.protocol import equal
 MAX=2**64-1
 ACTIVE=None
 
+# Frozen from the complete serial round-1 input inventory (seed 202612026).
+# Counts are distinct normalized request packets within each protocol family,
+# not the union size: a packet can belong to more than one family.
+CAPTURE_COUNTS={
+    '--p6-append-history':27895,'--p6-compare':21,'--p6-life-history':10158,
+    '--p6-live':1753,'--p6-range-evidence':8,'--p6-w-resume':729,
+    'candidate':23637,'generated':4096,'original':28111,
+}
+# The long input generator adds 292,916 distinct append packets and 417,280
+# original packets (including its full-window B requests). Other fixed rigs
+# and the 600-history corpus do not change between the two profiles.
+LONG_CAPTURE_COUNTS=dict(CAPTURE_COUNTS,**{
+    '--p6-append-history':320811,'generated':65536,'original':445391,
+})
+
+
+def expected_inventory(args,p3):
+    p3.require(args.seed==202612026 and args.random_histories==600 and
+        args.generated in (4096,65536),
+        'OLD_NEW exact capture inventory requires a frozen corpus profile')
+    expected=dict(CAPTURE_COUNTS if args.generated==4096 else LONG_CAPTURE_COUNTS)
+    # --old-new-all also remains a scoped migration entry point. Its clean
+    # corpus has the same local protocols; these two optional checks add only
+    # original requests. Freeze their distinct contributions as well, rather
+    # than learning a smaller population from the captured packets.
+    if not args.b_access:
+        expected['original']-={4096:23814,65536:379654}[args.generated]
+    if not args.resource_foundation:
+        expected['original']-=16
+    return expected
+
 
 def store(path,packets,kind='original'):
     with closing(sqlite3.connect(path,timeout=60)) as connection, connection:
@@ -109,6 +140,28 @@ class Capture:
         global ACTIVE
         ACTIVE=None
         subprocess.run=self.original
+
+
+def worker_capture():
+    return (str(ACTIVE.path),ACTIVE.binary) if ACTIVE is not None else None
+
+
+def initialize_worker(configuration):
+    # fork inherits the parent's patch and lock, spawn inherits neither.
+    # Always discard inherited state before installing a fresh local lock and
+    # patch. Only the SQLite path and binary name cross the process boundary.
+    if ACTIVE is not None:
+        ACTIVE.__exit__()
+    if configuration is not None:
+        Capture(*configuration).__enter__()
+
+
+def capture_probe(task):
+    binary,packet=task
+    run=subprocess.run([binary],input=packet,capture_output=True,check=True)
+    if run.stdout!=packet or run.stderr:
+        raise AssertionError('capture probe execution')
+    return hashlib.sha256(packet).hexdigest()
 
 
 def capture_fixtures(binary,fixtures,p3):
@@ -241,14 +294,20 @@ def compare_group(task):
     return result
 
 
-def capture_inventory(path,args,p3,complete):
+def inventory(path):
     with closing(sqlite3.connect(path)) as connection:
-        coverage=dict(connection.execute('SELECT kind,count(*) FROM coverage GROUP BY kind'))
+        return dict(connection.execute('SELECT kind,count(*) FROM coverage GROUP BY kind'))
+
+
+def require_inventory(coverage,expected,p3):
+    p3.require(coverage==expected,'OLD_NEW capture inventory mismatch expected='+
+        json.dumps(expected,sort_keys=True)+' actual='+json.dumps(coverage,sort_keys=True))
+
+
+def capture_inventory(path,args,p3,complete):
+    coverage=inventory(path)
     if complete:
-        required=('original','generated','candidate','--p6-append-history','--p6-compare',
-            '--p6-w-resume','--p6-life-history','--p6-live','--p6-range-evidence')
-        p3.require(all(coverage.get(kind,0)>0 for kind in required),'OLD_NEW capture scope missing '+str(coverage))
-        p3.require(coverage['generated']==args.generated,'OLD_NEW capture generated inventory')
+        require_inventory(coverage,expected_inventory(args,p3),p3)
     return coverage
 
 
