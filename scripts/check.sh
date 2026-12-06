@@ -236,6 +236,72 @@ run env CFLAGS="$core_cflags" bash tests/core_merge_adapter_mutants.sh
 }
 slow_step "C11 synthetic merge adapter: wire goldens, contract replay and rule mutants (Refs #871)" 'src/core/* contracts/merge-v1/* tests/core_merge_adapter_mutants.sh tests/merge_adapter_goldens.h tests/test_core_merge_adapter.c tests/test_core_merge_contract.c' check_slow_5
 
+check_slow_23() {
+# Results are checked directly by exit status; ephemeral status metadata is
+# intentionally not emitted because this step has no provenance-file consumer.
+run env CFLAGS="$core_cflags" python3 -B tests/test_pure_stream.py
+run env CFLAGS="$core_cflags" python3 -B tests/test_pure_stream.py --mutants
+run env CFLAGS="$core_cflags" python3 -B tests/test_pure_stream.py --self-test
+}
+slow_step "pure-stream-v1 C11 validator, differential and mutants M01-M191 (check_slow_23)" 'src/core/pure_stream* tests/pure_stream/* tests/test_pure_stream.py contracts/pure-stream-v1/*' check_slow_23
+
+# Step 24 belongs to the sites enumerator. Steps 31-34 are reserved.
+# BEGIN pipeline qualification assertion
+pipeline_qualification() {
+    local expected=$1 log rc final
+    shift
+    if ! log=$(mktemp "${TMPDIR:-/tmp}/pgwt-pipeline-check.XXXXXX"); then
+        echo "FAIL: pipeline qualification log"
+        return 2
+    fi
+    if "$@" >"$log" 2>&1; then rc=0; else rc=$?; fi
+    cat "$log"
+    final=$(tail -n 1 "$log")
+    rm -f "$log"
+    [[ $rc -eq 0 ]] || return "$rc"
+    if [[ "$final" != "MODE=all MUTANTS=$expected SELF_TEST=PASS" ]]; then
+        echo "FAIL: pipeline qualification final line: expected MODE=all MUTANTS=$expected SELF_TEST=PASS; got $final"
+        return 1
+    fi
+}
+# END pipeline qualification assertion
+
+# BEGIN pipeline rig registration
+check_slow_25() {
+run pipeline_qualification 24/24 python3 -B tests/test_pipeline_p0.py --all --seed 202612020 --jobs 8
+}
+slow_step "pipeline r4 rig (check_slow_25)" 'tests/*pipeline*.py tests/pipeline_p0/* src/core/* contracts/pure-stream-v1/* contracts/pure-waits-v1/* contracts/pure-accounting-v1/* contracts/pure-checkpoint-v1/* contracts/pure-asof-v1/* scripts/check.sh tests/unit_tests.list' check_slow_25
+# END pipeline rig registration
+run python3 -B tests/test_pipeline_rig_registration.py
+
+step "pipeline mode dispatch and qualification bypass controls"
+run python3 -B tests/test_pipeline_modes.py
+
+check_slow_26() {
+run pipeline_qualification 14/14 env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p1.py --all --seed 202612021 --generated 4096
+}
+slow_step "pipeline sorter (check_slow_26)" 'tests/*pipeline*.py tests/test_pipeline_p1.py tests/pipeline_p1/* src/core/pure_sort.* scripts/check.sh tests/unit_tests.list' check_slow_26
+
+check_slow_27() {
+run pipeline_qualification 143/143 env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p2.py --all --seed 202612022 --generated 4608
+}
+slow_step "pipeline waits (check_slow_27)" 'tests/*pipeline*.py tests/test_pipeline_p2.py tests/pipeline_p2/* tests/pure_stream/* src/core/pure_stream.* src/core/pure_waits.* contracts/pure-stream-v1/* contracts/pure-waits-v1/* scripts/check.sh tests/unit_tests.list' check_slow_27
+
+check_slow_28() {
+run pipeline_qualification 180/180 env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p3.py --all --seed 202612023 --generated 4096
+}
+slow_step "pipeline accounting (check_slow_28)" 'tests/*pipeline*.py tests/test_pipeline_p3.py tests/pipeline_p3/* tests/pipeline_p2/cases.py tests/pure_stream/* src/core/pure_stream.* src/core/pure_waits.* src/core/pure_accounting.* contracts/pure-stream-v1/* contracts/pure-waits-v1/* contracts/pure-accounting-v1/* scripts/check.sh tests/unit_tests.list' check_slow_28
+
+check_slow_29() {
+run pipeline_qualification 230/230 env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p4.py --all --seed 202612024 --generated 4096 --checkpoint-reference contracts/pure-checkpoint-v1/reference
+}
+slow_step "pipeline normaliser (check_slow_29)" 'tests/*pipeline*.py tests/test_pipeline_p4.py tests/pipeline_p4/* src/core/pure_stream.* src/core/pure_sort.* src/core/pure_waits.h src/core/pure_normalize.* contracts/pure-stream-v1/* contracts/pure-checkpoint-v1/* scripts/check.sh tests/unit_tests.list' check_slow_29
+
+check_slow_30() {
+run pipeline_qualification 92/92 env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p5.py --all --seed 202612025 --generated 1024
+}
+slow_step "pipeline checkpoint reader (check_slow_30)" 'tests/*pipeline*.py tests/test_pipeline_p5.py tests/pipeline_p5/* tests/pipeline_p4/cases.py src/core/pure_stream.* src/core/pure_sort.* src/core/pure_waits.h src/core/pure_normalize.* src/core/pure_checkpoint.* contracts/pure-stream-v1/* contracts/pure-checkpoint-v1/* scripts/check.sh tests/unit_tests.list' check_slow_30
+
 step "U1b transport wire golden bytes and registered A1/B seams (host C)"
 if transport_check_dir=$(mktemp -d "${TMPDIR:-/tmp}/pgwt-transport-check.XXXXXX"); then
     for suite in transport_wire transport_producers percpu_transport; do
