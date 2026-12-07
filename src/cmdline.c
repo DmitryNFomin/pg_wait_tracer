@@ -219,3 +219,41 @@ int pgwt_backend_no_command_fd(int fd, pid_t parent)
     }
     return (flags & 0x4ULL) && vsize == 0 ? 2 : 0;
 }
+
+/* Keep identity separate from attach liveness/proof: those diagnostics and
+ * the zero-vsize exit proof have their own established meanings. */
+int pgwt_backend_identity_fd(int fd, uint64_t *start_time, bool *exiting)
+{
+    char line[1024];
+    ssize_t got = fd >= 0 ? pread(fd, line, sizeof(line) - 1, 0) : -1;
+    if (fd < 0) errno = -fd;
+    if (got < 0) return -1;
+    if (got == 0 || got == (ssize_t)sizeof(line) - 1) {
+        errno = EIO;
+        return -1;
+    }
+    line[got] = '\0';
+    char *end = strrchr(line, ')');
+    if (!end) { errno = EINVAL; return -1; }
+    char *save = NULL;
+    unsigned long long flags = 0, start = 0;
+    for (int field = 3; field <= 22; field++) {
+        char *token = strtok_r(field == 3 ? end + 1 : NULL, " \t\n", &save);
+        if (!token) { errno = EINVAL; return -1; }
+        if (field != 9 && field != 22) continue;
+        char *tail;
+        errno = 0;
+        unsigned long long value = strtoull(token, &tail, 10);
+        if (errno || *tail || *token < '0' || *token > '9') {
+            errno = EINVAL;
+            return -1;
+        }
+        if (field == 9) flags = value;
+        else start = value;
+    }
+    /* Zero is reserved for unavailable retained identity. */
+    if (!start) { errno = EINVAL; return -1; }
+    *start_time = start;
+    *exiting = (flags & 0x4ULL) != 0;
+    return 0;
+}

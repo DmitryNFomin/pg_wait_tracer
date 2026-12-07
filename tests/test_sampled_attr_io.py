@@ -459,7 +459,8 @@ def registry_sources():
     # including its real retained-fd liveness parser; only libc I/O is injected.
     cmdline = (ROOT / "src/cmdline.c").read_text()
     lifecycle = "\n".join(function(cmdline, name) for name in (
-        "pgwt_backend_target_live_fd", "pgwt_backend_no_command_fd")) + "\n" + "\n".join(
+        "pgwt_backend_target_live_fd", "pgwt_backend_no_command_fd",
+        "pgwt_backend_identity_fd")) + "\n" + "\n".join(
         function(backend, name) for name in (
             "open_watchpoint_target", "record_watchpoint_failure", "alloc_backend",
             "enrollment_failure_counted", "enrollment_was_refused", "remember_enrollment_refusal",

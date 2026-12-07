@@ -77,6 +77,8 @@ int pgwt_backend_target_live_fd(int fd, pid_t parent)
 { (void)fd; (void)parent; return target_live; }
 int pgwt_backend_no_command_fd(int fd, pid_t parent)
 { (void)fd; (void)parent; return exit_proof; }
+int pgwt_backend_identity_fd(int fd, uint64_t *start_time, bool *exiting)
+{ (void)fd; (void)start_time; (void)exiting; errno = EACCES; return -1; }
 static uint64_t now_ns(void) { return 100; }
 static int open_watchpoint_target(pid_t pid)
 { CHECK(pid == 42, "pin original task"); return 77; }

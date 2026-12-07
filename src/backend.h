@@ -25,6 +25,7 @@ struct pgwt_backend {
     uint64_t attach_ts;        /* monotonic ns when attached */
     uint64_t init_ts;          /* captured bootstrap time; 0 for direct attach */
     bool     init_attached;    /* real attach completed, retained across tiers */
+    uint64_t wp_attach_exit_start_time; /* pinned task stat field 22; 0 unknown */
     bool     wp_attach_exit_race; /* proven exit already counted; retain until EXIT */
     bool     wp_attach_failed; /* a real failure already gates this retirement */
     bool     bootstrap_armed; /* retained after close for retirement diagnostics */
