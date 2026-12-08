@@ -1,5 +1,118 @@
 # P6 retained lifetimes — round 1 worker-capture repair
 
+## Round 2a: resources between public calls (2026-12-08)
+
+`pure_life.c` allocates each four-page cache on first page access. Public
+boundaries flush and release touched caches and close descriptors, retaining
+the scratch paths and logical cursors for reopening without truncation. An
+intrusive, thread-local call list visits touched files rather than idle machines;
+internal reducer calls retain their working set until the exported call returns.
+All cache allocations use the original accountant. Cleanup tracks written
+extents so a failed flush cannot leave a later preload reading discarded bytes.
+Boundary failures clear newly returned candidates and reset result fields.
+
+The descriptor go/no-go measurement passes. The concurrency and skip-release
+control matrix and the complete default-gate qualification remain pending.
+Full P6 re-qualification remains a later, separately authorised session.
+
+The baseline was compiled from `git show 8b46ebb8:src/core/pure_life.c`,
+using the existing P6 builder under clang and the existing ordinary-call and
+horizon scale gates at 100,000 and 1,000,000 records. The actual command was
+`scripts/check-lock.sh python3 -B /private/tmp/p6-r2a/measure.py before`;
+its `DESCRIPTOR_MEASURE before PASS` includes the existing append, replay,
+audit and B descriptor assertions. Append bounds below omit the nonnegative
+`8ceil(bytes/65536)` term, so they are stricter than SPEC-P6-r2 line 82.
+The B replacement includes its appended record: complete N is 100,001 or
+1,000,001; the table labels the original prefix size used by the existing gate.
+
+| Counter | Prefix records | Before | Bound | After |
+|---|---:|---:|---:|---:|
+| Ordinary append physical calls | 100,000 | 1,053 | 3,328 | 1,086 |
+| Ordinary append physical calls | 1,000,000 | 1,500 | 3,904 | 1,533 |
+| Ordinary append logical descriptor work | 100,000 | 2,096 | 3,328 | 2,097 |
+| Ordinary append logical descriptor work | 1,000,000 | 2,555 | 3,904 | 2,556 |
+| Horizon B physical calls | 100,000 | 635 | 10,513 | 653 |
+| Horizon B physical calls | 1,000,000 | 5,690 | 100,513 | 5,708 |
+| Horizon B logical descriptor work | 100,000 | 86 | 10,513 | 86 |
+| Horizon B logical descriptor work | 1,000,000 | 86 | 100,513 | 86 |
+
+The matching after command is `scripts/check-lock.sh python3 -B
+/private/tmp/p6-r2a/measure.py after`; it ends with
+`DESCRIPTOR_MEASURE after PASS`. Horizon eligibility probes change from
+physical/logical 0/4 to 8/5 at both scales, below the same append bounds.
+Both versions pass the existing complete replay and full-audit bounds.
+
+The measurement can be reproduced by saving the following as
+`/private/tmp/p6-r2a/measure.py`, creating that scratch directory, and
+extracting `before.c` with the `git show` command above. Run each mode
+serially through `scripts/check-lock.sh`, redirecting output outside the
+checkout. The logical-column assertion also verifies the baseline counters
+shown above against the same stricter append bound.
+
+```python
+import json,os,sys,tempfile,subprocess
+from pathlib import Path
+sys.path.insert(0,str(Path.cwd()/'tests'))
+import test_pipeline_p6 as p6
+mode=sys.argv[1]
+work=Path('/private/tmp/p6-r2a')/mode
+work.mkdir(exist_ok=True)
+binary=p6.build(work,'clang',life_source=Path('/private/tmp/p6-r2a/before.c') if mode=='before' else None)
+for shape,kw in [('calls',{}),('horizon',{'horizon':True})]:
+    samples=p6.a_append_samples(binary,**kw)
+    (work/(shape+'.json')).write_text(json.dumps(samples))
+    for s in samples:
+        calls=s['work'][4];n=s['N'];bound=32*6*p6.CASES.logarithm(n+2)+64 # zero byte term is stricter
+        print(f'DESCRIPTOR_APPEND {mode} shape={shape} N={n} calls={calls} logical={s["work"][5]} bound_without_bytes={bound}',flush=True)
+        assert max(calls,s['work'][5])<=bound
+        for i,m in enumerate(s.get('replacement_metrics',[])):
+            b=(m['N']+m['P']+m['Z'])//10+512
+            print(f'DESCRIPTOR_B {mode} shape={shape} N={n} build={i} physical={m["io_calls"]} logical={m["calls"]} bound={b}',flush=True)
+    if shape=='calls': p6.CASES.a_append_scale_assertion(samples)
+    else: p6.CASES.batch_descriptor_assertion(samples)
+    p6.CASES.full_replay_assertion(samples);p6.CASES.full_audit_assertion(samples)
+print('DESCRIPTOR_MEASURE '+mode+' PASS',flush=True)
+```
+
+### Completed short gates and budget hand-back
+
+After the descriptor gate passed, the actual command was
+`scripts/check-lock.sh python3 -B /private/tmp/p6-r2a/late_gates.py`.
+It reuses the after clang binary, builds GCC 16 with the existing default
+strict builder, runs `product_edits.resource_suite` and `limit_diagnostic`
+for both compilers, then calls the existing `self_test` separately.
+The allocation edit is anchored on the lazy first-page block.
+
+```console
+LATE_COMPILER clang
+PRODUCT-partial-generation-publication KILLED assertion=partial-generation-publication measurements=[{"attempts": 1107, "exposed": 1004, "reached": 1004, "trusted_preserved": true, "used": 0}]
+PRODUCT-uncharged-buffer KILLED assertion=uncharged-buffer measurements=[{"buffer": 256, "charged": 33, "reached": true, "required": 1057, "used": 0}, {"buffer": 65536, "charged": 33, "reached": true, "required": 262177, "used": 0}]
+LIMIT_DIAGNOSTIC PASS limit=3027478 used=2765327 requested=262152 exact_fit=PASS one_under=LIMIT cleanup=0
+LATE_COMPILER gcc16
+PRODUCT-partial-generation-publication KILLED assertion=partial-generation-publication measurements=[{"attempts": 1107, "exposed": 1004, "reached": 1004, "trusted_preserved": true, "used": 0}]
+PRODUCT-uncharged-buffer KILLED assertion=uncharged-buffer measurements=[{"buffer": 256, "charged": 33, "reached": true, "required": 1057, "used": 0}, {"buffer": 65536, "charged": 33, "reached": true, "required": 262177, "used": 0}]
+LIMIT_DIAGNOSTIC PASS limit=3028822 used=2766647 requested=262176 exact_fit=PASS one_under=LIMIT cleanup=0
+LATE_RESOURCE_GATES PASS compilers=clang,gcc16
+SELF_TEST PASS scope=production_counter_decisions_typed_comparator_and_migration_inventory
+```
+
+This round is PARTIAL. The after measurement waited on the machine lock
+until approximately 03:18 UTC, following the rig-registration and P7
+holders. The required N=256/1,024 concurrent-machine matrix, old-source
+RED, skip-release RED and RLIMIT_NOFILE=256 cell remain unimplemented;
+the complete existing clang default gates also remain pending. These are
+READY-NOT-STARTED by my choice while the required item-2 gate was queued.
+No claim of concurrent-machine qualification follows from the scale gates.
+
+Final lightweight verification: `git diff --check` passes. The home-path grep
+with `[/](Users|home)[/]` reports 0 matches across the three changed files.
+SEARCHED: pure_life.c, this README and product_edits.py.
+NOT SEARCHED: unchanged files, other branches and historical runs.
+The required report audit returned `AUDIT INCONCLUSIVE (auditor exit 1)`;
+its in-process app-server initialization returned `Operation not permitted`.
+
+## Prior round 1 worker-capture repair
+
 Capture self-tests pass at jobs 1 and 4 under spawn, fork and forkserver;
 disabling worker capture is rejected by the production inventory gate. The
 full P6 driver builds with GCC 16 at `-O3 -Werror` under ASan/UBSan. The

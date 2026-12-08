@@ -208,8 +208,8 @@ PUBLICATION=definition('partial-generation-publication',[
         pgwt_a_mutant_reached();*step=PGWT_LIFE_NEEDS_BATCH;return rc;
     }''')])
 UNCHARGED=definition('uncharged-buffer',[
-    ('    LTRY(lalloc(f->memory, f->buffer_bytes * LIFE_PAGES, (void **)&f->arena));',
-     '    f->arena=malloc(f->buffer_bytes*LIFE_PAGES);if (!f->arena) return -2;pgwt_a_mutant_reached();'),
+    ('    if (!f->arena) {\n        LTRY(lalloc(f->memory, f->buffer_bytes * LIFE_PAGES, (void **)&f->arena));',
+     '    if (!f->arena) {\n        f->arena=malloc(f->buffer_bytes*LIFE_PAGES);if (!f->arena) return -2;pgwt_a_mutant_reached();'),
     ('        f->memory.release(f->memory.ctx, f->arena, f->buffer_bytes * LIFE_PAGES);',
      '        free(f->arena);')])
 

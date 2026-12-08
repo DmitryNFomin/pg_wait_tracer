@@ -3,6 +3,49 @@
  * Batch W/A remain the semantic authority for capped rebuilds. */
 #define _POSIX_C_SOURCE 200809L
 #include "pure_accounting.h"
+/* Internal reducer calls keep the outer call's pages. The exported boundaries
+ * below drain their working set once, after the complete operation succeeds or
+ * fails; helper calls do not repeatedly evict/reopen the same files. */
+static int pgwt_waits_machine_close_impl(pgwt_waits_machine *m);
+#define pgwt_waits_machine_close pgwt_waits_machine_close_impl
+static int pgwt_waits_machine_open_impl(const pgwt_life_config *c, const pgwt_waits_input *in,
+                            pgwt_waits_machine **out);
+#define pgwt_waits_machine_open pgwt_waits_machine_open_impl
+static int pgwt_waits_machine_rebuild_impl(const pgwt_life_config *c, const pgwt_waits_input *in,
+                               pgwt_waits_cursor *complete, const pgwt_life_cut *cut,
+                               pgwt_waits_machine **out);
+#define pgwt_waits_machine_rebuild pgwt_waits_machine_rebuild_impl
+static int pgwt_waits_machine_project_impl(const pgwt_waits_machine *machine, const pgwt_waits_sink *sink,
+                              pgwt_waits_result *result);
+#define pgwt_waits_machine_project pgwt_waits_machine_project_impl
+static int pgwt_life_close_impl(pgwt_life *life);
+#define pgwt_life_close pgwt_life_close_impl
+static int pgwt_life_open_impl(const pgwt_life_config *c, const pgwt_waits_input *in, pgwt_life **out);
+#define pgwt_life_open pgwt_life_open_impl
+static int pgwt_life_rebuild_impl(const pgwt_life *trusted, pgwt_waits_cursor *complete,
+                      const pgwt_life_cut *cut, pgwt_life **out);
+#define pgwt_life_rebuild pgwt_life_rebuild_impl
+static int pgwt_life_replay_impl(const pgwt_life *life, const pgwt_a_sink *sink);
+#define pgwt_life_replay pgwt_life_replay_impl
+static int pgwt_life_resume_impl(const pgwt_life *trusted, pgwt_waits_cursor *delta,
+                     const pgwt_life_cut *cut, pgwt_life **out, pgwt_life_step *step);
+#define pgwt_life_resume pgwt_life_resume_impl
+static int pgwt_life_live_project_impl(const pgwt_life *life, const pgwt_life_query *q,
+                           const pgwt_a_json *summary, const pgwt_a_json *segments);
+#define pgwt_life_live_project pgwt_life_live_project_impl
+static int pgwt_life_project_impl(const pgwt_life *life, const pgwt_life_query *q,
+                      const pgwt_waits_sink *waits, const pgwt_a_json *json);
+#define pgwt_life_project pgwt_life_project_impl
+static int pgwt_life_replay_range_impl(const pgwt_life *life, pgwt_a_window window, const pgwt_a_sink *sink);
+#define pgwt_life_replay_range pgwt_life_replay_range_impl
+static int pgwt_life_compare_impl(const pgwt_life *trusted, const pgwt_life *candidate, pgwt_life_comparison *out);
+#define pgwt_life_compare pgwt_life_compare_impl
+static int pgwt_life_compare_audit_impl(const pgwt_life *trusted, const pgwt_life *candidate, pgwt_life_comparison *out);
+#define pgwt_life_compare_audit pgwt_life_compare_audit_impl
+static int pgwt_waits_machine_resume_impl(const pgwt_waits_machine *trusted, pgwt_waits_cursor *delta,
+                              const pgwt_life_cut *cut, pgwt_waits_machine **out, pgwt_life_step *step);
+#define pgwt_waits_machine_resume pgwt_waits_machine_resume_impl
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -62,7 +105,7 @@ enum { I_CREATE, I_OPEN, I_SEEK, I_READ, I_WRITE, I_FLUSH, I_CLOSE, I_REMOVE };
 
 #define LIFE_PAGES 4u
 typedef struct { uint64_t page;size_t valid;bool cached; } life_page;
-typedef struct {
+typedef struct life_file {
     pgwt_waits_memory memory;
     FILE *handle;
     char *path;
@@ -70,11 +113,35 @@ typedef struct {
     unsigned char *buffer, *arena;
     life_page pages[LIFE_PAGES];
     unsigned active, victim;
-    uint64_t position, length, page, physical;
+    uint64_t position, length, page, physical, stored;
     size_t valid;
     bool cached, dirty;
     unsigned char stdio_charge[sizeof(FILE) + 512];
+    struct life_file *next, **previous;
 } life_file;
+
+/* Files unlink before their owner is freed, so failure cleanup never leaves a
+ * dangling entry. Nested callers drain their own newly touched files.
+ * Thread-local scope bookkeeping owns no heap and never walks idle machines. */
+typedef struct life_call { life_file *files;struct life_call *parent; } life_call;
+static _Thread_local life_call *current_call;
+static void file_touch(life_file *f)
+{
+    if (!current_call || f->previous) return;
+    PGWT_LIFE_WORK(L_CONTROL, 1);
+    f->next = current_call->files;
+    f->previous = &current_call->files;
+    if (f->next) f->next->previous = &f->next;
+    current_call->files = f;
+}
+static void file_unlink(life_file *f)
+{
+    if (!f->previous) return;
+    *f->previous = f->next;
+    if (f->next) f->next->previous = f->previous;
+    f->next = NULL;
+    f->previous = NULL;
+}
 
 static int lalloc(pgwt_waits_memory m, size_t n, void **out)
 {
@@ -86,6 +153,7 @@ static int file_open(life_file *f, const pgwt_life_config *c)
 {
     memset(f, 0, sizeof(*f));
     f->memory = c->memory;
+    file_touch(f);
     size_t n = strlen(c->scratch_dir);
     PGWT_LIFE_WORK(L_CONTROL, n + 1);
     if (n > SIZE_MAX - 32) return -4;
@@ -95,8 +163,6 @@ static int file_open(life_file *f, const pgwt_life_config *c)
     memcpy(f->path + n, "/pgwt-life-XXXXXX", 18);
     f->buffer_bytes = c->buffer_bytes ? c->buffer_bytes : 65536;
     if (f->buffer_bytes > SIZE_MAX / LIFE_PAGES) return -4;
-    LTRY(lalloc(f->memory, f->buffer_bytes * LIFE_PAGES, (void **)&f->arena));
-    f->buffer = f->arena;
     PGWT_LIFE_WORK(L_IO, 1);
     LTRY(PGWT_LIFE_IO(I_CREATE));
     int fd = mkstemp(f->path);
@@ -120,9 +186,11 @@ static int file_open(life_file *f, const pgwt_life_config *c)
     return 0;
 }
 static int file_flush(life_file *);
-static int file_close(life_file *f)
+static int file_release(life_file *f)
 {
     int rc = 0;
+    file_unlink(f);
+    PGWT_LIFE_WORK(L_CONTROL, 1);
     if (f->handle) {
         rc = file_flush(f);
         PGWT_LIFE_WORK(L_IO, 1);
@@ -131,6 +199,26 @@ static int file_close(life_file *f)
         if (!rc) rc = injected ? injected : closed ? -3 : 0;
         f->handle = NULL;
     }
+    if (f->arena) {
+        f->memory.release(f->memory.ctx, f->arena, f->buffer_bytes * LIFE_PAGES);
+        f->buffer = f->arena = NULL;
+    }
+    /* Failed append tails are private, but the shared physical file survives.
+     * A later call must never try to preload bytes discarded with this page. */
+    if (rc) {
+        f->length = f->stored;
+        if (f->position > f->length) f->position = f->length;
+    }
+    memset(f->pages, 0, sizeof(f->pages));
+    f->active = f->victim = 0;
+    f->cached = f->dirty = false;
+    f->valid = 0;
+    f->physical = 0;
+    return rc;
+}
+static int file_close(life_file *f)
+{
+    int rc = file_release(f);
     if (f->path) {
         /* A path which still ends in XXXXXX was never opened. */
         size_t n = strlen(f->path);
@@ -144,10 +232,23 @@ static int file_close(life_file *f)
         f->memory.release(f->memory.ctx, f->path, f->path_bytes);
         f->path = NULL;
     }
-    if (f->arena) {
-        f->memory.release(f->memory.ctx, f->arena, f->buffer_bytes * LIFE_PAGES);
-        f->buffer = f->arena = NULL;
+    return rc;
+}
+static void life_call_begin(life_call *call)
+{
+    PGWT_LIFE_WORK(L_CONTROL, 1);
+    call->files = NULL;
+    call->parent = current_call;
+    current_call = call;
+}
+static int life_call_end(life_call *call, int rc)
+{
+    PGWT_LIFE_WORK(L_CONTROL, 1);
+    while (call->files) {
+        int released = file_release(call->files);
+        if (!rc) rc = released;
     }
+    current_call = call->parent;
     return rc;
 }
 static int file_seek(life_file *f, uint64_t offset)
@@ -179,12 +280,28 @@ static int file_flush(life_file *f)
     LTRY(PGWT_LIFE_IO(I_WRITE));
     size_t put = fwrite(f->buffer, 1, f->valid, f->handle);
     f->physical += put;
+    if (put && f->physical > f->stored) f->stored = f->physical;
     if (put != f->valid) return -3;
     f->dirty = false;
     return 0;
 }
 static int file_page(life_file *f)
 {
+    file_touch(f);
+    if (!f->arena) {
+        LTRY(lalloc(f->memory, f->buffer_bytes * LIFE_PAGES, (void **)&f->arena));
+        f->buffer = f->arena;
+    }
+    if (!f->handle) {
+        PGWT_LIFE_WORK(L_IO, 1);
+        LTRY(PGWT_LIFE_IO(I_OPEN));
+        f->handle = fopen(f->path, "r+b");
+        if (!f->handle) return -3;
+        PGWT_LIFE_WORK(L_IO, 1);
+        LTRY(PGWT_LIFE_IO(I_OPEN));
+        if (setvbuf(f->handle, NULL, _IONBF, 0)) return -3;
+        f->physical = 0;
+    }
     uint64_t base = f->position - f->position % f->buffer_bytes;
     if (f->cached && f->page == base) return 0;
     LTRY(file_flush(f));
@@ -323,6 +440,7 @@ int pgwt_life_workspace_check(const pgwt_life_config *config, void *ctx,
         !config->memory.alloc || !config->memory.release) return -4;
     life_file file;
     int rc = file_open(&file, config);
+    if (!rc) rc = file_page(&file);
     if (!rc) {
         size_t workspace = file.buffer_bytes * LIFE_PAGES;
         if (workspace > SIZE_MAX - file.path_bytes) rc = -4;
@@ -2452,7 +2570,7 @@ static int life_checkpoint_live(pgwt_life *life)
 {
     pgwt_waits_machine *m = life->waits;
     pgwt_life *owner = life->origin ? life->origin : life;
-    if (!owner->numerical.handle) LTRY(file_open(&owner->numerical, &m->config));
+    if (!owner->numerical.path) LTRY(file_open(&owner->numerical, &m->config));
     LTRY(file_seek(&owner->numerical, owner->numerical.length));
     LTRY(file_write(&owner->numerical, &m->cut, sizeof(m->cut)));
     pgwt_a_json bytes = {&owner->numerical, live_checkpoint_write};
@@ -5871,3 +5989,78 @@ int pgwt_life_sparse_check(const pgwt_life_config *config, uint64_t *checked_off
     if (!rc) *checked_offset = offset;
     return rc;
 }
+
+/* Public boundaries share one working set with their internal calls. Keep
+ * the reducers above unchanged and drain touched files once at the boundary. */
+#undef pgwt_waits_machine_close
+#undef pgwt_waits_machine_open
+#undef pgwt_waits_machine_rebuild
+#undef pgwt_waits_machine_project
+#undef pgwt_life_close
+#undef pgwt_life_open
+#undef pgwt_life_rebuild
+#undef pgwt_life_replay
+#undef pgwt_life_resume
+#undef pgwt_life_live_project
+#undef pgwt_life_project
+#undef pgwt_life_replay_range
+#undef pgwt_life_compare
+#undef pgwt_life_compare_audit
+#undef pgwt_waits_machine_resume
+
+#define LIFE_CHECKED_CALL(name, parameters, arguments, shortcut, on_error) \
+int name parameters { \
+    shortcut; \
+    life_call call;life_call_begin(&call); \
+    int rc = name##_impl arguments; \
+    rc = life_call_end(&call, rc); \
+    if (rc) { on_error; } \
+    return rc; \
+}
+#define LIFE_CALL(name, parameters, arguments) \
+    LIFE_CHECKED_CALL(name, parameters, arguments, (void)0, (void)0)
+#define LIFE_OUTPUT_CALL(name, parameters, arguments, close_output, reset_step) \
+int name parameters { \
+    life_call call;life_call_begin(&call); \
+    int rc = name##_impl arguments; \
+    int released = life_call_end(&call, rc); \
+    if (!rc && released && out && *out) { \
+        (void)close_output(*out);*out = NULL;reset_step; \
+    } \
+    return released; \
+}
+LIFE_CALL(pgwt_waits_machine_close, (pgwt_waits_machine *m),
+    (m))
+LIFE_OUTPUT_CALL(pgwt_waits_machine_open, (const pgwt_life_config *c, const pgwt_waits_input *in, pgwt_waits_machine **out),
+    (c, in, out), pgwt_waits_machine_close, (void)0)
+LIFE_OUTPUT_CALL(pgwt_waits_machine_rebuild, (const pgwt_life_config *c, const pgwt_waits_input *in, pgwt_waits_cursor *complete, const pgwt_life_cut *cut, pgwt_waits_machine **out),
+    (c, in, complete, cut, out), pgwt_waits_machine_close, (void)0)
+LIFE_CHECKED_CALL(pgwt_waits_machine_project, (const pgwt_waits_machine *machine, const pgwt_waits_sink *sink, pgwt_waits_result *result),
+    (machine, sink, result),
+    if (!sink) return pgwt_waits_machine_project_impl(machine, sink, result),
+    if (result) { result->verdict = PGWT_STREAM_INTERNAL_ERROR;result->source_token = NULL; })
+LIFE_CALL(pgwt_life_close, (pgwt_life *life),
+    (life))
+LIFE_OUTPUT_CALL(pgwt_life_open, (const pgwt_life_config *c, const pgwt_waits_input *in, pgwt_life **out),
+    (c, in, out), pgwt_life_close, (void)0)
+LIFE_OUTPUT_CALL(pgwt_life_rebuild, (const pgwt_life *trusted, pgwt_waits_cursor *complete, const pgwt_life_cut *cut, pgwt_life **out),
+    (trusted, complete, cut, out), pgwt_life_close, (void)0)
+LIFE_CALL(pgwt_life_replay, (const pgwt_life *life, const pgwt_a_sink *sink),
+    (life, sink))
+LIFE_OUTPUT_CALL(pgwt_life_resume, (const pgwt_life *trusted, pgwt_waits_cursor *delta, const pgwt_life_cut *cut, pgwt_life **out, pgwt_life_step *step),
+    (trusted, delta, cut, out, step), pgwt_life_close, *step = PGWT_LIFE_NEEDS_BATCH)
+LIFE_CALL(pgwt_life_live_project, (const pgwt_life *life, const pgwt_life_query *q, const pgwt_a_json *summary, const pgwt_a_json *segments),
+    (life, q, summary, segments))
+LIFE_CALL(pgwt_life_project, (const pgwt_life *life, const pgwt_life_query *q, const pgwt_waits_sink *waits, const pgwt_a_json *json),
+    (life, q, waits, json))
+LIFE_CALL(pgwt_life_replay_range, (const pgwt_life *life, pgwt_a_window window, const pgwt_a_sink *sink),
+    (life, window, sink))
+LIFE_CHECKED_CALL(pgwt_life_compare, (const pgwt_life *trusted, const pgwt_life *candidate, pgwt_life_comparison *out),
+    (trusted, candidate, out), (void)0, if (out) memset(out, 0, sizeof(*out)))
+LIFE_CHECKED_CALL(pgwt_life_compare_audit, (const pgwt_life *trusted, const pgwt_life *candidate, pgwt_life_comparison *out),
+    (trusted, candidate, out), (void)0, if (out) memset(out, 0, sizeof(*out)))
+LIFE_OUTPUT_CALL(pgwt_waits_machine_resume, (const pgwt_waits_machine *trusted, pgwt_waits_cursor *delta, const pgwt_life_cut *cut, pgwt_waits_machine **out, pgwt_life_step *step),
+    (trusted, delta, cut, out, step), pgwt_waits_machine_close, *step = PGWT_LIFE_NEEDS_BATCH)
+#undef LIFE_CALL
+#undef LIFE_CHECKED_CALL
+#undef LIFE_OUTPUT_CALL
