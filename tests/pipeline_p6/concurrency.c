@@ -5,7 +5,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define P6_CONCURRENT_BYTES UINT64_C(1073741824)
+static uint64_t p6_charged_bound = UINT64_MAX;
+static bool p6_inflate_charge;
 #define P6_CONCURRENT_CACHES (UINT64_C(16) * 1024 * 1024)
 #define P6_CONCURRENT_FDS 64u
 static size_t p6_cache_used, p6_cache_peak, p6_fd_peak, p6_fd_base;
@@ -142,7 +143,7 @@ static int p6_concurrent_append(pgwt_life **life, p6_concurrent_input *f)
 static const char *p6_concurrent_bound(const accountant *account)
 {
     if (p6_fd_error) return "FD_MEASUREMENT";
-    if (account->peak > P6_CONCURRENT_BYTES) return "CHARGED_BYTES";
+    if (account->peak > p6_charged_bound) return "CHARGED_BYTES";
     if (p6_cache_peak > P6_CONCURRENT_CACHES) return "CACHE_BYTES";
     if (p6_fd_peak > p6_fd_base + P6_CONCURRENT_FDS) return "OPEN_DESCRIPTORS";
     return NULL;
@@ -159,7 +160,8 @@ static int p6_concurrency(const char *text)
     pgwt_life_config config = {memory, ".", 0, 8};
     p6_concurrent_input *fixtures = calloc(2, sizeof(*fixtures));
     pgwt_life **machines = calloc(count, sizeof(*machines));
-    if (!fixtures || !machines) { free(fixtures);free(machines);return 2; }
+    void **inflated = calloc(count, sizeof(*inflated));
+    if (!fixtures || !machines || !inflated) { free(fixtures);free(machines);free(inflated);return 2; }
     p6_concurrent_input_init(&fixtures[0], 0);p6_concurrent_input_init(&fixtures[1], 1);
     buffer expected[2][2];memset(expected, 0, sizeof(expected));
     buffer actual = {0};actual.memory = memory;
@@ -168,6 +170,8 @@ static int p6_concurrency(const char *text)
     p6_cache_used = p6_cache_peak = p6_fd_peak = 0;p6_fd_error = false;p6_hot_min = UINT64_MAX;
     p6_concurrent_fds(6);p6_fd_base = p6_fd_peak;
     p6_io_observer = p6_concurrent_fds;
+    p6_charged_bound = UINT64_MAX;
+    size_t per_machine = 0, serial_peak = 0;
     int rc = 0;const char *failure = NULL;size_t serial = 0, built = 0, checked = 0;
     /* The complete same N jobs run one machine at a time first. Two alternating
      * input shapes permit bounded exact output staging, without just hashes. */
@@ -180,14 +184,32 @@ static int p6_concurrency(const char *text)
             if (!rc && i < 2) rc = bytes(&expected[v][s], actual.p, actual.n);
             else if (!rc && (actual.n != expected[v][s].n ||
                              memcmp(actual.p, expected[v][s].p, actual.n))) failure = "SERIAL_OUTPUT";
+            /* Subtract all five charged staging buffers and live cache
+             * arenas. Max over both stages, variants and all serial jobs. */
+            size_t staging = actual.p ? actual.cap + sizeof(allocation) : 0;
+            for (unsigned v0 = 0; v0 < 2; ++v0)
+                for (unsigned s0 = 0; s0 < 2; ++s0)
+                    if (expected[v0][s0].p) staging += expected[v0][s0].cap + sizeof(allocation);
+            if (!rc && account.used >= staging + p6_cache_used &&
+                account.used - staging - p6_cache_used > per_machine)
+                per_machine = account.used - staging - p6_cache_used;
         }
         int closed = pgwt_life_close(life);if (!rc) rc = closed;
         if (!rc && !failure) ++serial;
         if (!failure) failure = p6_concurrent_bound(&account);
     }
+    /* One active job's complete serial peak covers staging and transient
+     * allocations; N copies of max serial retained state cover idle machines.
+     * Add the independently fixed cache cap. This must remain below allocator
+     * refusal so CHARGED_BYTES is an observable assertion. */
+    serial_peak = account.peak;
+    p6_charged_bound = count * (uint64_t)per_machine + serial_peak + P6_CONCURRENT_CACHES;
+    if (!failure && (!per_machine || p6_charged_bound >= account.limit)) failure = "BOUND_DERIVATION";
     for (size_t i = 0; i < count && !rc && !failure; ++i) {
         rc = p6_concurrent_build(&fixtures[i % 2], config, &machines[i]);
         if (!rc) ++built;
+        if (!rc && p6_inflate_charge)
+            rc = memory.alloc(memory.ctx, 1024u * 1024u, &inflated[i]);
         if (!failure) failure = p6_concurrent_bound(&account);
     }
     size_t idle_bytes = account.used;
@@ -207,19 +229,20 @@ static int p6_concurrency(const char *text)
     size_t peak = account.peak;
     for (size_t i = 0; i < count; ++i) {
         int closed = pgwt_life_close(machines[i]);if (!rc) rc = closed;
+        if (inflated[i]) memory.release(memory.ctx, inflated[i], 1024u * 1024u);
     }
     buffer_free(&actual);
     for (unsigned v = 0; v < 2; ++v)
         for (unsigned s = 0; s < 2; ++s) buffer_free(&expected[v][s]);
-    p6_io_observer = NULL;free(machines);free(fixtures);
+    p6_io_observer = NULL;free(machines);free(fixtures);free(inflated);
     if (!failure && (account.used || account.bad_release || p6_cache_used)) failure = "CLEANUP";
     if (!failure && rc) failure = "EXECUTION";
     printf("CONCURRENCY %s N=%lu limit=1073741824 serial=%zu built=%zu checked=%zu "
            "hot_min=%" PRIu64 " peak_bytes=%zu idle_bytes=%zu peak_cache_bytes=%zu "
            "peak_fds=%zu baseline_fds=%zu bounds_bytes=%" PRIu64 " bounds_cache=%" PRIu64
-           " bounds_extra_fds=%u used=%zu rc=%d assertion=%s reached=%s\n",
+           " bounds_extra_fds=%u per_machine=%zu serial_peak=%zu inflated_charge=%u used=%zu rc=%d assertion=%s reached=%s\n",
            failure ? "RED" : "PASS", count, serial, built, checked, p6_hot_min, peak, idle_bytes,
-           p6_cache_peak, p6_fd_peak, p6_fd_base, P6_CONCURRENT_BYTES, P6_CONCURRENT_CACHES,
-           P6_CONCURRENT_FDS, account.used, rc, failure ? failure : "none", reached ? "true" : "false");
+           p6_cache_peak, p6_fd_peak, p6_fd_base, p6_charged_bound, P6_CONCURRENT_CACHES,
+           P6_CONCURRENT_FDS, per_machine, serial_peak, p6_inflate_charge ? 1048576u : 0u, account.used, rc, failure ? failure : "none", reached ? "true" : "false");
     return failure ? 1 : 0;
 }

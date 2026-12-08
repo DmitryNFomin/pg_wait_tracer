@@ -1502,6 +1502,9 @@ def main():
                 completed = subprocess.run([str(binary), '--p6-io-resources'], cwd=work, timeout=600)
                 if completed.returncode:
                     raise P3.Infrastructure('I/O resource driver exited ' + str(completed.returncode))
+                completed = subprocess.run([str(binary), '--p6-io-retry'], cwd=work, timeout=1800)
+                if completed.returncode:
+                    raise P3.Infrastructure('Persistent I/O retry driver exited ' + str(completed.returncode))
             if args.compare:
                 rig = module(ROOT / 'tests/pipeline_p6/rig.py', 'p6_rig')
                 rig.comparison_suite(work, binary, args)
@@ -1543,9 +1546,9 @@ def main():
                     append_controls(work, os.environ.get('CC') or 'clang', args)
             if args.product_edits:
                 product_outcomes.update(existing_product_edits(work,binary,os.environ.get('CC') or 'clang',args))
-                P3.require(len(product_outcomes)==18,'product inventory must contain eighteen distinct faults')
+                P3.require(len(product_outcomes)==19,'product inventory must contain nineteen distinct faults')
                 print('PRODUCT_INVENTORY '+json.dumps(sorted(product_outcomes)),flush=True)
-                print('PRODUCT_MUTANTS killed=18 survived=0 invalid=0',flush=True)
+                print('PRODUCT_MUTANTS killed=19 survived=0 invalid=0',flush=True)
             if args.frontier_coverage:
                 from pipeline_p6 import frontier_coverage
                 frontier_coverage.suite(work,binary,args,P3)

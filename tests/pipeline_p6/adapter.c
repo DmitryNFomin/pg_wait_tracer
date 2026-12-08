@@ -56,13 +56,14 @@ static int p6_accounted_alloc(void *ctx, size_t n, void **out)
 static uint64_t life_io_calls[8], life_io_at = UINT64_MAX;
 static unsigned life_io_kind = 8;
 static int life_io_code = -3;
+static bool life_io_persistent;
 static void (*p6_io_observer)(unsigned);
 int pgwt_life_test_io(unsigned kind)
 {
     if (kind >= 8) return -4;
     if (p6_io_observer) p6_io_observer(kind);
     uint64_t call = life_io_calls[kind]++;
-    return kind == life_io_kind && call == life_io_at ? life_io_code : 0;
+    return kind == life_io_kind && (call == life_io_at || (life_io_persistent && call >= life_io_at)) ? life_io_code : 0;
 }
 void pgwt_life_test_work(unsigned kind, uint64_t n)
 {
@@ -1664,8 +1665,11 @@ static int p6_io_resume(const char *batch_reason,const pgwt_life *trusted,
     }
     return pgwt_life_rebuild(trusted,full,cut,candidate);
 }
+static int p6_io_retry_case(unsigned, uint64_t, int, uint64_t *);
+static int p6_io_retry(void);
 static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint64_t *counts)
 {
+    if (phase == 42) return p6_io_retry_case(kind, at, code, counts);
     /* Extra shapes use the same append/compare/live/range failure matrix.
      * Keep each operation's existing publication and trusted-state guards. */
     unsigned shape = phase>=22 ? 1+(phase-22)/4 : 0;

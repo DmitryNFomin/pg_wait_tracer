@@ -1,5 +1,169 @@
 # P6 retained lifetimes — round 1 worker-capture repair
 
+## Round 2c: persistent I/O failure and observable charge bound
+
+The new phase 42 of `p6_io_case` uses 4,096 ordinary records and default
+65,536-byte pages, following the review's multi-page lifetime probe. For every
+READ, WRITE, FLUSH and CLOSE event of a resume, that event and every later
+event of the same kind fail with -3 until the public call returns. After
+failure, injection is disabled: the trusted lifetime's complete typed replay,
+range replay, project, cumulative and trailing JSON must equal the clean
+reference byte for byte. Retrying the identical append from that trusted
+lifetime must succeed and produce the clean candidate bytes. Each case must
+return to its charged baseline, and final cleanup must use zero bytes.
+`no-truncate-after-failed-release` deletes the failed-release length/cursor
+reset and must fail specifically at retry success, after preserving trusted
+bytes, reaching the edit and balancing charges; crashes cannot kill it.
+
+The concurrency allocator still refuses above 1 GiB. Its separate
+`CHARGED_BYTES` assertion now uses `N * per_machine + serial_peak + 16 MiB`.
+`per_machine` is the maximum retained state in both stages of the serial jobs,
+subtracting the five staging buffers' capacities and allocation headers
+and the separately observed live cache arenas.
+`serial_peak` is the complete serial peak, covering one active job's temporary
+allocations and all output staging. The final term is the independent cache
+cap. The derivation must be positive and below the allocator limit. Thus
+retained machine state scales with N while only one active working set is
+reserved. An added control charges an extra 1 MiB per concurrent machine;
+it must complete all serial jobs and reach `CHARGED_BYTES` with execution
+rc=0 and cleanup used=0. The historical cache and descriptor controls remain.
+
+`RLIMIT_NOFILE=256` is a completion cell: all 1,024 machines must complete
+under that limit. The skip-release edit supplies the descriptor RED control.
+
+The following commands use `PYENV_VERSION=3.11.7` and
+`CFLAGS='-std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer'`.
+Every heavy command is serialized by `scripts/check-lock.sh`; native cells
+run one process and full corpus pools use at most their selected jobs.
+The five `RIG_ARGS` are the checkpoint reference and scenarios, then the asof
+reference, answers and scenarios from the supplied qualification script.
+No wrapper script from `tests/results/` is executed.
+
+The 8b46ebb8 README records the captured-corpus values below and explicitly
+leaves complete compiler/jobs qualification pending. Its cited prior serial
+full log supplies the native and combined hashes; these are the comparison
+values, rather than the older 68,215-fixture population also retained in the
+historical sections of this file.
+
+```console
+OLD_NEW union=STEP1 fixtures=4281 differences=0 hash=c426990b3fb7bb18f5af406a37fb3e6b12b1102bff1ec878258eefb38bcdba8f
+OLD_NEW union=CAPTURED fixtures=92045 differences=0 input_hash=6241fa763c002dcde607bc99e039cfabb873aaa4585e53d5ed4a3935917280a4 hash=2564d48394d6c0eecf0e11e3c93c67e6e9fae9996ded8d8e85ddad504bda4351
+OLD_NEW union=NATIVE_SCALE builds=52 differences=0 hash=0b8dd47e22bafcbe61193b7b85f69a4b006221f0607c86e8c0f08282e8c103b7
+OLD_NEW union=ALL differences=0 captured=92045 native_states=52 hash=572c9f7751f8de9cdba5005d4615763c02733864f13ed5e4b93263d120255217
+FULL_QUALIFICATION PASS round=1 mode=all generated=4096 jobs=1 hash=572c9f7751f8de9cdba5005d4615763c02733864f13ed5e4b93263d120255217
+```
+
+<!-- round-2c-current-evidence -->
+`scoped-clang`:
+
+```console
+BUILD PASS clang
+PERSISTENT_RETRY PASS cases=1910 failures=1909 kinds=READ,WRITE,FLUSH,CLOSE records=4096 page=65536 hot_min=11504272 trusted_replay_range_project_live=equal retry_output=equal scratch=empty used=0
+PRODUCT-no-truncate-after-failed-release KILLED assertion=no-truncate-after-failed-release PERSISTENT_RETRY RED kind=4 at=1 first=-3 retry=-3 assertion=RETRY_SUCCESS trusted_equal=true balanced=true reached=true
+released CONCURRENCY PASS N=256 limit=1073741824 serial=256 built=256 checked=512 hot_min=11504272 peak_bytes=115608952 idle_bytes=67683368 peak_cache_bytes=3670016 peak_fds=22 baseline_fds=4 bounds_bytes=137697076 bounds_cache=16777216 bounds_extra_fds=64 per_machine=360444 serial_peak=28646196 inflated_charge=0 used=0 rc=0 assertion=none reached=false
+inflated-charge CONCURRENCY RED N=256 limit=1073741824 serial=256 built=90 checked=0 hot_min=11504272 peak_bytes=138209824 idle_bytes=131766240 peak_cache_bytes=3670016 peak_fds=22 baseline_fds=4 bounds_bytes=137697076 bounds_cache=16777216 bounds_extra_fds=64 per_machine=360444 serial_peak=28646196 inflated_charge=1048576 used=0 rc=0 assertion=CHARGED_BYTES reached=false
+```
+
+`scoped-gcc16`:
+
+```console
+COMMAND ['scripts/check-lock.sh', 'python3', '-B', '/private/tmp/p6-r2c/scoped.py']
+CC=/opt/homebrew/bin/gcc-16 CFLAGS=-std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer
+START 2026-12-08T06:59:59Z
+BUILD PASS /opt/homebrew/bin/gcc-16
+PERSISTENT_RETRY PASS cases=1910 failures=1909 kinds=READ,WRITE,FLUSH,CLOSE records=4096 page=65536 hot_min=11504272 trusted_replay_range_project_live=equal retry_output=equal scratch=empty used=0
+PRODUCT-no-truncate-after-failed-release KILLED assertion=no-truncate-after-failed-release PERSISTENT_RETRY RED kind=4 at=1 first=-3 retry=-3 assertion=RETRY_SUCCESS trusted_equal=true balanced=true reached=true
+released CONCURRENCY PASS N=256 limit=1073741824 serial=256 built=256 checked=512 hot_min=11504272 peak_bytes=115836640 idle_bytes=67849376 peak_cache_bytes=3670016 peak_fds=22 baseline_fds=4 bounds_bytes=137925940 bounds_cache=16777216 bounds_extra_fds=64 per_machine=361332 serial_peak=28647732 inflated_charge=0 used=0 rc=0 assertion=none reached=false
+inflated-charge CONCURRENCY RED N=256 limit=1073741824 serial=256 built=90 checked=0 hot_min=11504272 peak_bytes=138271168 idle_bytes=131826840 peak_cache_bytes=3670016 peak_fds=22 baseline_fds=4 bounds_bytes=137925940 bounds_cache=16777216 bounds_extra_fds=64 per_machine=361332 serial_peak=28647732 inflated_charge=1048576 used=0 rc=0 assertion=CHARGED_BYTES reached=false
+EXIT 0 2026-12-08T07:12:47Z
+```
+
+`accounting-clang`:
+
+```console
+M66.extend-boundary KILLED witness=66 assertion=coverage
+AM_RETAINED ids=91 alternatives=170 semantic_kills=169 not_expressed=1 survived=0 invalid=0 stored_rebuild_resume_replay_query=PASS elapsed_seconds=361.029 load_start=(6.859375, 5.8740234375, 5.88232421875) load_end=(7.06982421875, 6.73046875, 6.33740234375)
+TIMING elapsed_seconds=368.727 load_start=(6.9345703125, 5.8720703125, 5.8818359375) load_end=(7.06982421875, 6.73046875, 6.33740234375)
+```
+
+`accounting-gcc16`:
+
+```console
+COMMAND ['scripts/check-lock.sh', 'python3', '-B', 'tests/test_pipeline_p6.py', '--contract-accounting', '--contract-filter', 'M66.extend-boundary']
+CC=/opt/homebrew/bin/gcc-16 CFLAGS=-std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer
+START 2026-12-08T08:37:24Z
+```
+
+`all-clang-j1`:
+
+```console
+COMMAND ['scripts/check-lock.sh', 'python3', '-B', 'tests/test_pipeline_p6.py', '--all', '--round', '1', '--seed', '202612026', '--generated', '4096', '--jobs', '1', '--checkpoint-reference', '$R/u1d/ckpt/reference-r4', '--checkpoint-scenarios', '$R/u1d/ckpt/bundle-r4/scenarios', '--asof-reference', '$ASOF_REFERENCE', '--asof-answers', '$R/u1d/asof/answers-r3', '--asof-scenarios', '$R/u1d/asof/bundle-r3/scenarios']
+CC=clang CFLAGS=-std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer
+START 2026-12-08T07:12:47Z
+released CONCURRENCY PASS N=256 limit=1073741824 serial=256 built=256 checked=512 hot_min=11504272 peak_bytes=115608952 idle_bytes=67683368 peak_cache_bytes=3670016 peak_fds=22 baseline_fds=4 bounds_bytes=137697076 bounds_cache=16777216 bounds_extra_fds=64 per_machine=360444 serial_peak=28646196 inflated_charge=0 used=0 rc=0 assertion=none reached=false
+released CONCURRENCY PASS N=1024 limit=1073741824 serial=1024 built=1024 checked=2048 hot_min=11504272 peak_bytes=392429944 idle_bytes=207818792 peak_cache_bytes=3670016 peak_fds=22 baseline_fds=4 bounds_bytes=414518068 bounds_cache=16777216 bounds_extra_fds=64 per_machine=360444 serial_peak=28646196 inflated_charge=0 used=0 rc=0 assertion=none reached=false
+released RLIMIT_NOFILE=256 CONCURRENCY PASS N=1024 limit=1073741824 serial=1024 built=1024 checked=2048 hot_min=11504272 peak_bytes=392429944 idle_bytes=207818792 peak_cache_bytes=3670016 peak_fds=22 baseline_fds=4 bounds_bytes=414518068 bounds_cache=16777216 bounds_extra_fds=64 per_machine=360444 serial_peak=28646196 inflated_charge=0 used=0 rc=0 assertion=none reached=false
+inflated-charge CONCURRENCY RED N=256 limit=1073741824 serial=256 built=90 checked=0 hot_min=11504272 peak_bytes=138209824 idle_bytes=131766240 peak_cache_bytes=3670016 peak_fds=22 baseline_fds=4 bounds_bytes=137697076 bounds_cache=16777216 bounds_extra_fds=64 per_machine=360444 serial_peak=28646196 inflated_charge=1048576 used=0 rc=0 assertion=CHARGED_BYTES reached=false
+pre-fix-8b46ebb8 CONCURRENCY RED N=256 limit=1073741824 serial=256 built=3 checked=0 hot_min=11504272 peak_bytes=42116868 idle_bytes=35673732 peak_cache_bytes=18612224 peak_fds=75 baseline_fds=4 bounds_bytes=142992412 bounds_cache=16777216 bounds_extra_fds=64 per_machine=359628 serial_peak=34150428 inflated_charge=0 used=0 rc=0 assertion=CACHE_BYTES reached=false
+skip-release CONCURRENCY RED N=256 limit=1073741824 serial=256 built=3 checked=0 hot_min=11504272 peak_bytes=36089292 idle_bytes=32529348 peak_cache_bytes=12582912 peak_fds=75 baseline_fds=4 bounds_bytes=139304804 bounds_cache=16777216 bounds_extra_fds=64 per_machine=360580 serial_peak=30219108 inflated_charge=0 used=0 rc=0 assertion=OPEN_DESCRIPTORS reached=true
+INFRASTRUCTURE: AM retained BUILD_ERROR (not a kill): /var/folders/tf/4mlc41nx3zsbx0v4x8wy4hl00000gn/T/pgwt-p6-1tvri7dc/am-retained/clean/driver.c:3:10: fatal error: 'concurrency.c' file not found
+TIMING elapsed_seconds=4112.555 load_start=(13.2841796875, 12.1826171875, 10.78857421875) load_end=(4.89990234375, 4.6025390625, 5.60791015625)
+EXIT 2 2026-12-08T08:24:56Z
+```
+
+### Full qualification attempt 1: generated accounting build failure
+
+```console
+CC=clang CFLAGS="$F" scripts/check-lock.sh python3 -B tests/test_pipeline_p6.py --all --round 1 --seed 202612026 --generated 4096 --jobs 1 RIG_ARGS
+INFRASTRUCTURE: AM retained BUILD_ERROR (not a kill): driver.c:3:10: fatal error: 'concurrency.c' file not found
+pure_life.c:10280:14: error: expected ';' after top level declarator
+TIMING elapsed_seconds=4112.555
+EXIT 2 2026-12-08T08:24:56Z
+```
+
+The accounting mutation builder had not copied the driver's new helper includes,
+and its physical-line formatter split continued public-wrapper macros. The
+repair copies the two helper C files and joins backslash-newline pairs before
+lexical statement formatting, matching C translation phase 2. Compiler warning
+flags, mutation assertions and independent numerical answers remain intact.
+
+The added resource probes have no protocol payload, so migration capture
+continues to compare the same frozen numerical input population. The product
+fault inventory grows from eighteen to nineteen; this does not add migration
+packets. Concurrency cells reject captured stderr as an execution diagnostic,
+including recoverable sanitizer reports.
+
+### Brief and registration checks
+
+```console
+git branch --show-current
+agent/1007-pipeline-p6
+git log -1 --format=%H
+git rev-parse b833d70a
+b833d70a85fdc7ad4f162ba0b6a9a939648363e0  (both commands)
+/opt/homebrew/bin/gcc-16 --version
+gcc-16 (Homebrew GCC 16.2.0) 16.2.0
+scripts/lead/check-brief.sh "$BRIEF_P6_R2C"
+CHECK BRIEF: covered #1007
+scripts/check-test-registration.sh
+OK: test-registration guard (base a69965d7238599f11dd5cdb89d044d9b9bb83a15) — append-only invariant holds
+scripts/check-runner-registration.sh
+FAIL: runner-registration guard: these test files exist on disk under tests/ but are invoked by NONE of tests/run_all.sh, tests/ci_smoke.sh, or scripts/check.sh (and are not covered by a glob either runner uses) -- nothing runs them, ever:
+    test_pipeline_p0.py
+    test_pipeline_p1.py
+    test_pipeline_p2.py
+    test_pipeline_p3.py
+    test_pipeline_p4.py
+    test_pipeline_p6.py
+  Wire each one into the runner it belongs to, or document why it is deliberately unregistered in tests/runner_registration_exemptions.list ('filename|reason', one per line).
+RUNNER_BASELINE ref=b833d70a exit=1 identical_to_current=True
+```
+
+The baseline export reproduced the same runner-registration failure from
+b833d70a using that revision's runners, lists, Makefile, guard and all scanned
+candidate filenames. These existing orphan registrations remain outside this
+brief's permitted edits.
+
 <!-- round-2b-evidence-begin -->
 ## Round 2b: concurrent released-cache gates (2026-12-08)
 
@@ -18,9 +182,11 @@ This is the requested scheduling regression, not an independent numerical oracle
 All machines share the existing charged test accountant at 1,073,741,824
 bytes, with default 65,536-byte pages and fan-in 8. Input and machine-pointer
 arrays are borrowed harness storage; product state and the bounded comparison
-buffers are charged. The fixed assertions are total charged peak <= 1 GiB,
+buffers are charged. In this historical round, the fixed assertions were total
+charged peak <= 1 GiB,
 cache arenas <= 16 MiB (64 four-page arenas) and at most 64 descriptors above
-the measured inherited baseline. These bounds do not use N. The lifetime-local
+the measured inherited baseline. Those historical bounds did not use N;
+round 2c replaces the charged-byte assertion above. The lifetime-local
 file sets and fixed fan-in limit one active call's working set; public-call
 release prevents idle machines from adding page arenas or open handles.
 Retained machine metadata still grows with N: `idle_bytes` records that cost,
@@ -70,7 +236,7 @@ that qualification remains separately authorised work.
 | GCC 16 | 256 | 115,836,640 | 3,670,016 | 21 |
 | GCC 16 | 1,024 | 393,339,616 | 3,670,016 | 21 |
 
-The full gate lines, including both descriptor-limited cells and the two
+The full gate lines, including both descriptor-limited completion cells and the two
 controls under each compiler, are:
 
 ```console
@@ -5882,7 +6048,7 @@ expected-answer edit or baseline-image edit is used.
 | `--audit-coverage` | Twelve result-derived dependency classes and fourteen input-removal controls; complete independent/B objects and unchanged route/work gates. The separate full row matrix is selected with `--frontier-coverage`. |
 | `--frontier-coverage` | All 35 corrected rows, each with normal/exception results and an input-removal control; 76 distinct histories and complete independent W/A/F/B objects. |
 | `--frontier-edits` | The default random corpus plus independent supplemental histories; 35 distinct retained-rule text edits, complete typed target differences or mandatory routing failures, scoped per-request reach, successful execution and cleanup. This does not claim normal/exception/input-removal coverage for every row. |
-| `--product-edits --controls` | The separate eighteen-product inventory, including full scale/resource controls. New native-field, window-subtraction and publication/heap-charge faults run through the same C driver and independent baseline. A complete inventory line prints only after all eighteen controls finish. |
+| `--product-edits --controls` | The separate nineteen-product inventory, including full scale/resource controls. New native-field, window-subtraction and publication/heap-charge faults run through the same C driver and independent baseline. A complete inventory line prints only after all nineteen controls finish. |
 | `--replay-audit --controls` | 100k/1M base/COW complete replay and full comparison audit; replay bound 3Z+8P+64 and audit bound 3Z+8P+3R+15I+4Q+64+J, visible output counter equal Z, numerical/B equality and two detecting rescan controls. |
 | `--horizon-work --controls` | O1-only-h, 6,000 shuffled ignored raw records, and dense rebuilt/COW old-h pairs. Complete independent/B objects, raw/direct audit and replay bounds; quadratic raw walk, linear pair search and omitted-J controls fail their intended gates. Input removal preserves the specified objects. |
 | `--exit-scale --controls` | Ordinary exits at 100k/1M, independent four-object footprint, complete B and live geometry, flat resident/candidate peak, logarithmic append/comparison and a full-comparison control. |

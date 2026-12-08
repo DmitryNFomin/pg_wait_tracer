@@ -19,8 +19,10 @@ ROOT = Path(__file__).resolve().parents[2]
 def generated_c(source, p3):
     # Generated temporary copies have one statement per line. A uniform zero
     # indentation avoids mixing the original indentation with inserted lines;
-    # all compiler warnings remain enabled. String tokens stay on their
-    # original physical lines in these C translation units.
+    # all compiler warnings remain enabled and string tokens are preserved.
+    # C translation phase 2 joins escaped physical lines before tokenization.
+    # Keep continued wrapper macros inside the formatter's preprocessor token.
+    source = source.replace('\\\n', '')
     return '\n'.join(line.lstrip() for line in p3.statement_lines(source).splitlines())+'\n'
 
 
@@ -241,6 +243,8 @@ void pgwt_p6_contract_observation(const pgwt_waits_observation *before,
     path.write_text(path.read_text().replace('#include "adapter.c"', '#include "p3_adapter.c"'))
     (directory/'driver.c').write_text(p6_driver)
     (directory/'adapter.c').write_text(p6_adapter)
+    for helper in ('concurrency.c', 'io_retry.c'):
+        shutil.copyfile(Path(__file__).with_name(helper), directory/helper)
     life = (ROOT/'src/core/pure_life.c').read_text()
     life = life.replace('#include "pure_accounting.h"', '''#include "pure_accounting.h"
 void pgwt_p6_contract_observation(const pgwt_waits_observation *,const pgwt_waits_observation *);''')

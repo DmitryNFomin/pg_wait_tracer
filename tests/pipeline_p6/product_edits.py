@@ -212,6 +212,11 @@ UNCHARGED=definition('uncharged-buffer',[
      '    if (!f->arena) {\n        f->arena=malloc(f->buffer_bytes*LIFE_PAGES);if (!f->arena) return -2;pgwt_a_mutant_reached();'),
     ('        f->memory.release(f->memory.ctx, f->arena, f->buffer_bytes * LIFE_PAGES);',
      '        free(f->arena);')])
+NO_TRUNCATE=definition('no-truncate-after-failed-release',[
+    ('''    if (rc) {
+        f->length = f->stored;
+        if (f->position > f->length) f->position = f->length;
+    }''', '    if (rc) pgwt_a_mutant_reached();')])
 
 
 def build_edit(work,compiler,build,d):
@@ -267,6 +272,30 @@ def semantic_suite(work,jobs,compiler,build,selected=None):
 
 def resource_suite(work,binary,compiler,build):
     outcomes=[]
+    changed=build_edit(work,compiler,build,NO_TRUNCATE)
+    outputs=[]
+    for candidate in (binary,changed):
+        result=subprocess.run([str(candidate),'--p6-io-retry'],capture_output=True,text=True,
+                              cwd=candidate.parent,timeout=1800)
+        if result.stderr:
+            raise InfrastructureError('persistent retry execution: '+result.stderr)
+        outputs.append(result)
+    normal,wrong=outputs
+    equal(0,normal.returncode,'persistent retry normal execution')
+    if 'PERSISTENT_RETRY PASS ' not in normal.stdout:
+        raise InfrastructureError('persistent retry baseline missing')
+    red=next((line for line in wrong.stdout.splitlines() if line.startswith('PERSISTENT_RETRY RED ')), '')
+    fields=dict(part.split('=',1) for part in red.split() if '=' in part)
+    intended=(wrong.returncode==1 and fields.get('assertion')=='RETRY_SUCCESS' and
+              fields.get('first')=='-3' and fields.get('retry')=='-3' and
+              all(fields.get(k)=='true' for k in ('trusted_equal','balanced','reached')) and
+              wrong.stdout.splitlines()[-1:] == ['PERSISTENT_RETRY_CLEANUP used=0'])
+    print(normal.stdout.strip(),flush=True)
+    print(mutants.semantic_decision('PRODUCT-'+NO_TRUNCATE['name'],NO_TRUNCATE['name'],
+        executed=True,reached=fields.get('reached')=='true',expected_witness='persistent-failure-retry',
+        actual_witness='persistent-failure-retry',baseline_equal=fields.get('trusted_equal')=='true',
+        different=normal.stdout!=wrong.stdout,intended_difference=intended)+' '+red,flush=True)
+    outcomes.append(NO_TRUNCATE['name'])
     for d,option in ((PUBLICATION,'--p6-publication-probe'),(UNCHARGED,'--p6-workspace-probe')):
         changed=build_edit(work,compiler,build,d)
         outputs=[]

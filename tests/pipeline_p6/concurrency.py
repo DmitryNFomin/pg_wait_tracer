@@ -4,15 +4,17 @@ import resource
 import subprocess
 
 
-def cell(binary, work, count, label, *, red=False, nofile=None):
+def cell(binary, work, count, label, *, red=False, nofile=None, inflate=False):
     def descriptor_limit():
         _, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
         resource.setrlimit(resource.RLIMIT_NOFILE, (nofile, hard))
 
     result = subprocess.run(
-        [str(binary), '--p6-concurrency', str(count)], cwd=work,
+        [str(binary), '--p6-concurrency-inflate' if inflate else '--p6-concurrency', str(count)], cwd=work,
         capture_output=True, text=True, timeout=3600,
         preexec_fn=descriptor_limit if nofile is not None else None)
+    if result.stderr:
+        raise RuntimeError(label + ' execution diagnostic: ' + result.stderr[-2000:])
     lines = result.stdout.splitlines()
     if len(lines) != 1 or not lines[0].startswith('CONCURRENCY '):
         raise RuntimeError(label + ' invalid execution: ' + result.stdout[-2000:] + result.stderr[-2000:])
@@ -26,6 +28,8 @@ def cell(binary, work, count, label, *, red=False, nofile=None):
                 fields['serial'] != str(count) or int(fields['built']) < 2 or
                 fields['assertion'] not in ('CHARGED_BYTES', 'CACHE_BYTES', 'OPEN_DESCRIPTORS')):
             raise AssertionError(label + ' did not fail the intended resource gate: ' + lines[0])
+        if inflate and (fields['assertion'] != 'CHARGED_BYTES' or fields['inflated_charge'] != '1048576'):
+            raise AssertionError('inflated charge did not reach CHARGED_BYTES: ' + lines[0])
         if label == 'skip-release' and fields['reached'] != 'true':
             raise AssertionError('skip-release edit was not reached')
     elif result.returncode or 'CONCURRENCY PASS ' not in lines[0] or fields['checked'] != str(2 * count):
@@ -40,6 +44,7 @@ def suite(work, binary, compiler, build, *, controls=False):
     cell(binary, work, 1024, 'released', nofile=256)
     if not controls:
         return
+    cell(binary, work, 256, 'inflated-charge', red=True, inflate=True)
     root = Path(__file__).resolve().parents[2]
     source = subprocess.run(
         ['git', 'show', '53ee3a02:src/core/pure_life.c'], cwd=root,
