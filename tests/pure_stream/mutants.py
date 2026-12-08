@@ -43,7 +43,7 @@ MUTANTS = [
     c(12, 'REQUIRE(terminal_pos==n-1, TERMINAL_NOT_LAST);',
       '(void)terminal_pos;', '09-terminal-not-last'),
     c(13, '++terminals;terminal=*r;terminal_pos=i;',
-      'if (!terminals || memcmp(&terminal,r,sizeof(*r))) ++terminals;terminal=*r;terminal_pos=i;',
+      'if (!terminals || memcmp(&terminal,r,sizeof(*r))) {++terminals;}terminal=*r;terminal_pos=i;',
       '10-terminal-duplicated'),
     c(14, 'REQUIRE(!r->val, TERMINAL_FAILED);', '(void)0;', '11-terminal-nonzero'),
     c(15, 'REQUIRE(writer.close_status!=PGWT_STREAM_CLOSE_ERROR, WRITER_CLOSE_FAILED);',
