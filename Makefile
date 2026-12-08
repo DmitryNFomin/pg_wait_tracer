@@ -189,6 +189,38 @@ SERVER_LDFLAGS = -lz -llz4 -lm
 
 all: $(TARGET) pgwt-server
 
+# Opt-in frozen proof-step recorder. Stage the original filenames so these
+# compile/link commands stay literal copies of j15/build.sh lines 7 and 8.
+# This deliberately uses system libbpf and none of the product build flags.
+PURE_RECORDER_DIR = $(BUILD_DIR)/pure_recorder
+.PHONY: pure-recorder
+pure-recorder: $(PURE_RECORDER_DIR)/k22.bpf.o $(PURE_RECORDER_DIR)/k22
+
+$(PURE_RECORDER_DIR):
+	mkdir -p $@
+
+$(PURE_RECORDER_DIR)/k22.bpf.c: src/bpf/pure_recorder.bpf.c | $(PURE_RECORDER_DIR)
+	cp $< $@
+
+$(PURE_RECORDER_DIR)/stretch.h: src/bpf/stretch.h | $(PURE_RECORDER_DIR)
+	cp $< $@
+
+$(PURE_RECORDER_DIR)/k22.c: tests/pure_recorder/k22.c | $(PURE_RECORDER_DIR)
+	cp $< $@
+
+# As in the frozen build's BTF arm. A box without kernel BTF must supply its
+# qualified vmlinux.h here before invoking this opt-in target.
+$(PURE_RECORDER_DIR)/vmlinux.h: | $(PURE_RECORDER_DIR)
+	bpftool btf dump file /sys/kernel/btf/vmlinux format c > $@.tmp
+	mv $@.tmp $@
+
+$(PURE_RECORDER_DIR)/k22.bpf.o: $(PURE_RECORDER_DIR)/k22.bpf.c \
+                             $(PURE_RECORDER_DIR)/stretch.h $(PURE_RECORDER_DIR)/vmlinux.h
+	cd $(PURE_RECORDER_DIR) && clang -O2 -g -target bpf -mcpu=v3 -D__TARGET_ARCH_x86 -c k22.bpf.c -o k22.bpf.o
+
+$(PURE_RECORDER_DIR)/k22: $(PURE_RECORDER_DIR)/k22.c
+	cd $(PURE_RECORDER_DIR) && gcc -O2 -Wall -Wextra -pthread -o k22 k22.c -lbpf -lelf -lz
+
 # Keep tests on the daemon's resolved toolchain (#615). Bundled paths are
 # relative to the repo root; adjust them for the sub-make's tests/ directory.
 # Preserve the tests' own CFLAGS and include directories. check-tests must
