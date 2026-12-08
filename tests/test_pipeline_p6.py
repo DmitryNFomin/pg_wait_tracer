@@ -1302,6 +1302,7 @@ def main():
     parser.add_argument('--limit-diagnostic', action='store_true')
     parser.add_argument('--w-scale', action='store_true')
     parser.add_argument('--io-resources', action='store_true')
+    parser.add_argument('--concurrency', action='store_true')
     parser.add_argument('--append-diff', action='store_true')
     parser.add_argument('--random-append', action='store_true')
     parser.add_argument('--frontier-edits', action='store_true')
@@ -1349,7 +1350,7 @@ def main():
     load = os.getloadavg()
     selections=('old_new_control','old_new_native','old_new_all','b_catalog_access','b_cost','b_access','step1','step2',
         'compare','rig_rebuild','w_resume','live','life_context','resource_foundation','limit_diagnostic',
-        'w_scale','io_resources','append_diff','random_append','frontier_edits','product_edits',
+        'w_scale','io_resources','concurrency','append_diff','random_append','frontier_edits','product_edits',
         'audit_coverage','frontier_coverage','contract_waits','contract_accounting','old_new_append',
         'a_scale','touching_scale','mask_scale','replay_audit','sc_scale','closure_scale','failure_scale',
         'exit_scale','horizon_work','horizon_scale','loss_scale','catalog_scale','rig_stream','range_evidence','self_test')
@@ -1360,7 +1361,7 @@ def main():
         if args.long and args.generated==4096: args.generated=65536
         for flag in ('old_new_all','b_catalog_access','b_cost','b_access','contract_waits','contract_accounting',
                      'frontier_edits','product_edits','controls','resource_foundation','limit_diagnostic',
-                     'io_resources','touching_scale','mask_scale','catalog_scale','replay_audit',
+                     'io_resources','concurrency','touching_scale','mask_scale','catalog_scale','replay_audit',
                      'closure_scale','failure_scale','exit_scale','horizon_scale','loss_scale','a_scale','self_test'):
             setattr(args,flag,True)
     if args.round != 1 or args.generated < 1 or args.random_histories < 1:
@@ -1381,6 +1382,9 @@ def main():
         with tempfile.TemporaryDirectory(prefix='pgwt-p6-') as name, ExitStack() as capture_stack:
             work = Path(name)
             binary = build(work, os.environ.get('CC') or 'clang')
+            if args.concurrency:
+                from pipeline_p6 import concurrency
+                concurrency.suite(work, binary, os.environ.get('CC') or 'clang', build, controls=args.controls)
             if args.old_new_all or args.old_new_native or args.old_new_control:
                 from pipeline_p6 import migration
             if args.old_new_control and not (args.old_new_all or args.old_new_native):

@@ -1,5 +1,292 @@
 # P6 retained lifetimes — round 1 worker-capture repair
 
+<!-- round-2b-evidence-begin -->
+## Round 2b: concurrent released-cache gates (2026-12-08)
+
+The native `--p6-concurrency` gate runs the same N jobs serially, then
+keeps N distinct machines alive together. Two alternating ordinary-call
+inputs each contain 4,096/4,097 records. Every rebuilt machine must have a
+physical hot file larger than 262,144 bytes; the raw tape alone requires
+at least 294,912 bytes. After every concurrent rebuild returns, the gate
+revisits all machines, then appends to every machine with an advanced W.
+It compares complete typed replay (including original IDs and every source
+sequence), range replay, project JSON, cumulative JSON and trailing JSON
+byte for byte with the serial jobs, both before and after append.
+The serial jobs themselves must reproduce their corresponding staged bytes.
+This is the requested scheduling regression, not an independent numerical oracle.
+
+All machines share the existing charged test accountant at 1,073,741,824
+bytes, with default 65,536-byte pages and fan-in 8. Input and machine-pointer
+arrays are borrowed harness storage; product state and the bounded comparison
+buffers are charged. The fixed assertions are total charged peak <= 1 GiB,
+cache arenas <= 16 MiB (64 four-page arenas) and at most 64 descriptors above
+the measured inherited baseline. These bounds do not use N. The lifetime-local
+file sets and fixed fan-in limit one active call's working set; public-call
+release prevents idle machines from adding page arenas or open handles.
+Retained machine metadata still grows with N: `idle_bytes` records that cost,
+so these results do not assert constant total storage for arbitrarily many
+machine objects. Cache accounting conservatively includes any harness buffer
+allocation with the same 262,144-byte capacity. Descriptor measurement enumerates
+actual descriptors through `/dev/fd` (or `/proc/self/fd`) at opens and immediately
+before closes, excluding only the enumeration descriptor. Successful reopens
+are sampled by their subsequent close. The ordinary gates leave this observer off.
+
+The two negative controls use exactly the same resource gate. The historical
+source is extracted with `git show 8b46ebb8:src/core/pure_life.c`. The release
+control starts from `git show 53ee3a02:src/core/pure_life.c` and replaces only
+`int released = file_release(call->files);` with
+`pgwt_a_mutant_reached();file_unlink(call->files);int released = 0;`.
+Unlinking preserves the call-list lifecycle while deliberately retaining caches
+and descriptors. A control counts as RED only after all serial jobs complete,
+at least two concurrent machines build, the edit is reached where applicable,
+and the fixed memory/cache/descriptor assertion fails with execution rc=0 and
+cleanup used=0. Build errors, crashes and invalid workload setup cannot kill it.
+
+The actual serial umbrella command was:
+
+```console
+scripts/check-lock.sh python3 -B /private/tmp/p6-r2b/probe.py > /private/tmp/p6-r2b/matrix.log 2>&1
+ROUND2B START compiler_flags=''
+```
+
+That external script imports the existing P6 builder, runs an N=2 setup
+probe, calls `concurrency.suite(..., controls=True)` for clang and GCC 16
+serially, then invokes the original step-1/step-2 gates under clang.
+The ordinary builder supplies C11, `-O2 -g -Wall -Wextra -Werror -pedantic`;
+this matrix adds no sanitizer flags. The matrix alone is reproducible with:
+
+```console
+scripts/check-lock.sh python3 -B tests/pipeline_p6/concurrency.py
+```
+
+Alternatively, `--concurrency --controls` on the existing P6 runner uses
+`CC` for one compiler. Complete `--all` qualification now includes this gate;
+that qualification remains separately authorised work.
+
+| Compiler | Open machines | Peak charged bytes | Peak cache bytes | Peak descriptors |
+|---|---:|---:|---:|---:|
+| clang | 256 | 115,608,952 | 3,670,016 | 21 |
+| clang | 1,024 | 392,429,944 | 3,670,016 | 21 |
+| GCC 16 | 256 | 115,836,640 | 3,670,016 | 21 |
+| GCC 16 | 1,024 | 393,339,616 | 3,670,016 | 21 |
+
+The full gate lines, including both descriptor-limited cells and the two
+controls under each compiler, are:
+
+```console
+CONCURRENCY_COMPILER clang
+released CONCURRENCY PASS N=256 limit=1073741824 serial=256 built=256 checked=512 hot_min=11504272 peak_bytes=115608952 idle_bytes=67683368 peak_cache_bytes=3670016 peak_fds=21 baseline_fds=3 bounds_bytes=1073741824 bounds_cache=16777216 bounds_extra_fds=64 used=0 rc=0 assertion=none reached=false
+released CONCURRENCY PASS N=1024 limit=1073741824 serial=1024 built=1024 checked=2048 hot_min=11504272 peak_bytes=392429944 idle_bytes=207818792 peak_cache_bytes=3670016 peak_fds=21 baseline_fds=3 bounds_bytes=1073741824 bounds_cache=16777216 bounds_extra_fds=64 used=0 rc=0 assertion=none reached=false
+released RLIMIT_NOFILE=256 CONCURRENCY PASS N=1024 limit=1073741824 serial=1024 built=1024 checked=2048 hot_min=11504272 peak_bytes=392429944 idle_bytes=207818792 peak_cache_bytes=3670016 peak_fds=21 baseline_fds=3 bounds_bytes=1073741824 bounds_cache=16777216 bounds_extra_fds=64 used=0 rc=0 assertion=none reached=false
+pre-fix-8b46ebb8 CONCURRENCY RED N=256 limit=1073741824 serial=256 built=3 checked=0 hot_min=11504272 peak_bytes=42116868 idle_bytes=35673732 peak_cache_bytes=18612224 peak_fds=74 baseline_fds=3 bounds_bytes=1073741824 bounds_cache=16777216 bounds_extra_fds=64 used=0 rc=0 assertion=CACHE_BYTES reached=false
+skip-release CONCURRENCY RED N=256 limit=1073741824 serial=256 built=3 checked=0 hot_min=11504272 peak_bytes=36089292 idle_bytes=32529348 peak_cache_bytes=12582912 peak_fds=74 baseline_fds=3 bounds_bytes=1073741824 bounds_cache=16777216 bounds_extra_fds=64 used=0 rc=0 assertion=OPEN_DESCRIPTORS reached=true
+CONCURRENCY_COMPILER /opt/homebrew/bin/gcc-16
+released CONCURRENCY PASS N=256 limit=1073741824 serial=256 built=256 checked=512 hot_min=11504272 peak_bytes=115836640 idle_bytes=67849376 peak_cache_bytes=3670016 peak_fds=21 baseline_fds=3 bounds_bytes=1073741824 bounds_cache=16777216 bounds_extra_fds=64 used=0 rc=0 assertion=none reached=false
+released CONCURRENCY PASS N=1024 limit=1073741824 serial=1024 built=1024 checked=2048 hot_min=11504272 peak_bytes=393339616 idle_bytes=208482464 peak_cache_bytes=3670016 peak_fds=21 baseline_fds=3 bounds_bytes=1073741824 bounds_cache=16777216 bounds_extra_fds=64 used=0 rc=0 assertion=none reached=false
+released RLIMIT_NOFILE=256 CONCURRENCY PASS N=1024 limit=1073741824 serial=1024 built=1024 checked=2048 hot_min=11504272 peak_bytes=393339616 idle_bytes=208482464 peak_cache_bytes=3670016 peak_fds=21 baseline_fds=3 bounds_bytes=1073741824 bounds_cache=16777216 bounds_extra_fds=64 used=0 rc=0 assertion=none reached=false
+pre-fix-8b46ebb8 CONCURRENCY RED N=256 limit=1073741824 serial=256 built=3 checked=0 hot_min=11504272 peak_bytes=42121068 idle_bytes=35677092 peak_cache_bytes=18612224 peak_fds=74 baseline_fds=3 bounds_bytes=1073741824 bounds_cache=16777216 bounds_extra_fds=64 used=0 rc=0 assertion=CACHE_BYTES reached=false
+skip-release CONCURRENCY RED N=256 limit=1073741824 serial=256 built=3 checked=0 hot_min=11504272 peak_bytes=36092940 idle_bytes=32532420 peak_cache_bytes=12582912 peak_fds=74 baseline_fds=3 bounds_bytes=1073741824 bounds_cache=16777216 bounds_extra_fds=64 used=0 rc=0 assertion=OPEN_DESCRIPTORS reached=true
+CONCURRENCY_MATRIX PASS compilers=clang,gcc16
+```
+
+
+### Existing clang gates: completed step 1 and step 2
+
+The no-selection runner currently dispatches full qualification. This round
+uses the explicit scoped default set described in the round-2a handoff,
+with the self-test in its own invocation. The umbrella above completed the
+following existing selection under clang, at the default 4,096 generated
+histories and with one worker:
+
+```console
+CC=clang python3 -B tests/test_pipeline_p6.py --step1 --step2 --controls --jobs 1
+LIFE anchors_W=95 anchors_A=212 differences=0
+LIFE_REBUILD histories=4096 differences=0 hash=84f22e4b318b51e9c7d17f03c853a0c78ac625ae98a7e2e3485fdc42d72b8286
+OLD_NEW union=STEP1 fixtures=4281 differences=0 hash=c426990b3fb7bb18f5af406a37fb3e6b12b1102bff1ec878258eefb38bcdba8f
+RANGE_EQUIVALENCE anchors_and_generated=PASS
+WINDOW_BOUND N=100000 path=project work=815 bound=7232 data_items=64
+WINDOW_BOUND N=100000 path=range work=3869 bound=15728 data_items=70
+WINDOW_BOUND N=1000000 path=project work=965 bound=7424 data_items=64
+WINDOW_BOUND N=1000000 path=range work=4643 bound=15920 data_items=70
+WINDOW_VISITS PASS
+REBUILD_RESIDENT bytes_100k=182468 bytes_1M=182468
+LIVE_SUMMARY_BOUND N=100000 cumulative=114 trailing=114 bound=13056 resume_retained=346508 resume_peak=608660 advance=1302 advance_retained=530900 advance_peak=1579508
+LIVE_SUMMARY_BOUND N=1000000 cumulative=114 trailing=114 bound=15360 resume_retained=346508 resume_peak=608660 advance=1574 advance_retained=530900 advance_peak=1579508
+LIVE_SUMMARY PASS scope=unchanged_resume
+RESIDENT_FLAT PASS scope=unchanged_resume
+PRODUCT-full-scan-range-cursor KILLED assertion=WINDOW_VISITS project witness=fixed-calls-window-100k-1M numerical_JSON=identical
+PRODUCT-full-history-cumulative-summary-refresh KILLED assertion=LIVE_SUMMARY witness=fixed-calls-live-100k-1M numerical_JSON=identical
+TIMING elapsed_seconds=416.847 load_start=(8.3466796875, 42.810546875, 53.234375) load_end=(6.1513671875, 15.91796875, 35.34912109375)
+ROUND2B_DEFAULT exit=0 elapsed_seconds=1247.726
+```
+
+The `ROUND2B_DEFAULT` duration includes the preceding two-compiler matrix;
+`TIMING` measures only the existing step-1/step-2 invocation.
+
+
+### Registration guards
+
+```console
+scripts/check-test-registration.sh
+OK: test-registration guard (base a69965d7238599f11dd5cdb89d044d9b9bb83a15) — append-only invariant holds
+scripts/check-runner-registration.sh
+FAIL: runner-registration guard: these test files exist on disk under tests/ but are invoked by NONE of tests/run_all.sh, tests/ci_smoke.sh, or scripts/check.sh (and are not covered by a glob either runner uses) -- nothing runs them, ever:
+    test_pipeline_p0.py
+    test_pipeline_p1.py
+    test_pipeline_p2.py
+    test_pipeline_p3.py
+    test_pipeline_p4.py
+    test_pipeline_p6.py
+  Wire each one into the runner it belongs to, or document why it is deliberately unregistered in tests/runner_registration_exemptions.list ('filename|reason', one per line).
+python3 -B /private/tmp/p6-r2b/registration-base.py
+RUNNER_BASELINE ref=53ee3a02 exit=1 identical_to_current=True
+```
+
+The baseline reproduction uses `git archive 53ee3a02` to export the exact
+four runners, registration/exemption lists, guard and all scanned candidate
+files (`tests/test_*.py`, `tests/test_*.sh`, `tests/web_unit/*.test.mjs`) into
+an external scratch directory. The six orphan registrations predate this round;
+the baseline guard returns the identical failure text. Repairing registrations
+is outside this brief.
+
+
+### Preconditions and brief validation
+
+```console
+git branch --show-current
+agent/1007-pipeline-p6
+git log -1 --format=%H
+53ee3a023b8cd6d16b9713242153fee5870cc731
+git rev-parse 53ee3a02
+53ee3a023b8cd6d16b9713242153fee5870cc731
+/opt/homebrew/bin/gcc-16 --version
+gcc-16 (Homebrew GCC 16.2.0) 16.2.0
+scripts/lead/check-brief.sh /private/tmp/pgwt-codex/agent%2F1007-pipeline-p6.lock/checked.9yYWdC
+CHECK BRIEF: covered #1007
+```
+
+
+<!-- round-2b-default-extra-begin -->
+### Supplementary scoped clang defaults: completed
+
+The rest of the scoped round-2a default set ran serially through:
+
+```console
+scripts/check-lock.sh python3 -B /private/tmp/p6-r2b/default-extra.py > /private/tmp/p6-r2b/default-extra.log 2>&1
+```
+
+The first external-wrapper attempt failed during multiprocessing spawn setup:
+it invoked the entry at import time and produced `INFRASTRUCTURE:
+BrokenProcessPool`. Adding the standard `if __name__ == "__main__"` guard to
+the external wrapper corrected that setup error. The successful rerun below
+selects clang and invokes the self-test separately,
+then the remaining existing gates. Equivalent direct selections are:
+
+```console
+CC=clang python3 -B tests/test_pipeline_p6.py --self-test
+CC=clang python3 -B tests/test_pipeline_p6.py --w-scale --a-scale --io-resources --resource-foundation --limit-diagnostic --controls --jobs 1
+```
+
+Final summary and control lines (the complete per-phase/sample output was
+redirected outside the checkout):
+
+```console
+DEFAULT_EXTRA_SELECTION tests/test_pipeline_p6.py --self-test
+SELF_TEST PASS scope=production_counter_decisions_typed_comparator_and_migration_inventory
+TIMING elapsed_seconds=1.531 load_start=(4.73095703125, 4.869140625, 8.6943359375) load_end=(4.73095703125, 4.869140625, 8.6943359375)
+DEFAULT_EXTRA_SELECTION tests/test_pipeline_p6.py --w-scale --a-scale --io-resources --resource-foundation --limit-diagnostic --controls --jobs 1
+LIMIT_DIAGNOSTIC PASS limit=3027478 used=2765327 requested=262152 exact_fit=PASS one_under=LIMIT cleanup=0
+RESOURCE_FOUNDATION witnesses=4 injections=26612 cleanup=PASS scope=rebuild_project_replay_allocations_and_adapter_callbacks
+NULL_WAITS_SINK PASS base_and_incremental zero_observation_and_provenance_work
+W_SCALE_COUNTERS PASS shape=long_same_word_sources complete_batch_object=equal
+PRODUCT-whole-prefix-replay KILLED assertion=W_APPEND complete_batch_object=equal
+PRODUCT-lifetime-sized-resident-index KILLED assertion=W_RESIDENT complete_batch_object=equal
+PRODUCT-observation-traversal-null-waits-sink KILLED assertion=NULL_WAITS_SINK complete_batch_object=equal
+IO_RESOURCE injections=46884 kinds=8 cleanup=PASS candidate_publication=none_on_failure
+WIDE_OFFSETS metadata_index_sources=4295032832 ordinal_bits=41 sources=2 used=0 peak=80219
+CANONICAL_WORD_PADDING PASS padded_bytes=3 padding_only=equal real_field_change=rejected native_byte_guard=retained cleanup=0
+COMPARISON_BRANCHES pairs=25 unpreserved=12 normal_audit=equal cleanup=0
+CHANGED_BLOCKS PASS shared_generations=100k,1M fixed_delta=1 preserved=true direct=null
+A_APPEND_SCALE PASS complete_batch_windows_and_range_evidence=equal independent_live=equal
+A_RESIDENT_FLAT PASS fixed_rows_and_dependencies=5 before_retained_and_candidate_peak=flat
+PRODUCT-A-whole-prefix-replay KILLED assertion=A_APPEND
+PRODUCT-full-history-append-comparison KILLED assertion=CHANGED_BLOCKS
+TIMING elapsed_seconds=553.115 load_start=(4.73095703125, 4.869140625, 8.6943359375) load_end=(7.80859375, 7.44580078125, 8.27197265625)
+ROUND2B_SCOPED_DEFAULTS PASS elapsed_seconds=554.647
+```
+
+Together with the step-1/step-2 invocation above, this completes the scoped
+clang default set once. Full `--all` qualification remains outside this round.
+<!-- round-2b-default-extra-end -->
+
+### Report-audit limitation
+
+The required report-audit invocation emitted the following result:
+
+```console
+scripts/lead/audit-report.sh /private/tmp/p6-r2b/final-report.txt
+PREPASS: no unevidenced absence claim found
+AUDIT INCONCLUSIVE (auditor exit 1)
+```
+
+Its auditor subprocess reported:
+
+```console
+Error: failed to initialize in-process app-server client: Operation not permitted (os error 1)
+```
+
+The final hand-back carries this audit limitation.
+
+<!-- round-2b-final-verification-begin -->
+### Final lightweight verification and cost
+
+```console
+git diff --check
+(empty; exit 0)
+git diff --exit-code 53ee3a02 -- src/core/pure_life.c contracts
+(empty; exit 0)
+rg -n '[/](Users|home)[/]' tests/pipeline_p6/README.md tests/pipeline_p6/adapter.c tests/pipeline_p6/driver.c tests/pipeline_p6/concurrency.c tests/pipeline_p6/concurrency.py tests/test_pipeline_p6.py .codex-commit-msg
+HOME_PATH_MATCHES=0 (rg exit 1)
+```
+
+SEARCHED: the six changed P6 test/document files, the commit-message file,
+`src/core/pure_life.c` and `contracts/` in this worktree.
+NOT SEARCHED: other branches, historical runs or unrelated repository files.
+
+The requested tracked diff statistic follows. The two new files are still
+untracked before the dispatch wrapper commits, so their separate statistics
+and the complete working-tree inventory are included as well.
+
+```console
+git diff 53ee3a02 --stat
+ tests/pipeline_p6/README.md | 287 ++++++++++++++++++++++++++++++++++++++++++++
+ tests/pipeline_p6/adapter.c |   2 +
+ tests/pipeline_p6/driver.c  |   2 +
+ tests/test_pipeline_p6.py   |   8 +-
+ 4 files changed, 297 insertions(+), 2 deletions(-)
+git diff --no-index --stat /dev/null tests/pipeline_p6/concurrency.c
+ /dev/null => tests/pipeline_p6/concurrency.c | 225 +++++++++++++++++++++++++++
+ 1 file changed, 225 insertions(+)
+git diff --no-index --stat /dev/null tests/pipeline_p6/concurrency.py
+ /dev/null => tests/pipeline_p6/concurrency.py | 83 +++++++++++++++++++++++++++
+ 1 file changed, 83 insertions(+)
+git status --short
+ M tests/pipeline_p6/README.md
+ M tests/pipeline_p6/adapter.c
+ M tests/pipeline_p6/driver.c
+ M tests/test_pipeline_p6.py
+?? tests/pipeline_p6/concurrency.c
+?? tests/pipeline_p6/concurrency.py
+```
+
+One implementation round. Verification checkpoint: 2026-12-08 05:49:36 UTC;
+wall-clock through this checkpoint: 145.074 minutes, including machine-lock
+waits. Tests use the local Mac; gate-box hours: 0. Token use is not exposed by
+this runner. Full P6 qualification is READY-NOT-STARTED by my choice, as the
+brief excludes it. The exact commit-message file is prepared for the wrapper.
+<!-- round-2b-final-verification-end -->
+<!-- round-2b-evidence-end -->
+
 ## Round 2a: resources between public calls (2026-12-08)
 
 `pure_life.c` allocates each four-page cache on first page access. Public

@@ -1,10 +1,12 @@
 /* P3's binary request protocol is imported unchanged for test transport. */
 #include "adapter.c"
+#include "concurrency.c"
 #ifdef PGWT_P6_MIGRATION
 #include "migration.c"
 #endif
 int main(int argc, char **argv)
 {
+    if (argc == 3 && !strcmp(argv[1], "--p6-concurrency")) return p6_concurrency(argv[2]);
 #ifdef PGWT_P6_MIGRATION
     if (argc==5 && !strcmp(argv[1],"--p6-old-new-scale")) {
         p6_migration_metrics=fopen(argv[4],"w");

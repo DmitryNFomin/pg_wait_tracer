@@ -56,9 +56,11 @@ static int p6_accounted_alloc(void *ctx, size_t n, void **out)
 static uint64_t life_io_calls[8], life_io_at = UINT64_MAX;
 static unsigned life_io_kind = 8;
 static int life_io_code = -3;
+static void (*p6_io_observer)(unsigned);
 int pgwt_life_test_io(unsigned kind)
 {
     if (kind >= 8) return -4;
+    if (p6_io_observer) p6_io_observer(kind);
     uint64_t call = life_io_calls[kind]++;
     return kind == life_io_kind && call == life_io_at ? life_io_code : 0;
 }
