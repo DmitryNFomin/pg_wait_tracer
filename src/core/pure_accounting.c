@@ -1,0 +1,982 @@
+/* pure-accounting-v1 r2. W decides ownership; this layer partitions its
+ * original evidence and publishes only whole, reason-free scheduler segments.
+ * No reference implementation is linked or included here. */
+#include "pure_accounting.h"
+#include <inttypes.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+#ifdef PGWT_ACCOUNTING_TEST
+/* Test builds count variable-size record/row/note scans, ordered comparison/
+ * index visits, provenance entries and query cursor reads at their use. */
+extern void pgwt_a_test_visit(unsigned);
+#define VISIT(n) pgwt_a_test_visit(n)
+#else
+#define VISIT(n) ((void)0)
+#endif
+#define TRY(x) do { int rc_=(x); if (rc_) return rc_; } while (0)
+static const char *const classes[]={"named_wait","unclassified_kernel_call",
+    "ownership_not_established","outside_wait","uncovered"};
+static const char *const causes[]={"ownership_conflict","end_unobserved",
+    "start_unknown","end_bounded","open_at_stop"};
+static const char *const reasons[]={"UNCOVERED","OWNERSHIP_NOT_ESTABLISHED",
+    "MISSING_SNAPSHOT","SNAPSHOT_CONFLICT","TOTAL_REGRESSION","OFFCPU_EXCEEDS_SEGMENT",
+    "MISSING_WAKE_COUNTER","MULTIPLE_WAKE_COUNTERS","MISSING_WAKE","WINDOW_CUT"};
+static const unsigned reason_order[]={2,8,6,7,5,1,3,4,0,9};
+static const char *const qualifications[]={"AFTER_STORE_DURING_ADDRESS_LOSS","CALL_OVERLAP",
+    "EVIDENCE_AFTER_BOUNDARY","OFFCPU_EXCEEDS_SEGMENT","SNAPSHOT_CONFLICT",
+    "STORE_CALL_OVERLAP","TOTAL_REGRESSION"};
+static const char *const categories[]={"completed_waits","point_events","unclassified_calls",
+    "ends_not_observed","open_at_stop","unattributed_completions"};
+static bool eq(const char *a,const char *b) { return a && !strcmp(a,b); }
+static uint64_t lo(uint64_t a,uint64_t b) { return a<b ? a:b; }
+static uint64_t hi(uint64_t a,uint64_t b) { return a>b ? a:b; }
+static pgwt_waits_optional opt(uint64_t n) { return (pgwt_waits_optional){true,n}; }
+static bool memory_ok(const pgwt_accounting_memory *m)
+{ return m && m->alloc && m->release; }
+
+/* Four portable base-2^32 limbs. Checked carry, exact subtraction and decimal
+ * division avoid compiler-specific wide types and floating point (R24).
+ * Counts and reason multiplicities use this same arithmetic as durations. */
+typedef struct { uint32_t v[4]; } number;
+static number num(uint64_t n) { return (number){{(uint32_t)n,(uint32_t)(n>>32),0,0}}; }
+static bool zero(number a) { return !(a.v[0]|a.v[1]|a.v[2]|a.v[3]); }
+static int ncmp(number a,number b)
+{ for (unsigned i=4;i--;) if (a.v[i]!=b.v[i]) return a.v[i]<b.v[i] ? -1:1; return 0; }
+static int add(number *a,number b)
+{
+    number out=*a; uint64_t carry=0;
+    for (unsigned i=0;i<4;++i) {
+        uint64_t v=(uint64_t)out.v[i]+b.v[i]+carry;
+        out.v[i]=(uint32_t)v; carry=v>>32;
+    }
+    if (carry) return -4;
+    *a=out; return 0;
+}
+static number sub(number a,number b)
+{
+    uint64_t borrow=0;
+    for (unsigned i=0;i<4;++i) {
+        uint64_t rhs=(uint64_t)b.v[i]+borrow, lhs=a.v[i];
+        a.v[i]=(uint32_t)(lhs-rhs); borrow=lhs<rhs;
+    }
+    return a;
+}
+
+typedef struct { void *p; size_t n,cap,width; } vector;
+static int reserve(const pgwt_accounting_memory *m,vector *v,size_t need)
+{
+    if (need<=v->cap) return 0;
+    size_t cap=v->cap ? v->cap:8;
+    while (cap<need) { if (cap>SIZE_MAX/2) return -4; cap*=2; }
+    if (!v->width || cap>SIZE_MAX/v->width) return -4;
+    void *p=NULL; TRY(m->alloc(m->ctx,cap*v->width,&p));
+    if (!p) return -2;
+    if (v->n) memcpy(p,v->p,v->n*v->width);
+    if (v->p) m->release(m->ctx,v->p,v->cap*v->width);
+    v->p=p;v->cap=cap;return 0;
+}
+static int push(const pgwt_accounting_memory *m,vector *v,const void *p)
+{
+    if (v->n==SIZE_MAX) return -4;
+    TRY(reserve(m,v,v->n+1));memcpy((unsigned char *)v->p+v->n*v->width,p,v->width);
+    ++v->n;return 0;
+}
+static void release(const pgwt_accounting_memory *m,vector *v)
+{ if (v->p) m->release(m->ctx,v->p,v->cap*v->width);v->p=NULL;v->n=v->cap=0; }
+/* In-place heapsort: constant workspace, no library-owned sort allocation. */
+typedef int (*compare)(const void *,const void *,void *);
+static int cmp_at(vector *v,size_t a,size_t b,compare cmp,void *ctx)
+{ VISIT(0);return cmp((char *)v->p+a*v->width,(char *)v->p+b*v->width,ctx); }
+static void swap_at(vector *v,size_t a,size_t b)
+{
+    unsigned char *x=(unsigned char *)v->p+a*v->width,*y=(unsigned char *)v->p+b*v->width;
+    for (size_t j=0;j<v->width;++j) { unsigned char t=x[j];x[j]=y[j];y[j]=t; }
+}
+static void sift(vector *v,size_t root,size_t end,compare cmp,void *ctx)
+{
+    while (root<end/2) {
+        size_t child=root*2+1;
+        if (child+1<end && cmp_at(v,child,child+1,cmp,ctx)<0) ++child;
+        if (cmp_at(v,root,child,cmp,ctx)>=0) break;
+        swap_at(v,root,child);root=child;
+    }
+}
+static void sort(vector *v,compare cmp,void *ctx)
+{
+    if (v->n<2) return;
+    for (size_t i=v->n/2;i--;) sift(v,i,v->n,cmp,ctx);
+    for (size_t end=v->n;--end;) { swap_at(v,0,end);sift(v,0,end,cmp,ctx); }
+}
+#define CMP(a,b) (((a)>(b))-((a)<(b)))
+static int u64cmp(const void *a,const void *b,void *ctx)
+{ (void)ctx;return CMP(*(const uint64_t *)a,*(const uint64_t *)b); }
+static int wordcmp(pgwt_a_word a,pgwt_a_word b)
+{ int c=CMP(a.known,b.known);return c ? c:(a.known ? CMP(a.value,b.value):0); }
+static int class_index(const char *s)
+{ for (int i=0;i<5;++i) if (eq(s,classes[i])) return i;return -1; }
+static int cause_index(const char *s)
+{ for (int i=0;i<5;++i) if (eq(s,causes[i])) return i;return -1; }
+static int rowcmp(const void *a,const void *b,void *ctx)
+{
+    VISIT(0); /* Catalog ordering and query lookups are actual key work too. */
+    const pgwt_a_row *x=a,*y=b;(void)ctx;
+    int c=CMP(class_index(x->class_name),class_index(y->class_name));
+    if (c) return c;
+    if (x->cause || y->cause) {
+        c=strcmp(x->cause ? x->cause:"",y->cause ? y->cause:"");if (c) return c;
+    }
+    return wordcmp(x->word,y->word);
+}
+static void unique_rows(vector *v)
+{
+    sort(v,rowcmp,NULL);size_t n=0;pgwt_a_row *p=v->p;
+    for (size_t i=0;i<v->n;++i) { VISIT(0);if (!n || rowcmp(&p[i],&p[n-1],NULL)) p[n++]=p[i]; }
+    v->n=n;
+}
+typedef struct { pgwt_stream_record r;uint64_t ordinal;bool conflict; } raw;
+typedef struct {
+    uint64_t s,e,observation,ordinal;pgwt_a_word word;
+    size_t word_index;int cause;bool named,uncertain,unclassified,from_w,active;
+} support;
+typedef struct { uint64_t s,e,ordinal; } interval;
+typedef struct { uint64_t t,p,s; } snapshot;
+typedef struct { uint64_t t,p,s;bool conflict; } pair;
+typedef struct { uint64_t t;size_t index;unsigned type,roles; } event;
+typedef struct { uint64_t s,e,cpu,rq,asleep;pgwt_a_row row;uint32_t reasons; } segment;
+typedef struct { uint64_t t,observation;pgwt_a_word word;unsigned category; } count;
+typedef struct {
+    const pgwt_accounting_memory *m;const pgwt_waits_input *in;const pgwt_a_sink *sink;
+    vector raws,seqs,supports,masks,loss61,loss68,eligible,snapshots,pairs,events,segments,
+        counts,rows,words,word_counts,heap;
+    pgwt_waits_optional a;uint64_t b,last_id,observations;bool have_id;
+    unsigned quals;uint32_t sources[64];
+    /* Charge a conservative bound for bounded automatic call-frame workspace
+     * (items, scalar sorting frames and cleanup descriptors). No recursion. */
+    unsigned char frame_reservation[4096];
+} prepare;
+static int seqcmp(const void *a,const void *b,void *ctx)
+{
+    const raw *p=((prepare *)ctx)->raws.p;
+    return CMP(p[*(const size_t *)a].r.seq,p[*(const size_t *)b].r.seq);
+}
+static raw *by_seq(prepare *p,uint32_t seq)
+{
+    size_t l=0,r=p->seqs.n;size_t *idx=p->seqs.p;raw *records=p->raws.p;
+    while (l<r) { size_t mid=l+(r-l)/2;VISIT(0);
+        if (records[idx[mid]].r.seq<seq) l=mid+1;else r=mid; }
+    VISIT(0);
+    return l<p->seqs.n && records[idx[l]].r.seq==seq ? &records[idx[l]]:NULL;
+}
+static int intervalcmp(const void *a,const void *b,void *ctx)
+{
+    const interval *x=a,*y=b;(void)ctx;int c=CMP(x->s,y->s);return c ? c:CMP(x->e,y->e);
+}
+static void union_intervals(vector *v)
+{
+    sort(v,intervalcmp,NULL);interval *p=v->p;size_t n=0;
+    for (size_t i=0;i<v->n;++i) {
+        VISIT(0);if (p[i].s>=p[i].e) continue;
+        if (n && p[i].s<=p[n-1].e) p[n-1].e=hi(p[n-1].e,p[i].e);
+        else p[n++]=p[i];
+    }
+    v->n=n;
+}
+static bool masked(vector *v,uint64_t s,uint64_t e)
+{
+    if (s>=e) return false;
+    interval *p=v->p;size_t l=0,r=v->n;
+    while (l<r) { size_t mid=l+(r-l)/2;VISIT(0);if (p[mid].e<=s) l=mid+1;else r=mid; }
+    VISIT(0);return l<v->n && p[l].s<e;
+}
+static bool inside(vector *v,uint64_t t)
+{
+    interval *p=v->p;size_t l=0,r=v->n;
+    while (l<r) { size_t mid=l+(r-l)/2;VISIT(0);if (p[mid].e<=t) l=mid+1;else r=mid; }
+    VISIT(0);return l<v->n && p[l].s<=t;
+}
+static bool evidence(unsigned k)
+{
+    switch(k) { case 1:case 20:case 22:case 30:case 31:case 32:case 50:case 53:
+    case 54:case 61:case 62:case 63:case 66:case 67:case 68:return true;default:return false; }
+}
+static bool span(unsigned k)
+{ return k==20 || k==22 || k==53 || k==54 || k==61 || k==62 || k==63 || k==66 || k==68; }
+static bool barrier(const pgwt_stream_record *r)
+{ return r->kind==61 || r->kind==68 || (r->kind==60 && (r->val&255)==4); }
+static bool note(const pgwt_waits_observation *o,const char *s)
+{ for (size_t i=0;i<o->note_count;++i) { VISIT(0);if (eq(o->notes[i],s)) return true; }return false; }
+static int emit(prepare *p,pgwt_a_item *item) { return p->sink->emit(p->sink->ctx,item); }
+
+/* R05/R08/R11/R22. Raw input is copied once and separately sequence-indexed.
+ * Loss unions answer store eligibility; original masks remain untouched. */
+static int read_raw(prepare *p,pgwt_waits_cursor *c)
+{
+    TRY(c->rewind(c->ctx));bool eof=false;
+    for (;;) {
+        raw v={0};TRY(c->next(c->ctx,&v.r,&v.ordinal,&eof));if (eof) break;
+        VISIT(0);
+        if (v.r.pid!=p->in->pid) return -4;
+        TRY(push(p->m,&p->raws,&v));size_t i=p->raws.n-1;
+        if (v.r.seq) TRY(push(p->m,&p->seqs,&i));
+        if (evidence(v.r.kind)) {
+            if (v.r.ts<=p->b && (!p->a.present || v.r.ts<p->a.value)) p->a=opt(v.r.ts);
+            if (v.r.ts>p->b) p->quals|=1u<<2;
+        }
+        if (span(v.r.kind) && v.r.end>p->b) p->quals|=1u<<2;
+        if (v.r.kind==61 || v.r.kind==68) {
+            interval m={v.r.ts,v.r.end,v.ordinal};
+            TRY(push(p->m,&p->masks,&m));
+            TRY(push(p->m,v.r.kind==61 ? &p->loss61:&p->loss68,&m));
+        }
+    }
+    sort(&p->seqs,seqcmp,p);raw *records=p->raws.p;size_t *idx=p->seqs.p;
+    for (size_t i=1;i<p->seqs.n;++i) {
+        VISIT(0);
+        if (records[idx[i-1]].r.seq==records[idx[i]].r.seq) return -4;
+    }
+    union_intervals(&p->loss61);union_intervals(&p->loss68);
+    for (size_t i=0;i<p->raws.n;++i) {
+        VISIT(0);
+        const pgwt_stream_record *r=&records[i].r;
+        if (r->kind==1) {
+            bool address=inside(&p->loss68,r->ts);
+            if (address && !(r->flags&64)) p->quals|=1u<<0;
+            if (!inside(&p->loss61,r->ts) && (!address || (r->flags&64)))
+                TRY(push(p->m,&p->eligible,&r->ts));
+        }
+    }
+    sort(&p->eligible,u64cmp,NULL);
+    for (size_t i=0;i<p->raws.n;++i) {
+        VISIT(0);
+        const pgwt_stream_record *r=&records[i].r;
+        if (r->kind!=60 || (r->val&255)!=4) continue;
+        size_t l=0,h=p->eligible.n;uint64_t *stamps=p->eligible.p;
+        while (l<h) { size_t mid=l+(h-l)/2;VISIT(0);if (stamps[mid]<r->ts) l=mid+1;else h=mid; }
+        interval m={r->ts,l<p->eligible.n && stamps[l]<=p->b ? stamps[l]:p->b,records[i].ordinal};
+        TRY(push(p->m,&p->masks,&m));
+    }
+    release(p->m,&p->loss61);release(p->m,&p->loss68);release(p->m,&p->eligible);
+    return 0;
+}
+
+/* R07/R17-R20. Consume every borrowed W field/provenance before callback
+ * return. In particular membership alone marks a raw 62/63 conflict: an
+ * anchor need not overlap the store fragment whose source set contains it. */
+static int observation(void *ctx,pgwt_waits_action action,const pgwt_waits_observation *o)
+{
+    prepare *p=ctx;
+    if (action!=PGWT_WAITS_UPSERT || !o || !o->kind || !o->timing_source ||
+        !o->ownership || !o->end_status || !o->source_seqs.read ||
+        (o->note_count && !o->notes) || (p->have_id && o->id<=p->last_id)) return -4;
+    p->have_id=true;p->last_id=o->id;
+    bool kernel=eq(o->timing_source,"kernel_call"),store=eq(o->timing_source,"store_probe");
+    bool call_note=note(o,"call_overlap"),store_note=note(o,"store_call_overlap");
+    if (call_note) p->quals|=1u<<1;
+    if (store_note) p->quals|=1u<<5;
+    pgwt_waits_optional interrupted={false,0};uint32_t previous=0;
+    for (uint64_t at=0;at<o->source_seqs.count;) {
+        size_t got=0;TRY(o->source_seqs.read(o->source_seqs.ctx,at,p->sources,64,&got));
+        if (!got || got>64 || got>o->source_seqs.count-at) return -4;
+        for (size_t j=0;j<got;++j) {
+            VISIT(1);uint32_t seq=p->sources[j];if (seq<=previous) return -4;previous=seq;
+            raw *r=by_seq(p,seq);if (!r) return -4;
+            if (((kernel && call_note) || (store && store_note)) &&
+                (r->r.kind==62 || r->r.kind==63)) r->conflict=true;
+            if (barrier(&r->r) && r->r.ts>=o->observed_at &&
+                (!interrupted.present || r->r.ts<interrupted.value)) interrupted=opt(r->r.ts);
+        }
+        at+=got;
+    }
+    support s={0};s.cause=-1;s.from_w=true;s.observation=o->id;s.word=(pgwt_a_word){!o->word_unknown,o->word};
+    if (store || eq(o->timing_source,"point")) s.s=o->observed_at;
+    else { if (!o->start.present) return -4;s.s=o->start.value; }
+    bool loss_end=false;
+    if (eq(o->kind,"point") || note(o,"stop_precedes_observation")) s.e=s.s;
+    else if (eq(o->end_status,"observed")) { if (!o->end.present) return -4;s.e=o->end.value; }
+    else if (eq(o->end_status,"unobserved_bounded")) { if (!o->end_upper.present) return -4;s.e=o->end_upper.value; }
+    else if (eq(o->end_status,"unknown_at_stop")) s.e=p->in->stop;
+    else { if (!interrupted.present) return -4;s.e=interrupted.value;loss_end=true; }
+    s.named=(eq(o->kind,"completed_kernel_call") && eq(o->ownership,"kernel")) ||
+        (eq(o->kind,"store_wait") && eq(o->ownership,"store") && o->duration_ns.present);
+    s.uncertain=(kernel && (eq(o->kind,"end_not_observed") || eq(o->kind,"open_at_stop") ||
+        eq(o->ownership,"unknown"))) || (store && !s.named);
+    s.unclassified=eq(o->kind,"unclassified_call") && eq(o->ownership,"kernel");
+    if ((kernel && eq(o->ownership,"unknown")) || (store && store_note)) s.cause=0;
+    else if (loss_end) s.cause=1;
+    else if (store && !o->start.present) s.cause=2;
+    else if (eq(o->end_status,"unobserved_bounded")) s.cause=3;
+    else if (eq(o->end_status,"unknown_at_stop")) s.cause=4;
+    /* Stop-before-observation diagnostics can have an empty uncertain
+     * support without an occupation cause; they never enter the sweep. */
+    if (s.uncertain && s.cause<0 && s.s<s.e) return -4;
+    TRY(push(p->m,&p->supports,&s));
+    if (s.word.known) {
+        pgwt_a_row row={classes[0],NULL,s.word};TRY(push(p->m,&p->rows,&row));
+    }
+    count c={0};c.observation=o->id;c.word=s.word;bool has_count=true;
+    if ((eq(o->kind,"completed_kernel_call") || eq(o->kind,"store_wait")) && eq(o->end_status,"observed")) {
+        c.t=o->end.value;c.category=5; /* original-mask attribution follows below */
+        if (s.named) c.category=0;
+    } else if (eq(o->kind,"point")) { c.t=o->observed_at;c.category=1; }
+    else if (eq(o->kind,"unclassified_call")) { c.t=o->end.value;c.category=2; }
+    else if (eq(o->kind,"open_at_stop")) { c.t=p->in->stop;c.category=4; }
+    else if (eq(o->kind,"end_not_observed") || eq(o->end_status,"unobserved_bounded")) { c.t=o->end_upper.value;c.category=3; }
+    else if (loss_end) { c.t=s.e;c.category=3; }
+    else has_count=false;
+    /* Each count links its original support by equal observation ID; no
+     * window or boundary filtering happens during preparation. */
+    if (has_count) TRY(push(p->m,&p->counts,&c));
+    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;
+    item.observation_id=opt(o->id);item.value.observation=*o;
+    if (p->observations==UINT64_MAX) return -4;
+    ++p->observations;return emit(p,&item);
+}
+
+static int raw_start_cmp(const void *a,const void *b,void *ctx)
+{
+    raw *r=((prepare *)ctx)->raws.p;size_t x=*(const size_t *)a,y=*(const size_t *)b;
+    int c=CMP(r[x].r.ts,r[y].r.ts);return c ? c:CMP(x,y);
+}
+/* R07/R22 narrow fallback only: mark a raw call if an earlier positive span
+ * extends across its start or the next positive span begins before its end.
+ * This detects every participating raw-only interval without pairwise scans. */
+static int raw_supports(prepare *p)
+{
+    raw *records=p->raws.p;
+    for (size_t i=0;i<p->raws.n;++i) {
+        VISIT(0);
+        if ((records[i].r.kind==62 || records[i].r.kind==63) &&
+            records[i].r.ts<records[i].r.end) TRY(push(p->m,&p->heap,&i));
+    }
+    sort(&p->heap,raw_start_cmp,p);size_t *idx=p->heap.p;uint64_t furthest=0;
+    for (size_t i=0;i<p->heap.n;++i) {
+        raw *r=&records[idx[i]];VISIT(0);
+        if (furthest>r->r.ts || (i+1<p->heap.n && records[idx[i+1]].r.ts<r->r.end)) {
+            r->conflict=true;p->quals|=1u<<1;
+        }
+        furthest=hi(furthest,r->r.end);
+    }
+    p->heap.n=0;
+    for (size_t i=0;i<p->raws.n;++i) {
+        VISIT(0);
+        if (records[i].r.kind!=62 && records[i].r.kind!=63) continue;
+        support s={0};s.s=records[i].r.ts;s.e=records[i].r.end;s.ordinal=records[i].ordinal;
+        s.uncertain=records[i].conflict;s.cause=s.uncertain ? 0:-1;
+        TRY(push(p->m,&p->supports,&s));
+    }
+    idx=p->seqs.p;
+    for (size_t i=0;i<p->seqs.n;++i) {
+        VISIT(0);
+        if (records[idx[i]].r.kind!=67) continue;
+        raw *r=&records[idx[i]];support s={0};s.s=s.e=r->r.ts;
+        if (i) { const pgwt_stream_record *prev=&records[idx[i-1]].r;s.s=span(prev->kind) ? prev->end:prev->ts; }
+        s.ordinal=r->ordinal;s.uncertain=true;s.cause=2;TRY(push(p->m,&p->supports,&s));
+    }
+    return 0;
+}
+static int snapcmp(const void *a,const void *b,void *ctx)
+{
+    const snapshot *x=a,*y=b;(void)ctx;int c=CMP(x->t,y->t);if (c) return c;
+    c=CMP(x->p,y->p);return c ? c:CMP(x->s,y->s);
+}
+static int add_snapshot(prepare *p,uint64_t t,uint64_t rq,uint64_t asleep)
+{
+    if (!p->a.present || t<p->a.value || t>p->b) return 0;
+    snapshot s={t,rq,asleep};return push(p->m,&p->snapshots,&s);
+}
+static unsigned arithmetic(const pair *a,const pair *b,uint64_t length,uint64_t *rq,uint64_t *asleep)
+{
+    if (!a || !b || a->conflict || b->conflict) return 0;
+    if (b->p<a->p || b->s<a->s) return 1u<<4;
+    uint64_t dp=b->p-a->p,ds=b->s-a->s;
+    number sum=num(dp);if (add(&sum,num(ds)) || ncmp(sum,num(length))>0) return 1u<<5;
+    if (rq) *rq=dp;
+    if (asleep) *asleep=ds;
+    return 0;
+}
+static int collect_snapshots(prepare *p)
+{
+    raw *records=p->raws.p;
+    for (size_t i=0;i<p->raws.n;++i) {
+        VISIT(0);
+        const pgwt_stream_record *r=&records[i].r;unsigned k=r->kind;
+        if (k==20 || k==22 || k==53 || k==54 || k==62 || k==63 || k==66) {
+            TRY(add_snapshot(p,r->ts,r->pre0,r->slp0));TRY(add_snapshot(p,r->end,r->pre1,r->slp1));
+        } else if (k==1 || k==30 || k==31 || k==32 || k==50 || k==67)
+            TRY(add_snapshot(p,r->ts,r->pre0,r->slp0));
+        else if (k==68 && (r->val==1 || r->val==2)) TRY(add_snapshot(p,r->end,r->pre0,r->slp0));
+    }
+    sort(&p->snapshots,snapcmp,NULL);snapshot *s=p->snapshots.p;size_t n=0;
+    for (size_t i=0;i<p->snapshots.n;++i) { VISIT(0);if (!n || snapcmp(&s[i],&s[n-1],NULL)) s[n++]=s[i]; }
+    p->snapshots.n=n;
+    for (size_t i=0;i<n;) {
+        VISIT(0);
+        size_t j=i+1;while (j<n && s[j].t==s[i].t) { VISIT(0);++j; }
+        pair v={s[i].t,s[i].p,s[i].s,j-i>1};TRY(push(p->m,&p->pairs,&v));
+        if (v.conflict) p->quals|=1u<<4;
+        i=j;
+    }
+    pair *pairs=p->pairs.p;
+    /* Conflicting stamps stay in the adjacency list (R13). */
+    for (size_t i=1;i<p->pairs.n;++i) {
+        VISIT(0);
+        unsigned bits=arithmetic(&pairs[i-1],&pairs[i],pairs[i].t-pairs[i-1].t,NULL,NULL);
+        if (bits&(1u<<4)) p->quals|=1u<<6;
+        if (bits&(1u<<5)) p->quals|=1u<<3;
+    }
+    return 0;
+}
+static const pair *find_pair(prepare *p,uint64_t t)
+{
+    pair *v=p->pairs.p;size_t l=0,r=p->pairs.n;
+    while (l<r) { size_t mid=l+(r-l)/2;VISIT(0);if (v[mid].t<t) l=mid+1;else r=mid; }
+    VISIT(0);return l<p->pairs.n && v[l].t==t ? &v[l]:NULL;
+}
+static int eventcmp(const void *a,const void *b,void *ctx)
+{
+    const event *x=a,*y=b;(void)ctx;int c=CMP(x->t,y->t);if (c) return c;
+    c=CMP(x->type,y->type);return c ? c:CMP(x->index,y->index);
+}
+static int add_event(prepare *p,uint64_t t,size_t index,unsigned type,unsigned roles)
+{
+    if (!p->a.present || t<p->a.value || t>p->b) return 0;
+    event e={t,index,type,roles};return push(p->m,&p->events,&e);
+}
+static int endpoints(prepare *p,uint64_t s,uint64_t e,size_t idx,unsigned begin,unsigned end,unsigned role)
+{
+    if (!p->a.present) return 0;
+    uint64_t a=p->a.value,b=p->b;
+    if (hi(s,a)<lo(e,b)) {
+        TRY(add_event(p,hi(s,a),idx,begin,s>=a ? role:0));
+        TRY(add_event(p,lo(e,b),idx,end,e<=b ? role:0));
+    } else {
+        TRY(add_event(p,s,0,0,role));TRY(add_event(p,e,0,0,role));
+    }
+    return 0;
+}
+static int collect_events(prepare *p)
+{
+    if (!p->a.present) return 0;
+    TRY(add_event(p,p->a.value,0,0,1));TRY(add_event(p,p->b,0,0,1));
+    support *s=p->supports.p;
+    for (size_t i=0;i<p->supports.n;++i) {
+        VISIT(0);
+        TRY(endpoints(p,s[i].s,s[i].e,i,2,1,2));
+        uint64_t w=s[i].word.known ? (uint64_t)s[i].word.value+1:0;
+        if (s[i].uncertain) TRY(push(p->m,&p->words,&w));
+    }
+    interval *m=p->masks.p;
+    for (size_t i=0;i<p->masks.n;++i) { VISIT(0);TRY(endpoints(p,m[i].s,m[i].e,i,4,3,4)); }
+    raw *r=p->raws.p;
+    for (size_t i=0;i<p->raws.n;++i) { VISIT(0);if (barrier(&r[i].r)) TRY(add_event(p,r[i].r.ts,0,0,8)); }
+    pair *sp=p->pairs.p;
+    for (size_t i=0;i<p->pairs.n;++i) { VISIT(0);TRY(add_event(p,sp[i].t,0,0,16)); }
+    sort(&p->events,eventcmp,NULL);sort(&p->words,u64cmp,NULL);
+    uint64_t *w=p->words.p;size_t n=0;
+    for (size_t i=0;i<p->words.n;++i) { VISIT(0);if (!n || w[i]!=w[n-1]) w[n++]=w[i]; }
+    p->words.n=n;TRY(reserve(p->m,&p->word_counts,n));p->word_counts.n=n;
+    if (n) memset(p->word_counts.p,0,n*sizeof(size_t));
+    for (size_t i=0;i<p->supports.n;++i) {
+        VISIT(0);
+        if (!s[i].uncertain) continue;
+        uint64_t value=s[i].word.known ? (uint64_t)s[i].word.value+1:0;size_t l=0,h=n;
+        while (l<h) { size_t mid=l+(h-l)/2;VISIT(0);if (w[mid]<value) l=mid+1;else h=mid; }
+        if (l==n) return -4;
+        s[i].word_index=l;
+    }
+    return 0;
+}
+static int heap_add(prepare *p,size_t value)
+{
+    TRY(push(p->m,&p->heap,&value));size_t *h=p->heap.p,i=p->heap.n-1;
+    while (i) { size_t parent=(i-1)/2;VISIT(0);if (h[parent]<=value) break;
+        h[i]=h[parent];i=parent; }
+    h[i]=value;return 0;
+}
+static void heap_clean(prepare *p)
+{
+    size_t *h=p->heap.p;support *s=p->supports.p;
+    while (p->heap.n && !s[h[0]].active) {
+        VISIT(0);size_t value=h[--p->heap.n],i=0;
+        while (i<p->heap.n/2) {
+            size_t child=i*2+1;VISIT(0);
+            if (child+1<p->heap.n && h[child+1]<h[child]) ++child;
+            if (h[child]>=value) break;
+            h[i]=h[child];i=child;
+        }
+        if (p->heap.n) h[i]=value;
+    }
+}
+static int multiplicity(size_t *n,bool insert)
+{ if (insert) { if (*n==SIZE_MAX) return -4;++*n; } else { if (!*n) return -4;--*n; }return 0; }
+/* R09/R10/R13/R14. Each endpoint updates active cause/word multiplicities.
+ * Equal-class neighboring segments remain distinct. */
+static int sweep(prepare *p)
+{
+    event *ev=p->events.p;support *sup=p->supports.p;size_t active_masks=0,unclassified=0;
+    size_t active_causes[5]={0},distinct=0,word_xor=0,*wc=p->word_counts.p;
+    uint64_t boundary_id=0;
+    for (size_t at=0;at<p->events.n;) {
+        VISIT(0);
+        size_t end=at+1;unsigned roles=ev[at].roles;
+        while (end<p->events.n && ev[end].t==ev[at].t) { VISIT(0);roles|=ev[end].roles;++end; }
+        for (size_t j=at;j<end;++j) {
+            VISIT(0);unsigned type=ev[j].type;
+            if (type==3 || type==4) TRY(multiplicity(&active_masks,type==4));
+            else if (type==1 || type==2) {
+                support *s=&sup[ev[j].index];bool insert=type==2;s->active=insert;
+                if (s->uncertain) {
+                    TRY(multiplicity(&active_causes[s->cause],insert));
+                    size_t index=s->word_index;bool was=wc[index]!=0;TRY(multiplicity(&wc[index],insert));
+                    bool now=wc[index]!=0;
+                    if (was!=now) { TRY(multiplicity(&distinct,now));word_xor^=index; }
+                }
+                if (s->named && insert) TRY(heap_add(p,ev[j].index));
+                if (s->unclassified) TRY(multiplicity(&unclassified,insert));
+            }
+        }
+        pgwt_a_item item={0};item.tag=PGWT_A_BOUNDARY;item.id=boundary_id++;
+        item.value.boundary.stamp=ev[at].t;item.value.boundary.roles=roles;TRY(emit(p,&item));
+        if (end<p->events.n) {
+            segment s={0};s.s=ev[at].t;s.e=ev[end].t;heap_clean(p);
+            if (active_masks) s.row.class_name=classes[4];
+            else if (distinct) {
+                s.row.class_name=classes[2];
+                for (unsigned c=0;c<5;++c) if (active_causes[c]) { s.row.cause=causes[c];break; }
+                if (!s.row.cause) return -4;
+                uint64_t value=distinct==1 ? ((uint64_t *)p->words.p)[word_xor]:0;
+                if (value) s.row.word=(pgwt_a_word){true,(uint32_t)(value-1)};
+                TRY(push(p->m,&p->rows,&s.row));
+            } else if (p->heap.n) {
+                s.row.class_name=classes[0];s.row.word=sup[((size_t *)p->heap.p)[0]].word;
+            } else s.row.class_name=unclassified ? classes[1]:classes[3];
+            if (eq(s.row.class_name,classes[4])) s.reasons|=1u<<0;
+            if (eq(s.row.class_name,classes[2])) s.reasons|=1u<<1;
+            const pair *left=find_pair(p,s.s),*right=find_pair(p,s.e);
+            if (!left || !right) s.reasons|=1u<<2;
+            if ((left && left->conflict) || (right && right->conflict)) s.reasons|=1u<<3;
+            s.reasons|=arithmetic(left,right,s.e-s.s,&s.rq,&s.asleep);
+            if (left && right && !left->conflict && !right->conflict && !(s.reasons&((1u<<4)|(1u<<5))))
+                s.cpu=s.e-s.s-s.rq-s.asleep;
+            TRY(push(p->m,&p->segments,&s));
+        }
+        at=end;
+    }
+    return 0;
+}
+static int countcmp(const void *a,const void *b,void *ctx)
+{
+    const count *x=a,*y=b;(void)ctx;int c=CMP(x->t,y->t);if (c) return c;
+    c=CMP(x->observation,y->observation);return c ? c:strcmp(categories[x->category],categories[y->category]);
+}
+static int output_supports(prepare *p)
+{
+    support *s=p->supports.p;
+    for (size_t i=0;i<p->supports.n;++i) {
+        VISIT(0);
+        pgwt_a_item item={0};item.tag=PGWT_A_SUPPORT;item.id=i;
+        if (s[i].from_w) item.observation_id=opt(s[i].observation);else item.raw_ordinal=opt(s[i].ordinal);
+        item.value.support.s=s[i].s;item.value.support.e=s[i].e;item.value.support.word=s[i].word;
+        item.value.support.cause=s[i].cause<0 ? NULL:causes[s[i].cause];
+        item.value.support.named=s[i].named;item.value.support.uncertain=s[i].uncertain;
+        item.value.support.unclassified=s[i].unclassified;TRY(emit(p,&item));
+    }
+    interval *m=p->masks.p;
+    for (size_t i=0;i<p->masks.n;++i) {
+        VISIT(0);
+        pgwt_a_item item={0};item.tag=PGWT_A_MASK;item.id=i;item.raw_ordinal=opt(m[i].ordinal);
+        item.value.mask.s=m[i].s;item.value.mask.e=m[i].e;TRY(emit(p,&item));
+    }
+    /* Reuse the now-emitted originals to build the completion intersection
+     * index. Support geometry and count decisions are still original, never
+     * envelope/window-clipped (R17). */
+    union_intervals(&p->masks);count *c=p->counts.p;size_t j=0;
+    for (size_t i=0;i<p->counts.n;++i) {
+        VISIT(0);
+        if (c[i].category!=0) continue;
+        while (j<p->supports.n && (!s[j].from_w || s[j].observation<c[i].observation)) { VISIT(0);++j; }
+        if (j==p->supports.n || s[j].observation!=c[i].observation) return -4;
+        if (masked(&p->masks,s[j].s,s[j].e)) c[i].category=5;
+    }
+    return 0;
+}
+static int output_tail(prepare *p)
+{
+    snapshot *sp=p->snapshots.p;
+    for (size_t i=0;i<p->snapshots.n;++i) {
+        VISIT(0);
+        pgwt_a_item item={0};item.tag=PGWT_A_SNAPSHOT;item.id=i;
+        item.value.snapshot.stamp=sp[i].t;item.value.snapshot.p=sp[i].p;item.value.snapshot.s=sp[i].s;
+        TRY(emit(p,&item));
+    }
+    segment *s=p->segments.p;
+    for (size_t i=0;i<p->segments.n;++i) {
+        VISIT(0);
+        pgwt_a_item item={0};item.tag=PGWT_A_SEGMENT;item.id=i;
+        item.value.segment.s=s[i].s;item.value.segment.e=s[i].e;item.value.segment.row=s[i].row;
+        item.value.segment.reasons=s[i].reasons;item.value.segment.cpu=s[i].cpu;
+        item.value.segment.rq=s[i].rq;item.value.segment.asleep=s[i].asleep;TRY(emit(p,&item));
+    }
+    sort(&p->counts,countcmp,NULL);count *c=p->counts.p;
+    for (size_t i=0;i<p->counts.n;++i) {
+        VISIT(0);
+        pgwt_a_item item={0};item.tag=PGWT_A_COUNT;item.id=i;item.observation_id=opt(c[i].observation);
+        item.value.count.stamp=c[i].t;item.value.count.category=categories[c[i].category];
+        item.value.count.word=c[i].word;TRY(emit(p,&item));
+    }
+    for (unsigned i=1;i<5;++i) {
+        pgwt_a_row row={classes[i],NULL,{false,0}};TRY(push(p->m,&p->rows,&row));
+    }
+    unique_rows(&p->rows);pgwt_a_row *r=p->rows.p;
+    for (size_t i=0;i<p->rows.n;++i) {
+        VISIT(0);
+        pgwt_a_item item={0};item.tag=PGWT_A_ROW;item.id=i;item.value.row=r[i];TRY(emit(p,&item));
+    }
+    uint64_t id=0;
+    for (unsigned i=0;i<7;++i) if (p->quals&(1u<<i)) {
+        pgwt_a_item item={0};item.tag=PGWT_A_QUALIFICATION;item.id=id++;
+        item.value.qualification=qualifications[i];TRY(emit(p,&item));
+    }
+    return 0;
+}
+static int prepare_inner(prepare *p,pgwt_waits_cursor *cursor,const pgwt_a_waits *feed)
+{
+    TRY(read_raw(p,cursor));
+    pgwt_a_item item={0};item.tag=PGWT_A_LIFE;item.value.life.input=*p->in;
+    item.value.life.a=p->a;item.value.life.b=p->b;
+    item.value.life.ends_at_exit=p->in->exit_stamp.present && p->in->exit_stamp.value<=p->in->stop;
+    TRY(emit(p,&item));
+    pgwt_waits_sink sink={p,observation};pgwt_waits_result result={PGWT_STREAM_INTERNAL_ERROR,NULL};
+    TRY(feed->replay(feed->ctx,&sink,&result));
+    if (result.verdict!=p->in->upstream || result.source_token!=p->in->source_token) return -4;
+    TRY(raw_supports(p));TRY(collect_snapshots(p));
+    /* Events must capture every original mask endpoint before the mask
+     * buffer is reused as a union index by output_supports. */
+    TRY(collect_events(p));TRY(output_supports(p));
+    release(p->m,&p->raws);release(p->m,&p->seqs);release(p->m,&p->masks);
+    TRY(sweep(p));
+    release(p->m,&p->events);release(p->m,&p->word_counts);release(p->m,&p->words);release(p->m,&p->heap);
+    return output_tail(p);
+}
+int pgwt_accounting_prepare(const pgwt_waits_input *in,pgwt_waits_cursor *cursor,const pgwt_a_waits *feed,
+ const pgwt_accounting_memory *memory,const pgwt_a_sink *sink,pgwt_waits_result *out)
+{
+    if (!out) return -4;
+    *out=(pgwt_waits_result){PGWT_STREAM_INTERNAL_ERROR,NULL};
+    if (!in || !in->source_token || in->upstream<PGWT_STREAM_VALID || in->upstream>=PGWT_STREAM_INTERNAL_ERROR) return -4;
+    if (in->upstream!=PGWT_STREAM_VALID || !in->has_lifetime) {
+        *out=(pgwt_waits_result){in->upstream,in->source_token};return 0;
+    }
+    if (!memory_ok(memory) || !cursor || !cursor->rewind || !cursor->next || !feed || !feed->replay || !sink || !sink->emit) return -4;
+    prepare *p=NULL;int rc=memory->alloc(memory->ctx,sizeof(*p),(void **)&p);if (rc) return rc;if (!p) return -2;
+    memset(p,0,sizeof(*p));p->m=memory;p->in=in;p->sink=sink;
+    p->b=in->exit_stamp.present ? lo(in->stop,in->exit_stamp.value):in->stop;
+    p->raws.width=sizeof(raw);p->seqs.width=sizeof(size_t);p->supports.width=sizeof(support);
+    p->masks.width=p->loss61.width=p->loss68.width=sizeof(interval);p->eligible.width=sizeof(uint64_t);
+    p->snapshots.width=sizeof(snapshot);p->pairs.width=sizeof(pair);p->events.width=sizeof(event);
+    p->segments.width=sizeof(segment);p->counts.width=sizeof(count);p->rows.width=sizeof(pgwt_a_row);
+    p->words.width=sizeof(uint64_t);p->word_counts.width=p->heap.width=sizeof(size_t);
+    rc=prepare_inner(p,cursor,feed);
+    vector *vectors[]={&p->raws,&p->seqs,&p->supports,&p->masks,&p->loss61,&p->loss68,&p->eligible,
+        &p->snapshots,&p->pairs,&p->events,&p->segments,&p->counts,&p->rows,&p->words,&p->word_counts,&p->heap};
+    for (size_t i=0;i<sizeof(vectors)/sizeof(vectors[0]);++i) release(memory,vectors[i]);
+    memory->release(memory->ctx,p,sizeof(*p));
+    if (!rc) *out=(pgwt_waits_result){in->upstream,in->source_token};
+    return rc;
+}
+int pgwt_accounting_wake(pgwt_waits_cursor *cursor,const pgwt_accounting_memory *memory,pgwt_a_wake *out)
+{
+    if (!out) return -4;
+    *out=(pgwt_a_wake){0};
+    if (!cursor || !cursor->rewind || !cursor->next || !memory_ok(memory)) return -4;
+    pgwt_stream_record *r=NULL;TRY(memory->alloc(memory->ctx,sizeof(*r),(void **)&r));if (!r) return -2;
+    int rc=cursor->rewind(cursor->ctx);unsigned count=0;uint64_t value=0;bool positive=false;
+    while (!rc) {
+        bool eof=false;uint64_t ordinal=0;rc=cursor->next(cursor->ctx,r,&ordinal,&eof);if (rc || eof) break;
+        VISIT(0);
+        if (r->kind==73) { if (count<2) ++count;value=r->end;positive|=r->end>0; }
+    }
+    memory->release(memory->ctx,r,sizeof(*r));if (rc) return rc;
+    out->state=count==0 ? "absent":count>1 ? "multiple":value ? "positive":"zero";
+    out->value=(pgwt_waits_optional){count==1,value};out->downward_bias=positive;return 0;
+}
+
+/* Query implementation below deliberately has no raw-record dependency. */
+typedef struct { number length,split,cpu,rq,asleep,reason[10]; } figures;
+typedef struct { pgwt_a_row key;figures f;number counts[2]; } query_row;
+typedef struct {
+    uint32_t pid;uint64_t index,b;pgwt_waits_optional a;bool exit;
+    size_t begin,end;unsigned quals;number counts[6];
+} query_life;
+typedef struct {
+    const pgwt_accounting_memory *memory;const pgwt_a_json *json;
+    vector lives,rows;pgwt_a_item item;pgwt_a_window window;
+    char format[512],digits[40];unsigned char frame_reservation[4096];
+} query;
+static int text(query *q,const char *s)
+{ return q->json->write(q->json->ctx,(const unsigned char *)s,strlen(s)); }
+static int formatted(query *q,const char *fmt,...)
+{
+    va_list ap;va_start(ap,fmt);int n=vsnprintf(q->format,sizeof(q->format),fmt,ap);va_end(ap);
+    if (n<0 || (size_t)n>=sizeof(q->format)) return -4;
+    return q->json->write(q->json->ctx,(const unsigned char *)q->format,(size_t)n);
+}
+static int string(query *q,const char *s)
+{
+    if (!s) return text(q,"null");
+    TRY(text(q,"\""));
+    const unsigned char *p=(const unsigned char *)s,*start=p;
+    while (*p) {
+        if (*p<32 || *p=='"' || *p=='\\') {
+            if (p>start) TRY(q->json->write(q->json->ctx,start,(size_t)(p-start)));
+            if (*p<32) TRY(formatted(q,"\\u%04x",(unsigned)*p));
+            else TRY(formatted(q,"\\%c",*p));
+            start=++p;
+        } else {
+            ++p;
+            if ((size_t)(p-start)==256) { TRY(q->json->write(q->json->ctx,start,256));start=p; }
+        }
+    }
+    if (p>start) TRY(q->json->write(q->json->ctx,start,(size_t)(p-start)));
+    return text(q,"\"");
+}
+static int integer(query *q,number value)
+{
+    size_t n=0;
+    do {
+        uint64_t rem=0;
+        for (unsigned i=4;i--;) {
+            uint64_t current=(rem<<32)|value.v[i];value.v[i]=(uint32_t)(current/10);rem=current%10;
+        }
+        q->digits[n++]=(char)('0'+rem);
+    } while (!zero(value));
+    for (size_t i=0;i<n/2;++i) { char t=q->digits[i];q->digits[i]=q->digits[n-1-i];q->digits[n-1-i]=t; }
+    return q->json->write(q->json->ctx,(const unsigned char *)q->digits,n);
+}
+static int word_json(query *q,pgwt_a_word word)
+{ return word.known ? integer(q,num(word.value)):text(q,"null"); }
+static int canonical_row(pgwt_a_row *r)
+{
+    int c=class_index(r->class_name);if (c<0) return -4;r->class_name=classes[c];
+    if (r->cause) {
+        int cause=cause_index(r->cause);if (c!=2 || cause<0) return -4;r->cause=causes[cause];
+    }
+    if (c==0 && (!r->word.known || r->cause)) return -4;
+    if (c!=0 && c!=2 && r->word.known) return -4;
+    return 0;
+}
+static int cursor_next(pgwt_a_cursor *cursor,pgwt_a_item *item,bool *eof)
+{ TRY(cursor->next(cursor->ctx,item,eof));if (!*eof) { VISIT(0);VISIT(2); }return 0; }
+/* Pass 1 copies closed-vocabulary catalog keys; no cursor-owned pointers are
+ * retained. Qualifications are lifetime facts, independent of the window.
+ * Numeric word searches below are bounded by the fixed 32-bit key width,
+ * plus the five closed causes/classes, rather than raw lifetime size. */
+static int catalogs(query *q,pgwt_a_cursor *cursor)
+{
+    TRY(cursor->rewind(cursor->ctx));bool eof=false;size_t current=SIZE_MAX;
+    for (;;) {
+        TRY(cursor_next(cursor,&q->item,&eof));if (eof) break;
+        pgwt_a_item *item=&q->item;
+        if (item->tag==PGWT_A_LIFE) {
+            const pgwt_waits_input *in=&item->value.life.input;
+            if (in->upstream!=PGWT_STREAM_VALID || !in->has_lifetime || !in->source_token) return -4;
+            query_life life={0};life.pid=in->pid;life.index=in->lifetime_index;
+            life.a=item->value.life.a;life.b=item->value.life.b;life.exit=item->value.life.ends_at_exit;
+            if (life.a.present && life.a.value>life.b) return -4;
+            if (current!=SIZE_MAX) {
+                query_life *prev=&((query_life *)q->lives.p)[current];prev->end=q->rows.n;
+                if (life.pid<prev->pid || (life.pid==prev->pid && life.index<=prev->index)) return -4;
+            }
+            life.begin=q->rows.n;TRY(push(q->memory,&q->lives,&life));current=q->lives.n-1;
+        } else {
+            if (current==SIZE_MAX) return -4;
+            query_life *life=&((query_life *)q->lives.p)[current];
+            if (item->tag==PGWT_A_ROW) {
+                query_row row={0};row.key=item->value.row;TRY(canonical_row(&row.key));
+                if (q->rows.n>life->begin && rowcmp(&((query_row *)q->rows.p)[q->rows.n-1].key,&row.key,NULL)>=0) return -4;
+                TRY(push(q->memory,&q->rows,&row));
+            } else if (item->tag==PGWT_A_QUALIFICATION) {
+                int found=-1;for (unsigned i=0;i<7;++i) if (eq(item->value.qualification,qualifications[i])) found=(int)i;
+                if (found<0) return -4;
+                life->quals|=1u<<(unsigned)found;
+            } else if (item->tag<PGWT_A_OBSERVATION || item->tag>PGWT_A_QUALIFICATION) return -4;
+        }
+    }
+    if (current!=SIZE_MAX) ((query_life *)q->lives.p)[current].end=q->rows.n;
+    return 0;
+}
+static query_row *find_row(query *q,const query_life *life,pgwt_a_row key)
+{
+    query_row *rows=q->rows.p;size_t l=life->begin,r=life->end;
+    while (l<r) { size_t mid=l+(r-l)/2;int c=rowcmp(&rows[mid].key,&key,NULL);
+        if (c<0) l=mid+1;else r=mid; }
+    return l<life->end && !rowcmp(&rows[l].key,&key,NULL) ? &rows[l]:NULL;
+}
+static int contribution(figures *f,uint64_t length,uint32_t bits,const pgwt_a_item *item)
+{
+    TRY(add(&f->length,num(length)));
+    if (!bits) {
+        TRY(add(&f->split,num(length)));TRY(add(&f->cpu,num(item->value.segment.cpu)));
+        TRY(add(&f->rq,num(item->value.segment.rq)));TRY(add(&f->asleep,num(item->value.segment.asleep)));
+    } else for (unsigned i=0;i<10;++i) if (bits&(1u<<i)) TRY(add(&f->reason[i],num(1)));
+    return 0;
+}
+/* R14-R21. Pass 2 visits each segment once and counts once. Parent uncertainty
+ * accumulates that same segment once, without nullable-child arithmetic. */
+static int accumulate(query *q,pgwt_a_cursor *cursor,const pgwt_a_wake *wake)
+{
+    TRY(cursor->rewind(cursor->ctx));bool eof=false;size_t current=SIZE_MAX;
+    query_life *lives=q->lives.p;
+    for (;;) {
+        TRY(cursor_next(cursor,&q->item,&eof));if (eof) break;
+        pgwt_a_item *item=&q->item;
+        if (item->tag==PGWT_A_LIFE) {
+            current=current==SIZE_MAX ? 0:current+1;if (current>=q->lives.n) return -4;
+            if (item->value.life.input.pid!=lives[current].pid || item->value.life.input.lifetime_index!=lives[current].index) return -4;
+            continue;
+        }
+        if (current==SIZE_MAX) return -4;
+        query_life *life=&lives[current];
+        if (item->tag==PGWT_A_SEGMENT) {
+            uint64_t s=item->value.segment.s,e=item->value.segment.e;
+            if (s>=e || !life->a.present || s<life->a.value || e>life->b || item->value.segment.reasons&~1023u) return -4;
+            uint64_t left=hi(s,q->window.l),right=lo(e,q->window.r);if (left>=right) continue;
+            uint64_t length=right-left;uint32_t bits=item->value.segment.reasons;
+            if (eq(wake->state,"absent")) bits|=1u<<6;
+            if (eq(wake->state,"multiple")) bits|=1u<<7;
+            if (wake->downward_bias) bits|=1u<<8;
+            if (length<e-s) bits|=1u<<9;
+            pgwt_a_row key=item->value.segment.row;TRY(canonical_row(&key));
+            query_row *row=find_row(q,life,key);if (!row) return -4;
+            TRY(contribution(&row->f,length,bits,item));
+            if (eq(key.class_name,classes[2])) {
+                if (!key.cause) return -4;
+                key.cause=NULL;key.word=(pgwt_a_word){false,0};
+                row=find_row(q,life,key);if (!row) return -4;TRY(contribution(&row->f,length,bits,item));
+            }
+        } else if (item->tag==PGWT_A_COUNT) {
+            uint64_t t=item->value.count.stamp;if (t<q->window.l || t>=q->window.r || t>life->b) continue;
+            int category=-1;for (int i=0;i<6;++i) if (eq(item->value.count.category,categories[i])) category=i;
+            if (category<0) return -4;
+            if (category<2) {
+                pgwt_a_row key={classes[0],NULL,item->value.count.word};query_row *row=find_row(q,life,key);
+                if (!row) return -4;
+                TRY(add(&row->counts[category],num(1)));
+            } else TRY(add(&life->counts[category],num(1)));
+        }
+    }
+    return (q->lives.n==0 ? current==SIZE_MAX:current==q->lives.n-1) ? 0:-4;
+}
+static int triple(query *q,const figures *f,bool available)
+{
+    TRY(text(q,"{\"on_cpu_ns\":"));if (available) TRY(integer(q,f->cpu));else TRY(text(q,"null"));
+    TRY(text(q,",\"run_queue_ns\":"));if (available) TRY(integer(q,f->rq));else TRY(text(q,"null"));
+    TRY(text(q,",\"asleep_ns\":"));if (available) TRY(integer(q,f->asleep));else TRY(text(q,"null"));
+    return text(q,"}");
+}
+static int scheduler(query *q,const figures *f)
+{
+    if (ncmp(f->split,f->length)>0) return -4;
+    TRY(text(q,"{\"basis\":\"measured\",\"split_ns\":"));TRY(integer(q,f->split));
+    TRY(text(q,",\"not_split_ns\":"));TRY(integer(q,sub(f->length,f->split)));
+    TRY(text(q,",\"measured\":"));TRY(triple(q,f,!zero(f->split) || zero(f->length)));
+    TRY(text(q,",\"total\":"));TRY(triple(q,f,ncmp(f->length,f->split)==0));
+    TRY(text(q,",\"reasons\":["));bool first=true;
+    for (unsigned j=0;j<10;++j) { unsigned i=reason_order[j];if (zero(f->reason[i])) continue;
+        if (!first) TRY(text(q,","));
+        first=false;TRY(string(q,reasons[i])); }
+    return text(q,"]}");
+}
+static int named_counts(query *q,const query_row *row)
+{
+    TRY(text(q,"{\"basis\":\"observed\",\"completed_waits\":"));TRY(integer(q,row->counts[0]));
+    TRY(text(q,",\"point_events\":"));TRY(integer(q,row->counts[1]));return text(q,"}");
+}
+static int render_life(query *q,query_life *life)
+{
+    TRY(formatted(q,"{\"pid\":%" PRIu32 ",\"lifetime_index\":%" PRIu64 ",\"coverage\":{\"start_ns\":",life->pid,life->index));
+    if (life->a.present) TRY(integer(q,num(life->a.value)));else TRY(text(q,"null"));
+    TRY(formatted(q,",\"end_ns\":%" PRIu64 ",\"end_kind\":\"%s\",\"window_ns\":",life->b,life->exit ? "exit":"stop"));
+    uint64_t l=life->a.present ? hi(life->a.value,q->window.l):0,r=lo(life->b,q->window.r);
+    uint64_t length=life->a.present && l<r ? r-l:0;
+    TRY(integer(q,num(length)));TRY(text(q,",\"outside_envelope_ns\":"));
+    TRY(integer(q,num(q->window.r-q->window.l-length)));TRY(text(q,",\"reason\":"));
+    TRY(string(q,life->a.present ? NULL:"NO_ACCOUNTING_EVIDENCE"));TRY(text(q,"},\"qualifications\":["));
+    bool first=true;
+    for (unsigned i=0;i<7;++i) if (life->quals&(1u<<i)) {
+        if (!first) TRY(text(q,","));
+        first=false;TRY(string(q,qualifications[i]));
+    }
+    TRY(text(q,"],\"classes\":["));query_row *rows=q->rows.p;first=true;
+    for (size_t i=life->begin;i<life->end;++i) {
+        VISIT(0);
+        query_row *row=&rows[i];if (row->key.cause) continue;
+        if (!first) TRY(text(q,","));
+        first=false;
+        TRY(text(q,"{\"class\":"));TRY(string(q,row->key.class_name));TRY(text(q,",\"word\":"));
+        TRY(word_json(q,row->key.word));TRY(text(q,",\"ns\":"));TRY(integer(q,row->f.length));
+        TRY(text(q,",\"scheduler\":"));TRY(scheduler(q,&row->f));TRY(text(q,",\"counts\":"));
+        if (eq(row->key.class_name,classes[0])) {
+            TRY(named_counts(q,row));TRY(add(&life->counts[0],row->counts[0]));TRY(add(&life->counts[1],row->counts[1]));
+        } else TRY(text(q,"null"));
+        TRY(text(q,",\"subrows\":"));
+        if (eq(row->key.class_name,classes[2])) {
+            TRY(text(q,"["));bool child_first=true;
+            for (size_t j=i+1;j<life->end && eq(rows[j].key.class_name,classes[2]);++j) {
+                VISIT(0);
+                query_row *child=&rows[j];if (!child->key.cause) return -4;
+                if (!child_first) TRY(text(q,","));
+                child_first=false;
+                TRY(text(q,"{\"cause\":"));TRY(string(q,child->key.cause));TRY(text(q,",\"word\":"));
+                TRY(word_json(q,child->key.word));TRY(text(q,",\"ns\":"));TRY(integer(q,child->f.length));
+                TRY(text(q,",\"scheduler\":"));TRY(scheduler(q,&child->f));TRY(text(q,"}"));
+            }
+            TRY(text(q,"]"));
+        } else TRY(text(q,"null"));
+        TRY(text(q,"}"));
+    }
+    TRY(text(q,"],\"counts\":{\"basis\":\"observed\",\"observed\":{"));
+    for (unsigned i=0;i<6;++i) {
+        if (i) TRY(text(q,","));
+        TRY(string(q,categories[i]));TRY(text(q,":"));TRY(integer(q,life->counts[i]));
+    }
+    return text(q,"},\"population_totals\":null,\"reason\":\"POPULATION_NOT_CERTIFIED\"}}");
+}
+static int query_inner(query *q,pgwt_stream_reason reason,const pgwt_a_wake *wake,pgwt_a_cursor *cursor,
+ const char *scenario,uint64_t index)
+{
+    bool invalid=reason!=PGWT_STREAM_VALID,bad_window=!q->window.valid || q->window.l>=q->window.r;
+    if (!invalid && !bad_window) { TRY(catalogs(q,cursor));TRY(accumulate(q,cursor,wake)); }
+    TRY(text(q,"{\"scenario\":"));TRY(string(q,scenario));
+    TRY(formatted(q,",\"window_index\":%" PRIu64 ",\"status\":\"%s\",\"reason\":",index,
+        invalid ? "INVALID_STREAM":bad_window ? "INVALID_WINDOW":"OK"));
+    TRY(string(q,invalid ? pgwt_stream_reason_name(reason):bad_window ? "INVALID_WINDOW":NULL));
+    TRY(text(q,",\"missing_wake\":"));
+    if (invalid || bad_window) return text(q,"null,\"lifetimes\":[]}");
+    TRY(text(q,"{\"state\":"));TRY(string(q,wake->state));TRY(text(q,",\"value\":"));
+    if (wake->value.present) TRY(integer(q,num(wake->value.value)));else TRY(text(q,"null"));
+    TRY(text(q,",\"rq_direction\":"));TRY(string(q,wake->downward_bias ? "downward_bias":"not_asserted"));
+    TRY(text(q,",\"reason\":"));TRY(string(q,eq(wake->state,"absent") ? reasons[6]:eq(wake->state,"multiple") ? reasons[7]:NULL));
+    TRY(text(q,"},\"lifetimes\":["));query_life *lives=q->lives.p;
+    for (size_t i=0;i<q->lives.n;++i) { VISIT(0);if (i) TRY(text(q,","));TRY(render_life(q,&lives[i])); }
+    return text(q,"]}");
+}
+int pgwt_accounting_query(pgwt_stream_reason reason,const pgwt_a_wake *wake,pgwt_a_cursor *cursor,
+ pgwt_a_window window,const char *scenario,uint64_t window_index,const pgwt_accounting_memory *memory,const pgwt_a_json *json)
+{
+    if (reason<PGWT_STREAM_VALID || reason>=PGWT_STREAM_INTERNAL_ERROR || !scenario ||
+        !memory_ok(memory) || !json || !json->write) return -4;
+    if (reason==PGWT_STREAM_VALID && window.valid && window.l<window.r) {
+        if (!wake || (!eq(wake->state,"absent") && !eq(wake->state,"multiple") &&
+            !eq(wake->state,"zero") && !eq(wake->state,"positive")) || !cursor || !cursor->rewind || !cursor->next) return -4;
+    }
+    query *q=NULL;TRY(memory->alloc(memory->ctx,sizeof(*q),(void **)&q));if (!q) return -2;
+    memset(q,0,sizeof(*q));q->memory=memory;q->json=json;q->window=window;
+    q->lives.width=sizeof(query_life);q->rows.width=sizeof(query_row);
+    int rc=query_inner(q,reason,wake,cursor,scenario,window_index);
+    release(memory,&q->lives);release(memory,&q->rows);memory->release(memory->ctx,q,sizeof(*q));return rc;
+}
+#undef TRY
+#undef CMP
