@@ -374,7 +374,21 @@ def persistence_model(raw,trace,ref):
     return checks
 
 
+def lock_parser_self_test():
+    """fdinfo parsing for machine_lock_holder: only an exclusive flock on the inode."""
+    st=os.stat(__file__)
+    dev=f'{os.major(st.st_dev):02x}:{os.minor(st.st_dev):02x}:{st.st_ino}'
+    held=f'pos:\t0\nflags:\t0100001\nmnt_id:\t29\nino:\t{st.st_ino}\nlock:\t1: FLOCK  ADVISORY  WRITE 4242 {dev} 0 EOF\n'
+    require(fdinfo_holds_exclusive_flock(held,st),'lock parser: exclusive flock not recognised')
+    for name,text in (('shared',held.replace('WRITE','READ ')),('posix',held.replace('FLOCK','POSIX')),
+                      ('other-inode',held.replace(f':{st.st_ino} ',f':{st.st_ino+1} ')),('no-lock',held.split('lock:')[0])):
+        require(not fdinfo_holds_exclusive_flock(text,st),'lock parser control survived '+name)
+    print('LOCK_PARSER PASS exclusive=HELD shared/posix/other-inode/no-lock=REFUSED',flush=True)
+
+
 def self_test():
+    lock_parser_self_test()
+    identity_controls()
     child_launch_checks.self_test()
     ref=cases.oracle()
     receipt_checks.self_test(ref)
@@ -789,22 +803,244 @@ def descriptor_identity(descriptor,expected,boot):
     require(descriptor['capture_id']!=bytes(16),'actual capture identity')
 
 
+MACHINE_LOCK='/tmp/pgwt-box-check.lock'
+QUALIFIED_BUILDS=Path(__file__).resolve().with_name('qualified_builds.json')
+STAGED_MACHINE_CONFIG='/srv/p8/machine.json'
+IDENTITY_FIELDS=('kernel','kernel_release','vmlinux_sha256','kernel_manifest_sha256','dossier_sha256','loader_sha256',
+                 'objects','widened_source_sha256','widened_build_dir','tracing_applicable','lifecycle_sha256',
+                 'kernel_manifest_document','dossier_document')
+
+
+class NotQualified(Exception):
+    """The running kernel release is not in the in-tree list of qualified builds."""
+
+
+def fdinfo_holds_exclusive_flock(text,st):
+    """True when a /proc/PID/fdinfo text lists an exclusive flock on st's inode.
+
+    The kernel lists in fdinfo only the locks owned by that open file
+    description, so a match means this descriptor holds the lock itself.
+    """
+    for line in text.splitlines():
+        match=re.match(r'^lock:\s+\d+:\s+FLOCK\s+ADVISORY\s+WRITE\s+-?\d+\s+([0-9a-f]+):([0-9a-f]+):(\d+)\s',line+' ')
+        if (match and int(match[1],16)==os.major(st.st_dev) and int(match[2],16)==os.minor(st.st_dev)
+                and int(match[3])==st.st_ino):
+            return True
+    return False
+
+
+def machine_lock_holder(lock=MACHINE_LOCK):
+    """Prove this process runs under box-check's machine-wide lock.
+
+    sudo closes inherited descriptors >= 3, so fd 9 never reaches this
+    process. Instead an ancestor (box-check's or CI's shell, which ran
+    `exec 9>LOCK; flock 9`) must own, through one of its own descriptors,
+    the exclusive flock on the lock file's inode, and the kernel must refuse
+    a fresh non-blocking exclusive flock on the same file. Outside the lock
+    no ancestor owns it (or nobody does), so the check cannot pass there.
+    """
+    import fcntl
+    st=os.stat(lock)
+    pid=os.getpid()
+    chain=[]
+    holder=None
+    while pid>0 and holder is None:
+        chain.append(pid)
+        fds=Path('/proc',str(pid),'fd')
+        for fd in sorted(os.listdir(fds),key=int):
+            try:
+                target=os.stat(fds/fd)
+                info=Path('/proc',str(pid),'fdinfo',fd).read_text()
+            except OSError:
+                continue
+            if (target.st_dev,target.st_ino)==(st.st_dev,st.st_ino) and fdinfo_holds_exclusive_flock(info,st):
+                holder=(pid,int(fd),Path('/proc',str(pid),'comm').read_text().strip())
+                break
+        pid=int(re.search(r'^PPid:\s*(\d+)$',Path('/proc',str(pid),'status').read_text(),re.M)[1])
+    require(holder is not None,f'not under the box-check machine lock: no ancestor of pid {os.getpid()} '
+            f'(ancestors {chain}) owns an exclusive flock on {lock}')
+    probe=os.open(lock,os.O_RDONLY|os.O_CLOEXEC)
+    try:
+        fcntl.flock(probe,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except BlockingIOError:
+        pass
+    else:
+        raise AssertionError('machine lock '+lock+' is free: a fresh exclusive flock succeeded')
+    finally:
+        os.close(probe)
+    return holder
+
+
+def document_bytes(value):
+    return (json.dumps(value,sort_keys=True,indent=2)+'\n').encode()
+
+
+def qualified_builds(path=QUALIFIED_BUILDS):
+    """Load the in-tree table and refuse one that disagrees with itself."""
+    table=json.loads(Path(path).read_text())
+    require(table.get('schema')=='p8-qualified-builds-v1','qualified builds schema')
+    require(set(table['product_sources'])==set(table['product_sources_cite']) and table['product_sources'],'product source citations')
+    builds={}
+    for entry in table['builds']:
+        require(set(entry)==set(IDENTITY_FIELDS)|{'cite'} and set(entry['cite'])==set(IDENTITY_FIELDS),
+                'qualified build fields and citations '+str(entry.get('kernel_release')))
+        require(entry['kernel_release'] not in builds,'duplicate qualified release')
+        manifest,dossier=entry['kernel_manifest_document'],entry['dossier_document']
+        require(hashlib.sha256(document_bytes(manifest)).hexdigest()==entry['kernel_manifest_sha256'] and
+                hashlib.sha256(document_bytes(dossier)).hexdigest()==entry['dossier_sha256'],'qualified document bytes')
+        require(manifest['release']==entry['kernel_release'] and manifest['vmlinux_sha256']==entry['vmlinux_sha256'] and
+                dossier['kernel_manifest_sha256']==entry['kernel_manifest_sha256'] and
+                dossier['loader_sha256']==entry['loader_sha256'] and dossier['objects']==entry['objects'] and
+                dossier['tracing_applicable']==entry['tracing_applicable'] and
+                dossier['widened_source']['sha256']==entry['widened_source_sha256'] and
+                entry['widened_build_dir'] in dossier['widened_source']['provenance'],'qualified entry agrees with its documents')
+        require(entry['kernel'] in KERNELS and entry['kernel_release'].startswith(KERNELS[entry['kernel']][0]),'qualified kernel label')
+        builds[entry['kernel_release']]=entry
+    return table,builds
+
+
+def qualified_entry(release,builds):
+    if release not in builds:
+        raise NotQualified(f'running kernel {release} is not a qualified P8 build '
+                           f'(tests/pipeline_p8/qualified_builds.json lists {", ".join(sorted(builds))})')
+    return builds[release]
+
+
+def product_source_identity(root,table):
+    for name,want in sorted(table['product_sources'].items()):
+        path=Path(root)/name
+        require(path.is_file() and digest(path)==want,'tree product source differs from the qualified source: '+name)
+
+
+def staged_identity(config,entry):
+    """Staged machine configuration must equal the table entry, file for file."""
+    require(config.get('kernel_release')==entry['kernel_release'],'staged config release differs from the qualified entry')
+    require(config.get('loader_sha256')==entry['loader_sha256'],'staged loader identity differs from the qualified entry')
+    require({k:v.get('sha256') for k,v in config.get('objects',{}).items()}==entry['objects'],'staged object identities differ from the qualified entry')
+    require(config.get('lifecycle_sha256')==entry['lifecycle_sha256'],'staged lifecycle identity differs from the qualified entry')
+    require(config.get('tracing_applicable')==entry['tracing_applicable'],'staged tracing applicability differs from the qualified entry')
+    for key,want in (('kernel_manifest','kernel_manifest_sha256'),('barrier_dossier','dossier_sha256')):
+        path=Path(config.get(key) or '/nonexistent')
+        require(path.is_file() and digest(path)==entry[want],'staged '+key+' differs from the qualified entry')
+
+
+def box_live_preflight():
+    """Runner preflight: exit 77 only for a release outside the qualified list."""
+    try:
+        _,builds=qualified_builds()
+        entry=qualified_entry(os.uname().release,builds)
+    except NotQualified as error:
+        print(str(error),flush=True)
+        return 77
+    except Exception as error:
+        print('P8 qualified-build table unusable: '+repr(error),flush=True)
+        return 1
+    print(f"QUALIFIED_BUILD kernel={entry['kernel']} release={entry['kernel_release']}",flush=True)
+    return 0
+
+
+def identity_controls():
+    """Mac/Linux controls for the qualified-build identity checks."""
+    table,builds=qualified_builds()
+    product_source_identity(ROOT,table)
+    entry=builds['6.8.0-151-generic']
+    with tempfile.TemporaryDirectory(prefix='p8-identity-') as tmp:
+        tmp=Path(tmp)
+        # A hand-written, self-consistent staging for 6.8.0-139: the former
+        # staged-files-only comparison accepts it; the table refuses it.
+        build=tmp/'build'
+        build.mkdir()
+        (build/'vmlinux.h').write_text('/* hand-written header */\n')
+        (build/'pure_capture_loader').write_bytes(b'hand-written loader\n')
+        for name,source in (('k22.bpf.c','src/bpf/pure_recorder.bpf.c'),('stretch.h','src/bpf/stretch.h')):
+            (build/name).write_bytes((ROOT/source).read_bytes())
+        (build/'k22.bpf.o').write_bytes(b'hand-written object\n')
+        (tmp/'widened.o').write_bytes(b'hand-written widened object\n')
+        release='6.8.0-139-generic'
+        manifest=dict(release=release,vmlinux_sha256=digest(build/'vmlinux.h'))
+        (tmp/'kernel-manifest.json').write_bytes(document_bytes(manifest))
+        objects=dict(unmodified=dict(path=str(build/'k22.bpf.o'),sha256=digest(build/'k22.bpf.o'),historical_label='B'),
+                     widened=dict(path=str(tmp/'widened.o'),sha256=digest(tmp/'widened.o'),historical_label='A'))
+        dossier=dict(kernel_manifest_sha256=digest(tmp/'kernel-manifest.json'),loader_sha256=digest(build/'pure_capture_loader'),
+                     objects={k:v['sha256'] for k,v in objects.items()},tracing_applicable=1)
+        (tmp/'p8-dossier.json').write_bytes(document_bytes(dossier))
+        config=dict(kernel_release=release,kernel_manifest=str(tmp/'kernel-manifest.json'),barrier_dossier=str(tmp/'p8-dossier.json'),
+                    build_dir=str(build),loader_sha256=dossier['loader_sha256'],objects=objects,
+                    lifecycle_sha256=entry['lifecycle_sha256'],tracing_applicable=1)
+        kernel_build_identity(config,release=release,external=False)
+        print('IDENTITY_CONTROL hand-written-6.8.0-139 former_staged_only_check=ACCEPTED',flush=True)
+        try:
+            qualified_entry(release,builds)
+        except NotQualified as error:
+            print('IDENTITY_CONTROL hand-written-6.8.0-139 REFUSED '+str(error),flush=True)
+        else:
+            raise AssertionError('hand-written 6.8.0-139 configuration accepted')
+        # The same hand-written files relabelled as the qualified 6.8.0-151.
+        config['kernel_release']='6.8.0-151-generic'
+        try:
+            staged_identity(config,entry)
+        except AssertionError as error:
+            print('IDENTITY_CONTROL hand-written-as-6.8.0-151 REFUSED '+str(error),flush=True)
+        else:
+            raise AssertionError('hand-written configuration accepted as a qualified build')
+        # The qualified documents themselves pass; one changed byte refuses.
+        (tmp/'kernel-manifest.json').write_bytes(document_bytes(entry['kernel_manifest_document']))
+        (tmp/'p8-dossier.json').write_bytes(document_bytes(entry['dossier_document']))
+        good=dict(config,loader_sha256=entry['loader_sha256'],tracing_applicable=entry['tracing_applicable'],
+                  objects={k:dict(objects[k],sha256=v) for k,v in entry['objects'].items()})
+        staged_identity(good,entry)
+        raw=bytearray((tmp/'p8-dossier.json').read_bytes())
+        raw[-2]^=1
+        (tmp/'p8-dossier.json').write_bytes(bytes(raw))
+        try:
+            staged_identity(good,entry)
+        except AssertionError as error:
+            print('IDENTITY_CONTROL dossier-one-byte REFUSED '+str(error),flush=True)
+        else:
+            raise AssertionError('one-byte dossier change accepted')
+        # A disposable copy of the product sources: identical passes, a
+        # one-byte loader edit refuses.
+        copy_root=tmp/'tree'
+        for name in table['product_sources']:
+            (copy_root/name).parent.mkdir(parents=True,exist_ok=True)
+            (copy_root/name).write_bytes((ROOT/name).read_bytes())
+        product_source_identity(copy_root,table)
+        loader=copy_root/'src/pure_capture_loader.c'
+        raw=bytearray(loader.read_bytes())
+        raw[0]^=1
+        loader.write_bytes(bytes(raw))
+        try:
+            product_source_identity(copy_root,table)
+        except AssertionError as error:
+            print('IDENTITY_CONTROL loader-one-byte REFUSED '+str(error),flush=True)
+        else:
+            raise AssertionError('one-byte loader source edit accepted')
+    print(f'IDENTITY_CONTROLS PASS qualified_builds={len(builds)} product_sources={len(table["product_sources"])} refused=4',flush=True)
+
+
 def box_live(args):
-    """Small live test under box-check's inherited fd 9, on its PG17 server.
+    """Small live test under box-check's machine lock, on its PG17 server.
 
     Reuse B1's server/connection checks and L's process registry/postflight;
     never stop or claim ownership of box-check's PostgreSQL cluster.
     """
     require(sys.platform.startswith('linux') and os.geteuid()==0,'Linux/root required')
-    import fcntl
+    pid_,fd_,comm_=machine_lock_holder()
+    print(f'BOX_LIVE_LOCK held_by_ancestor pid={pid_} comm={comm_} fd={fd_} lock={MACHINE_LOCK} fresh_flock=REFUSED',flush=True)
+    table,builds=qualified_builds()
+    release=os.uname().release
+    try:
+        entry=qualified_entry(release,builds)
+    except NotQualified as error:
+        raise AssertionError(str(error)+'; only the runner preflight may exclude it') from None
+    product_source_identity(ROOT,table)
     config_path=args.machine_config or Path(os.environ.get('PGWT_P8_MACHINE_CONFIG',''))
-    require(config_path.is_file(),'PGWT_P8_MACHINE_CONFIG required; missing input is failure')
+    require(config_path.is_file(),f'staged machine config {config_path} missing on qualified build {release}; '
+            'stage it with tests/pipeline_p8/stage_live.py')
     config=json.loads(config_path.read_text())
-    wanted=os.stat('/tmp/pgwt-box-check.lock')
-    inherited=os.fstat(9)
-    require((wanted.st_dev,wanted.st_ino)==(inherited.st_dev,inherited.st_ino),'box-check inherited fd 9 is not the machine lock')
-    fcntl.flock(9,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    staged_identity(config,entry)
     kernel_build_identity(config)
+    print(f"BOX_LIVE_IDENTITY kernel={entry['kernel']} release={release} staged=QUALIFIED sources=QUALIFIED",flush=True)
     require(digest(Path(config['build_dir'])/'pure_capture_loader')==config['loader_sha256'],'loader artifact')
     obj=config['objects']['unmodified']
     require(digest(obj['path'])==obj['sha256'],'frozen object identity')
@@ -908,15 +1144,16 @@ def box_live(args):
     print('LIVE_EVIDENCE '+str(evidence),flush=True)
     if failed:
         raise failed
+    machine_lock_holder()
     print('PASS: test_pipeline_p8_live',flush=True)
     return 0
 
 
-def kernel_build_identity(config):
-    release=os.uname().release
+def kernel_build_identity(config,*,release=None,external=True):
+    release=release or os.uname().release
     manifest=json.loads(Path(config['kernel_manifest']).read_text())
     dossier=json.loads(Path(config['barrier_dossier']).read_text())
-    build=safe_external(config['build_dir'])
+    build=safe_external(config['build_dir']) if external else Path(config['build_dir'])
     require(manifest['release']==release==config['kernel_release'],'actual kernel manifest identity')
     require(digest(build/'vmlinux.h')==manifest['vmlinux_sha256'],'qualified vmlinux header identity')
     require(digest(build/'pure_capture_loader')==config['loader_sha256']==dossier['loader_sha256'],'approved loader identity')
@@ -1017,6 +1254,8 @@ def main():
     parser.add_argument('--signal-probe',type=Path,help=argparse.SUPPRESS)
     parser.add_argument('--matrix',choices=('checkpoint-v1',))
     parser.add_argument('--box-live',action='store_true')
+    parser.add_argument('--box-live-preflight',action='store_true',
+                        help='runner preflight: exit 77 when the running kernel is not a qualified build')
     parser.add_argument('--pid',type=int)
     parser.add_argument('--kernel',choices=tuple(KERNELS))
     parser.add_argument('--machine-config',type=Path)
@@ -1024,6 +1263,9 @@ def main():
     parser.add_argument('--budget-seconds',type=int,default=28800)
     args=parser.parse_args()
     args.origin=start
+    if args.box_live_preflight:
+        # Its output is the runner's exclusion reason: no TIMING line.
+        return box_live_preflight()
     try:
         def cancel(sig,frame):
             raise KeyboardInterrupt('signal '+str(sig))

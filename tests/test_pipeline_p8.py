@@ -886,6 +886,10 @@ def main():
                 spec=importlib.util.spec_from_file_location('p8_qualification',ROOT/'tests/pipeline_p8/qualify.py')
                 qualification=importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(qualification)
+                # Machine-lock fdinfo parser and the qualified-build table:
+                # a hand-written configuration and a one-byte source edit refuse.
+                qualification.lock_parser_self_test()
+                qualification.identity_controls()
                 model_checks=0
                 contradiction_controls=0
                 for c,a in zip(rows,answers):

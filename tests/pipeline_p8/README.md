@@ -876,7 +876,34 @@ validation, fewer than 500 matrix checkpoints, a barrier late record, unexercise
 widened control, incomplete validator/reference work, unsafe cleanup,
 kernel fault or missing required arm prevents qualification.
 
-After registration and external machine configuration staging, the lead must run:
+P8 is matrix-qualified on three exact kernel builds on throwaway 8-vCPU VMs; the
+live box test is lead-run on those builds; the gate boxes print EXCLUDED. The
+builds are listed in `tests/pipeline_p8/qualified_builds.json`:
+`4.18.0-553.190.1.el8_10.x86_64` (el8-4.18), `6.8.0-151-generic` (ubuntu-6.8) and
+`6.12.0-208.112.5.4.el9uek.x86_64` (uek-6.12). Per build it records the kernel
+release, the qualified header, kernel manifest, dossier, loader and object SHA-256
+values, the lifecycle identities, the qualified manifest and dossier documents,
+and one SHA-256 per product source (`src/bpf/pure_recorder.bpf.c`, `src/bpf/stretch.h`,
+`src/pure_capture_loader.c`, `src/pure_capture_checkpoint.c` and
+`src/pure_capture_checkpoint.h`). Each value cites the P8-qualification-3 evidence
+file and line it was copied from. The table is not an approval of any other build.
+
+On each qualified build the lead boots a throwaway VM into the listed release,
+provisions it (`tests/provision-runner.sh ubuntu|el8|el9`), and stages the machine
+configuration as root from a checkout whose product sources equal the table:
+
+```sh
+python3 tests/pipeline_p8/stage_live.py --stage-dir STAGE --pg-bin-dir PGBIN --vcpu-class CLASS
+```
+
+`STAGE` holds qualification attempt 3's staged inputs (`L/`, `j25/`, `j15/`,
+`headers/`, `tables/`); `PGBIN` is the PostgreSQL 17 binary directory. The script
+repeats qualification's build steps at qualification's paths (tree copy in
+`/srv/p8/tree`, `build.sh` into `/srv/p8/build`, the widened object rebuilt at
+its original path), writes `/srv/p8/machine.json` and refuses unless every loader,
+object, header, manifest and dossier SHA-256 equals the table entry for the
+running release. An unlisted release refuses with exit 77. Then, with `PGWT_BOX`
+(or `PGWT_BOX_EL8` / `PGWT_BOX_EL9`) naming that VM, the lead runs:
 
 ```sh
 make box-check OS=el8 PG=17
@@ -884,10 +911,20 @@ make box-check OS=ubuntu PG=17
 make box-check OS=el9 PG=17
 ```
 
-They must run on the identified 4.18, 6.8 and UEK 6.12 kernels respectively and show
+On the listed 4.18, 6.8 and UEK 6.12 builds respectively they must show
 `PASS: test_pipeline_p8_live`, not an exclusion. The live entry uses
-`qualify.py --box-live --pid POSTMASTER_PID --machine-config EXTERNAL_JSON`.
-It verifies box-check's inherited fd 9 is the ordinary check lock, uses B1's
+`qualify.py --box-live --pid POSTMASTER_PID --machine-config /srv/p8/machine.json`.
+It proves it runs under box-check's machine-wide lock without an inherited
+descriptor: `sudo` closes descriptors from 3 upwards, so fd 9 never arrives.
+Instead an ancestor process (box-check's or CI's shell, which ran
+`exec 9>/tmp/pgwt-box-check.lock; flock 9`) must own the exclusive flock on the
+lock file's inode, as `/proc/PID/fdinfo` lists it for that open file description,
+and a fresh non-blocking exclusive flock on the file must be refused. Outside
+box-check no ancestor owns the lock, so the test fails there, and it checks the
+lock again before printing PASS. It then requires the running release to be in
+the table, the checkout's product sources to equal the table, and the staged
+configuration, manifest, dossier and build artifacts to equal the table entry.
+It uses B1's
 existing server/connection checks, performs a real short P8 capture and independent
 validation, and uses L's process registry/kernel/BPF postflight. It retains a
 **50-checkpoint floor**, a **10-second capture**, and a **600-second total budget**:
@@ -899,20 +936,25 @@ capture, about 350 for validation/setup and 120 reserved for cleanup. Exhaustion
 is PARTIAL, never PASS. It does not own
 or stop box-check's server. Evidence is retained outside the checkout.
 
-## Registration owned by the lead
+## Registration
 
-Add `test_pipeline_p8.py` to `tests/unit_tests.list` (the default includes the C
-reader). Add a PG17-only live entry to `tests/run_all.sh`, for example:
+`tests/run_all.sh` registers two entries:
 
-```text
-test_pipeline_p8_live|python3|pipeline_p8/qualify.py|17|--box-live --machine-config /tmp/pgwt-p8-machine.json
-```
+- `test_pipeline_p8_loader_build` (Step 2.6) runs `tests/pipeline_p8/loader_build.sh`:
+  it compiles and links `src/pure_capture_loader.c` and
+  `src/pure_capture_checkpoint.c` against the box's own system libbpf with the
+  command `build.sh` uses (one shared source), then requires `ldd -r` to resolve
+  every symbol. It runs on every box and PostgreSQL version, with no kernel pin and
+  no exclusion; a non-Linux host fails.
+- `test_pipeline_p8_live|python3|pipeline_p8/qualify.py|17|--box-live --machine-config /srv/p8/machine.json`
+  gets `--pid` from the runner. A PostgreSQL other than 17 is EXCLUDED explicitly.
+  The runner then calls `qualify.py --box-live-preflight`: a release missing from
+  the table is EXCLUDED with the release named (the gate boxes' outcome). A listed
+  release with a missing or different staged configuration FAILS; it is never
+  excluded.
 
-Stage the external JSON on each gate before the box run. Registration must exclude
-non-PG17 cells explicitly, while every required PG17/kernel cell must pass rather
-than be excluded. Wire the live evidence directory/configuration through the
-existing box lifecycle if different paths are desired. No registration file,
-frozen target or original live test is changed by P8.
+`test_pipeline_p8.py` joins `tests/unit_tests.list` after P6 lands. No frozen
+target or original live test is changed by P8.
 
 ## Round 5 evidence (d1d733a1)
 

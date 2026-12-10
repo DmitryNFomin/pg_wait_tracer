@@ -25,7 +25,6 @@ cp "$root/src/bpf/stretch.h" "$build/stretch.h"
 cp "$2" "$build/vmlinux.h"
 cd "$build"
 clang -O2 -g -target bpf -mcpu=v3 -D__TARGET_ARCH_x86 -c k22.bpf.c -o k22.bpf.o
-"${CC:-gcc}" -std=c11 -O2 -g -Wall -Wextra -Werror -pedantic -pthread -I"$root/src" \
-    "$root/src/pure_capture_loader.c" "$root/src/pure_capture_checkpoint.c" \
-    -lbpf -lelf -lz -o pure_capture_loader
+# The same command run_all.sh's loader build gate uses (one source).
+bash "$root/tests/pipeline_p8/loader_build.sh" "$root" pure_capture_loader
 sha256sum vmlinux.h k22.bpf.o pure_capture_loader

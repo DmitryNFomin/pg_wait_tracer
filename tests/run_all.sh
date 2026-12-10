@@ -600,6 +600,13 @@ else
         "pgwt-server or tests/gen_test_traces missing or not executable — the build did not produce them (make && make -C tests)"
 fi
 
+# Step 2.6 (#1007 P8): compile and link the checkpoint loader against this
+# box's own system libbpf with build.sh's exact command (one shared source),
+# and resolve every dynamic symbol. No kernel pin, no PostgreSQL dependency
+# and no exclusion: the live P8 test below runs only on qualified kernel
+# builds, so this is what every box checks of the loader. Needs no root.
+run_test "test_pipeline_p8_loader_build" bash "$SCRIPT_DIR/pipeline_p8/loader_build.sh"
+
 # Live test inventory (root + running PG). One list, used both to run and to
 # report skips — keep names and runners in sync here only.
 # test_overhead runs in --quick mode (~10 min instead of ~70) and appends a
@@ -693,6 +700,14 @@ EOF
 # a bash array without eval; shell quoting/expansion inside it is unsupported.
 LIVE_TESTS=(
     "test_pure_recorder_live|python3|test_pure_recorder_live.py|17"
+    # #1007 P8 checkpoint writer, live: PG17 only, and only on the exact
+    # kernel builds listed in tests/pipeline_p8/qualified_builds.json (an
+    # unlisted release is EXCLUDED by name; a listed release with a missing
+    # or different staged config FAILS). Matrix-qualified on three exact
+    # kernel builds on throwaway 8-vCPU VMs; the lead runs it on those builds;
+    # the gate boxes print EXCLUDED. It proves box-check's machine lock itself
+    # (sudo closes fd 9), see qualify.py machine_lock_holder().
+    "test_pipeline_p8_live|python3|pipeline_p8/qualify.py|17|--box-live --machine-config /srv/p8/machine.json"
     "test_evidence_capture_live|python3|test_evidence_capture_live.py"
     # #947 U1: trace v6 COVERAGE records from a real daemon -- SIGKILL leaves
     # an unsealed boot with its last W <= 2 s before the kill, a restart opens
@@ -826,6 +841,23 @@ if [[ $(id -u) -eq 0 ]] && pgrep -x postgres > /dev/null 2>&1; then
         if [[ "$name" == "test_sampler_batch_live" && "$PG_VERSION" =~ ^(14|15|16)$ ]]; then
             exclude_test "$name" "status batch needs PostgreSQL 13, 17 or 18; running PG$PG_VERSION"
             continue
+        fi
+        if [[ "$name" == "test_pipeline_p8_live" ]]; then
+            if [[ "$PG_VERSION" != "17" ]]; then
+                exclude_test "$name" "P8 live capture is qualified on PostgreSQL 17 only; running PG$PG_VERSION"
+                continue
+            fi
+            qualified_rc=0
+            qualified=$(python3 "$SCRIPT_DIR/$file" --box-live-preflight 2>&1) || qualified_rc=$?
+            if [[ "$qualified_rc" -eq 77 ]]; then
+                exclude_test "$name" "$qualified"
+                continue
+            elif [[ "$qualified_rc" -ne 0 ]]; then
+                echo "$qualified"
+                record_failure "$name" "$qualified_rc" "P8 qualified-build preflight failed"
+                continue
+            fi
+            echo "$qualified"
         fi
         if [[ "$name" == "test_preseed_startup_live" && "$PG_VERSION" != "17" ]]; then
             exclude_test "$name" "deterministic unpublished startup hold requires PostgreSQL 17; running PG$PG_VERSION"
