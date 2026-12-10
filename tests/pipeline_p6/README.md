@@ -1,5 +1,93 @@
 # P6 retained lifetimes — round 1 worker-capture repair
 
+## Round 2e: in-tree pre-fix baselines, replay answers checked against the reference
+
+**No gate reads an unpublished commit.** `--b-access` and `--b-catalog-access`
+used `git show 82510a65:src/core/pure_life.c` and the concurrency controls
+`git show 6e84a30a:…` / `git show c1bc9210:…`; none of those commits survives
+a squash merge. The two historical files are now stored in
+`tests/pipeline_p6/baselines/` (`pure_life.82510a65.c`, git blob 36772011;
+`pure_life.c1bc9210.c`, blob ed06a432 = 8b46ebb8's). `history.py` records
+their sha256 and refuses (`BASELINE_REFUSED`, INFRASTRUCTURE exit 2) any file
+whose bytes differ, before anything is built from it. The skip-release control
+edits the working-tree `src/core/pure_life.c` (6e84a30a's blob aec08050 is the
+current one); its anchor check still refuses a missing or ambiguous anchor.
+The remaining `git show a9514d30:…` reads name a commit on master.
+
+**Replay answers checked against the reference.** `engine.c --dump FILE`
+writes each lifetime's projected answer object (exactly the bytes the output
+digest covers) plus a newline. The replay self-test now also wraps
+`contracts/pure-accounting-v1/scenarios/62-pid-reuse-state.json` (bytes from
+the stream reference's `fixture_bytes`, writer inputs from the scenario) with
+one legacy kind-90 block after its third record, replays it through
+`run_cell` at a 1 GiB allowance, joins the dumped lifetimes and compares the
+answer field by field with the reference `evaluate()` for the engine's query
+window `[0, stop)` (scenario `replay-finished`, window 0). The reference first
+reproduces that scenario's `expected.json` answers. Ordinals are mapped
+explicitly (contract record i is engine record i, or i + 1 from the kind-90
+block on); a pure-accounting-v1 answer carries no record ordinal, so the
+mapping touches no field (`ordinal_fields_mapped=0`) and the shift is checked
+through `ENGINE_INPUT records`. The RED control builds a disposable copy of
+`engine.c` whose query window ends at `stop + 1`; it completes and the
+comparison reports the differing fields.
+
+**Compiler.** Nothing in P6 needs clang: every build is `-std=c11 -pedantic`
+and the gates also pass under GCC 16. The default stays clang (P3/P5 default
+to `cc`) so that an unset `CC` builds with the compiler that produced the
+recorded `--all` qualification and the resource/scale numbers in this README,
+which differ by compiler (for example the concurrency peak bytes below); `cc`
+is GCC on the Linux boxes, where clang is installed for the BPF build. Set
+`CC` to choose another compiler.
+
+Evidence for this round. All runs used `PYENV_VERSION=3.11.7` and one
+`scripts/check-lock.sh` acquisition, serially; `--b-access` took the five in-tree
+contract `RIG_ARGS` (`contracts/pure-checkpoint-v1/{reference,scenarios}`,
+`contracts/pure-asof-v1/{reference,oracle-v1,scenarios}`). Every PASS/KILLED/RED
+outcome, byte count and hash equals the earlier record in this README; the
+row-walk control's physical_calls is 5,933,447 here (5,933,429 recorded under
+ASan/UBSan), far above its 120,512 bound either way. `--b-*` ran under clang without
+extra CFLAGS; the concurrency matrix prints clang's three controls, then GCC 16's.
+Step 31 ran exactly as registered (CC unset, `core_cflags`); GCC 16 ran the
+default unit mode and the replay self-test with the same `core_cflags`.
+
+```console
+B_CATALOG_BYTES N=100000 initial_and_after_append=equal bytes=208401958 differences=0 hash=14fb80361341d7b51263f0b9f7fcd1c7a530bf305087d0aa6e5c9988419fd72b
+B_CATALOG_BYTES N=1000000 initial_and_after_append=equal bytes=2084001958 differences=0 hash=a389af811abe0dff80baa4d8e7077de79d5d69bb5f0bec6b445889ff782920fc
+CONTROL-B-catalog-row-walk KILLED assertion=B_DESCRIPTORS physical_calls=5933447 bound=120512
+B_CATALOG_ACCESS PASS complete_W_A_and_sources=byte_identical continuation_after_B=equal
+inflated-charge CONCURRENCY RED N=256 limit=1073741824 serial=256 built=90 checked=0 ... assertion=CHARGED_BYTES reached=false
+pre-fix-8b46ebb8 CONCURRENCY RED N=256 limit=1073741824 serial=256 built=3 checked=0 ... assertion=CACHE_BYTES reached=false
+skip-release CONCURRENCY RED N=256 limit=1073741824 serial=256 built=3 checked=0 ... assertion=OPEN_DESCRIPTORS reached=true
+inflated-charge CONCURRENCY RED N=256 limit=1073741824 serial=256 built=90 checked=0 ... assertion=CHARGED_BYTES reached=false
+pre-fix-8b46ebb8 CONCURRENCY RED N=256 limit=1073741824 serial=256 built=3 checked=0 ... assertion=CACHE_BYTES reached=false
+skip-release CONCURRENCY RED N=256 limit=1073741824 serial=256 built=3 checked=0 ... assertion=OPEN_DESCRIPTORS reached=true
+CONCURRENCY_MATRIX PASS compilers=clang,gcc16
+B_ACCESS_OBJECTS fixtures=23909 differences=0 bytes=canonical_complete_W_A query_window=full hash=6b3b7e10e893b6d50e56c8a9f11a3793ba802bacdccdd2c9c36ab0dd5c300138
+B_ACCESS_APPEND transitions=7454 differences=0 independent_F_W_A=equal
+B_ACCESS_BYTES N=100000 replacements=3 bytes=120979212 differences=0 complete_typed_representation_and_sources=equal
+B_ACCESS_BYTES N=1000000 replacements=3 bytes=1209754212 differences=0 complete_typed_representation_and_sources=equal
+CONTROL-B-per-item-ordinal-lookups KILLED assertion=B_DESCRIPTORS
+CONTROL-B-cost-per-item-ordinal-lookups KILLED assertion=B_DESCRIPTORS
+CONTROL-B-repeated-key-sort KILLED assertion=B_WORK
+CONTROL-B-cost-repeated-key-sort KILLED assertion=B_WORK
+B_ACCESS PASS bound=unchanged prior_B_bytes=identical logical_and_physical_calls=bounded
+SELF_TEST PASS scope=production_counter_decisions_typed_comparator_and_migration_inventory
+LIFE anchors_W=95 anchors_A=212 differences=0
+LIFE_REBUILD histories=4096 differences=0 hash=84f22e4b318b51e9c7d17f03c853a0c78ac625ae98a7e2e3485fdc42d72b8286
+OLD_NEW union=STEP1 fixtures=4281 differences=0 hash=c426990b3fb7bb18f5af406a37fb3e6b12b1102bff1ec878258eefb38bcdba8f
+RANGE_EQUIVALENCE anchors_and_generated=PASS
+REPLAY_ANSWER PASS scenario=62-pid-reuse-state records=7 kind90_at=3 stop=40 window=0,40 lifetimes=2 ordinal_fields_mapped=0 differences=0 reference=pure-accounting-v1/evaluate expected_json=equal
+REPLAY_ANSWER_CONTROL RED edit=query_window_right_stop+1 engine=COMPLETED differences=3 first=$.lifetimes[0].coverage.outside_envelope_ns
+REPLAY_SELF_TEST PASS green=identity_PASS,LIMIT,COMPLETED,NOT_IMPLEMENTED red=identity_FAIL_refused answer=reference_equal answer_control=RED
+STEP31_ELAPSED seconds=188.165 rc=0 load={ 7.64 6.41 5.67 }
+gcc-16 default: MODE=default selections=self_test,step1_without_OLD_NEW
+gcc-16 default: LIFE_REBUILD histories=4096 differences=0 hash=84f22e4b318b51e9c7d17f03c853a0c78ac625ae98a7e2e3485fdc42d72b8286
+gcc-16 default: OLD_NEW union=STEP1 NOT_RUN mode=default (run --step1 for the git-history baseline)
+gcc-16 replay: REPLAY_ANSWER PASS scenario=62-pid-reuse-state records=7 kind90_at=3 stop=40 window=0,40 lifetimes=2 ordinal_fields_mapped=0 differences=0 reference=pure-accounting-v1/evaluate expected_json=equal
+gcc-16 replay: REPLAY_ANSWER_CONTROL RED edit=query_window_right_stop+1 engine=COMPLETED differences=3 first=$.lifetimes[0].coverage.outside_envelope_ns
+gcc-16 replay: REPLAY_SELF_TEST PASS green=identity_PASS,LIMIT,COMPLETED,NOT_IMPLEMENTED red=identity_FAIL_refused answer=reference_equal answer_control=RED
+```
+
 ## Round 2d: onto master, kept-recording replay runner, check step 31
 
 **Rebase.** `git rebase --onto origin/master 7b2b4983` replayed P6's eleven
@@ -371,8 +459,10 @@ before closes, excluding only the enumeration descriptor. Successful reopens
 are sampled by their subsequent close. The ordinary gates leave this observer off.
 
 The two negative controls use exactly the same resource gate. The historical
-source is extracted with `git show 8b46ebb8:src/core/pure_life.c`. The release
-control starts from `git show 53ee3a02:src/core/pure_life.c` and replaces only
+source is `tests/pipeline_p6/baselines/pure_life.c1bc9210.c` (the 8b46ebb8
+blob, sha256-verified by `tests/pipeline_p6/history.py`). The release control
+starts from the working-tree `src/core/pure_life.c` (the 53ee3a02 blob when
+this was written) and replaces only
 `int released = file_release(call->files);` with
 `pgwt_a_mutant_reached();file_unlink(call->files);int released = 0;`.
 Unlinking preserves the call-list lifecycle while deliberately retaining caches
@@ -641,7 +731,8 @@ The descriptor go/no-go measurement passes. The concurrency and skip-release
 control matrix and the complete default-gate qualification remain pending.
 Full P6 re-qualification remains a later, separately authorised session.
 
-The baseline was compiled from `git show 8b46ebb8:src/core/pure_life.c`,
+The baseline was compiled from the 8b46ebb8 `pure_life.c` (now stored as
+`tests/pipeline_p6/baselines/pure_life.c1bc9210.c`),
 using the existing P6 builder under clang and the existing ordinary-call and
 horizon scale gates at 100,000 and 1,000,000 records. The actual command was
 `scripts/check-lock.sh python3 -B /private/tmp/p6-r2a/measure.py before`;
@@ -670,7 +761,7 @@ Both versions pass the existing complete replay and full-audit bounds.
 
 The measurement can be reproduced by saving the following as
 `/private/tmp/p6-r2a/measure.py`, creating that scratch directory, and
-extracting `before.c` with the `git show` command above. Run each mode
+copying `before.c` from that stored baseline. Run each mode
 serially through `scripts/check-lock.sh`, redirecting output outside the
 checkout. The logical-column assertion also verifies the baseline counters
 shown above against the same stricter append bound.
@@ -935,7 +1026,8 @@ remain in total work; their count is reported separately from descriptor calls.
 This cost-only invocation discards ordinary output transport. Complete numerical
 validation belongs to the unchanged independent scale/differential suites.
 
-`--b-access` compares B from revision `0295b226` with the current B on complete
+`--b-access` compares B from revision `0295b226` (its `pure_life.c` is stored as
+`tests/pipeline_p6/baselines/pure_life.82510a65.c`) with the current B on complete
 anchor/generated/append-prefix objects, the extended random histories, and
 100k/1M repeated-loss replacements. B output is window-independent; the new
 comparison uses one full-window query per identical input while retaining every

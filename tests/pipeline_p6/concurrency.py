@@ -45,17 +45,16 @@ def suite(work, binary, compiler, build, *, controls=False):
     if not controls:
         return
     cell(binary, work, 256, 'inflated-charge', red=True, inflate=True)
+    from pipeline_p6 import history
     root = Path(__file__).resolve().parents[2]
-    source = subprocess.run(
-        ['git', 'show', '6e84a30a:src/core/pure_life.c'], cwd=root,
-        capture_output=True, text=True, check=True).stdout
+    # The skip-release edit applies to the current product source (its anchor
+    # is checked below); the pre-fix source is the verified in-tree baseline.
+    source = (root / 'src/core/pure_life.c').read_text()
     before = 'int released = file_release(call->files);'
     if source.count(before) != 1:
         raise RuntimeError('skip-release anchor missing or ambiguous')
     variants = {
-        'pre-fix-8b46ebb8': subprocess.run(
-            ['git', 'show', 'c1bc9210:src/core/pure_life.c'], cwd=root,
-            capture_output=True, text=True, check=True).stdout,
+        'pre-fix-8b46ebb8': history.pure_life('c1bc9210').decode(),
         'skip-release': source.replace(
             before, 'pgwt_a_mutant_reached();file_unlink(call->files);int released = 0;'),
     }

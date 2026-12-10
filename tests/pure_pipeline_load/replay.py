@@ -361,28 +361,160 @@ def make_prefix(source, limit, output, names):
             hashlib.sha256(prefix).hexdigest(), archive.get('raw_sha256')), flush=True)
 
 
-def synthetic_evidence(directory, scenario, flip=None):
-    """A VALID pure-stream-v1 scenario as a capture, with one legacy kind-90
-    block after its third record; optionally one raw byte flipped after the
+# Ordinary records before the one legacy kind-90 block of a synthetic capture.
+CHECKPOINT_AT = 3
+
+
+def kind90_evidence(directory, records, name, close='OK', errors=0, flip=None):
+    """64-byte records as a capture with one legacy kind-90 block after the
+    first CHECKPOINT_AT records; optionally one raw byte flipped after the
     identity was declared (the identity RED control)."""
+    checkpoint = struct.pack('<6Q3I2H', 25, 0, 0, 0, 0, 0, 0, 0, 128, CHECKPOINT_KIND, 0) + b'\x01' * 64
+    raw = bytearray(b''.join(records[:CHECKPOINT_AT]) + checkpoint + b''.join(records[CHECKPOINT_AT:]))
+    declared = dict(raw_bytes=len(raw), raw_sha256=hashlib.sha256(raw).hexdigest())
+    if flip is not None:
+        raw[flip] ^= 1
+    recording = directory / name
+    recording.mkdir(parents=True)
+    compressor = zlib.compressobj(6, zlib.DEFLATED, 16 + zlib.MAX_WBITS)
+    (recording / 'capture.stream.gz').write_bytes(compressor.compress(bytes(raw)) + compressor.flush())
+    (recording / 'capture.stream.archive.json').write_text(json.dumps(declared))
+    (recording / 'capture.json').write_text(json.dumps(dict(name=name, close_status=close, write_errors=errors)))
+    (recording / 'capture.stream.format').write_text('64\n')
+    return len(records) + 1
+
+
+def synthetic_evidence(directory, scenario, flip=None):
+    """A VALID pure-stream-v1 scenario as a capture (see kind90_evidence)."""
     def pack(r):
         return struct.pack('<6Q3I2H', r.get('ts', 0), r.get('end', 0), r.get('pre0', 0), r.get('pre1', 0),
                            r.get('slp0', 0), r.get('slp1', 0), r.get('pid', 0), r.get('val', 0), r.get('seq', 0),
                            r['kind'], r.get('flags', 0))
     records = [pack(r) for r in json.loads(scenario.read_text())['records']]
-    checkpoint = struct.pack('<6Q3I2H', 25, 0, 0, 0, 0, 0, 0, 0, 128, CHECKPOINT_KIND, 0) + b'\x01' * 64
-    raw = bytearray(b''.join(records[:3]) + checkpoint + b''.join(records[3:]))
-    declared = dict(raw_bytes=len(raw), raw_sha256=hashlib.sha256(raw).hexdigest())
-    if flip is not None:
-        raw[flip] ^= 1
-    recording = directory / 'syn-valid'
-    recording.mkdir(parents=True)
-    compressor = zlib.compressobj(6, zlib.DEFLATED, 16 + zlib.MAX_WBITS)
-    (recording / 'capture.stream.gz').write_bytes(compressor.compress(bytes(raw)) + compressor.flush())
-    (recording / 'capture.stream.archive.json').write_text(json.dumps(declared))
-    (recording / 'capture.json').write_text(json.dumps(dict(name='syn-valid', close_status='OK', write_errors=0)))
-    (recording / 'capture.stream.format').write_text('64\n')
-    return len(records) + 1
+    return kind90_evidence(directory, records, 'syn-valid', flip=flip)
+
+
+# ---- finished answers checked against the pure-accounting-v1 reference ----
+ACCOUNTING = ROOT / 'contracts/pure-accounting-v1'
+ACCOUNTING_SCENARIO = ACCOUNTING / 'scenarios/62-pid-reuse-state.json'
+# Isolated Python omits the script directory; expose only the adjacent shims
+# (the same bootstrap as contracts/pure-accounting-v1/reference/run_all.py).
+BOOTSTRAP = ("import runpy, sys; from pathlib import Path; "
+             "script = sys.argv.pop(1); "
+             "sys.path.insert(0, str(Path(script).parent)); "
+             "runpy.run_path(script, run_name='__main__')")
+# Record-ordinal keys an answer object could carry. Contract record i is
+# engine record i, or i + 1 at and after the inserted kind-90 block.
+ORDINAL_KEYS = ('ordinal', 'raw_ordinal', 'first_direct_ordinal')
+# The engine's mapping edit for the RED control: one wrong query-window field.
+WRONG_MAPPING = ('pgwt_life_query q = {{true, 0, stop}, wake, "replay-finished", 0};',
+                 'pgwt_life_query q = {{true, 0, stop + 1}, wake, "replay-finished", 0};')
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False)
+
+
+def reference_answers(fixture, work):
+    """pure-accounting-v1 reference evaluate() for every window of fixture."""
+    path = work / ('reference-' + fixture['id'] + '.json')
+    path.write_text(json.dumps(fixture))
+    run = subprocess.run([sys.executable, '-I', '-B', '-c', BOOTSTRAP, str(ACCOUNTING / 'reference/accounting.py'),
+                          '--scenario', str(path)], capture_output=True, text=True, timeout=300)
+    if run.returncode:
+        raise AssertionError('accounting reference exit %d: %s %s' % (run.returncode, run.stdout, run.stderr))
+    return json.loads(run.stdout)
+
+
+def engine_ordinal(contract_ordinal):
+    return contract_ordinal + (1 if contract_ordinal >= CHECKPOINT_AT else 0)
+
+
+def in_engine_ordinals(value, mapped):
+    """value with every ORDINAL_KEYS integer moved into engine ordinals."""
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            if key in ORDINAL_KEYS and isinstance(item, int) and not isinstance(item, bool):
+                mapped.append(key)
+                out[key] = engine_ordinal(item)
+            else:
+                out[key] = in_engine_ordinals(item, mapped)
+        return out
+    if isinstance(value, list):
+        return [in_engine_ordinals(item, mapped) for item in value]
+    return value
+
+
+def dumped_answer(text):
+    """One answer object from the engine's per-lifetime projections."""
+    objects = [json.loads(line) for line in text.splitlines()]
+    if not objects:
+        raise AssertionError('engine dump is empty')
+    envelopes = {canonical({k: v for k, v in o.items() if k != 'lifetimes'}) for o in objects}
+    if len(envelopes) != 1 or any(len(o['lifetimes']) != 1 for o in objects):
+        raise AssertionError('engine dump envelopes differ or a projection is not one lifetime')
+    answer = dict(objects[0])
+    answer['lifetimes'] = [o['lifetimes'][0] for o in objects]
+    return answer
+
+
+def answer_differences(actual, expected, path='$'):
+    if type(actual) is not type(expected):
+        return [path]
+    if isinstance(actual, dict):
+        found = [path + '.' + k for k in sorted(actual.keys() ^ expected.keys())]
+        for key in sorted(actual.keys() & expected.keys()):
+            found += answer_differences(actual[key], expected[key], path + '.' + key)
+        return found
+    if isinstance(actual, list):
+        if len(actual) != len(expected):
+            return [path + '.length']
+        return [d for i, (a, e) in enumerate(zip(actual, expected)) for d in answer_differences(a, e, '%s[%d]' % (path, i))]
+    return [] if actual == expected else [path]
+
+
+def accounting_case(work, engine, label):
+    """Replay ACCOUNTING_SCENARIO (kind-90 wrapped) through run_cell with a
+    dump, and compare the finished answer with the reference evaluation of
+    the engine's query window [0, stop]."""
+    sys.path.insert(0, str(ROOT / 'contracts/pure-stream-v1/reference'))
+    try:
+        import runpy
+        stream = runpy.run_path(str(ROOT / 'contracts/pure-stream-v1/reference/validate.py'),
+                                run_name='pgwt_replay_stream_reference')
+    finally:
+        sys.path.pop(0)
+    fixture = json.loads(ACCOUNTING_SCENARIO.read_text())
+    raw, close, errors = stream['fixture_bytes'](fixture)
+    records = [raw[at:at + 64] for at in range(0, len(raw), 64)]
+    evidence = work / (label + '-evidence')
+    total = kind90_evidence(evidence, records, 'contract-' + fixture['id'], close=close, errors=errors)
+    ident = identity(evidence / ('contract-' + fixture['id']))
+    assert ident['identity'] == 'PASS' and ident['records'] == total and ident['checkpoints'] == 1, ident
+    output = work / (label + '-out')
+    output.mkdir()
+    dump = output / 'projection.jsonl'
+    cell = run_cell(shlex.split(str(engine)) + ['--dump', str(dump)], ident, 1073741824, output)
+    print(cell_line(cell), flush=True)
+    assert cell['outcome'] == 'COMPLETED' and cell['engine']['ENGINE_INPUT']['records'] == str(total), cell_line(cell)
+    stop = int(cell['engine']['ENGINE_OUTCOME']['stop'])
+    actual = dumped_answer(dump.read_text())
+    # The reference reproduces the frozen answers of this scenario first.
+    frozen = json.loads((ACCOUNTING / 'expected.json').read_text())
+    original = reference_answers(fixture, work)
+    name = ACCOUNTING_SCENARIO.stem
+    assert len(original) == len(fixture['windows']) and all(
+        canonical(original[str(i)]) == canonical(frozen['%s/%d' % (name, i)]) for i in range(len(fixture['windows']))), \
+        'accounting reference differs from expected.json for ' + name
+    stops = [r['ts'] for r in fixture['records'] if r['kind'] == 78]
+    assert stops == [stop], 'engine stop %d differs from the scenario stop %s' % (stop, stops)
+    query = dict(fixture, id='replay-finished', windows=[[0, stop]])
+    mapped = []
+    expected = in_engine_ordinals(reference_answers(query, work)['0'], mapped)
+    differences = answer_differences(actual, expected)
+    return dict(stop=stop, lifetimes=len(actual['lifetimes']), records=total, ordinal_fields=len(mapped),
+                differences=differences, line=cell_line(cell))
 
 
 def self_test():
@@ -417,17 +549,33 @@ def self_test():
         assert code == 1 and lines[-1].startswith('REPLAY inputs=1 identity=FAIL cells=6/6 '), (code, lines[-1:])
         assert sum(' outcome=IDENTITY_REFUSED ' in line + ' ' for line in lines) == 3, 'red cells refused'
         assert not any(' outcome=COMPLETED' in line for line in lines), 'red engine ran'
-    print('REPLAY_SELF_TEST PASS green=identity_PASS,LIMIT,COMPLETED,NOT_IMPLEMENTED red=identity_FAIL_refused',
-          flush=True)
+        source = (ROOT / 'tests/pure_pipeline_load/engine.c').read_text()
+        assert source.count(WRONG_MAPPING[0]) == 1, 'RED mapping anchor missing or ambiguous'
+        wrong = work / 'wrong-mapping'
+        wrong.mkdir()
+        (wrong / 'engine.c').write_text(source.replace(*WRONG_MAPPING))
+        build_engine(wrong / 'engine', source=wrong / 'engine.c')
+        result = accounting_case(work, engine, 'answer')
+        assert result['lifetimes'] == 2 and not result['differences'], result
+        print('REPLAY_ANSWER PASS scenario=%s records=%d kind90_at=%d stop=%d window=0,%d lifetimes=%d '
+              'ordinal_fields_mapped=%d differences=0 reference=pure-accounting-v1/evaluate expected_json=equal' % (
+                  ACCOUNTING_SCENARIO.stem, result['records'], CHECKPOINT_AT, result['stop'], result['stop'],
+                  result['lifetimes'], result['ordinal_fields']), flush=True)
+        control = accounting_case(work, wrong / 'engine', 'wrong-mapping')
+        assert control['differences'], 'wrong query-window mapping was not detected'
+        print('REPLAY_ANSWER_CONTROL RED edit=query_window_right_stop+1 engine=COMPLETED differences=%d first=%s' % (
+            len(control['differences']), control['differences'][0]), flush=True)
+    print('REPLAY_SELF_TEST PASS green=identity_PASS,LIMIT,COMPLETED,NOT_IMPLEMENTED red=identity_FAIL_refused '
+          'answer=reference_equal answer_control=RED', flush=True)
 
 
-def build_engine(path):
+def build_engine(path, source=None):
     compiler = shlex.split(os.environ.get('CC') or 'clang')
     here = ROOT / 'tests/pure_pipeline_load'
     core = ROOT / 'src/core'
     command = compiler + ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-pedantic'] + \
         shlex.split(os.environ.get('CFLAGS', '')) + ['-I' + str(core), '-include', str(here / 'engine_hooks.h'),
-                                                      str(here / 'engine.c')] + \
+                                                      str(source or here / 'engine.c')] + \
         [str(core / (name + '.c')) for name in ('pure_stream', 'pure_sort', 'pure_normalize', 'pure_waits',
                                                  'pure_accounting', 'pure_life')] + ['-o', str(path)]
     subprocess.run(command, check=True)

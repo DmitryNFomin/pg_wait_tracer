@@ -20,6 +20,9 @@
  *
  * Usage: engine --allowance BYTES --scratch DIR --ordinary-bytes N
  *               --writer-close OK|ERROR|UNKNOWN --writer-errors N|unknown
+ *               [--dump FILE]
+ * --dump writes each lifetime's projected answer object (the exact bytes the
+ * output digest covers) followed by one newline, in evaluation order.
  * Output: key=value lines; the last line is ENGINE_OUTCOME. Exit 0 for every
  * explicit outcome (COMPLETED, RESOURCE_LIMIT, REFUSED), 2 otherwise.
  */
@@ -209,13 +212,14 @@ static int counting_next(void *ctx, pgwt_stream_record *r, uint64_t *ordinal, bo
     return rc;
 }
 
-/* ---- output digest (FNV-1a 64) ---- */
-typedef struct { uint64_t hash, bytes; } digest;
+/* ---- output digest (FNV-1a 64), optionally dumped ---- */
+typedef struct { uint64_t hash, bytes; FILE *dump; } digest;
 static int digest_write(void *ctx, const unsigned char *p, size_t n)
 {
     digest *d = ctx;
     for (size_t i = 0; i < n; ++i) d->hash = (d->hash ^ p[i]) * UINT64_C(1099511628211);
     d->bytes += n;
+    if (d->dump && n && fwrite(p, 1, n, d->dump) != n) return -3;
     return 0;
 }
 
@@ -260,7 +264,7 @@ static bool parse_u64(const char *text, uint64_t *out)
 int main(int argc, char **argv)
 {
     uint64_t allowance = 0, declared = 0, write_errors = 0;
-    const char *scratch = NULL, *close_text = NULL, *errors_text = NULL;
+    const char *scratch = NULL, *close_text = NULL, *errors_text = NULL, *dump_path = NULL;
     bool have_allowance = false, have_declared = false;
     for (int i = 1; i + 1 < argc; i += 2) {
         if (!strcmp(argv[i], "--allowance")) have_allowance = parse_u64(argv[i + 1], &allowance);
@@ -268,6 +272,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--scratch")) scratch = argv[i + 1];
         else if (!strcmp(argv[i], "--writer-close")) close_text = argv[i + 1];
         else if (!strcmp(argv[i], "--writer-errors")) errors_text = argv[i + 1];
+        else if (!strcmp(argv[i], "--dump")) dump_path = argv[i + 1];
         else { fprintf(stderr, "engine: unknown argument %s\n", argv[i]);return 2; }
     }
     pgwt_stream_writer writer = {PGWT_STREAM_CLOSE_UNKNOWN, false, 0};
@@ -279,9 +284,11 @@ int main(int argc, char **argv)
     else { fprintf(stderr, "engine: --writer-errors\n");return 2; }
     if (!have_allowance || !have_declared || !scratch || argc % 2 == 0 || declared % 64) {
         fprintf(stderr, "usage: engine --allowance BYTES --scratch DIR --ordinary-bytes N "
-                        "--writer-close OK|ERROR|UNKNOWN --writer-errors N|unknown < capture.stream\n");
+                        "--writer-close OK|ERROR|UNKNOWN --writer-errors N|unknown [--dump FILE] < capture.stream\n");
         return 2;
     }
+    FILE *dump = NULL;
+    if (dump_path && !(dump = fopen(dump_path, "wb"))) { fprintf(stderr, "engine: --dump %s\n", dump_path);return 2; }
     disk_dir = scratch;
     static char input_buffer[1 << 20];
     setvbuf(stdin, input_buffer, _IOFBF, sizeof(input_buffer));
@@ -329,7 +336,7 @@ int main(int argc, char **argv)
            (unsigned long long)src.checkpoints, (unsigned long long)src.checkpoint_bytes,
            (unsigned long long)src.ordinary);
     uint64_t lifetimes = 0, evaluated = 0, delivered = 0, reread = 0, rewinds = 0;
-    digest out = {UINT64_C(14695981039346656037), 0};
+    digest out = {UINT64_C(14695981039346656037), 0, dump};
     if (!rc && session) {
         lifetimes = result.lifetime_count;
         uint64_t stop = result.stop.present ? result.stop.value : 0;
@@ -349,6 +356,7 @@ int main(int argc, char **argv)
                 pgwt_life_query q = {{true, 0, stop}, wake, "replay-finished", 0};
                 pgwt_a_json json = {&out, digest_write};
                 rc = pgwt_life_project(built, &q, NULL, &json);
+                if (!rc && dump && fputc('\n', dump) == EOF) rc = -3;
             }
             if (counted.pass > counted.max_pass) counted.max_pass = counted.pass;
             delivered += counted.delivered;
@@ -362,6 +370,7 @@ int main(int argc, char **argv)
         }
     }
     double t2 = now();
+    if (dump && fclose(dump) && !rc) rc = -3;
     sample_disk(scratch);
     if (session) { int closed = pgwt_normalize_close(session);if (!rc) rc = closed; }
     double t3 = now();

@@ -867,8 +867,8 @@ def b_catalog_access(work,binary,compiler):
     import filecmp
     directory=work/'catalog-access-old';directory.mkdir()
     source=directory/'pure_life.c'
-    old_text=subprocess.run(['git','show','82510a65:src/core/pure_life.c'],
-        cwd=ROOT,capture_output=True,check=True).stdout.decode()
+    from pipeline_p6 import history
+    old_text=history.pure_life('82510a65').decode()
     source.write_text(old_text)
     previous=build(directory,compiler,life_source=source)
     retained=None
@@ -928,8 +928,8 @@ def b_access(work, binary, args, compiler):
     from pipeline_p6 import rig, random_append
     old_dir=work/'b-access-old';old_dir.mkdir()
     source=old_dir/'pure_life.c'
-    source.write_bytes(subprocess.run(['git','show','82510a65:src/core/pure_life.c'],
-        cwd=ROOT,capture_output=True,check=True).stdout)
+    from pipeline_p6 import history
+    source.write_bytes(history.pure_life('82510a65'))
     old=build(old_dir,compiler,life_source=source)
     refs=P3.references()
     fixtures,_=P3.load(refs);waits,_=P2.load(refs[0],refs[1])
