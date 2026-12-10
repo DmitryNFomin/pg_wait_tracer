@@ -389,6 +389,7 @@ def lock_parser_self_test():
 def self_test():
     lock_parser_self_test()
     identity_controls()
+    live_stage_controls()
     child_launch_checks.self_test()
     ref=cases.oracle()
     receipt_checks.self_test(ref)
@@ -1018,6 +1019,124 @@ def identity_controls():
     print(f'IDENTITY_CONTROLS PASS qualified_builds={len(builds)} product_sources={len(table["product_sources"])} refused=4',flush=True)
 
 
+def live_stage_inputs(config,life):
+    """Every staged file box_live, L's identities() or L's postflight reads.
+
+    stage_live.py writes all of them. object-ids is L's postflight BPF-ID
+    probe (run.py Harness.postflight/cleanup_objects); without it the
+    postflight records new_objects UNKNOWN and the run ends PARTIAL after a
+    full capture, so its absence must refuse before the capture instead.
+    """
+    build,source,lifecycle=Path(config['build_dir']),Path(config['source_dir']),Path(config['lifecycle_dir'])
+    qualification=Path(config['qualification_file'])
+    paths=[Path(config['kernel_manifest']),Path(config['barrier_dossier']),qualification,
+           *(build/n for n in ('pure_capture_loader','vmlinux.h','k22.bpf.c','stretch.h','k22.bpf.o')),
+           Path(config['objects']['unmodified']['path']),
+           *(lifecycle/n for n in sorted(config['lifecycle_sha256'])),
+           *(source/n for n in sorted(life.EXPECTED_SOURCES)),
+           source/'object-ids']
+    if qualification.is_file():
+        paths.append(Path(json.loads(qualification.read_text())['table_path']))
+    return list(dict.fromkeys(paths))
+
+
+def require_live_stage(config,life):
+    missing=[str(p) for p in live_stage_inputs(config,life) if not p.is_file()]
+    require(not missing,'incomplete P8 stage, refused before capture; missing: '+', '.join(missing)+
+            '; stage it with tests/pipeline_p8/stage_live.py')
+    helper=Path(config['source_dir'])/'object-ids'
+    require(os.access(helper,os.X_OK),'incomplete P8 stage, refused before capture; not executable: '+str(helper))
+
+
+def live_stage_controls():
+    """Mac/Linux controls: box_live refuses an incomplete stage before capture.
+
+    A self-consistent hand-written stage drives box_live with the platform,
+    lock and identity checks stubbed (identity_controls covers those) and the
+    evidence directory's creation, the first step of the capture, replaced
+    by a sentinel. The complete stage reaches the sentinel; a stage without
+    the postflight's object-ids helper (live run 1, 31c1f7bb) must be refused
+    before it, naming the path, as must one without any other listed input.
+    """
+    import contextlib
+    import io
+    from unittest import mock
+
+    class CaptureReached(Exception):
+        pass
+
+    _,builds=qualified_builds()
+    entry=builds['6.8.0-151-generic']
+    life=argparse.Namespace(EXPECTED_SOURCES={'k22.c':'','k22c.c':'','object-ids.c':''})
+    with tempfile.TemporaryDirectory(prefix='p8-stage-') as tmp:
+        tmp=Path(tmp)
+        stage,build,source,lifecycle=tmp/'srv',tmp/'srv/build',tmp/'srv/j25',tmp/'srv/L'
+        for directory in (build,source,lifecycle,tmp/'srv/tables',tmp/'evidence'):
+            directory.mkdir(parents=True)
+        for path in [build/n for n in ('pure_capture_loader','vmlinux.h','k22.bpf.c','stretch.h','k22.bpf.o')]+\
+                    [source/n for n in life.EXPECTED_SOURCES]+[lifecycle/n for n in entry['lifecycle_sha256']]:
+            path.write_text('hand-written '+path.name+'\n')
+        helper=source/'object-ids'
+        helper.write_text('#!/bin/sh\n')
+        helper.chmod(0o755)
+        table=tmp/'srv/tables/site.table'
+        table.write_text('PGWT_TABLE 1 hand-written\n')
+        dump(stage/'pg-table-qualification.json',dict(table_path=str(table)))
+        manifest=stage/'kernel-manifest.json'
+        manifest.write_text('{}\n')
+        objects=dict(unmodified=dict(path=str(build/'k22.bpf.o'),sha256=digest(build/'k22.bpf.o'),historical_label='B'),
+                     widened=dict(path=str(stage/'widened/k22d.bpf.o'),sha256='0'*64,historical_label='A'))
+        dump(stage/'p8-dossier.json',dict(loader_sha256=digest(build/'pure_capture_loader'),kernel_manifest_sha256=digest(manifest),
+                                          objects={k:v['sha256'] for k,v in objects.items()}))
+        config=dict(source_dir=str(source),build_dir=str(build),lifecycle_dir=str(lifecycle),
+                    lifecycle_sha256=entry['lifecycle_sha256'],kernel_manifest=str(manifest),
+                    barrier_dossier=str(stage/'p8-dossier.json'),loader_sha256=digest(build/'pure_capture_loader'),
+                    objects=objects,qualification_file=str(stage/'pg-table-qualification.json'),tracing_applicable=1)
+        config_path=stage/'machine.json'
+        dump(config_path,config)
+
+        def attempt():
+            args=argparse.Namespace(machine_config=config_path,pid=None,origin=time.monotonic())
+            with mock.patch.object(sys,'platform','linux'),mock.patch.object(os,'geteuid',return_value=0),\
+                 mock.patch.dict(os.environ,PGWT_P8_LIVE_EVIDENCE_ROOT=str(tmp/'evidence')),\
+                 mock.patch.dict(globals(),machine_lock_holder=lambda:(1,9,'control'),
+                                 qualified_entry=lambda release,table:entry,
+                                 staged_identity=lambda config,entry:None,
+                                 kernel_build_identity=lambda config:None,
+                                 load_lifecycle=lambda config:life),\
+                 mock.patch.object(tempfile,'mkdtemp',side_effect=CaptureReached),\
+                 contextlib.redirect_stdout(io.StringIO()):
+                try:
+                    box_live(args)
+                except CaptureReached:
+                    return 'CAPTURE'
+                except (AssertionError,OSError) as error:
+                    return str(error)
+            raise AssertionError('box_live returned without reaching capture setup')
+
+        require(attempt()=='CAPTURE','complete hand-written stage did not reach capture setup')
+        # Live run 1: object-ids was never built and was first noticed at postflight.
+        helper.rename(tmp/'held')
+        outcome=attempt()
+        require(outcome!='CAPTURE','stage without '+str(helper)+' reached capture setup; only the postflight would notice')
+        require(str(helper) in outcome,'stage without object-ids refused without naming '+str(helper)+': '+outcome)
+        print('LIVE_STAGE_CONTROL missing-object-ids REFUSED '+outcome,flush=True)
+        (tmp/'held').rename(helper)
+        helper.chmod(0o644)
+        outcome=attempt()
+        require(outcome!='CAPTURE' and str(helper) in outcome,'non-executable object-ids accepted: '+outcome)
+        helper.chmod(0o755)
+        inputs=live_stage_inputs(config,life)
+        require({helper,table,lifecycle/'run.py',source/'object-ids.c',build/'k22.bpf.o'}<=set(inputs),'live stage input list incomplete')
+        for path in inputs:
+            path.rename(tmp/'held')
+            outcome=attempt()
+            (tmp/'held').rename(path)
+            require(outcome!='CAPTURE' and str(path) in outcome,'stage without '+str(path)+' not refused by name: '+outcome)
+        require(attempt()=='CAPTURE','restored stage did not reach capture setup')
+    print(f'LIVE_STAGE_CONTROLS PASS complete=CAPTURE missing_inputs={len(inputs)} refused={len(inputs)} non_executable_helper=REFUSED',flush=True)
+
+
 def box_live(args):
     """Small live test under box-check's machine lock, on its PG17 server.
 
@@ -1048,6 +1167,8 @@ def box_live(args):
     require(dossier['loader_sha256']==config['loader_sha256'] and dossier['objects']['unmodified']==obj['sha256'] and
             dossier['kernel_manifest_sha256']==digest(config['kernel_manifest']),'approved exact qualification identities')
     life=load_lifecycle(config)
+    # Fail closed before the capture: every file the run or L's postflight reads.
+    require_live_stage(config,life)
     parent=safe_external(os.environ.get('PGWT_P8_LIVE_EVIDENCE_ROOT','/tmp'))
     evidence=Path(tempfile.mkdtemp(prefix='pgwt-p8-live-',dir=parent))
     preflight=evidence/'preflight'

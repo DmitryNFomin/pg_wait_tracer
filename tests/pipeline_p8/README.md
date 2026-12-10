@@ -899,11 +899,42 @@ python3 tests/pipeline_p8/stage_live.py --stage-dir STAGE --pg-bin-dir PGBIN --v
 `STAGE` holds qualification attempt 3's staged inputs (`L/`, `j25/`, `j15/`,
 `headers/`, `tables/`); `PGBIN` is the PostgreSQL 17 binary directory. The script
 repeats qualification's build steps at qualification's paths (tree copy in
-`/srv/p8/tree`, `build.sh` into `/srv/p8/build`, the widened object rebuilt at
-its original path), writes `/srv/p8/machine.json` and refuses unless every loader,
-object, header, manifest and dossier SHA-256 equals the table entry for the
-running release. An unlisted release refuses with exit 77. Then, with `PGWT_BOX`
-(or `PGWT_BOX_EL8` / `PGWT_BOX_EL9`) naming that VM, the lead runs:
+`/srv/p8/tree`; L's postflight helper built by
+`cd /srv/p8/j25 && gcc -O2 -Wall -Wextra -o object-ids object-ids.c`, as
+`p8-prepare3.sh:22` built it; `build.sh` into `/srv/p8/build`; the widened object
+rebuilt at its original path), writes `/srv/p8/machine.json` and refuses unless every
+loader, object, header, manifest and dossier SHA-256 equals the table entry for the
+running release, and unless every file the live test reads exists
+(`qualify.require_live_stage`). An unlisted release refuses with exit 77. The live
+test repeats that file check before its capture starts, so a stage without
+`/srv/p8/j25/object-ids` FAILS by name instead of ending `POSTFLIGHT_PARTIAL`
+(live run 1 at 31c1f7bb).
+
+### Staging toolchain
+
+The loader's SHA-256 depends on the compiler and system headers it was built
+with. Live run 1 on UEK: with OL9's then-current gcc 11.5.0-17.0.1 (the lead's
+record; the retained excerpt shows only the replaced 11.5.0-17.0.1 libstdc++-devel,
+`P8-live-1/uek-toolchain-downgrade.txt:4`), `stage_live.py` refused the
+loader (`P8-live-1/stage-uek.txt:20-21`); it matched only after downgrading
+gcc/cpp to 11.5.0-15.0.1 and kernel-headers to 5.14.0-741.29.1.el9_9
+(`P8-live-1/uek-toolchain-downgrade.txt:7-10,16-20`). The identity rule is unchanged;
+a loader refusal now prints the observed gcc, clang and kernel-headers versions next
+to the expected SHA-256. Qualified toolchains, from the package-manager lines of each
+qualification VM (paths under `tests/results/pure-mvp/impl/P8-qualification-3/`):
+
+| Build | gcc | clang | kernel headers | glibc headers | libbpf headers |
+|---|---|---|---|---|---|
+| el8-4.18 (qualified from `el8-4.18-b`) | gcc/cpp 8.5.0-31.el8_10 (`el8-4.18-b/out/provision.log:250,253`) | 22.1.8-2.module+el8.10.0+40421+351ab829 (`:246`) | kernel-headers 4.18.0-553.191.1.el8_10 (`:264`) | glibc-devel 2.28-251.el8_10.53 (`:261`) | libbpf-devel 0.5.0-1.el8 (`:266`) |
+| ubuntu-6.8 | gcc-13 13.3.0-6ubuntu2~24.04.1 (`ubuntu-6.8/out/provision.log:606`) | clang-18 1:18.1.3-1ubuntu1 (`:612`) | linux-libc-dev 6.8.0-151.151 (`:528`) | libc6-dev 2.39-0ubuntu8.12 (`:591`) | libbpf-dev 1:1.3.0-2build2 (`:617`) |
+| uek-6.12 | gcc/cpp 11.5.0-15.0.1.el9 (`uek-6.12/out/provision.log:336,339`) | 22.1.8-1.el9 (`:332`) | kernel-headers 5.14.0-741.29.1.el9_9 (`:349`) | glibc-devel 2.34-285.0.1.el9_9 (`:347`) | libbpf-devel 2:1.5.0-3.el9 (`:351`) |
+
+The compilers' own version lines at build time agree: `el8-4.18-b/vm/prepare-el8.out:69-70`,
+`ubuntu-6.8/out/prepare.log:68-69`, `uek-6.12/out/prepare.log:68-69`. The headers are the
+provisioning installs; no qualification log records the header packages again at build time
+(UNRECORDED at build time).
+
+Then, with `PGWT_BOX` (or `PGWT_BOX_EL8` / `PGWT_BOX_EL9`) naming that VM, the lead runs:
 
 ```sh
 make box-check OS=el8 PG=17
@@ -951,7 +982,10 @@ or stop box-check's server. Evidence is retained outside the checkout.
   The runner then calls `qualify.py --box-live-preflight`: a release missing from
   the table is EXCLUDED with the release named (the gate boxes' outcome). A listed
   release with a missing or different staged configuration FAILS; it is never
-  excluded.
+  excluded. A staged configuration missing any file the run or L's postflight
+  reads (`object-ids` included) FAILS by name before the capture starts;
+  `qualify.live_stage_controls()` (in `--self-test` and `test_pipeline_p8.py`)
+  drives `box_live` on a hand-written stage to prove it.
 
 `test_pipeline_p8.py` joins `tests/unit_tests.list` after P6 lands. No frozen
 target or original live test is changed by P8.

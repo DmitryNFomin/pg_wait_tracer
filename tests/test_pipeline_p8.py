@@ -890,6 +890,8 @@ def main():
                 # a hand-written configuration and a one-byte source edit refuse.
                 qualification.lock_parser_self_test()
                 qualification.identity_controls()
+                # An incomplete stage (no object-ids helper) refuses before capture.
+                qualification.live_stage_controls()
                 model_checks=0
                 contradiction_controls=0
                 for c,a in zip(rows,answers):

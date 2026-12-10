@@ -5,13 +5,16 @@ The lead runs this as root on a throwaway VM booted into one of the exact
 releases in qualified_builds.json, before tests/run_all.sh runs
 test_pipeline_p8_live there. It repeats qualification's own build steps
 (p8-prepare3.sh + write_config3.py) at qualification's layout under /srv/p8:
-the source tree is copied to /srv/p8/tree, build.sh builds the frozen
-producer and the loader into /srv/p8/build, and the widened control object is
-rebuilt at its original path. Every artifact must equal the table entry for
-the running release; the kernel manifest and dossier are written from the
-entry's qualified documents and must reproduce their recorded SHA-256. Any
-mismatch refuses, leaving the files for inspection. Nothing here approves a
-build: an unlisted release refuses with exit 77.
+the source tree is copied to /srv/p8/tree, L's object-ids helper is built in
+/srv/p8/j25, build.sh builds the frozen producer and the loader into
+/srv/p8/build, and the widened control object is rebuilt at its original path.
+Every artifact must equal the table entry for the running release; the kernel
+manifest and dossier are written from the entry's qualified documents and must
+reproduce their recorded SHA-256. Any mismatch refuses, leaving the files for
+inspection; a loader refusal prints the observed gcc, clang and kernel-headers
+versions (README "Staging toolchain" lists the qualified ones). Last, every
+file the live test reads must exist (qualify.require_live_stage). Nothing here
+approves a build: an unlisted release refuses with exit 77.
 
 Usage (as root, from a checkout whose product sources equal the table):
   python3 tests/pipeline_p8/stage_live.py --stage-dir DIR --pg-bin-dir PGBIN --vcpu-class CLASS
@@ -39,6 +42,28 @@ WRITER='tests/pipeline_p8/stage_live.py from measured identities; NOT an approve
 
 def sha(path):
     return qualify.digest(path)
+
+
+def first_line(command):
+    try:
+        result=subprocess.run(command,capture_output=True,text=True,timeout=60)
+    except (OSError,subprocess.SubprocessError):
+        return 'unavailable'
+    lines=[line.strip() for line in result.stdout.splitlines() if line.strip()]
+    return ','.join(lines) if result.returncode==0 and lines else 'unavailable'
+
+
+def toolchain():
+    """Observed compiler and kernel-header package versions, for a loader refusal."""
+    gcc=first_line(['gcc','--version']).split(',')[0]
+    clang=first_line(['clang','--version']).split(',')[0]
+    if shutil.which('rpm'):
+        headers=first_line(['rpm','-q','kernel-headers'])
+    elif shutil.which('dpkg-query'):
+        headers=first_line(['dpkg-query','-W','-f','${Package} ${Version}\n','linux-libc-dev'])
+    else:
+        headers='unavailable'
+    return f"gcc='{gcc}' clang='{clang}' kernel-headers='{headers}'"
 
 
 def run(command,**kw):
@@ -86,6 +111,11 @@ def main():
         if sha(B/'L'/name)!=want:
             sys.exit('REFUSE: staged lifecycle '+name+' differs from the qualified entry')
 
+    # L's postflight BPF-ID probe, built as p8-prepare3.sh:22 and L's
+    # build_commands build it; without it the live postflight ends PARTIAL.
+    run(['gcc','-O2','-Wall','-Wextra','-o','object-ids','object-ids.c'],cwd=B/'j25')
+    print('OBJECT_IDS '+str(B/'j25/object-ids')+' sha256='+sha(B/'j25/object-ids')+' source_sha256='+sha(B/'j25/object-ids.c'),flush=True)
+
     # Qualification's build step, unchanged, under the machine lock.
     run(['flock',qualify.MACHINE_LOCK,'bash',B/'tree/tests/pipeline_p8/build.sh',B/'build',B/'j15/vmlinux.h',entry['vmlinux_sha256']],cwd=B/'tree')
     measured=dict(loader=sha(B/'build/pure_capture_loader'),unmodified=sha(B/'build/k22.bpf.o'),vmlinux=sha(B/'build/vmlinux.h'))
@@ -109,7 +139,10 @@ def main():
                          ('vmlinux header',measured['vmlinux'],entry['vmlinux_sha256']),
                          ('tracing applicability',measured['tracing'],entry['tracing_applicable'])):
         if got!=want:
-            sys.exit(f'REFUSE: measured {key} {got} differs from the qualified entry {want}')
+            # The loader's bytes depend on the compiler and system headers;
+            # README "Staging toolchain" lists what each build was qualified with.
+            observed='; observed toolchain '+toolchain() if key=='loader' else ''
+            sys.exit(f'REFUSE: measured {key} {got} differs from the qualified entry {want}{observed}')
 
     # The qualified documents, byte for byte.
     for name,document,want in (('kernel-manifest.json','kernel_manifest_document','kernel_manifest_sha256'),
@@ -141,6 +174,7 @@ def main():
     qualify.dump(qualify.STAGED_MACHINE_CONFIG,config)
     qualify.staged_identity(config,entry)
     qualify.kernel_build_identity(config)
+    qualify.require_live_stage(config,qualify.load_lifecycle(config))
     print(f"STAGED kernel={entry['kernel']} release={release} config={qualify.STAGED_MACHINE_CONFIG} "
           f"loader={entry['loader_sha256']} dossier={entry['dossier_sha256']}",flush=True)
     return 0
