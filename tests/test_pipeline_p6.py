@@ -1256,6 +1256,28 @@ def self_test():
             connection.execute('DELETE FROM inputs WHERE key=?',(key,))
         migration.capture_inventory(path,profile,P3,True)
         print('SELF_OLD_NEW exact_inventory every_family_one_missing=rejected PASS',flush=True)
+        # The frozen counts name the inputs they came from: the in-tree contract
+        # inputs must match them, and each changed input must refuse by name.
+        contracts=SimpleNamespace(
+            checkpoint_reference=ROOT/'contracts/pure-checkpoint-v1/reference',
+            checkpoint_scenarios=ROOT/'contracts/pure-checkpoint-v1/scenarios',
+            asof_reference=ROOT/'contracts/pure-asof-v1/reference',
+            asof_scenarios=ROOT/'contracts/pure-asof-v1/scenarios')
+        def refused_input(inputs,pinned,key):
+            try:
+                migration.require_inputs(inputs,P3,pinned)
+            except P3.Infrastructure as error:
+                named=[k for k in migration.INPUT_IDENTITIES if ' '+k+' pinned=' in ' '+str(error).split(': ',1)[1]]
+                P3.require(named==[key],'input refusal names exactly '+key+': '+str(error))
+            else: raise AssertionError('migration accepted a changed '+key)
+        identities=migration.require_inputs(contracts,P3)
+        for key in identities:
+            refused_input(contracts,dict(identities,**{key:'0'*64}),key)
+        fewer=work/'asof-scenarios-one-removed';shutil.copytree(contracts.asof_scenarios,fewer)
+        sorted(fewer.glob('*.json'))[-1].unlink()
+        refused_input(SimpleNamespace(**dict(vars(contracts),asof_scenarios=fewer)),None,'asof-scenarios')
+        print('SELF_OLD_NEW input_identities='+str(len(identities))+' in_tree_contracts=pinned'
+              ' each_changed_input=refused_by_name one_scenario_removed=refused PASS',flush=True)
         binary=work/'echo-packets'
         binary.write_text('#!/bin/sh\nexec cat\n');binary.chmod(0o700)
         packets=[struct.pack('<BB14Q',0,1,i,*([0]*13)) for i in range(5)]
@@ -1326,6 +1348,7 @@ def main():
     parser.add_argument('--old-new-append', action='store_true')
     parser.add_argument('--old-new-native', action='store_true')
     parser.add_argument('--old-new-all', action='store_true')
+    parser.add_argument('--old-new-inventory-only', action='store_true')
     parser.add_argument('--old-new-control', action='store_true')
     parser.add_argument('--a-scale', action='store_true')
     parser.add_argument('--touching-scale', action='store_true')
@@ -1358,6 +1381,12 @@ def main():
     args = parser.parse_args()
     started = time.monotonic()
     load = os.getloadavg()
+    if args.old_new_inventory_only:
+        # Diagnostic only: the --old-new-all capturing suites, then the exact
+        # inventory gate. It skips the captured comparison and native supplement.
+        if args.all or args.long:
+            parser.error('--old-new-inventory-only is not a qualification mode')
+        args.old_new_all=True
     selections=('old_new_control','old_new_native','old_new_all','b_catalog_access','b_cost','b_access','step1','step2',
         'compare','rig_rebuild','w_resume','live','life_context','resource_foundation','limit_diagnostic',
         'w_scale','io_resources','concurrency','append_diff','random_append','frontier_edits','product_edits',
@@ -1395,6 +1424,11 @@ def main():
                      'rig_stream','range_evidence','frontier_coverage','audit_coverage','horizon_work'):
             setattr(args,flag,True)
     try:
+        if args.old_new_all:
+            # Before any build or suite: the frozen inventory names its inputs.
+            from pipeline_p6 import migration
+            migration.require_inputs(args,P3)
+            migration.expected_inventory(args,P3)
         if args.self_test:
             self_test()
             if not full and not default: return 0
@@ -1574,7 +1608,13 @@ def main():
             if args.audit_coverage:
                 from pipeline_p6 import audited_coverage
                 audited_coverage.suite(work,binary,args,P3)
-            if args.old_new_all:
+            if args.old_new_inventory_only:
+                capture_stack.close()
+                migration.require_inputs(args,P3)
+                coverage=migration.capture_inventory(capture.path,args,P3,True)
+                print('OLD_NEW_CAPTURE_INVENTORY '+json.dumps(coverage,sort_keys=True)+
+                      ' scope=inventory_only comparison=not_run',flush=True)
+            elif args.old_new_all:
                 capture_stack.close()
                 count,input_hash,result_hash=migration.captured_suite(work,capture.path,args,P3,ordered_groups,ROOT,complete=True)
                 native_hash=migration.native_suite(work,os.environ.get('CC') or 'clang',P3,build,ROOT)

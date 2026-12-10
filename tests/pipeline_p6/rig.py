@@ -23,6 +23,8 @@ from pipeline_p0.oracle import Frozen, References, MODULES
 from pipeline_p0.protocol import equal, first_difference, InfrastructureError
 
 MAX = 2**64 - 1
+RULINGS = ('f2-anchor62-finished-pairs.json', 'v1-w1d.json', 'v2-w1d-direct140.json',
+           'v3-w1d-unsequenced-first.json', 'v4-w1d-samepid-kind2-first.json')
 
 
 def state_packet(model, key, ordinal_base=0):
@@ -120,8 +122,11 @@ def comparison_suite(work, binary, args):
         fixtures = round2_cases.witnesses()
         # Additional diagnostic rulings remain input fixtures, with expected
         # booleans independently computed here. No witness heuristic is read.
-        external = Path(args.checkpoint_scenarios).parents[3] / 'impl/rulings-fable/wit'
-        extras = sorted(p for p in external.glob('*.json') if p.name.startswith(('f2-', 'v1-', 'v2-', 'v3-', 'v4-')))
+        # They are tracked beside this file. They were once found relative to
+        # --checkpoint-scenarios, which silently loaded none for in-tree paths.
+        extras = sorted((Path(__file__).resolve().parent / 'rulings').glob('*.json'))
+        if [p.name for p in extras] != list(RULINGS):
+            raise InfrastructureError('local comparison rulings inventory: ' + str([p.name for p in extras]))
         fixtures += [json.loads(p.read_text()) for p in extras]
         jobs = list(comparison_jobs(refs, fixtures))
         if not jobs:

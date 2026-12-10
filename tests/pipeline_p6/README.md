@@ -860,9 +860,54 @@ the other protocol-family counts stay the same.
 | --p6-append-history | 27,895 | 320,811 |
 | --p6-compare | 21 | 21 |
 | --p6-life-history | 10,158 | 10,158 |
-| --p6-live | 1,753 | 1,753 |
+| --p6-live | 1,758 | 1,758 |
 | --p6-range-evidence | 8 | 8 |
 | --p6-w-resume | 729 | 729 |
+
+These counts hold only for the inputs they were derived from.
+`migration.INPUT_IDENTITIES` pins each input as the sha256 of `name NUL bytes`
+over its sorted files. `--old-new-all` checks the identities before it builds
+anything, and again before the inventory gate. A different input is refused by
+name (`OLD_NEW capture inventory input changed: <input> pinned=… actual=…`), not
+reported as a count mismatch hours later. Request-generating code is not part of
+the identity; a code change still has to pass the exact count gate.
+
+| Input | Files | sha256 |
+|---|---:|---|
+| asof-reference (`--asof-reference` five modules) | 5 | `f4e430553b9edee5dd15635f904b7fd34a98a3cc992a4acd495a24f71d488a25` |
+| asof-scenarios (`--asof-scenarios`, pure-asof-v1 r4) | 88 | `881c683e9e9d24891a62280d4050f8b5e17f3de8c0889ad919de08c325466e25` |
+| checkpoint-reference (`reader.py`) | 1 | `f780c3682f30ca156a400f330b3f9b910b8e91ed516a0cd33e223b992df64a7a` |
+| checkpoint-scenarios (`--checkpoint-scenarios`) | 137 | `3dde58588f1fc4e4cace7248a540c87e55bbaeaf77b380554238b43567cb6e8f` |
+| contract-scenarios (stream, waits, accounting v1) | 363 | `84bc4535852065ba34ab13f35d40a86ef31e9aa0bddd2629ed53bc4b0f562853` |
+| p0-witnesses (`tests/pipeline_p0/witnesses`) | 38 | `2da23ab80fe59b282e18f00a1284f3c1f6641cb8809cbdf1dd45b1605c9b30cf` |
+| p6-repros (`tests/pipeline_p6/repros`) | 11 | `5226a7aee79336396071cc7d7b6638f56991e47b2a8be8dd5c06434d3a115f84` |
+| p6-rulings (`tests/pipeline_p6/rulings`) | 5 | `1e8eaa994dd63ade427b96930ffd73a97a6c65bd482e863d1bb3168c41ce2940` |
+
+The in-tree contract directories (`contracts/pure-checkpoint-v1/{reference,scenarios}`,
+`contracts/pure-asof-v1/{reference,scenarios}`) match these identities; the
+self-test checks that, and that each changed input is refused by name.
+
+Changes after the rebase onto c5399457:
+- `--p6-compare` stays 21. The five local-comparison rulings (`f2-`, `v1-`…`v4-`)
+  were read from `<--checkpoint-scenarios>/../../../impl/rulings-fable/wit`.
+  With in-tree contract paths that directory did not exist, and the rig loaded
+  none without saying so (24 fixtures became 19, 21 captures became 18).
+  The rulings are now tracked in `rulings/`. An inventory other than those
+  five files is refused.
+- `--p6-live` went from 1,753 to 1,758 because the asof scenarios changed from r3
+  to r4 (contract commit eb2bc6c3, scenarios 84–88 added). Five
+  lifetime states appear only in 84, 85 (two), 87 and 88. Two earlier states
+  (`w1d-other-pid-first` checkpoint 2, `w1-kind61-at-h-over-closing-store`
+  checkpoint 1) now share a lifetime state with 87 and 86. Their one capture
+  each is replaced by one capture with the union of both fixtures' windows:
+  +7 −2.
+- The evidence blocks below that show 1,753 ran on the pre-rebase inputs
+  (asof r3 bundle, external rulings).
+
+`--old-new-inventory-only` (diagnostic, not a qualification) runs the
+`--old-new-all` capturing suites and the exact inventory gate, then stops before
+the captured comparison and the native supplement. With `--b-access
+--resource-foundation` it checks the complete `--all` inventory above.
 
 The self-test exercises jobs 1 and 4 for every available start method. Its
 negative control executes the same four worker requests with capture disabled,

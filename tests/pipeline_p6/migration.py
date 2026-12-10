@@ -23,10 +23,27 @@ ACTIVE=None
 # Frozen from the complete serial round-1 input inventory (seed 202612026).
 # Counts are distinct normalized request packets within each protocol family,
 # not the union size: a packet can belong to more than one family.
+# --p6-live 1753 -> 1758: pure-asof-v1 r4 scenarios 84-88 (README, inventory).
 CAPTURE_COUNTS={
     '--p6-append-history':27895,'--p6-compare':21,'--p6-life-history':10158,
-    '--p6-live':1753,'--p6-range-evidence':8,'--p6-w-resume':729,
+    '--p6-live':1758,'--p6-range-evidence':8,'--p6-w-resume':729,
     'candidate':23637,'generated':4096,'original':28111,
+}
+# The counts are valid only for these input files. Each identity is the sha256
+# of name NUL bytes over the set's sorted files (name relative to the set). A
+# run with other inputs refuses before anything is captured, naming the input,
+# rather than failing the count gate hours later. Request-generating code is
+# not in this identity: a code change still meets the exact count gate.
+# Re-derive both tables together from one complete run, never one alone.
+INPUT_IDENTITIES={
+    'asof-reference':'f4e430553b9edee5dd15635f904b7fd34a98a3cc992a4acd495a24f71d488a25',
+    'asof-scenarios':'881c683e9e9d24891a62280d4050f8b5e17f3de8c0889ad919de08c325466e25',
+    'checkpoint-reference':'f780c3682f30ca156a400f330b3f9b910b8e91ed516a0cd33e223b992df64a7a',
+    'checkpoint-scenarios':'3dde58588f1fc4e4cace7248a540c87e55bbaeaf77b380554238b43567cb6e8f',
+    'contract-scenarios':'84bc4535852065ba34ab13f35d40a86ef31e9aa0bddd2629ed53bc4b0f562853',
+    'p0-witnesses':'2da23ab80fe59b282e18f00a1284f3c1f6641cb8809cbdf1dd45b1605c9b30cf',
+    'p6-repros':'5226a7aee79336396071cc7d7b6638f56991e47b2a8be8dd5c06434d3a115f84',
+    'p6-rulings':'1e8eaa994dd63ade427b96930ffd73a97a6c65bd482e863d1bb3168c41ce2940',
 }
 # The long input generator adds 292,916 distinct append packets and 417,280
 # original packets (including its full-window B requests). Other fixed rigs
@@ -34,6 +51,55 @@ CAPTURE_COUNTS={
 LONG_CAPTURE_COUNTS=dict(CAPTURE_COUNTS,**{
     '--p6-append-history':320811,'generated':65536,'original':445391,
 })
+ROOT=Path(__file__).resolve().parents[2]
+ASOF_MODULES=('accounting.py','asof.py','checkpoint_reader.py','stream_validate.py','waits.py')
+
+
+def input_sets(args):
+    """Every data input that selects OLD_NEW requests: name -> [(label, path)]."""
+    def files(directory):
+        return [(p.name,p) for p in sorted(Path(directory).glob('*.json'))]
+    contracts=[]
+    for name in ('pure-stream-v1','pure-waits-v1','pure-accounting-v1'):
+        contracts+=[(name+'/'+label,path) for label,path in files(ROOT/'contracts'/name/'scenarios')]
+    return {
+        'asof-reference':[(name,Path(args.asof_reference)/name) for name in ASOF_MODULES],
+        'asof-scenarios':files(args.asof_scenarios),
+        'checkpoint-reference':[('reader.py',Path(args.checkpoint_reference)/'reader.py')],
+        'checkpoint-scenarios':files(args.checkpoint_scenarios),
+        'contract-scenarios':contracts,
+        'p0-witnesses':files(ROOT/'tests/pipeline_p0/witnesses'),
+        'p6-repros':files(ROOT/'tests/pipeline_p6/repros'),
+        'p6-rulings':files(ROOT/'tests/pipeline_p6/rulings'),
+    }
+
+
+def input_identity(entries):
+    if not entries:
+        return 'empty'
+    digest=hashlib.sha256()
+    for label,path in entries:
+        try:
+            digest.update(label.encode()+b'\0'+path.read_bytes())
+        except OSError:
+            return 'missing:'+str(path)
+    return digest.hexdigest()
+
+
+def require_inputs(args,p3,pinned=None):
+    """Refuse inputs other than those CAPTURE_COUNTS was derived from."""
+    pinned=INPUT_IDENTITIES if pinned is None else pinned
+    missing=[name for name in ('asof_reference','asof_scenarios','checkpoint_reference','checkpoint_scenarios')
+             if getattr(args,name,None) is None]
+    if missing:
+        raise p3.Infrastructure('OLD_NEW capture inventory inputs not given: '+', '.join(missing))
+    actual={key:input_identity(entries) for key,entries in input_sets(args).items()}
+    changed=sorted(key for key in set(pinned)|set(actual) if pinned.get(key)!=actual.get(key))
+    if changed:
+        raise p3.Infrastructure('OLD_NEW capture inventory input changed: '+'; '.join(
+            key+' pinned='+str(pinned.get(key))+' actual='+str(actual.get(key)) for key in changed)+
+            ' (re-derive CAPTURE_COUNTS and INPUT_IDENTITIES together from one complete run)')
+    return actual
 
 
 def expected_inventory(args,p3):
@@ -312,6 +378,8 @@ def capture_inventory(path,args,p3,complete):
 
 
 def captured_suite(work,path,args,p3,ordered_groups,root,complete=False):
+    if complete:
+        require_inputs(args,p3)
     coverage=capture_inventory(path,args,p3,complete)
     print('OLD_NEW_CAPTURE_INVENTORY '+json.dumps(coverage,sort_keys=True),flush=True)
     binaries=[]
