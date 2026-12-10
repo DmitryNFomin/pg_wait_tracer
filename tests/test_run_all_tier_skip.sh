@@ -252,10 +252,14 @@ build_fixture() {
     # both are installed, so the opt-in-but-deps-absent branch is reachable.
     printf 'raise ImportError("forced by test_run_all_tier_skip.sh")\n' \
         > "$d/pyshim/websockets.py"
+    # Subdirectory paths count too (Step 2.6 runs
+    # `bash "$SCRIPT_DIR/pipeline_p8/loader_build.sh"`); each path component
+    # is a plain name, so a stub can never land outside $d/tests.
     local inv name
-    for inv in $(grep -oE '(python3|bash) "\$SCRIPT_DIR/[A-Za-z0-9_]+\.(py|sh)"' \
+    for inv in $(grep -oE '(python3|bash) "\$SCRIPT_DIR/([A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.(py|sh)"' \
                      "$d/tests/run_all.sh" | sed -E 's/.*SCRIPT_DIR\///; s/"$//' | sort -u); do
         name="$inv"
+        mkdir -p "$d/tests/$(dirname "$name")"
         case "$name" in
             *.py) printf 'print("stub %s")\n' "$name" > "$d/tests/$name" ;;
             *.sh) printf '#!/bin/sh\necho "stub %s"\nexit 0\n' "$name" > "$d/tests/$name" ;;
