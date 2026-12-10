@@ -310,7 +310,7 @@ run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p6.py --self-test
 run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p6.py --step1 --seed 202612026 --generated 4096 --jobs 4
 run env CFLAGS="$core_cflags" python3 -B tests/pure_pipeline_load/replay.py --self-test
 }
-slow_step "pipeline lifetime machines (check_slow_31)" 'tests/*pipeline*.py tests/test_pipeline_p6.py tests/pipeline_p6/* tests/pure_pipeline_load/* tests/pipeline_p0/* tests/pipeline_p2/* tests/pipeline_p3/* tests/pure_stream/* src/core/pure_stream.* src/core/pure_sort.* src/core/pure_normalize.* src/core/pure_waits.* src/core/pure_accounting.* src/core/pure_life.c contracts/pure-stream-v1/* contracts/pure-waits-v1/* contracts/pure-accounting-v1/* scripts/check.sh tests/unit_tests.list' check_slow_31
+slow_step "pipeline lifetime machines (check_slow_31)" 'tests/*pipeline*.py tests/test_pipeline_p6.py tests/pipeline_p6/* tests/pure_pipeline_load/* tests/pipeline_p0/* tests/pipeline_p2/* tests/pipeline_p3/* tests/pure_stream/* src/core/pure_stream.* src/core/pure_sort.* src/core/pure_normalize.* src/core/pure_waits.* src/core/pure_accounting.* src/core/pure_life.c contracts/pure-stream-v1/* contracts/pure-waits-v1/* contracts/pure-accounting-v1/* contracts/pure-checkpoint-v1/* contracts/pure-asof-v1/* scripts/check.sh tests/unit_tests.list' check_slow_31
 
 step "U1b transport wire golden bytes and registered A1/B seams (host C)"
 if transport_check_dir=$(mktemp -d "${TMPDIR:-/tmp}/pgwt-transport-check.XXXXXX"); then
