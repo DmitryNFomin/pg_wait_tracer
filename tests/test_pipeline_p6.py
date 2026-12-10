@@ -92,7 +92,7 @@ def rebuild_group(task):
         WORKER_REFS = P3.references()
     parts = []
     actual = P3.run(Path(binary), group, inspect=True)
-    previous = P3.run(Path(old), group, inspect=True)
+    previous = P3.run(Path(old), group, inspect=True) if old else [None] * len(group)
     for fixture, result, baseline in zip(group, actual, previous):
         P3.require(result['exec'] == 'OK', 'LIFE generated execution ' + fixture['id'])
         upstream, waits, wanted = P3.reference(fixture, WORKER_REFS)
@@ -100,7 +100,7 @@ def rebuild_group(task):
         PROTOCOL.equal(waits, observed_waits(result['prepared'], upstream),
                        'LIFE generated waits ' + fixture['id'])
         P3.check_prepared(fixture, result['prepared'], WORKER_REFS)
-        for field in ('exec', 'result', 'prepared'):
+        for field in ('exec', 'result', 'prepared') if old else ():
             PROTOCOL.equal(baseline[field], result[field], 'OLD_NEW ' + field + ' ' + fixture['id'])
         parts.append(P3.canonical([result['result'], result['prepared']]).encode())
     return parts
@@ -130,43 +130,49 @@ def ordered_groups(function, tasks, jobs, *, mp_context=None, capture_workers=Tr
             yield from pool.map(function, tasks)
 
 
-def step1(work, binary, seed, generated, jobs):
+def step1(work, binary, seed, generated, jobs, old_new=True):
+    # old_new=False is the default unit mode: the same anchors, rebuilt
+    # histories and range checks, without the git-history OLD_NEW baseline
+    # (unit tiers run in shallow or .git-less trees; check step 31 and --all
+    # run --step1 with OLD_NEW).
     refs = P3.references()
     fixtures, expected = P3.load(refs)
     wfixtures, wexpected = P2.load(refs[0], refs[1])
     digest = hashlib.sha256()
     old_hash = hashlib.sha256()
-    old_dir = work / 'old'
-    P3.sources(old_dir)
-    for name in ('pure_stream.c', 'pure_stream.h', 'pure_waits.c', 'pure_waits.h',
-                 'pure_accounting.c', 'pure_accounting.h'):
-        source = subprocess.run(['git', 'show', '7b2b4983:src/core/' + name], cwd=ROOT,
-                                capture_output=True, check=True)
-        (old_dir / name).write_bytes(source.stdout)
-    old = P3.build(old_dir)
+    old = None
+    if old_new:
+        old_dir = work / 'old'
+        P3.sources(old_dir)
+        for name in ('pure_stream.c', 'pure_stream.h', 'pure_waits.c', 'pure_waits.h',
+                     'pure_accounting.c', 'pure_accounting.h'):
+            source = subprocess.run(['git', 'show', 'a9514d30:src/core/' + name], cwd=ROOT,
+                                    capture_output=True, check=True)
+            (old_dir / name).write_bytes(source.stdout)
+        old = P3.build(old_dir)
     objects = 0
     all_fixtures = list(fixtures.values())
     actual = P3.run(binary, all_fixtures, inspect=True)
-    previous = P3.run(old, all_fixtures, inspect=True)
+    previous = P3.run(old, all_fixtures, inspect=True) if old else [None] * len(all_fixtures)
     for name, result, baseline in zip(fixtures, actual, previous):
         P3.require(result['exec'] == 'OK', 'LIFE execution ' + name + ': ' + str(result['exec']))
         PROTOCOL.equal(expected[name], result['result'], 'LIFE accounting ' + name)
         P3.check_prepared(fixtures[name], result['prepared'], refs)
         digest.update(P3.canonical([result['result'], result['prepared']]).encode())
-        for field in ('exec', 'result', 'prepared'):
+        for field in ('exec', 'result', 'prepared') if old else ():
             PROTOCOL.equal(baseline[field], result[field], 'OLD_NEW ' + field + ' ' + name)
         old_hash.update(P3.canonical([result['result'], result['prepared']]).encode())
         objects += len(result['result'])
     wf = [dict(f, windows=[[0, P3.MAX]]) for f in wfixtures.values()]
     actual = P3.run(binary, wf, inspect=True)
-    previous = P3.run(old, wf, inspect=True)
+    previous = P3.run(old, wf, inspect=True) if old else [None] * len(wf)
     for name, fixture, result, baseline in zip(wfixtures, wf, actual, previous):
         P3.require(result['exec'] == 'OK', 'LIFE waits execution ' + name)
         upstream = P3.reference(fixture, refs)[0]
         observed = observed_waits(result['prepared'], upstream)
         PROTOCOL.equal(wexpected[name], observed, 'LIFE waits ' + name)
         digest.update(P3.canonical(observed).encode())
-        for field in ('exec', 'result', 'prepared'):
+        for field in ('exec', 'result', 'prepared') if old else ():
             PROTOCOL.equal(baseline[field], result[field], 'OLD_NEW ' + field + ' ' + name)
         old_hash.update(P3.canonical([result['result'], result['prepared']]).encode())
     P3.require(objects == 212 and len(wf) == 95, 'LIFE incomplete anchor corpus')
@@ -175,7 +181,8 @@ def step1(work, binary, seed, generated, jobs):
         P3.CASES.generated(seed, 65536 if generated > 4096 else 4096), generated)]
     if 'pipeline_p6.migration' in sys.modules:
         sys.modules['pipeline_p6.migration'].capture_fixtures(binary,histories,P3)
-    tasks = [(str(binary), str(old), histories[start:start + 32]) for start in range(0, len(histories), 32)]
+    tasks = [(str(binary), str(old) if old else None, histories[start:start + 32])
+             for start in range(0, len(histories), 32)]
     for parts in ordered_groups(rebuild_group, tasks, jobs):
         for part in parts:
             digest.update(part)
@@ -184,7 +191,10 @@ def step1(work, binary, seed, generated, jobs):
     # The unmodified four entry points are built independently with their
     # original P3 driver. Compare the complete A representation, not a few sums.
     union = all_fixtures + wf + histories
-    print(f'OLD_NEW union=STEP1 fixtures={len(union)} differences=0 hash={old_hash.hexdigest()}', flush=True)
+    if old:
+        print(f'OLD_NEW union=STEP1 fixtures={len(union)} differences=0 hash={old_hash.hexdigest()}', flush=True)
+    else:
+        print('OLD_NEW union=STEP1 NOT_RUN mode=default (run --step1 for the git-history baseline)', flush=True)
     print('RANGE_EQUIVALENCE anchors_and_generated=PASS', flush=True)
 
 
@@ -800,7 +810,7 @@ def append_migration(work,binary,args):
     old_dir=work/'migration-old'
     P3.sources(old_dir)
     for name in ('pure_stream.c','pure_stream.h','pure_waits.c','pure_waits.h','pure_accounting.c','pure_accounting.h'):
-        result=subprocess.run(['git','show','7b2b4983:src/core/'+name],cwd=ROOT,capture_output=True,check=True)
+        result=subprocess.run(['git','show','a9514d30:src/core/'+name],cwd=ROOT,capture_output=True,check=True)
         (old_dir/name).write_bytes(result.stdout)
     old=P3.build(old_dir)
     rig=module(ROOT/'tests/pipeline_p6/rig.py','p6_migration_rig')
@@ -857,7 +867,7 @@ def b_catalog_access(work,binary,compiler):
     import filecmp
     directory=work/'catalog-access-old';directory.mkdir()
     source=directory/'pure_life.c'
-    old_text=subprocess.run(['git','show','0295b226:src/core/pure_life.c'],
+    old_text=subprocess.run(['git','show','82510a65:src/core/pure_life.c'],
         cwd=ROOT,capture_output=True,check=True).stdout.decode()
     source.write_text(old_text)
     previous=build(directory,compiler,life_source=source)
@@ -918,7 +928,7 @@ def b_access(work, binary, args, compiler):
     from pipeline_p6 import rig, random_append
     old_dir=work/'b-access-old';old_dir.mkdir()
     source=old_dir/'pure_life.c'
-    source.write_bytes(subprocess.run(['git','show','0295b226:src/core/pure_life.c'],
+    source.write_bytes(subprocess.run(['git','show','82510a65:src/core/pure_life.c'],
         cwd=ROOT,capture_output=True,check=True).stdout)
     old=build(old_dir,compiler,life_source=source)
     refs=P3.references()
@@ -1354,7 +1364,16 @@ def main():
         'audit_coverage','frontier_coverage','contract_waits','contract_accounting','old_new_append',
         'a_scale','touching_scale','mask_scale','replay_audit','sc_scale','closure_scale','failure_scale',
         'exit_scale','horizon_work','horizon_scale','loss_scale','catalog_scale','rig_stream','range_evidence','self_test')
-    full=args.all or args.long or not any(getattr(args,name) for name in selections)
+    # No selection is the default unit mode (tests/unit_tests.list): self-test,
+    # then step 1 without the git-history OLD_NEW baseline. Complete
+    # qualification is --all (or --long); check step 31 adds --step1 OLD_NEW.
+    default=not (args.all or args.long) and not any(getattr(args,name) for name in selections)
+    full=args.all or args.long
+    if default:
+        if args.contract_filter is not None or args.controls:
+            parser.error('the default unit mode takes no filter or controls')
+        args.self_test=True
+        print('MODE=default selections=self_test,step1_without_OLD_NEW',flush=True)
     if full:
         if args.contract_filter is not None:
             parser.error('complete qualification requires every contract alternative')
@@ -1378,7 +1397,7 @@ def main():
     try:
         if args.self_test:
             self_test()
-            if not full: return 0
+            if not full and not default: return 0
         with tempfile.TemporaryDirectory(prefix='pgwt-p6-') as name, ExitStack() as capture_stack:
             work = Path(name)
             binary = build(work, os.environ.get('CC') or 'clang')
@@ -1490,8 +1509,8 @@ def main():
                     changed = build(directory, os.environ.get('CC') or 'clang', life_source=path)
                 rig = module(ROOT / 'tests/pipeline_p6/rig.py', 'p6_rig')
                 rig.range_evidence_suite(work, binary, args, P3, changed)
-            if args.step1:
-                step1(work, binary, args.seed, args.generated, args.jobs)
+            if args.step1 or default:
+                step1(work, binary, args.seed, args.generated, args.jobs, old_new=not default)
             if args.step2:
                 step2(work, binary, os.environ.get('CC') or 'clang', args.controls)
             if args.resource_foundation:

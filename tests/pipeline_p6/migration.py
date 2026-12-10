@@ -187,7 +187,7 @@ def build_native(work,compiler,p3,build,root,accounting_source=None):
     work.mkdir()
     names=('pure_stream.h','pure_waits.h','pure_accounting.h','pure_waits.c','pure_accounting.c')
     for name in names:
-        (work/name).write_bytes(subprocess.check_output(['git','show','7b2b4983:src/core/'+name],cwd=root))
+        (work/name).write_bytes(subprocess.check_output(['git','show','a9514d30:src/core/'+name],cwd=root))
     symbols=('pgwt_waits_evaluate','pgwt_accounting_wake','pgwt_accounting_prepare','pgwt_accounting_query')
     renames=['-D'+s+'='+s.replace('pgwt_','pgwt_previous_',1) for s in symbols]
     objects=[]
@@ -319,7 +319,7 @@ def captured_suite(work,path,args,p3,ordered_groups,root,complete=False):
         directory=work/('migration-original-'+label);p3.sources(directory)
         if label=='previous':
             for name in ('pure_stream.c','pure_stream.h','pure_waits.c','pure_waits.h','pure_accounting.c','pure_accounting.h'):
-                (directory/name).write_bytes(subprocess.check_output(['git','show','7b2b4983:src/core/'+name],cwd=root))
+                (directory/name).write_bytes(subprocess.check_output(['git','show','a9514d30:src/core/'+name],cwd=root))
         binaries.append(p3.build(directory))
     digest=hashlib.sha256();inputs=hashlib.sha256();count=0
     with closing(sqlite3.connect(path)) as connection:

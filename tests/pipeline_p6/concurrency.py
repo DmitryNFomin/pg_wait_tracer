@@ -47,14 +47,14 @@ def suite(work, binary, compiler, build, *, controls=False):
     cell(binary, work, 256, 'inflated-charge', red=True, inflate=True)
     root = Path(__file__).resolve().parents[2]
     source = subprocess.run(
-        ['git', 'show', '53ee3a02:src/core/pure_life.c'], cwd=root,
+        ['git', 'show', '6e84a30a:src/core/pure_life.c'], cwd=root,
         capture_output=True, text=True, check=True).stdout
     before = 'int released = file_release(call->files);'
     if source.count(before) != 1:
         raise RuntimeError('skip-release anchor missing or ambiguous')
     variants = {
         'pre-fix-8b46ebb8': subprocess.run(
-            ['git', 'show', '8b46ebb8:src/core/pure_life.c'], cwd=root,
+            ['git', 'show', 'c1bc9210:src/core/pure_life.c'], cwd=root,
             capture_output=True, text=True, check=True).stdout,
         'skip-release': source.replace(
             before, 'pgwt_a_mutant_reached();file_unlink(call->files);int released = 0;'),

@@ -1,5 +1,140 @@
 # P6 retained lifetimes — round 1 worker-capture repair
 
+## Round 2d: onto master, kept-recording replay runner, check step 31
+
+**Rebase.** `git rebase --onto origin/master 7b2b4983` replayed P6's eleven
+commits onto master c5399457 without conflicts; the three local-base commits
+did not reappear. The rebased P6 diff has the same `git patch-id --stable` as
+7b2b4983..df7fc7ec (338540d78d08e80a0cfaf64beac278647c1c55b2). Over the owned
+paths, df7fc7ec..rebased differs only by master's P5 round-2
+`src/core/pure_checkpoint.{c,h}`, which P6 does not own or build.
+
+**Commit references.** Old/new baselines were read with `git show` from
+commits that are on no published ref. They now name published or rebased
+commits whose blobs are identical (checked with `git rev-parse <sha>:<path>`):
+7b2b4983 -> a9514d30 (master, #1022 squash; all six
+`pure_{stream,waits,accounting}.{c,h}` blobs equal), 0295b226 -> 82510a65,
+53ee3a02 -> 6e84a30a and 8b46ebb8 -> c1bc9210 (`pure_life.c` blobs equal).
+The last three are branch commits: after a squash merge the `--b-access`,
+`--b-catalog-access` and concurrency pre-fix baselines need another source.
+
+**Default unit mode.** No selection used to dispatch full qualification
+(about four hours). It now runs the self-test, then step 1 without the
+git-history OLD_NEW baseline, because `tests/unit_tests.list` runs it with no
+arguments in shallow CI checkouts and `.git`-less box trees. `--all`/`--long`
+are unchanged; `--step1` keeps OLD_NEW.
+
+**Check step 31** runs `--self-test`, `--step1 --seed 202612026 --generated
+4096 --jobs 4` (anchors, 4,096 rebuilt histories, OLD_NEW against master's
+P3 code, range equivalence) and the replay runner's synthetic self-test, all
+under `$core_cflags`. `--step2 --controls` (138.261 s measured this round)
+would take the step over 300 s; it and the other scale, resource and mutant
+gates stay in `--all`.
+
+**Replay runner.** `tests/pure_pipeline_load/replay.py` implements the
+specified command line in finished mode; checkpoint cells print
+NOT_IMPLEMENTED until P7. `engine.c` is the engine driver: normaliser WHOLE
+mode over the capture with legacy kind-90 checkpoints consumed whole and
+not forwarded, original 0-based record ordinals (kind 90 counted) and
+physical offsets, writer evidence from `capture.json`, accounting wake, and
+per lifetime `pgwt_life_open`, `pgwt_life_rebuild` with an actual-finish cut
+and one finished `[0, stop)` projection. All allocation is charged to one
+cap per allowance. Inputs are the captures that `result.json` reports
+findings for (baseline, injected). Its numbers are not compared with an
+independent reference in this round.
+
+Evidence for this round. All runs used `PYENV_VERSION=3.11.7` and went
+through `scripts/check-lock.sh`. Step 31 was run exactly as registered, with
+`core_cflags=" -fsanitize=address,undefined -fno-omit-frame-pointer"` and CC
+unset (clang):
+
+```console
+SELF_TEST PASS scope=production_counter_decisions_typed_comparator_and_migration_inventory
+LIFE anchors_W=95 anchors_A=212 differences=0
+LIFE_REBUILD histories=4096 differences=0 hash=84f22e4b318b51e9c7d17f03c853a0c78ac625ae98a7e2e3485fdc42d72b8286
+OLD_NEW union=STEP1 fixtures=4281 differences=0 hash=c426990b3fb7bb18f5af406a37fb3e6b12b1102bff1ec878258eefb38bcdba8f
+RANGE_EQUIVALENCE anchors_and_generated=PASS
+TIMING elapsed_seconds=173.943 load_start=(4.3447265625, 5.7802734375, 5.82958984375) load_end=(7.9853515625, 6.916015625, 6.294921875)
+REPLAY_SELF_TEST PASS green=identity_PASS,LIMIT,COMPLETED,NOT_IMPLEMENTED red=identity_FAIL_refused
+STEP31_ELAPSED seconds=180.213 rc=0 load={ 7.75 6.88 6.29 }
+```
+
+The LIFE_REBUILD and OLD_NEW STEP1 hashes match the round-2b values in this
+file. Default mode (no arguments), CFLAGS
+`-std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer`:
+
+```console
+CC=clang python3 -B tests/test_pipeline_p6.py
+MODE=default selections=self_test,step1_without_OLD_NEW
+SELF_TEST PASS scope=production_counter_decisions_typed_comparator_and_migration_inventory
+LIFE anchors_W=95 anchors_A=212 differences=0
+LIFE_REBUILD histories=4096 differences=0 hash=84f22e4b318b51e9c7d17f03c853a0c78ac625ae98a7e2e3485fdc42d72b8286
+OLD_NEW union=STEP1 NOT_RUN mode=default (run --step1 for the git-history baseline)
+RANGE_EQUIVALENCE anchors_and_generated=PASS
+TIMING elapsed_seconds=143.300 load_start=(7.861328125, 6.5380859375, 5.42333984375) load_end=(8.015625, 7.05029296875, 5.78857421875)
+CC=/opt/homebrew/bin/gcc-16 python3 -B tests/test_pipeline_p6.py
+MODE=default selections=self_test,step1_without_OLD_NEW
+SELF_TEST PASS scope=production_counter_decisions_typed_comparator_and_migration_inventory
+LIFE anchors_W=95 anchors_A=212 differences=0
+LIFE_REBUILD histories=4096 differences=0 hash=84f22e4b318b51e9c7d17f03c853a0c78ac625ae98a7e2e3485fdc42d72b8286
+OLD_NEW union=STEP1 NOT_RUN mode=default (run --step1 for the git-history baseline)
+RANGE_EQUIVALENCE anchors_and_generated=PASS
+TIMING elapsed_seconds=156.190 load_start=(8.015625, 7.05029296875, 5.78857421875) load_end=(8.23681640625, 7.49462890625, 6.17236328125)
+DEFAULT_EXIT cc=clang rc=0
+DEFAULT_EXIT cc=/opt/homebrew/bin/gcc-16 rc=0
+```
+
+Replay proof on a 64-MiB, framing-complete prefix of each kept recording.
+`--make-prefix-evidence` copied the prefix to `/private/tmp`; the kept
+evidence was only read, and its archive listing was unchanged afterwards. Each
+prefix has 1,048,549 ordinary records and one legacy kind-90 record and no
+terminal, so finished mode refuses it with UNFINISHED at every allowance. The
+RED copy changes one raw byte (offset 1000) of the baseline prefix and
+recompresses it:
+
+```console
+=== PREFIX REPLAY 2026-12-10T15:15:26Z
+INPUT recording=07-baseline identity=PASS raw_bytes=67108864 raw_sha256=43c3d6ce1ed21335140da5f9270d08a63c5eec72cf9eb082b8f9d5be10d9ba23 declared_bytes=67108864 declared_sha256=43c3d6ce1ed21335140da5f9270d08a63c5eec72cf9eb082b8f9d5be10d9ba23 records=1048550 checkpoints=1 checkpoint_bytes=1728 ordinary_records=1048549 framing=none writer_close=OK writer_errors=0 container=legacy-k22sync-kind90 elapsed_s=0.193
+INPUT recording=09-injected identity=PASS raw_bytes=67108864 raw_sha256=aad01ae339cbd152b3e63a63bb3018987e303d867163b44e71d98817e070c6bf declared_bytes=67108864 declared_sha256=aad01ae339cbd152b3e63a63bb3018987e303d867163b44e71d98817e070c6bf records=1048550 checkpoints=1 checkpoint_bytes=1728 ordinary_records=1048549 framing=none writer_close=OK writer_errors=0 container=legacy-k22sync-kind90 elapsed_s=0.193
+CELL recording=07-baseline allowance=268435456 mode=finished outcome=REFUSED verdict=UNFINISHED peak_charged=8792582 peak_rss=18612224 disk_peak=102170624 disk_amplification=1.5225 build_s=1.595 query_s=0.000 finish_s=0.000 b_count=0 b_reasons=finished_rebuild:0 records_reread=0 wall_s=1.720
+CELL recording=07-baseline allowance=268435456 mode=checkpoint outcome=NOT_IMPLEMENTED reason=checkpoint_mode_waits_for_P7
+CELL recording=07-baseline allowance=1073741824 mode=finished outcome=REFUSED verdict=UNFINISHED peak_charged=8792592 peak_rss=18628608 disk_peak=102170624 disk_amplification=1.5225 build_s=1.468 query_s=0.000 finish_s=0.000 b_count=0 b_reasons=finished_rebuild:0 records_reread=0 wall_s=1.472
+CELL recording=07-baseline allowance=1073741824 mode=checkpoint outcome=NOT_IMPLEMENTED reason=checkpoint_mode_waits_for_P7
+CELL recording=07-baseline allowance=4294967296 mode=finished outcome=REFUSED verdict=UNFINISHED peak_charged=8792592 peak_rss=10059776 disk_peak=102170624 disk_amplification=1.5225 build_s=1.582 query_s=0.000 finish_s=0.000 b_count=0 b_reasons=finished_rebuild:0 records_reread=0 wall_s=1.585
+CELL recording=07-baseline allowance=4294967296 mode=checkpoint outcome=NOT_IMPLEMENTED reason=checkpoint_mode_waits_for_P7
+CELL recording=09-injected allowance=268435456 mode=finished outcome=REFUSED verdict=UNFINISHED peak_charged=8792582 peak_rss=18563072 disk_peak=102170624 disk_amplification=1.5225 build_s=1.482 query_s=0.000 finish_s=0.000 b_count=0 b_reasons=finished_rebuild:0 records_reread=0 wall_s=1.486
+CELL recording=09-injected allowance=268435456 mode=checkpoint outcome=NOT_IMPLEMENTED reason=checkpoint_mode_waits_for_P7
+CELL recording=09-injected allowance=1073741824 mode=finished outcome=REFUSED verdict=UNFINISHED peak_charged=8792592 peak_rss=18563072 disk_peak=102170624 disk_amplification=1.5225 build_s=1.391 query_s=0.000 finish_s=0.000 b_count=0 b_reasons=finished_rebuild:0 records_reread=0 wall_s=1.395
+CELL recording=09-injected allowance=1073741824 mode=checkpoint outcome=NOT_IMPLEMENTED reason=checkpoint_mode_waits_for_P7
+CELL recording=09-injected allowance=4294967296 mode=finished outcome=REFUSED verdict=UNFINISHED peak_charged=8792592 peak_rss=18579456 disk_peak=102170624 disk_amplification=1.5225 build_s=1.408 query_s=0.000 finish_s=0.000 b_count=0 b_reasons=finished_rebuild:0 records_reread=0 wall_s=1.412
+CELL recording=09-injected allowance=4294967296 mode=checkpoint outcome=NOT_IMPLEMENTED reason=checkpoint_mode_waits_for_P7
+REPLAY inputs=2 identity=PASS cells=12/12 outcomes=NOT_IMPLEMENTED:6,REFUSED:6 cross_allowance=not_compared elapsed_s=9.461
+PREFIX_EXIT rc=0
+=== RED REPLAY 2026-12-10T15:15:36Z
+INPUT recording=07-baseline identity=FAIL raw_bytes=67108864 raw_sha256=d4e2e1a4b7c34bd34db2c9542f58e7e8bacef43bb8e5449c622fb926dc26393c declared_bytes=67108864 declared_sha256=43c3d6ce1ed21335140da5f9270d08a63c5eec72cf9eb082b8f9d5be10d9ba23 records=1048550 checkpoints=1 checkpoint_bytes=1728 ordinary_records=1048549 framing=none writer_close=OK writer_errors=0 container=legacy-k22sync-kind90 elapsed_s=0.194 reasons=["raw_sha256 differs from capture.stream.archive.json"]
+INPUT recording=09-injected identity=PASS raw_bytes=67108864 raw_sha256=aad01ae339cbd152b3e63a63bb3018987e303d867163b44e71d98817e070c6bf declared_bytes=67108864 declared_sha256=aad01ae339cbd152b3e63a63bb3018987e303d867163b44e71d98817e070c6bf records=1048550 checkpoints=1 checkpoint_bytes=1728 ordinary_records=1048549 framing=none writer_close=OK writer_errors=0 container=legacy-k22sync-kind90 elapsed_s=0.191
+CELL recording=07-baseline allowance=268435456 mode=finished outcome=IDENTITY_REFUSED reason=input_identity_failed
+CELL recording=07-baseline allowance=268435456 mode=checkpoint outcome=NOT_IMPLEMENTED reason=checkpoint_mode_waits_for_P7
+CELL recording=07-baseline allowance=1073741824 mode=finished outcome=IDENTITY_REFUSED reason=input_identity_failed
+CELL recording=07-baseline allowance=1073741824 mode=checkpoint outcome=NOT_IMPLEMENTED reason=checkpoint_mode_waits_for_P7
+CELL recording=07-baseline allowance=4294967296 mode=finished outcome=IDENTITY_REFUSED reason=input_identity_failed
+CELL recording=07-baseline allowance=4294967296 mode=checkpoint outcome=NOT_IMPLEMENTED reason=checkpoint_mode_waits_for_P7
+CELL recording=09-injected allowance=268435456 mode=finished outcome=IDENTITY_REFUSED reason=input_identity_failed
+CELL recording=09-injected allowance=268435456 mode=checkpoint outcome=NOT_IMPLEMENTED reason=checkpoint_mode_waits_for_P7
+CELL recording=09-injected allowance=1073741824 mode=finished outcome=IDENTITY_REFUSED reason=input_identity_failed
+CELL recording=09-injected allowance=1073741824 mode=checkpoint outcome=NOT_IMPLEMENTED reason=checkpoint_mode_waits_for_P7
+CELL recording=09-injected allowance=4294967296 mode=finished outcome=IDENTITY_REFUSED reason=input_identity_failed
+CELL recording=09-injected allowance=4294967296 mode=checkpoint outcome=NOT_IMPLEMENTED reason=checkpoint_mode_waits_for_P7
+REPLAY inputs=2 identity=FAIL cells=12/12 outcomes=IDENTITY_REFUSED:6,NOT_IMPLEMENTED:6 cross_allowance=not_compared elapsed_s=0.400
+RED_EXIT rc=1
+CACHE_LISTING unchanged
+```
+
+All six finished cells refused with UNFINISHED, and the engine never ran on
+the RED copy. The synthetic self-test covers COMPLETED (two lifetimes,
+cross-allowance output equal) and RESOURCE_LIMIT. The full replay is run by
+the lead.
+
 ## Round 2c: persistent I/O failure and observable charge bound
 
 The new phase 42 of `p6_io_case` uses 4,096 ordinary records and default
@@ -92,24 +227,62 @@ TIMING elapsed_seconds=368.727 load_start=(6.9345703125, 5.8720703125, 5.8818359
 COMMAND ['scripts/check-lock.sh', 'python3', '-B', 'tests/test_pipeline_p6.py', '--contract-accounting', '--contract-filter', 'M66.extend-boundary']
 CC=/opt/homebrew/bin/gcc-16 CFLAGS=-std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer
 START 2026-12-08T08:37:24Z
+M66.extend-boundary KILLED witness=66 assertion=coverage
+M66.extend-boundary KILLED witness=66 assertion=coverage
+AM_RETAINED_PARTIAL selected=M66.extend-boundary full_inventory=NOT_RUN
+TIMING elapsed_seconds=55.473 load_start=(6.98388671875, 6.71826171875, 6.3349609375) load_end=(4.57470703125, 6.10107421875, 6.12890625)
+EXIT 0 2026-12-08T08:38:20Z
 ```
 
-`all-clang-j1`:
+### S2 sanitizer full qualification of df7fc7ec (three lead runs)
+
+The lead ran the complete `--all` qualification three times, serially through
+`scripts/check-lock.sh`, at df7fc7ec with
+`CFLAGS='-std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer'`,
+`PYENV_VERSION=3.11.7` and the five `RIG_ARGS`: clang at jobs 1, clang at
+jobs 4, and GCC 16 at jobs 4. Each log's start, mutant, OLD_NEW,
+qualification and exit lines:
 
 ```console
-COMMAND ['scripts/check-lock.sh', 'python3', '-B', 'tests/test_pipeline_p6.py', '--all', '--round', '1', '--seed', '202612026', '--generated', '4096', '--jobs', '1', '--checkpoint-reference', '$R/u1d/ckpt/reference-r4', '--checkpoint-scenarios', '$R/u1d/ckpt/bundle-r4/scenarios', '--asof-reference', '$ASOF_REFERENCE', '--asof-answers', '$R/u1d/asof/answers-r3', '--asof-scenarios', '$R/u1d/asof/bundle-r3/scenarios']
-CC=clang CFLAGS=-std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer
-START 2026-12-08T07:12:47Z
-released CONCURRENCY PASS N=256 limit=1073741824 serial=256 built=256 checked=512 hot_min=11504272 peak_bytes=115608952 idle_bytes=67683368 peak_cache_bytes=3670016 peak_fds=22 baseline_fds=4 bounds_bytes=137697076 bounds_cache=16777216 bounds_extra_fds=64 per_machine=360444 serial_peak=28646196 inflated_charge=0 used=0 rc=0 assertion=none reached=false
-released CONCURRENCY PASS N=1024 limit=1073741824 serial=1024 built=1024 checked=2048 hot_min=11504272 peak_bytes=392429944 idle_bytes=207818792 peak_cache_bytes=3670016 peak_fds=22 baseline_fds=4 bounds_bytes=414518068 bounds_cache=16777216 bounds_extra_fds=64 per_machine=360444 serial_peak=28646196 inflated_charge=0 used=0 rc=0 assertion=none reached=false
-released RLIMIT_NOFILE=256 CONCURRENCY PASS N=1024 limit=1073741824 serial=1024 built=1024 checked=2048 hot_min=11504272 peak_bytes=392429944 idle_bytes=207818792 peak_cache_bytes=3670016 peak_fds=22 baseline_fds=4 bounds_bytes=414518068 bounds_cache=16777216 bounds_extra_fds=64 per_machine=360444 serial_peak=28646196 inflated_charge=0 used=0 rc=0 assertion=none reached=false
-inflated-charge CONCURRENCY RED N=256 limit=1073741824 serial=256 built=90 checked=0 hot_min=11504272 peak_bytes=138209824 idle_bytes=131766240 peak_cache_bytes=3670016 peak_fds=22 baseline_fds=4 bounds_bytes=137697076 bounds_cache=16777216 bounds_extra_fds=64 per_machine=360444 serial_peak=28646196 inflated_charge=1048576 used=0 rc=0 assertion=CHARGED_BYTES reached=false
-pre-fix-8b46ebb8 CONCURRENCY RED N=256 limit=1073741824 serial=256 built=3 checked=0 hot_min=11504272 peak_bytes=42116868 idle_bytes=35673732 peak_cache_bytes=18612224 peak_fds=75 baseline_fds=4 bounds_bytes=142992412 bounds_cache=16777216 bounds_extra_fds=64 per_machine=359628 serial_peak=34150428 inflated_charge=0 used=0 rc=0 assertion=CACHE_BYTES reached=false
-skip-release CONCURRENCY RED N=256 limit=1073741824 serial=256 built=3 checked=0 hot_min=11504272 peak_bytes=36089292 idle_bytes=32529348 peak_cache_bytes=12582912 peak_fds=75 baseline_fds=4 bounds_bytes=139304804 bounds_cache=16777216 bounds_extra_fds=64 per_machine=360580 serial_peak=30219108 inflated_charge=0 used=0 rc=0 assertion=OPEN_DESCRIPTORS reached=true
-INFRASTRUCTURE: AM retained BUILD_ERROR (not a kill): /var/folders/tf/4mlc41nx3zsbx0v4x8wy4hl00000gn/T/pgwt-p6-1tvri7dc/am-retained/clean/driver.c:3:10: fatal error: 'concurrency.c' file not found
-TIMING elapsed_seconds=4112.555 load_start=(13.2841796875, 12.1826171875, 10.78857421875) load_end=(4.89990234375, 4.6025390625, 5.60791015625)
-EXIT 2 2026-12-08T08:24:56Z
+START clang --all --round 1 --seed 202612026 --generated 4096 --jobs 1 2026-12-08T08:44:08Z load={ 7.13 5.35 5.63 }
+FRONTIER_MUTANTS killed=35 survived=0 invalid=0
+PRODUCT_MUTANTS killed=19 survived=0 invalid=0
+OLD_NEW union=STEP1 fixtures=4281 differences=0 hash=c426990b3fb7bb18f5af406a37fb3e6b12b1102bff1ec878258eefb38bcdba8f
+OLD_NEW union=CAPTURED fixtures=92045 differences=0 input_hash=6241fa763c002dcde607bc99e039cfabb873aaa4585e53d5ed4a3935917280a4 hash=2564d48394d6c0eecf0e11e3c93c67e6e9fae9996ded8d8e85ddad504bda4351
+OLD_NEW union=NATIVE_SCALE builds=52 differences=0 hash=0b8dd47e22bafcbe61193b7b85f69a4b006221f0607c86e8c0f08282e8c103b7
+OLD_NEW union=ALL differences=0 captured=92045 native_states=52 hash=572c9f7751f8de9cdba5005d4615763c02733864f13ed5e4b93263d120255217
+FULL_QUALIFICATION PASS round=1 mode=all generated=4096 jobs=1 hash=572c9f7751f8de9cdba5005d4615763c02733864f13ed5e4b93263d120255217
+TIMING elapsed_seconds=18581.786 load_start=(139.21240234375, 99.8505859375, 78.056640625) load_end=(7.56787109375, 7.60009765625, 7.5107421875)
+EXIT 0 2026-12-08T15:28:18Z load={ 7.57 7.60 7.51 }
+
+START clang --all --round 1 --seed 202612026 --generated 4096 --jobs 4 2026-12-08T15:28:18Z load={ 7.57 7.60 7.51 }
+FRONTIER_MUTANTS killed=35 survived=0 invalid=0
+PRODUCT_MUTANTS killed=19 survived=0 invalid=0
+OLD_NEW union=STEP1 fixtures=4281 differences=0 hash=c426990b3fb7bb18f5af406a37fb3e6b12b1102bff1ec878258eefb38bcdba8f
+OLD_NEW union=CAPTURED fixtures=92045 differences=0 input_hash=6241fa763c002dcde607bc99e039cfabb873aaa4585e53d5ed4a3935917280a4 hash=2564d48394d6c0eecf0e11e3c93c67e6e9fae9996ded8d8e85ddad504bda4351
+OLD_NEW union=NATIVE_SCALE builds=52 differences=0 hash=0b8dd47e22bafcbe61193b7b85f69a4b006221f0607c86e8c0f08282e8c103b7
+OLD_NEW union=ALL differences=0 captured=92045 native_states=52 hash=572c9f7751f8de9cdba5005d4615763c02733864f13ed5e4b93263d120255217
+FULL_QUALIFICATION PASS round=1 mode=all generated=4096 jobs=4 hash=572c9f7751f8de9cdba5005d4615763c02733864f13ed5e4b93263d120255217
+TIMING elapsed_seconds=14462.819 load_start=(7.56787109375, 7.60009765625, 7.5107421875) load_end=(6.826171875, 7.26708984375, 10.40966796875)
+EXIT 0 2026-12-08T19:29:22Z load={ 6.83 7.27 10.41 }
+
+START /opt/homebrew/bin/gcc-16 --all --round 1 --seed 202612026 --generated 4096 --jobs 4 2026-12-08T19:29:22Z load={ 6.83 7.27 10.41 }
+FRONTIER_MUTANTS killed=35 survived=0 invalid=0
+PRODUCT_MUTANTS killed=19 survived=0 invalid=0
+OLD_NEW union=STEP1 fixtures=4281 differences=0 hash=c426990b3fb7bb18f5af406a37fb3e6b12b1102bff1ec878258eefb38bcdba8f
+OLD_NEW union=CAPTURED fixtures=92045 differences=0 input_hash=6241fa763c002dcde607bc99e039cfabb873aaa4585e53d5ed4a3935917280a4 hash=2564d48394d6c0eecf0e11e3c93c67e6e9fae9996ded8d8e85ddad504bda4351
+OLD_NEW union=NATIVE_SCALE builds=52 differences=0 hash=0b8dd47e22bafcbe61193b7b85f69a4b006221f0607c86e8c0f08282e8c103b7
+OLD_NEW union=ALL differences=0 captured=92045 native_states=52 hash=572c9f7751f8de9cdba5005d4615763c02733864f13ed5e4b93263d120255217
+FULL_QUALIFICATION PASS round=1 mode=all generated=4096 jobs=4 hash=572c9f7751f8de9cdba5005d4615763c02733864f13ed5e4b93263d120255217
+TIMING elapsed_seconds=14344.490 load_start=(6.826171875, 7.26708984375, 10.40966796875) load_end=(5.34912109375, 4.5126953125, 4.55859375)
+EXIT 0 2026-12-08T23:28:27Z load={ 5.35 4.51 4.56 }
 ```
+
+Comparison with 8b46ebb8: the STEP1, CAPTURED (input and result), NATIVE_SCALE
+and ALL hashes of all three runs are identical to the 8b46ebb8 values at the top
+of this file, and the three FULL_QUALIFICATION hashes are identical to each
+other (jobs 1/4 and clang/GCC 16). These runs qualify df7fc7ec, not the commit
+rebased onto master in round 2d; the lead requalifies the rebased commit.
 
 ### Full qualification attempt 1: generated accounting build failure
 
