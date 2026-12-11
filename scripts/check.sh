@@ -245,7 +245,7 @@ run env CFLAGS="$core_cflags" python3 -B tests/test_pure_stream.py --self-test
 }
 slow_step "pure-stream-v1 C11 validator, differential and mutants M01-M191 (check_slow_23)" 'src/core/pure_stream* tests/pure_stream/* tests/test_pure_stream.py contracts/pure-stream-v1/*' check_slow_23
 
-# Step 24 belongs to the sites enumerator. Step 31 is P6; steps 32-34 are reserved.
+# Step 24 belongs to the sites enumerator. Step 31 is P6, step 32 is P8; steps 33-34 are reserved.
 # BEGIN pipeline qualification assertion
 pipeline_qualification() {
     local expected=$1 log rc final
