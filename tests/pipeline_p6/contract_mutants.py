@@ -298,13 +298,14 @@ void pgwt_p6_contract_observation(const pgwt_waits_observation *,const pgwt_wait
     (directory/'pure_life.c').write_text(life)
     for path in directory.glob('*.c'):
         path.write_text(generated_c(path.read_text(), p3))
-    (directory/'life_counter.h').write_text('''#include <stdint.h>
-void pgwt_life_test_work(unsigned,uint64_t);
+    # Forced before each unit's own feature macros: no system header here
+    # (see build() in tests/test_pipeline_p6.py).
+    (directory/'life_counter.h').write_text('''void pgwt_life_test_work(unsigned,__UINT64_TYPE__);
 #define PGWT_LIFE_WORK(k,n) pgwt_life_test_work(k,n)
 int pgwt_life_test_io(unsigned);
 #define PGWT_LIFE_IO(k) pgwt_life_test_io(k)
 void pgwt_a_mutant_reached(void);
-void pgwt_life_test_batch_work(uint64_t);
+void pgwt_life_test_batch_work(__UINT64_TYPE__);
 #define PGWT_WAITS_WORK(n) pgwt_life_test_batch_work(n)
 void pgwt_life_test_route(const char *);
 #define PGWT_LIFE_ROUTE(s) pgwt_life_test_route(s)

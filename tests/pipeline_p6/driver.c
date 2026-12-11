@@ -1,3 +1,10 @@
+/* Feature macros precede the first system header of this translation unit
+ * (concurrency.c needs POSIX.1-2008 dirfd). The forced life_counter.h
+ * includes no system header, so these still take effect. */
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE
+#endif
+#define _POSIX_C_SOURCE 200809L
 /* P3's binary request protocol is imported unchanged for test transport. */
 #include "adapter.c"
 #include "concurrency.c"

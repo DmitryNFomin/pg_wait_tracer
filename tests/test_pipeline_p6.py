@@ -40,12 +40,17 @@ MUTANTS = module(ROOT / 'tests/pipeline_p6/mutants.py', 'p6_mutants')
 
 def build(work, compiler, extra='', life_source=None, accounting_source=None, objects=()):
     header = work / 'life_counter.h'
-    header.write_text('#include <stdint.h>\nvoid pgwt_life_test_work(unsigned, uint64_t);\n'
+    # -include puts this header before every translation unit's own first
+    # line. A system header here would lock glibc's features.h under strict
+    # -std=c11 before a unit's _POSIX_C_SOURCE is seen (Linux: mkstemp,
+    # fdopen, dirfd undeclared). The compiler's __UINT64_TYPE__ is the type
+    # <stdint.h> names uint64_t, so the hook declarations stay identical.
+    header.write_text('void pgwt_life_test_work(unsigned, __UINT64_TYPE__);\n'
                       '#define PGWT_LIFE_WORK(k,n) pgwt_life_test_work(k,n)\n'
                       'int pgwt_life_test_io(unsigned);\n'
                       '#define PGWT_LIFE_IO(k) pgwt_life_test_io(k)\n'
                       'void pgwt_a_mutant_reached(void);\n'
-                      'void pgwt_life_test_batch_work(uint64_t);\n'
+                      'void pgwt_life_test_batch_work(__UINT64_TYPE__);\n'
                       'void pgwt_p6_migration_control_reached(void);\n'
                       '#define PGWT_WAITS_WORK(n) pgwt_life_test_batch_work(n)\n'
                       'void pgwt_life_test_route(const char *);\n'
