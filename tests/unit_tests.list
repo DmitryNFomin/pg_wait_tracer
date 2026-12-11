@@ -1146,6 +1146,9 @@ test_pipeline_p2.py
 test_pipeline_p3.py
 test_pipeline_p4.py
 test_pipeline_p5.py
+# P6 default unit mode: self-test and step 1 without the git-history OLD_NEW
+# baseline (shallow/.git-less trees); check step 31 adds it, --all qualifies.
+test_pipeline_p6.py
 
 # The r4 pipeline rig runs all product cohorts here; step 25 adds qualification.
 test_pipeline_p0.py

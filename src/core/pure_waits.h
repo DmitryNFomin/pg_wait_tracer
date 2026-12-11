@@ -55,4 +55,28 @@ typedef struct { pgwt_stream_reason verdict; const void *source_token; } pgwt_wa
 int pgwt_waits_evaluate(const pgwt_waits_input *, pgwt_waits_cursor *,
                        const pgwt_waits_memory *, const pgwt_waits_sink *,
                        pgwt_waits_result *);
+
+/* Session-local retained state. The accountant is borrowed through close;
+ * scratch_dir is copied. A candidate is private until its caller commits it.
+ * NULL projection sinks suppress observation replay entirely. */
+typedef struct pgwt_waits_machine pgwt_waits_machine;
+typedef struct {
+    pgwt_waits_memory memory;
+    const char *scratch_dir;
+    size_t buffer_bytes;
+    unsigned fan_in;
+} pgwt_life_config;
+typedef struct {
+    uint64_t W, b;
+    pgwt_waits_optional h, Sc, exit_stamp;
+    bool finished;
+} pgwt_life_cut;
+typedef enum { PGWT_LIFE_READY, PGWT_LIFE_NEEDS_BATCH } pgwt_life_step;
+int pgwt_waits_machine_open(const pgwt_life_config *, const pgwt_waits_input *, pgwt_waits_machine **);
+int pgwt_waits_machine_resume(const pgwt_waits_machine *, pgwt_waits_cursor *, const pgwt_life_cut *,
+                            pgwt_waits_machine **, pgwt_life_step *);
+int pgwt_waits_machine_rebuild(const pgwt_life_config *, const pgwt_waits_input *, pgwt_waits_cursor *,
+                             const pgwt_life_cut *, pgwt_waits_machine **);
+int pgwt_waits_machine_project(const pgwt_waits_machine *, const pgwt_waits_sink *, pgwt_waits_result *);
+int pgwt_waits_machine_close(pgwt_waits_machine *);
 #endif

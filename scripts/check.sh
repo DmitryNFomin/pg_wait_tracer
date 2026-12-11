@@ -245,7 +245,7 @@ run env CFLAGS="$core_cflags" python3 -B tests/test_pure_stream.py --self-test
 }
 slow_step "pure-stream-v1 C11 validator, differential and mutants M01-M191 (check_slow_23)" 'src/core/pure_stream* tests/pure_stream/* tests/test_pure_stream.py contracts/pure-stream-v1/*' check_slow_23
 
-# Step 24 belongs to the sites enumerator. Steps 31-34 are reserved.
+# Step 24 belongs to the sites enumerator. Step 31 is P6; steps 32-34 are reserved.
 # BEGIN pipeline qualification assertion
 pipeline_qualification() {
     local expected=$1 log rc final
@@ -301,6 +301,16 @@ check_slow_30() {
 run pipeline_qualification 92/92 env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p5.py --all --seed 202612025 --generated 1024
 }
 slow_step "pipeline checkpoint reader (check_slow_30)" 'tests/*pipeline*.py tests/test_pipeline_p5.py tests/pipeline_p5/* tests/pipeline_p4/cases.py src/core/pure_stream.* src/core/pure_sort.* src/core/pure_waits.h src/core/pure_normalize.* src/core/pure_checkpoint.* contracts/pure-stream-v1/* contracts/pure-checkpoint-v1/* scripts/check.sh tests/unit_tests.list' check_slow_30
+
+# P6's --all qualification takes hours (a lead-run record, not a gate); this
+# step runs its self-test, step 1 with the git-history OLD_NEW baseline, and
+# the kept-recording replay runner's synthetic self-test, measured under 300 s.
+check_slow_31() {
+run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p6.py --self-test
+run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p6.py --step1 --seed 202612026 --generated 4096 --jobs 4
+run env CFLAGS="$core_cflags" python3 -B tests/pure_pipeline_load/replay.py --self-test
+}
+slow_step "pipeline lifetime machines (check_slow_31)" 'tests/*pipeline*.py tests/test_pipeline_p6.py tests/pipeline_p6/* tests/pure_pipeline_load/* tests/pipeline_p0/* tests/pipeline_p2/* tests/pipeline_p3/* tests/pure_stream/* src/core/pure_stream.* src/core/pure_sort.* src/core/pure_normalize.* src/core/pure_waits.* src/core/pure_accounting.* src/core/pure_life.c contracts/pure-stream-v1/* contracts/pure-waits-v1/* contracts/pure-accounting-v1/* contracts/pure-checkpoint-v1/* contracts/pure-asof-v1/* scripts/check.sh tests/unit_tests.list' check_slow_31
 
 step "U1b transport wire golden bytes and registered A1/B seams (host C)"
 if transport_check_dir=$(mktemp -d "${TMPDIR:-/tmp}/pgwt-transport-check.XXXXXX"); then

@@ -44,4 +44,27 @@ int pgwt_accounting_prepare(const pgwt_waits_input *, pgwt_waits_cursor *, const
  const pgwt_accounting_memory *, const pgwt_a_sink *, pgwt_waits_result *);
 int pgwt_accounting_query(pgwt_stream_reason, const pgwt_a_wake *, pgwt_a_cursor *,
  pgwt_a_window, const char *scenario, uint64_t window_index, const pgwt_accounting_memory *, const pgwt_a_json *);
+
+typedef struct pgwt_life pgwt_life;
+typedef struct {
+    pgwt_a_window window;
+    pgwt_a_wake wake;
+    const char *scenario;
+    uint64_t window_index;
+} pgwt_life_query;
+typedef struct {
+    bool identity_equal, preserved;
+    pgwt_waits_optional first_direct_ordinal;
+} pgwt_life_comparison;
+int pgwt_life_open(const pgwt_life_config *, const pgwt_waits_input *, pgwt_life **);
+int pgwt_life_resume(const pgwt_life *, pgwt_waits_cursor *, const pgwt_life_cut *, pgwt_life **, pgwt_life_step *);
+int pgwt_life_rebuild(const pgwt_life *, pgwt_waits_cursor *, const pgwt_life_cut *, pgwt_life **);
+int pgwt_life_project(const pgwt_life *, const pgwt_life_query *, const pgwt_waits_sink *, const pgwt_a_json *);
+int pgwt_life_replay(const pgwt_life *, const pgwt_a_sink *);
+/* Whole original records, canonical tag/id order, plus indexed dependencies.
+ * Invalid helper windows return -4; public invalid-window objects use project. */
+int pgwt_life_replay_range(const pgwt_life *, pgwt_a_window, const pgwt_a_sink *);
+int pgwt_life_live_project(const pgwt_life *, const pgwt_life_query *, const pgwt_a_json *, const pgwt_a_json *);
+int pgwt_life_compare(const pgwt_life *, const pgwt_life *, pgwt_life_comparison *);
+int pgwt_life_close(pgwt_life *);
 #endif

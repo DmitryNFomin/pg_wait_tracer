@@ -615,6 +615,27 @@ static void store_observation(work *w, size_t i, pgwt_waits_observation *o)
         note(w,"stop_precedes_observation");break;
     }
 }
+/* Private retained descriptors use the same call reducer as batch. Relation
+ * ownership has already been qualified by the append frontier. */
+bool pgwt_waits_retained_candidate(const pgwt_stream_record *f, const pgwt_stream_record *o)
+{ return candidate(f,o); }
+int pgwt_waits_retained_call(const pgwt_stream_record *r, const pgwt_stream_record *failure,
+                             uint64_t degree, pgwt_waits_observation *out,
+                             const char **notes, size_t capacity)
+{
+    if (!r || !out || !notes || capacity<20 || !call(r) || degree>SIZE_MAX) return -4;
+    work w={0};entry entries[2];unsigned char selected[2]={0};size_t touched[2]={0};
+    memset(entries,0,sizeof(entries));
+    w.entries=entries;w.count=failure ? 2:1;w.selected=selected;w.touched=touched;
+    entries[0].r=*r;entries[0].episode=r->seq;entries[0].failure=failure ? 1:NONE;
+    entries[0].candidate_count=(size_t)degree;entries[0].first_owned=NONE;
+    /* flags 512 is a word/ownership qualifier, not a relation traversal. */
+    entries[0].conflict=(r->flags&512)!=0;
+    if (failure) entries[1].r=*failure;
+    *out=initial(&entries[0]);call_observation(&w,0,out);
+    memcpy(notes,w.notes,w.note_count*sizeof(*notes));out->notes=notes;out->note_count=w.note_count;
+    return 0;
+}
 static int emit(work *w, const pgwt_waits_sink *sink)
 {
     /* R04/R05/R24: numeric IDs, no equal-stamp deduplication. */
@@ -647,10 +668,11 @@ static int emit(work *w, const pgwt_waits_sink *sink)
     }
     return 0;
 }
-int pgwt_waits_evaluate(const pgwt_waits_input *in, pgwt_waits_cursor *cursor,
+static int evaluate_control(const pgwt_waits_input *in, pgwt_waits_cursor *cursor,
                        const pgwt_waits_memory *memory, const pgwt_waits_sink *sink,
-                       pgwt_waits_result *out)
+                       pgwt_waits_result *out, bool *store_zero)
 {
+    if (store_zero) *store_zero=false;
     if (!out) return -4;
     *out=(pgwt_waits_result){PGWT_STREAM_INTERNAL_ERROR,NULL};
     if (!in || in->upstream<PGWT_STREAM_VALID || in->upstream>=PGWT_STREAM_INTERNAL_ERROR) return -4;
@@ -725,6 +747,10 @@ int pgwt_waits_evaluate(const pgwt_waits_input *in, pgwt_waits_cursor *cursor,
             }
         }
         rc=emit(w,sink);
+        if (!rc && store_zero && w->event_count) {
+            const pgwt_stream_record *last=&w->entries[w->events[w->event_count-1]].r;
+            *store_zero=last->kind==1 && last->val==0;
+        }
     }
     release_interval(w,&w->fragments);release_interval(w,&w->extents);release_interval(w,&w->supports);
     release(w,w->failures,w->failure_count*sizeof(*w->failures));
@@ -738,4 +764,18 @@ int pgwt_waits_evaluate(const pgwt_waits_input *in, pgwt_waits_cursor *cursor,
     memory->release(memory->ctx,w,sizeof(*w)+FIXED_WORKSPACE);
     if (!rc) *out=(pgwt_waits_result){PGWT_STREAM_VALID,in->source_token};
     return rc;
+}
+int pgwt_waits_evaluate(const pgwt_waits_input *in, pgwt_waits_cursor *cursor,
+                       const pgwt_waits_memory *memory, const pgwt_waits_sink *sink,
+                       pgwt_waits_result *out)
+{
+    return evaluate_control(in,cursor,memory,sink,out,NULL);
+}
+/* Private P6 boundary: same batch result plus the final eligible store state.
+ * No source/work arrays survive the call. Not part of the public interface. */
+int pgwt_waits_evaluate_retained(const pgwt_waits_input *in, pgwt_waits_cursor *cursor,
+                               const pgwt_waits_memory *memory, const pgwt_waits_sink *sink,
+                               pgwt_waits_result *out, bool *store_zero)
+{
+    return evaluate_control(in,cursor,memory,sink,out,store_zero);
 }
