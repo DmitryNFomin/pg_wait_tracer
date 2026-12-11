@@ -1149,6 +1149,9 @@ test_pipeline_p5.py
 # P6 default unit mode: self-test and step 1 without the git-history OLD_NEW
 # baseline (shallow/.git-less trees); check step 31 adds it, --all qualifies.
 test_pipeline_p6.py
+# P8 default unit mode runs the checkpoint writer, P5's C reader, loader
+# syntax/helpers and harness controls; check step 32 adds qualify.py --self-test.
+test_pipeline_p8.py
 
 # The r4 pipeline rig runs all product cohorts here; step 25 adds qualification.
 test_pipeline_p0.py
