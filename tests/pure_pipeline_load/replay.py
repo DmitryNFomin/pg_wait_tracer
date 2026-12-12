@@ -303,12 +303,14 @@ def cell_line(cell):
     if cell.get('reason'):
         parts.append('reason=' + cell['reason'])
         return ' '.join(parts)
-    for key in ('verdict', 'lifetimes', 'evaluated', 'output_bytes', 'output_fnv', 'execution'):
+    for key in ('verdict', 'lifetimes', 'evaluated', 'output_bytes', 'output_fnv', 'execution', 'rc',
+                'operation', 'errno', 'error', 'normalize_phase', 'disk_free_at_error'):
         if key in out:
             parts.append('%s=%s' % (key, out[key]))
     if lim:
         parts.append('limit=%s used=%s requested=%s' % (lim.get('limit'), lim.get('used'), lim.get('requested')))
-    for key in ('peak_charged', 'peak_rss', 'disk_peak', 'disk_amplification', 'build_s', 'query_s', 'finish_s'):
+    for key in ('peak_charged', 'peak_rss', 'disk_peak', 'disk_amplification',
+                'disk_free_start', 'disk_free_min_sampled', 'disk_free_end', 'build_s', 'query_s', 'finish_s'):
         if key in cost:
             parts.append('%s=%s' % (key, cost[key]))
     if b:
@@ -517,6 +519,85 @@ def accounting_case(work, engine, label):
                 differences=differences, line=cell_line(cell))
 
 
+def io_failure_case(work, engine, operation='sort.write'):
+    """The tiny fixture spills with the regression build's two-entry buffer.
+    A linked syscall shim injects ENOSPC at a scratch write; neither the
+    production core nor the driver contains an injected error path."""
+    evidence = work / 'io-evidence'
+    synthetic_evidence(evidence, ROOT / 'contracts/pure-stream-v1/scenarios/01-two-lifetimes.json')
+    ident = identity(evidence / 'syn-valid')
+    output = work / 'io-out'
+    output.mkdir()
+    cell = run_cell([str(engine)], ident, 268435456, output)
+    print(cell_line(cell), flush=True)
+    outcome = cell['engine'].get('ENGINE_OUTCOME', {})
+    assert cell['outcome'] == 'ERROR' and cell['exit'] == 2, cell
+    assert outcome.get('execution') == 'IO' and outcome.get('rc') == '-3', outcome
+    assert outcome.get('operation') == operation and outcome.get('error') == 'ENOSPC', outcome
+    assert outcome.get('normalize_phase') == ('2' if operation == 'sort.write' else '1'), outcome
+    import errno
+    assert outcome.get('errno') == str(errno.ENOSPC), outcome
+    assert outcome.get('disk_free_at_error') == 'unknown', outcome
+    assert all(cell['engine']['ENGINE_COST'][key] == 'unknown' for key in
+               ('disk_free_start', 'disk_free_min_sampled', 'disk_free_end')), cell
+    assert cell['scratch_residual'] == 0 and \
+        cell['engine']['ENGINE_COST']['residual_charged'] == '0', cell
+    assert 'INJECTED_CLEANUP error=EACCES' in Path(cell['log']).read_text(), 'cleanup fault was not reached'
+    return cell
+
+
+def build_enospc_engine(work, operation='sort.write'):
+    fault = work / 'enospc.c'
+    signature = 'write(int fd, const void *p, size_t n)' if operation == 'sort.write' else \
+        'pwrite(int fd, const void *p, size_t n, off_t offset)'
+    unused_offset = '' if operation == 'sort.write' else '(void)offset;'
+    fault.write_text('''#define _POSIX_C_SOURCE 200809L
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <sys/types.h>
+#include <sys/statvfs.h>
+#include <unistd.h>
+ssize_t ''' + signature + '''
+{ (void)fd; (void)p; (void)n; ''' + unused_offset + ''' errno = ENOSPC; return -1; }
+int unlink(const char *path)
+{
+    static int failed;
+    if (!failed) {
+        failed = 1;
+        fputs("INJECTED_CLEANUP error=EACCES", stderr); fputc(10, stderr);
+        errno = EACCES; return -1;
+    }
+    return unlinkat(AT_FDCWD, path, 0);
+}
+int statvfs(const char *path, struct statvfs *out)
+{ (void)path; (void)out; errno = EIO; return -1; }
+''')
+    engine = work / 'engine-enospc'
+    build_engine(engine, extra_flags=['-DENGINE_NORMALIZE_BUFFER_BYTES=224', str(fault)])
+    return engine
+
+
+def disk_peak_case(work, engine):
+    # One unfinished lifetime, large enough to merge several tiny sort runs.
+    # At merge completion the 104-byte spool and both 112-byte sort tapes
+    # coexist per ordinary 64-byte record: 5.125x, before tape deletion.
+    records = [struct.pack('<6Q3I2H', 10 + i, 4096, 0, 0, 0, 0,
+                           7, 0, i + 1, 1, 24 if not i else 16) for i in range(1024)]
+    evidence = work / 'peak-evidence'
+    kind90_evidence(evidence, records, 'syn-peak')
+    ident = identity(evidence / 'syn-peak')
+    output = work / 'peak-out'
+    output.mkdir()
+    cell = run_cell([str(engine)], ident, 268435456, output)
+    print(cell_line(cell), flush=True)
+    assert cell['outcome'] == 'REFUSED' and cell['engine']['ENGINE_OUTCOME']['verdict'] == 'UNFINISHED', cell
+    peak = int(cell['engine']['ENGINE_COST']['disk_peak'])
+    assert peak >= 5 * len(records) * 64, 'disk peak missed the merge tapes: %d' % peak
+    assert cell['scratch_residual'] == 0 and cell['engine']['ENGINE_COST']['residual_charged'] == '0', cell
+    print('REPLAY_DISK_PEAK PASS bytes=%d merge_tapes=observed cleanup=0' % peak, flush=True)
+
+
 def self_test():
     import tempfile
     scenario = ROOT / 'contracts/pure-stream-v1/scenarios/01-two-lifetimes.json'
@@ -524,6 +605,15 @@ def self_test():
         work = Path(name)
         engine = work / 'engine'
         build_engine(engine)
+        for operation in ('sort.write', 'normalize.pwrite'):
+            io_work = work / operation
+            io_work.mkdir()
+            io_failure_case(io_work, build_enospc_engine(io_work, operation), operation)
+            print('REPLAY_IO PASS operation=%s error=ENOSPC rc=-3 first_error=preserved free_probe=unknown cleanup=0' % operation,
+                  flush=True)
+        peak_engine = work / 'engine-peak'
+        build_engine(peak_engine, extra_flags=['-DENGINE_NORMALIZE_BUFFER_BYTES=224'])
+        disk_peak_case(work, peak_engine)
         records = synthetic_evidence(work / 'green', scenario)
         synthetic_evidence(work / 'red', scenario, flip=100)
         def replay(evidence, output):
@@ -566,16 +656,17 @@ def self_test():
         print('REPLAY_ANSWER_CONTROL RED edit=query_window_right_stop+1 engine=COMPLETED differences=%d first=%s' % (
             len(control['differences']), control['differences'][0]), flush=True)
     print('REPLAY_SELF_TEST PASS green=identity_PASS,LIMIT,COMPLETED,NOT_IMPLEMENTED red=identity_FAIL_refused '
-          'answer=reference_equal answer_control=RED', flush=True)
+          'answer=reference_equal answer_control=RED io=ENOSPC_first_error_preserved disk_peak=merge_tapes', flush=True)
 
 
-def build_engine(path, source=None):
+def build_engine(path, source=None, extra_flags=()):
     compiler = shlex.split(os.environ.get('CC') or 'clang')
     here = ROOT / 'tests/pure_pipeline_load'
     core = ROOT / 'src/core'
     command = compiler + ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-pedantic'] + \
-        shlex.split(os.environ.get('CFLAGS', '')) + ['-I' + str(core), '-include', str(here / 'engine_hooks.h'),
-                                                      str(source or here / 'engine.c')] + \
+        shlex.split(os.environ.get('CFLAGS', '')) + list(extra_flags) + \
+        ['-I' + str(here), '-I' + str(core), '-include', str(here / 'engine_hooks.h'),
+         str(source or here / 'engine.c')] + \
         [str(core / (name + '.c')) for name in ('pure_stream', 'pure_sort', 'pure_normalize', 'pure_waits',
                                                  'pure_accounting', 'pure_life')] + ['-o', str(path)]
     subprocess.run(command, check=True)

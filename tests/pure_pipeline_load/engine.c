@@ -33,15 +33,21 @@
 #define _DEFAULT_SOURCE
 #include "pure_accounting.h"
 #include "pure_normalize.h"
+#include <errno.h>
 #include <ftw.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
+#include <sys/statvfs.h>
 #include <time.h>
+#include <unistd.h>
 
 #define CHECKPOINT_KIND 90u
 #define MAX_CHECKPOINT_BYTES (64u + ((34u + 512u + 4u * 4096u) * 8u + 324u + 63u) / 64u * 64u)
+#ifndef ENGINE_NORMALIZE_BUFFER_BYTES
+#define ENGINE_NORMALIZE_BUFFER_BYTES 8388608
+#endif
 
 /* ---- route counters (engine_hooks.h routes PGWT_LIFE_ROUTE here) ---- */
 #define ROUTES 32u
@@ -95,11 +101,35 @@ static int walk_add(const char *path, const struct stat *st, int flag, struct FT
 }
 static uint64_t disk_peak;
 static const char *disk_dir;
+static uint64_t disk_free_start, disk_free_min, disk_free_end;
+static bool have_disk_free, disk_sampled, disk_free_start_known, disk_free_end_known;
 static void sample_disk(const char *dir)
 {
+    int saved = errno;
     walk_total = 0;
     if (nftw(dir, walk_add, 16, FTW_PHYS) == 0 && walk_total > disk_peak) disk_peak = walk_total;
+    bool first = !disk_sampled;
+    disk_sampled = true;
+    disk_free_end_known = false;
+    struct statvfs space;
+    if (!statvfs(dir, &space)) {
+        uint64_t free_bytes = (uint64_t)space.f_bavail * space.f_frsize;
+        if (first) { disk_free_start = free_bytes;disk_free_start_known = true; }
+        if (!have_disk_free || free_bytes < disk_free_min) disk_free_min = free_bytes;
+        disk_free_end = free_bytes;
+        disk_free_end_known = true;
+        have_disk_free = true;
+    }
+    errno = saved;
 }
+static const char *free_text(uint64_t bytes, bool known, char text[32])
+{
+    if (!known) return "unknown";
+    (void)snprintf(text, 32, "%llu", (unsigned long long)bytes);
+    return text;
+}
+
+#include "engine_io.h"
 
 /* ---- sequential stdin source that strips whole kind-90 checkpoints ---- */
 typedef struct {
@@ -116,10 +146,16 @@ typedef struct {
     const char *framing;
 } source;
 static unsigned char skip_buffer[65536];
+static int framing_error(source *s, const char *reason)
+{
+    s->framing = reason;
+    io_failure("input.framing", 0);
+    return -3;
+}
 static int read_exact(source *s, unsigned char *p, size_t n, size_t *got)
 {
     *got = fread(p, 1, n, s->in);
-    if (*got != n && ferror(s->in)) return -3;
+    if (*got != n && ferror(s->in)) { io_failure("stdin.fread", errno);return -3; }
     return 0;
 }
 /* Advance to the next ordinary record. Returns 0 and sets *eof at a clean end. */
@@ -130,7 +166,7 @@ static int next_ordinary(source *s, bool *eof)
         int rc = read_exact(s, s->record, 64, &got);
         if (rc) return rc;
         if (!got) { *eof = true;return 0; }
-        if (got != 64) { s->framing = "incomplete ordinary header";return -3; }
+        if (got != 64) return framing_error(s, "incomplete ordinary header");
         uint16_t kind = (uint16_t)(s->record[60] | s->record[61] << 8);
         if (kind != CHECKPOINT_KIND) {
             s->record_ordinal = s->ordinal++;
@@ -146,13 +182,13 @@ static int next_ordinary(source *s, bool *eof)
         }
         uint32_t size = (uint32_t)s->record[56] | (uint32_t)s->record[57] << 8 |
                         (uint32_t)s->record[58] << 16 | (uint32_t)s->record[59] << 24;
-        if (size < 64 || size % 64 || size > MAX_CHECKPOINT_BYTES) { s->framing = "invalid checkpoint size";return -3; }
+        if (size < 64 || size % 64 || size > MAX_CHECKPOINT_BYTES) return framing_error(s, "invalid checkpoint size");
         size_t left = size - 64;
         while (left) {
             size_t n = left < sizeof(skip_buffer) ? left : sizeof(skip_buffer);
             rc = read_exact(s, skip_buffer, n, &got);
             if (rc) return rc;
-            if (got != n) { s->framing = "incomplete checkpoint body";return -3; }
+            if (got != n) return framing_error(s, "incomplete checkpoint body");
             left -= n;
         }
         ++s->ordinal;
@@ -170,7 +206,7 @@ static int source_read(void *ctx, uint64_t offset, unsigned char *out, size_t ca
         bool eof = false;
         int rc = next_ordinary(s, &eof);
         if (rc) return rc;
-        if (eof) { s->framing = "fewer ordinary records than declared";return -3; }
+        if (eof) return framing_error(s, "fewer ordinary records than declared");
         s->index = offset / 64;
         s->have_index = true;
     }
@@ -219,7 +255,7 @@ static int digest_write(void *ctx, const unsigned char *p, size_t n)
     digest *d = ctx;
     for (size_t i = 0; i < n; ++i) d->hash = (d->hash ^ p[i]) * UINT64_C(1099511628211);
     d->bytes += n;
-    if (d->dump && n && fwrite(p, 1, n, d->dump) != n) return -3;
+    if (d->dump && n && fwrite(p, 1, n, d->dump) != n) { io_failure("dump.fwrite", errno);return -3; }
     return 0;
 }
 
@@ -288,7 +324,12 @@ int main(int argc, char **argv)
         return 2;
     }
     FILE *dump = NULL;
-    if (dump_path && !(dump = fopen(dump_path, "wb"))) { fprintf(stderr, "engine: --dump %s\n", dump_path);return 2; }
+    if (dump_path && !(dump = fopen(dump_path, "wb"))) {
+        int error = errno;
+        printf("ENGINE_OUTCOME outcome=ERROR execution=IO rc=-3 operation=dump.fopen errno=%d error=%s\n",
+               error, io_error_name(error));
+        return 2;
+    }
     disk_dir = scratch;
     static char input_buffer[1 << 20];
     setvbuf(stdin, input_buffer, _IOFBF, sizeof(input_buffer));
@@ -296,13 +337,14 @@ int main(int argc, char **argv)
     pgwt_waits_memory memory = {&account, account_alloc, account_release};
     source src = {.in = stdin, .declared = declared, .served = 64};
     pgwt_normalize_source nsource = {&src, declared, source_read, source_origin};
-    pgwt_normalize_config nconfig = {memory, scratch, 8388608, 16};
+    pgwt_normalize_config nconfig = {memory, scratch, ENGINE_NORMALIZE_BUFFER_BYTES, 16};
     pgwt_normalize_input ninput = {&src, writer, PGWT_NORMALIZE_WHOLE, 0};
     pgwt_life_config lconfig = {memory, scratch, 65536, 8};
     pgwt_normalize *session = NULL;
     pgwt_normalize_result result;
+    sample_disk(scratch);
     double t0 = now();
-    int rc = pgwt_normalize_build(&nconfig, &ninput, &nsource, &session, &result);
+    int rc = ENGINE_CALL(pgwt_normalize_build, &nconfig, &ninput, &nsource, &session, &result);
     sample_disk(scratch);
     /* Consume the rest of the input (whole kind-90 checkpoints, and any
      * ordinary records a refusal left unread) so that ENGINE_INPUT always
@@ -315,19 +357,18 @@ int main(int argc, char **argv)
             drain = next_ordinary(&src, &eof);
             if (!drain && eof) break;
         }
-        if (!drain && src.ordinary * 64 != declared) { src.framing = "ordinary records differ from declared";drain = -3; }
+        if (!drain && src.ordinary * 64 != declared) drain = framing_error(&src, "ordinary records differ from declared");
         if (drain) rc = drain;
     } else if (!rc) {
-        src.framing = "build stopped inside a record";
-        rc = -3;
+        rc = framing_error(&src, "build stopped inside a record");
     }
     pgwt_a_wake wake = {0};
     if (!rc && session) {
         pgwt_normalize_cursor *run = NULL;
         pgwt_waits_cursor run_cursor;
-        rc = pgwt_normalize_cursor_open(session, true, 0, &run, &run_cursor);
-        if (!rc) rc = pgwt_accounting_wake(&run_cursor, &memory, &wake);
-        if (run) { int closed = pgwt_normalize_cursor_close(run);if (!rc) rc = closed; }
+        rc = ENGINE_CALL(pgwt_normalize_cursor_open, session, true, 0, &run, &run_cursor);
+        if (!rc) rc = ENGINE_CALL(pgwt_accounting_wake, &run_cursor, &memory, &wake);
+        if (run) { int closed = ENGINE_CALL(pgwt_normalize_cursor_close, run);if (!rc) rc = closed; }
     }
     double t1 = now();
     printf("ENGINE_INPUT raw_bytes=%llu records=%llu checkpoints=%llu checkpoint_bytes=%llu ordinary_records=%llu"
@@ -341,44 +382,49 @@ int main(int argc, char **argv)
         lifetimes = result.lifetime_count;
         uint64_t stop = result.stop.present ? result.stop.value : 0;
         for (uint64_t i = 0; i < lifetimes && !rc; ++i) {
-            pgwt_waits_input in;
-            rc = pgwt_normalize_lifetime(session, i, &in);
+            pgwt_waits_input in = {0};
+            rc = ENGINE_CALL(pgwt_normalize_lifetime, session, i, &in);
             pgwt_normalize_cursor *lease = NULL;
             counting_cursor counted = {{0}, 0, 0, 0, 0};
-            if (!rc) rc = pgwt_normalize_cursor_open(session, false, i, &lease, &counted.inner);
+            if (!rc) rc = ENGINE_CALL(pgwt_normalize_cursor_open, session, false, i, &lease, &counted.inner);
             pgwt_waits_cursor cursor = {&counted, counting_rewind, counting_next};
             uint64_t b = in.exit_stamp.present && in.exit_stamp.value < stop ? in.exit_stamp.value : stop;
             pgwt_life_cut cut = {stop, b, {false, 0}, {false, 0}, in.exit_stamp, true};
             pgwt_life *opened = NULL, *built = NULL;
-            if (!rc) rc = pgwt_life_open(&lconfig, &in, &opened);
-            if (!rc) rc = pgwt_life_rebuild(opened, &cursor, &cut, &built);
+            if (!rc) rc = ENGINE_CALL(pgwt_life_open, &lconfig, &in, &opened);
+            if (!rc) rc = ENGINE_CALL(pgwt_life_rebuild, opened, &cursor, &cut, &built);
             if (!rc) {
                 pgwt_life_query q = {{true, 0, stop}, wake, "replay-finished", 0};
                 pgwt_a_json json = {&out, digest_write};
-                rc = pgwt_life_project(built, &q, NULL, &json);
-                if (!rc && dump && fputc('\n', dump) == EOF) rc = -3;
+                rc = ENGINE_CALL(pgwt_life_project, built, &q, NULL, &json);
+                if (!rc && dump && fputc('\n', dump) == EOF) { io_failure("dump.fputc", errno);rc = -3; }
             }
             if (counted.pass > counted.max_pass) counted.max_pass = counted.pass;
             delivered += counted.delivered;
             reread += counted.delivered - counted.max_pass;
             rewinds += counted.rewinds;
             if ((i & 1023u) == 1023u) sample_disk(scratch);
-            if (built) { int closed = pgwt_life_close(built);if (!rc) rc = closed; }
-            if (opened) { int closed = pgwt_life_close(opened);if (!rc) rc = closed; }
-            if (lease) { int closed = pgwt_normalize_cursor_close(lease);if (!rc) rc = closed; }
+            if (built) { int closed = ENGINE_CALL(pgwt_life_close, built);if (!rc) rc = closed; }
+            if (opened) { int closed = ENGINE_CALL(pgwt_life_close, opened);if (!rc) rc = closed; }
+            if (lease) { int closed = ENGINE_CALL(pgwt_normalize_cursor_close, lease);if (!rc) rc = closed; }
             if (!rc) ++evaluated;
         }
     }
     double t2 = now();
-    if (dump && fclose(dump) && !rc) rc = -3;
+    if (dump && fclose(dump)) { io_failure("dump.fclose", errno);if (!rc) rc = -3; }
     sample_disk(scratch);
-    if (session) { int closed = pgwt_normalize_close(session);if (!rc) rc = closed; }
+    if (session) { int closed = ENGINE_CALL(pgwt_normalize_close, session);if (!rc) rc = closed; }
+    sample_disk(scratch);
     double t3 = now();
     double amplification = declared ? (double)disk_peak / (double)declared : 0.0;
+    char start_text[32], min_text[32], end_text[32], error_text[32];
     printf("ENGINE_COST peak_charged=%llu residual_charged=%llu peak_rss=%llu disk_peak=%llu disk_amplification=%.4f"
-           " build_s=%.3f query_s=%.3f finish_s=%.3f\n",
+           " disk_free_start=%s disk_free_min_sampled=%s disk_free_end=%s"
+           " io_diagnostics=normalizer_sorter build_s=%.3f query_s=%.3f finish_s=%.3f\n",
            (unsigned long long)account.peak, (unsigned long long)account.used,
            (unsigned long long)peak_rss_bytes(), (unsigned long long)disk_peak, amplification,
+           free_text(disk_free_start, disk_free_start_known, start_text),
+           free_text(disk_free_min, have_disk_free, min_text), free_text(disk_free_end, disk_free_end_known, end_text),
            t1 - t0, t2 - t1, t3 - t2);
     printf("ENGINE_B count=%llu reasons=finished_rebuild:%llu", (unsigned long long)evaluated,
            (unsigned long long)evaluated);
@@ -395,8 +441,11 @@ int main(int argc, char **argv)
         return 0;
     }
     if (rc) {
-        printf("ENGINE_OUTCOME outcome=ERROR execution=%s rc=%d framing=%s\n", exec_name(rc), rc,
-               src.framing ? src.framing : "none");
+        printf("ENGINE_OUTCOME outcome=ERROR execution=%s rc=%d framing=%s"
+               " operation=%s errno=%d error=%s normalize_phase=%u disk_free_at_error=%s\n", exec_name(rc), rc,
+               src.framing ? src.framing : "none", failed_operation ? failed_operation : "input.framing",
+               failed_errno, io_error_name(failed_errno), failed_normalize_phase,
+               free_text(disk_free_at_error, disk_free_at_error_known, error_text));
         return 2;
     }
     if (result.verdict != PGWT_STREAM_VALID) {
