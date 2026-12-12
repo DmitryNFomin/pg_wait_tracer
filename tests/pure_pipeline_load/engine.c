@@ -3,7 +3,7 @@
  * Reads one legacy k22/k22sync capture stream on stdin (64-byte records with
  * interleaved legacy kind-90 checkpoints, each consumed whole by its declared
  * length and never forwarded), and evaluates it through the production
- * engine: pgwt_normalize_build (WHOLE mode, actual writer close evidence),
+ * engine with diagnostic syscall seams: pgwt_normalize_build (WHOLE mode, actual writer close evidence),
  * pgwt_accounting_wake, then for every lifetime pgwt_life_open,
  * pgwt_life_rebuild with an actual-finish cut and pgwt_life_project of one
  * finished window. Ordinary records keep their original 0-based record
@@ -18,7 +18,7 @@
  *      src/core/pure_stream.c src/core/pure_sort.c src/core/pure_normalize.c \
  *      src/core/pure_waits.c src/core/pure_accounting.c src/core/pure_life.c -o engine
  *
- * Usage: engine --allowance BYTES --scratch DIR --ordinary-bytes N
+ * Usage: engine --allowance BYTES --scratch DIR --ordinary-bytes N [--raw-bytes N]
  *               --writer-close OK|ERROR|UNKNOWN --writer-errors N|unknown
  *               [--dump FILE]
  * --dump writes each lifetime's projected answer object (the exact bytes the
@@ -127,6 +127,18 @@ static const char *free_text(uint64_t bytes, bool known, char text[32])
     if (!known) return "unknown";
     (void)snprintf(text, 32, "%llu", (unsigned long long)bytes);
     return text;
+}
+
+/* Two sort tapes need 224 bytes/record. Completed P6 sessions dominate:
+ * the seven short kept recordings measured up to ceil(peak/raw_records)=2462
+ * bytes/record. Add 25% (ceil(2462*1.25)=3078) and 64 MiB. This empirical
+ * admission estimate is not a reservation or a bound on all possible inputs.
+ * Saturate on overflow so an enormous declaration cannot wrap to admission. */
+static uint64_t scratch_need(uint64_t raw)
+{
+    uint64_t records = raw / 64 + (raw % 64 != 0);
+    uint64_t margin = UINT64_C(64) << 20;
+    return records > (UINT64_MAX - margin) / 3078 ? UINT64_MAX : records * 3078 + margin;
 }
 
 #include "engine_io.h"
@@ -291,20 +303,25 @@ static bool parse_u64(const char *text, uint64_t *out)
 {
     if (!text || !*text || *text == '-') return false;
     char *end = NULL;
+    errno = 0;
     unsigned long long v = strtoull(text, &end, 10);
-    if (!end || *end) return false;
+    if (!end || *end || errno == ERANGE) return false;
     *out = (uint64_t)v;
     return true;
 }
 
 int main(int argc, char **argv)
 {
-    uint64_t allowance = 0, declared = 0, write_errors = 0;
+    uint64_t allowance = 0, declared = 0, raw = 0, write_errors = 0;
     const char *scratch = NULL, *close_text = NULL, *errors_text = NULL, *dump_path = NULL;
-    bool have_allowance = false, have_declared = false;
+    bool have_allowance = false, have_declared = false, have_raw = false;
     for (int i = 1; i + 1 < argc; i += 2) {
         if (!strcmp(argv[i], "--allowance")) have_allowance = parse_u64(argv[i + 1], &allowance);
         else if (!strcmp(argv[i], "--ordinary-bytes")) have_declared = parse_u64(argv[i + 1], &declared);
+        else if (!strcmp(argv[i], "--raw-bytes")) {
+            if (!parse_u64(argv[i + 1], &raw)) return 2;
+            have_raw = true;
+        }
         else if (!strcmp(argv[i], "--scratch")) scratch = argv[i + 1];
         else if (!strcmp(argv[i], "--writer-close")) close_text = argv[i + 1];
         else if (!strcmp(argv[i], "--writer-errors")) errors_text = argv[i + 1];
@@ -322,6 +339,23 @@ int main(int argc, char **argv)
         fprintf(stderr, "usage: engine --allowance BYTES --scratch DIR --ordinary-bytes N "
                         "--writer-close OK|ERROR|UNKNOWN --writer-errors N|unknown [--dump FILE] < capture.stream\n");
         return 2;
+    }
+    if (!have_raw) raw = declared; /* compatibility for direct driver callers */
+    if (raw < declared) return 2;
+    uint64_t need = scratch_need(raw);
+    struct statvfs space;
+    if (statvfs(scratch, &space)) {
+        int error = errno;
+        printf("ENGINE_OUTCOME outcome=ERROR execution=IO rc=-3 operation=scratch.statvfs errno=%d error=%s\n",
+               error, io_error_name(error));
+        return 2;
+    }
+    uint64_t free_bytes = space.f_frsize && (uint64_t)space.f_bavail > UINT64_MAX / space.f_frsize ?
+                          UINT64_MAX : (uint64_t)space.f_bavail * space.f_frsize;
+    if (free_bytes < need) {
+        printf("ENGINE_OUTCOME outcome=REFUSED verdict=DISK_INSUFFICIENT scratch_need=%llu scratch_free=%llu\n",
+               (unsigned long long)need, (unsigned long long)free_bytes);
+        return 0;
     }
     FILE *dump = NULL;
     if (dump_path && !(dump = fopen(dump_path, "wb"))) {
@@ -371,6 +405,7 @@ int main(int argc, char **argv)
         if (run) { int closed = ENGINE_CALL(pgwt_normalize_cursor_close, run);if (!rc) rc = closed; }
     }
     double t1 = now();
+    uint64_t disk_peak_build = disk_peak;
     printf("ENGINE_INPUT raw_bytes=%llu records=%llu checkpoints=%llu checkpoint_bytes=%llu ordinary_records=%llu"
            " container=legacy-k22sync-kind90\n",
            (unsigned long long)src.physical, (unsigned long long)src.ordinal,
@@ -403,7 +438,7 @@ int main(int argc, char **argv)
             delivered += counted.delivered;
             reread += counted.delivered - counted.max_pass;
             rewinds += counted.rewinds;
-            if ((i & 1023u) == 1023u) sample_disk(scratch);
+            sample_disk(scratch);
             if (built) { int closed = ENGINE_CALL(pgwt_life_close, built);if (!rc) rc = closed; }
             if (opened) { int closed = ENGINE_CALL(pgwt_life_close, opened);if (!rc) rc = closed; }
             if (lease) { int closed = ENGINE_CALL(pgwt_normalize_cursor_close, lease);if (!rc) rc = closed; }
@@ -419,10 +454,12 @@ int main(int argc, char **argv)
     double amplification = declared ? (double)disk_peak / (double)declared : 0.0;
     char start_text[32], min_text[32], end_text[32], error_text[32];
     printf("ENGINE_COST peak_charged=%llu residual_charged=%llu peak_rss=%llu disk_peak=%llu disk_amplification=%.4f"
+           " disk_peak_build=%llu scratch_need=%llu"
            " disk_free_start=%s disk_free_min_sampled=%s disk_free_end=%s"
            " io_diagnostics=normalizer_sorter build_s=%.3f query_s=%.3f finish_s=%.3f\n",
            (unsigned long long)account.peak, (unsigned long long)account.used,
            (unsigned long long)peak_rss_bytes(), (unsigned long long)disk_peak, amplification,
+           (unsigned long long)disk_peak_build, (unsigned long long)need,
            free_text(disk_free_start, disk_free_start_known, start_text),
            free_text(disk_free_min, have_disk_free, min_text), free_text(disk_free_end, disk_free_end_known, end_text),
            t1 - t0, t2 - t1, t3 - t2);
@@ -443,7 +480,7 @@ int main(int argc, char **argv)
     if (rc) {
         printf("ENGINE_OUTCOME outcome=ERROR execution=%s rc=%d framing=%s"
                " operation=%s errno=%d error=%s normalize_phase=%u disk_free_at_error=%s\n", exec_name(rc), rc,
-               src.framing ? src.framing : "none", failed_operation ? failed_operation : "input.framing",
+               src.framing ? src.framing : "none", failed_operation ? failed_operation : "unknown",
                failed_errno, io_error_name(failed_errno), failed_normalize_phase,
                free_text(disk_free_at_error, disk_free_at_error_known, error_text));
         return 2;

@@ -531,7 +531,9 @@ static int assign(pgwt_normalize *s, uint32_t *faults)
         }
         if (process(r->kind)) TRY(push(s,&e));
     }
-    TRY(pgwt_sort_finish(s->sort));TRY(tape_reset(&s->files[SPOOL],true));
+    /* The sorter owns every entry now; release the spool before its merge
+     * creates a second full tape. A truncation failure still owns cleanup. */
+    TRY(tape_reset(&s->files[SPOOL],true));TRY(pgwt_sort_finish(s->sort));
     TRY(tape_reset(&s->files[EXITS],false));
     TRY(take(&s->files[EXITS],&boundary,sizeof(boundary),&exit_eof));
     uint32_t pid=0;bool have_pid=false;uint64_t index=0;
@@ -621,7 +623,8 @@ static int canonicalize(pgwt_normalize *s, uint32_t *faults)
     for (;;) {
         TRY(take(&s->files[SPOOL],&e,sizeof(e),&eof));if (eof) break;VISIT();TRY(push(s,&e));
     }
-    TRY(pgwt_sort_finish(s->sort));
+    /* Last spool read: neither the merge nor result cursors need it. */
+    TRY(tape_reset(&s->files[SPOOL],true));TRY(pgwt_sort_finish(s->sort));
     catalog c={0};sequence_state q={0};bool have=false;uint64_t position=0;
     for (;;) {
         TRY(pgwt_sort_next(s->sort,&e,&eof));if (eof) break;VISIT();

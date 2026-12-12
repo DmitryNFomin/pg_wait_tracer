@@ -31,6 +31,7 @@ recording of SRC (framing-complete, at most N raw bytes) into --output-dir,
 with its own declared identity, for small proofs; SRC is only read.
 """
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -50,6 +51,17 @@ MAX_CHECKPOINT_BYTES = 64 + ((34 + 512 + 4 * 4096) * 8 + 324 + 63) // 64 * 64
 KIND90 = b'\x5a\x00'
 MODES = ('finished', 'checkpoint')
 CONTAINER = 'legacy-k22sync-kind90'
+
+
+def scratch_need(raw_bytes):
+    # Keep in sync with engine.c: measured P6 peak 2462 bytes/nominal record,
+    # plus 25% rounded up to 3078 bytes/record, plus 64 MiB.
+    return min((1 << 64) - 1, ((raw_bytes + 63) // 64) * 3078 + (64 << 20))
+
+
+def scratch_free(directory):
+    space = os.statvfs(directory)
+    return space.f_bavail * space.f_frsize
 
 
 class Refusal(Exception):
@@ -239,8 +251,25 @@ def run_cell(engine, ident, allowance, output):
     if scratch.exists():
         raise Refusal('scratch directory already exists: ' + str(scratch))
     scratch.mkdir()
+    def preflight(text, status, code=0):
+        scratch.rmdir()
+        log.write_text(text)
+        return dict(recording=ident['recording'], allowance=allowance, mode='finished', exit=code,
+                    wall_s=0.0, fed_bytes=0, fed_complete=False, scratch_residual=0, log=str(log),
+                    engine=parse_lines(text), outcome=status,
+                    problems=[] if not code else ['scratch free-space probe failed'])
+    need = scratch_need(ident['raw_bytes'])
+    try:
+        free = scratch_free(scratch)
+    except OSError as error:
+        return preflight('ENGINE_OUTCOME outcome=ERROR execution=IO rc=-3 operation=scratch.statvfs '
+                         'errno=%d error=%s\n' % (error.errno, errno.errorcode.get(error.errno, 'OTHER')), 'ERROR', 2)
+    if free < need:
+        return preflight('ENGINE_OUTCOME outcome=REFUSED verdict=DISK_INSUFFICIENT '
+                         'scratch_need=%d scratch_free=%d\n' % (need, free), 'REFUSED')
     command = engine + ['--allowance', str(allowance), '--scratch', str(scratch),
                         '--ordinary-bytes', str(ident['ordinary_records'] * 64),
+                        '--raw-bytes', str(ident['raw_bytes']),
                         '--writer-close', ident['writer_close'], '--writer-errors', ident['writer_errors']]
     digest = hashlib.sha256()
     fed = 0
@@ -275,7 +304,15 @@ def run_cell(engine, ident, allowance, output):
                 fed_bytes=fed, fed_complete=not early, scratch_residual=residual, log=str(log), engine=lines)
     status = outcome.get('outcome')
     problems = [feed_error] if feed_error else []
-    if status in ('COMPLETED', 'REFUSED'):
+    disk_refused = status == 'REFUSED' and outcome.get('verdict') == 'DISK_INSUFFICIENT'
+    if disk_refused:
+        try:
+            valid = int(outcome['scratch_need']) == need and 0 <= int(outcome['scratch_free']) < need
+        except (KeyError, ValueError):
+            valid = False
+        if not valid or 'ENGINE_INPUT' in lines or 'ENGINE_B' in lines:
+            problems.append('invalid up-front disk refusal')
+    elif status in ('COMPLETED', 'REFUSED'):
         consumed = lines.get('ENGINE_INPUT', {})
         if early or digest.hexdigest() != ident['raw_sha256'] or fed != ident['raw_bytes']:
             problems.append('fed bytes differ from the identity-checked input')
@@ -286,6 +323,12 @@ def run_cell(engine, ident, allowance, output):
         problems.append('engine exit %d outcome %s' % (code, status))
     if residual:
         problems.append('scratch residue %d entries' % residual)
+    cost = lines.get('ENGINE_COST', {})
+    if cost and cost.get('scratch_need') != str(need):
+        problems.append('engine scratch estimate differs from runner')
+    peak = cost.get('disk_peak')
+    if peak is not None and int(peak) > need:
+        problems.append('sampled scratch peak exceeds admission estimate')
     cell['outcome'] = status if not problems else 'ERROR'
     cell['problems'] = problems
     return cell
@@ -304,12 +347,12 @@ def cell_line(cell):
         parts.append('reason=' + cell['reason'])
         return ' '.join(parts)
     for key in ('verdict', 'lifetimes', 'evaluated', 'output_bytes', 'output_fnv', 'execution', 'rc',
-                'operation', 'errno', 'error', 'normalize_phase', 'disk_free_at_error'):
+                'operation', 'errno', 'error', 'normalize_phase', 'disk_free_at_error', 'scratch_need', 'scratch_free'):
         if key in out:
             parts.append('%s=%s' % (key, out[key]))
     if lim:
         parts.append('limit=%s used=%s requested=%s' % (lim.get('limit'), lim.get('used'), lim.get('requested')))
-    for key in ('peak_charged', 'peak_rss', 'disk_peak', 'disk_amplification',
+    for key in ('peak_charged', 'peak_rss', 'disk_peak', 'disk_amplification', 'disk_peak_build', 'scratch_need',
                 'disk_free_start', 'disk_free_min_sampled', 'disk_free_end', 'build_s', 'query_s', 'finish_s'):
         if key in cost:
             parts.append('%s=%s' % (key, cost[key]))
@@ -535,7 +578,6 @@ def io_failure_case(work, engine, operation='sort.write'):
     assert outcome.get('execution') == 'IO' and outcome.get('rc') == '-3', outcome
     assert outcome.get('operation') == operation and outcome.get('error') == 'ENOSPC', outcome
     assert outcome.get('normalize_phase') == ('2' if operation == 'sort.write' else '1'), outcome
-    import errno
     assert outcome.get('errno') == str(errno.ENOSPC), outcome
     assert outcome.get('disk_free_at_error') == 'unknown', outcome
     assert all(cell['engine']['ENGINE_COST'][key] == 'unknown' for key in
@@ -571,7 +613,12 @@ int unlink(const char *path)
     return unlinkat(AT_FDCWD, path, 0);
 }
 int statvfs(const char *path, struct statvfs *out)
-{ (void)path; (void)out; errno = EIO; return -1; }
+{
+    static int probes;
+    (void)path;
+    if (!probes++) { out->f_bavail = 1U << 28; out->f_frsize = 4096; return 0; }
+    errno = EIO; return -1;
+}
 ''')
     engine = work / 'engine-enospc'
     build_engine(engine, extra_flags=['-DENGINE_NORMALIZE_BUFFER_BYTES=224', str(fault)])
@@ -580,8 +627,10 @@ int statvfs(const char *path, struct statvfs *out)
 
 def disk_peak_case(work, engine):
     # One unfinished lifetime, large enough to merge several tiny sort runs.
-    # At merge completion the 104-byte spool and both 112-byte sort tapes
-    # coexist per ordinary 64-byte record: 5.125x, before tape deletion.
+    # Spool released: peak at most the two sort tapes (2*112 bytes per input
+    # record), plus their manifest headers and P6 session files (zero here:
+    # UNFINISHED never opens a lifetime). Initial runs hold two entries and
+    # the next pass has fan-in 16; each run adds one eight-byte count header.
     records = [struct.pack('<6Q3I2H', 10 + i, 4096, 0, 0, 0, 0,
                            7, 0, i + 1, 1, 24 if not i else 16) for i in range(1024)]
     evidence = work / 'peak-evidence'
@@ -593,9 +642,119 @@ def disk_peak_case(work, engine):
     print(cell_line(cell), flush=True)
     assert cell['outcome'] == 'REFUSED' and cell['engine']['ENGINE_OUTCOME']['verdict'] == 'UNFINISHED', cell
     peak = int(cell['engine']['ENGINE_COST']['disk_peak'])
-    assert peak >= 5 * len(records) * 64, 'disk peak missed the merge tapes: %d' % peak
+    tapes = 2 * 112 * len(records)
+    initial_runs = (len(records) + 1) // 2
+    headers = 8 * (initial_runs + (initial_runs + 15) // 16)
+    assert peak >= tapes, 'disk peak missed the merge tapes: %d' % peak
+    assert peak <= tapes + headers, 'spool retained past last read: %d > %d' % (peak, tapes + headers)
     assert cell['scratch_residual'] == 0 and cell['engine']['ENGINE_COST']['residual_charged'] == '0', cell
     print('REPLAY_DISK_PEAK PASS bytes=%d merge_tapes=observed cleanup=0' % peak, flush=True)
+
+
+def build_low_disk_engine(work, source=None):
+    # Link-time hook: fake 64 MiB free without filling a filesystem.
+    fault = work / 'low-disk.c'
+    fault.write_text('''#define _POSIX_C_SOURCE 200809L
+#include <sys/statvfs.h>
+#include <stdlib.h>
+int statvfs(const char *path, struct statvfs *out)
+{
+    (void)path;
+    out->f_bavail = getenv("PGWT_REPLAY_TEST_SESSION_CASE") ? 131072 : 16384;
+    out->f_frsize = 4096;
+    return 0;
+}
+''')
+    engine = work / 'engine-low-disk'
+    build_engine(engine, source=source, extra_flags=[str(fault)])
+    return engine
+
+
+def low_disk_case(work, engine):
+    from unittest.mock import patch
+    evidence = work / 'low-evidence'
+    synthetic_evidence(evidence, ROOT / 'contracts/pure-stream-v1/scenarios/01-two-lifetimes.json')
+    ident = identity(evidence / 'syn-valid')
+    ordinary = ident['ordinary_records'] * 64
+    # Hand calculation: 7 ordinary records, plus two 64-byte checkpoint
+    # units. 7*3078+67108864=67130410; 9*3078+67108864=67136566.
+    assert ordinary == 448 and ident['raw_bytes'] == 576, ident
+    assert scratch_need(ordinary) == 67130410 and scratch_need(576) == 67136566
+    scratch = work / 'low-scratch'
+    scratch.mkdir()
+    # Direct engine proof: stdin is valid, yet refusal happens before reading
+    # it, allocating the normalizer, or even opening the requested dump file.
+    raw = b''.join(chunks(evidence / 'syn-valid/capture.stream.gz'))
+    dump = work / 'must-not-open.jsonl'
+    run = subprocess.run([str(engine), '--allowance', '268435456', '--scratch', str(scratch),
+                          '--ordinary-bytes', str(ordinary), '--writer-close', 'OK', '--writer-errors', '0',
+                          '--dump', str(dump)], input=raw, capture_output=True)
+    lines = parse_lines(run.stdout.decode())
+    outcome = lines.get('ENGINE_OUTCOME', {})
+    assert run.returncode == 0 and outcome == dict(outcome='REFUSED', verdict='DISK_INSUFFICIENT',
+        scratch_need='67130410', scratch_free='67108864'), run.stdout.decode()
+    assert set(lines) == {'ENGINE_OUTCOME'} and not list(scratch.iterdir()) and not dump.exists(), lines
+    print(run.stdout.decode().strip(), flush=True)
+    # Runner's independent admission must not launch any engine.
+    output = work / 'low-python-out'
+    output.mkdir()
+    with patch(__name__ + '.scratch_free', return_value=0), patch('subprocess.Popen', side_effect=AssertionError('engine started')):
+        cell = run_cell([str(engine)], ident, 268435456, output)
+    assert cell['outcome'] == 'REFUSED' and cell['fed_bytes'] == 0 and not cell['problems'], cell
+    assert cell['engine']['ENGINE_OUTCOME']['scratch_need'] == str(scratch_need(ident['raw_bytes'])), cell
+    print(cell_line(cell), flush=True)
+    error_output = work / 'probe-error-out'
+    error_output.mkdir()
+    with patch(__name__ + '.scratch_free', side_effect=OSError(errno.EIO, 'probe')), \
+            patch('subprocess.Popen', side_effect=AssertionError('engine started')):
+        cell = run_cell([str(engine)], ident, 268435456, error_output)
+    assert cell['outcome'] == 'ERROR' and cell['engine']['ENGINE_OUTCOME']['error'] == 'EIO', cell
+    assert cell['scratch_residual'] == 0 and not list(error_output.glob('*-scratch')), cell
+    # Race after Python admission: engine's lower probe is still a REFUSED
+    # cell, even though its stdin is deliberately left unread.
+    cell = run_cell([str(engine)], ident, 268435456, work)
+    assert cell['outcome'] == 'REFUSED' and not cell['problems'] and cell['scratch_residual'] == 0, cell
+    print('REPLAY_DISK_REFUSAL PASS engine=before_build runner=before_launch race=REFUSED cleanup=0', flush=True)
+    session_disk_refusal_case(work, engine, ident)
+
+
+def session_disk_refusal_case(work, engine, ident):
+    from unittest.mock import patch
+    # Metadata from 10-no-barrier, not a replay: no recording bytes are read.
+    # 512 MiB lies above the old 155338824-byte threshold but below the
+    # observed 775570642-byte logical peak (775622656 allocated bytes).
+    command = [str(engine), '--allowance', '268435456', '--scratch', str(work),
+               '--ordinary-bytes', '20116736', '--raw-bytes', '20166848',
+               '--writer-close', 'OK', '--writer-errors', '0']
+    env = dict(os.environ, PGWT_REPLAY_TEST_SESSION_CASE='1')
+    run = subprocess.run(command, input=b'', capture_output=True, env=env)
+    lines = parse_lines(run.stdout.decode())
+    assert run.returncode == 0 and lines == {'ENGINE_OUTCOME': dict(outcome='REFUSED',
+        verdict='DISK_INSUFFICIENT', scratch_need='1037008210', scratch_free='536870912')}, run.stdout.decode()
+    output = work / 'session-python-out'
+    output.mkdir()
+    known = dict(ident, recording='known-session-size', raw_bytes=20166848, ordinary_records=314324)
+    with patch(__name__ + '.scratch_free', return_value=536870912), \
+            patch('subprocess.Popen', side_effect=AssertionError('engine started')):
+        cell = run_cell([str(engine)], known, 268435456, output)
+    assert cell['outcome'] == 'REFUSED' and cell['engine']['ENGINE_OUTCOME']['scratch_need'] == '1037008210', cell
+    print('REPLAY_SESSION_ADMISSION PASS scratch_need=1037008210 scratch_free=536870912 before_build=true', flush=True)
+
+
+def session_disk_peak_case(work, engine):
+    evidence = work / 'session-evidence'
+    synthetic_evidence(evidence, ROOT / 'contracts/pure-stream-v1/scenarios/01-two-lifetimes.json')
+    ident = identity(evidence / 'syn-valid')
+    output = work / 'session-out'
+    output.mkdir()
+    cell = run_cell([str(engine)], ident, 268435456, output)
+    assert cell['outcome'] == 'COMPLETED', cell
+    cost = cell['engine']['ENGINE_COST']
+    peak, build = int(cost['disk_peak']), int(cost['disk_peak_build'])
+    # This two-lifetime fixture creates more than one 4 KiB page of P6 state;
+    # the old 1024-lifetime cadence observes only its ~1 KiB normalizer files.
+    assert peak >= 4096 and peak > build, 'session files missed: peak=%d build=%d' % (peak, build)
+    print('REPLAY_SESSION_DISK PASS peak=%d build=%d lifetimes=2 cleanup=0' % (peak, build), flush=True)
 
 
 def self_test():
@@ -605,6 +764,10 @@ def self_test():
         work = Path(name)
         engine = work / 'engine'
         build_engine(engine)
+        session_disk_peak_case(work, engine)
+        low_work = work / 'low-disk'
+        low_work.mkdir()
+        low_disk_case(low_work, build_low_disk_engine(low_work))
         for operation in ('sort.write', 'normalize.pwrite'):
             io_work = work / operation
             io_work.mkdir()
