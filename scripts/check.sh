@@ -245,7 +245,7 @@ run env CFLAGS="$core_cflags" python3 -B tests/test_pure_stream.py --self-test
 }
 slow_step "pure-stream-v1 C11 validator, differential and mutants M01-M191 (check_slow_23)" 'src/core/pure_stream* tests/pure_stream/* tests/test_pure_stream.py contracts/pure-stream-v1/*' check_slow_23
 
-# Step 24 belongs to the sites enumerator. Step 31 is P6; steps 32-34 are reserved.
+# Step 24 belongs to the sites enumerator. Step 31 is P6, step 32 is P8; steps 33-34 are reserved.
 # BEGIN pipeline qualification assertion
 pipeline_qualification() {
     local expected=$1 log rc final
@@ -311,6 +311,16 @@ run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p6.py --step1 --see
 run env CFLAGS="$core_cflags" python3 -B tests/pure_pipeline_load/replay.py --self-test
 }
 slow_step "pipeline lifetime machines (check_slow_31)" 'tests/*pipeline*.py tests/test_pipeline_p6.py tests/pipeline_p6/* tests/pure_pipeline_load/* tests/pipeline_p0/* tests/pipeline_p2/* tests/pipeline_p3/* tests/pure_stream/* src/core/pure_stream.* src/core/pure_sort.* src/core/pure_normalize.* src/core/pure_waits.* src/core/pure_accounting.* src/core/pure_life.c contracts/pure-stream-v1/* contracts/pure-waits-v1/* contracts/pure-accounting-v1/* contracts/pure-checkpoint-v1/* contracts/pure-asof-v1/* scripts/check.sh tests/unit_tests.list' check_slow_31
+
+# P8's portable tests: the checkpoint writer against the independent reader,
+# P5's C reader over every writer prefix, loader syntax/helpers and the
+# qualification harness self-test. Linux matrix/live qualification is lead-run
+# (tests/run_all.sh registers the loader build and the live test).
+check_slow_32() {
+run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p8.py --all --seed 202612028 --generated 1024 --jobs 4 --reader-command auto
+run python3 -B tests/pipeline_p8/qualify.py --self-test
+}
+slow_step "pipeline checkpoint writer (check_slow_32)" 'tests/*pipeline*.py tests/test_pipeline_p8.py tests/pipeline_p8/* tests/pipeline_p5/* tests/pipeline_p4/cases.py src/pure_capture_checkpoint.* src/pure_capture_loader.c src/bpf/pure_recorder.bpf.c src/bpf/stretch.h src/core/pure_waits.h src/core/pure_checkpoint.* src/core/pure_normalize.* src/core/pure_sort.* src/core/pure_stream.* contracts/pure-checkpoint-v1/* scripts/check.sh tests/unit_tests.list' check_slow_32
 
 step "U1b transport wire golden bytes and registered A1/B seams (host C)"
 if transport_check_dir=$(mktemp -d "${TMPDIR:-/tmp}/pgwt-transport-check.XXXXXX"); then

@@ -1,0 +1,223 @@
+{
+  "about": "Exact kernel builds on which the P8 checkpoint-v1 matrix passed (qualify.py --matrix, throwaway 8-vCPU VMs). Every value is copied from the qualification evidence named in its cite entry (path:line, relative to the repository root; the evidence itself is not tracked). box_live requires the running release to be listed here, the tree product sources to equal product_sources, and the staged machine files to equal the entry; tests/run_all.sh excludes an unlisted release by name. Not an approval of any other build.",
+  "builds": [
+    {
+      "cite": {
+        "dossier_document": "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/p8-dossier.json:1-16",
+        "dossier_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/MANIFEST-original.sha256:531",
+        "kernel": "tests/results/pure-mvp/impl/P8-qualification-3/REPORT-el8-b-lead-agent.md:18",
+        "kernel_manifest_document": "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/kernel-manifest.json:1-6",
+        "kernel_manifest_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/MANIFEST-original.sha256:529",
+        "kernel_release": "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/kernel-manifest.json:3",
+        "lifecycle_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/machine.json:13-16",
+        "loader_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/MANIFEST-original.sha256:3",
+        "objects": {
+          "unmodified": "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/MANIFEST-original.sha256:2",
+          "widened": "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/MANIFEST-original.sha256:526"
+        },
+        "tracing_applicable": "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/p8-dossier.json:8",
+        "vmlinux_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/MANIFEST-original.sha256:5",
+        "widened_build_dir": "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/vm/prepare-el8.out:56",
+        "widened_source_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/MANIFEST-original.sha256:525"
+      },
+      "dossier_document": {
+        "kernel_manifest_sha256": "f69326c32d34dcecab0e774e00d4a20c80d22ce21f93fe693056626032d40e11",
+        "loader_sha256": "689eb3003313b2541b42229f7ca35c37cdf21ec26739beb5ce5582cf6f1837ea",
+        "objects": {
+          "unmodified": "d539069925ec6de8a4c55f6f5d5c2c634ae93305adfe1c3cbd5a648fdf7d3f7c",
+          "widened": "98244de809db40a27a3c8b33f54e6cbbe26ab93a5ffde85b1eaa61ec834e2af9"
+        },
+        "tracing_applicable": 1,
+        "widened_source": {
+          "origin": "K16/j25/k22d.bpf.c (race-control test build of j23/j24/j25)",
+          "path": "/srv/p8/widened/k22d.bpf.c",
+          "provenance": "widened object = clang build of K16/j25/k22d.bpf.c at the original path /root/killtest16-j23 (exact j25 build.sh command); sha256 98244de809db40a27a3c8b33f54e6cbbe26ab93a5ffde85b1eaa61ec834e2af9; recorded 98244de809db40a27a3c8b33f54e6cbbe26ab93a5ffde85b1eaa61ec834e2af9; identical=yes",
+          "sha256": "911c267bdc03ca591bf75d0973b2c8e03daf80c586521fa7c97d85415d1a8fcb"
+        },
+        "written_by": "lead measurement agent (P8 qualification attempt 3b, tree 4f5fdac2) from measured identities; NOT an approver (this dossier is NOT an approval)"
+      },
+      "dossier_sha256": "de6eae9f57caa156c2e185d074c76c6c3d0bfc5fd3487bd637f4b84eff1894d2",
+      "kernel": "el8-4.18",
+      "kernel_manifest_document": {
+        "header_source": "/srv/p8/j15/vmlinux.h",
+        "release": "4.18.0-553.190.1.el8_10.x86_64",
+        "vmlinux_sha256": "301e3671a07e8f5012aeadaa20560df58f1a5e84d0e210ba4c9963a760ebc922",
+        "written_by": "lead measurement agent (P8 qualification attempt 3b, tree 4f5fdac2) from measured identities; NOT an approver"
+      },
+      "kernel_manifest_sha256": "f69326c32d34dcecab0e774e00d4a20c80d22ce21f93fe693056626032d40e11",
+      "kernel_release": "4.18.0-553.190.1.el8_10.x86_64",
+      "lifecycle_sha256": {
+        "controls.py": "4d2bcf24f18da19e3cd2b80d9ae420a4aa403d6eda645b278f1c8d9ec6bb676a",
+        "run.py": "9d8b69ba85f3a6c450fd62aa0de012db23d58968eab35026c4f0b085aa941624",
+        "scan.py": "604e0f9a976aa473fb06ef86f1e56ac754a860d92651dd51cd9cb6fe5474324d",
+        "workloads.py": "b641b11658a6cf745afe9cc702528388e01a1cc0a8880fc20d9e5e4de356be1b"
+      },
+      "loader_sha256": "689eb3003313b2541b42229f7ca35c37cdf21ec26739beb5ce5582cf6f1837ea",
+      "objects": {
+        "unmodified": "d539069925ec6de8a4c55f6f5d5c2c634ae93305adfe1c3cbd5a648fdf7d3f7c",
+        "widened": "98244de809db40a27a3c8b33f54e6cbbe26ab93a5ffde85b1eaa61ec834e2af9"
+      },
+      "tracing_applicable": 1,
+      "vmlinux_sha256": "301e3671a07e8f5012aeadaa20560df58f1a5e84d0e210ba4c9963a760ebc922",
+      "widened_build_dir": "/root/killtest16-j23",
+      "widened_source_sha256": "911c267bdc03ca591bf75d0973b2c8e03daf80c586521fa7c97d85415d1a8fcb"
+    },
+    {
+      "cite": {
+        "dossier_document": "tests/results/pure-mvp/impl/P8-qualification-3/ubuntu-6.8/p8-dossier.json:1-16",
+        "dossier_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/ubuntu-6.8/MANIFEST-original.sha256:533",
+        "kernel": "tests/results/pure-mvp/impl/P8-qualification-3/REPORT-lead-agent.md:24",
+        "kernel_manifest_document": "tests/results/pure-mvp/impl/P8-qualification-3/ubuntu-6.8/kernel-manifest.json:1-6",
+        "kernel_manifest_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/ubuntu-6.8/MANIFEST-original.sha256:531",
+        "kernel_release": "tests/results/pure-mvp/impl/P8-qualification-3/ubuntu-6.8/kernel-manifest.json:3",
+        "lifecycle_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/ubuntu-6.8/machine.json:13-16",
+        "loader_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/ubuntu-6.8/MANIFEST-original.sha256:3",
+        "objects": {
+          "unmodified": "tests/results/pure-mvp/impl/P8-qualification-3/ubuntu-6.8/MANIFEST-original.sha256:2",
+          "widened": "tests/results/pure-mvp/impl/P8-qualification-3/ubuntu-6.8/MANIFEST-original.sha256:528"
+        },
+        "tracing_applicable": "tests/results/pure-mvp/impl/P8-qualification-3/ubuntu-6.8/p8-dossier.json:8",
+        "vmlinux_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/ubuntu-6.8/MANIFEST-original.sha256:5",
+        "widened_build_dir": "tests/results/pure-mvp/impl/P8-qualification-3/vm/prepare-ubuntu.out:56",
+        "widened_source_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/ubuntu-6.8/MANIFEST-original.sha256:527"
+      },
+      "dossier_document": {
+        "kernel_manifest_sha256": "43b3c723552b631075267dd49728225d3ca20d65a70c09fc5d06fce57a66840d",
+        "loader_sha256": "6d34039565cd0cc4e654890f8d035f1e7d2a893ccbea62d2100fcf7e4e547098",
+        "objects": {
+          "unmodified": "a97212e37450ef4a8f0c8de0a146f565675ee7d7e679b6f8d56bf335aaaed742",
+          "widened": "b483994d19d0b5109fe3111795a0bc6beb7dd92520685e00e7a48c66577515ec"
+        },
+        "tracing_applicable": 1,
+        "widened_source": {
+          "origin": "K16/j25/k22d.bpf.c (race-control test build of j23/j24/j25)",
+          "path": "/srv/p8/widened/k22d.bpf.c",
+          "provenance": "widened object = clang build of K16/j25/k22d.bpf.c at the original path /root/killtest16-j25 (exact j25 build.sh command); sha256 b483994d19d0b5109fe3111795a0bc6beb7dd92520685e00e7a48c66577515ec; recorded b483994d19d0b5109fe3111795a0bc6beb7dd92520685e00e7a48c66577515ec; identical=yes",
+          "sha256": "911c267bdc03ca591bf75d0973b2c8e03daf80c586521fa7c97d85415d1a8fcb"
+        },
+        "written_by": "lead measurement agent (P8 qualification attempt 3) from measured identities; NOT an approver (this dossier is NOT an approval)"
+      },
+      "dossier_sha256": "1811f7de38e37e11db0c6ebb91e337982ec484ca35aacc416f151ca221fd91fe",
+      "kernel": "ubuntu-6.8",
+      "kernel_manifest_document": {
+        "header_source": "/srv/p8/j15/vmlinux.h",
+        "release": "6.8.0-151-generic",
+        "vmlinux_sha256": "e9d2ccd751094e4070d98086f59692e489d3645d50ae8de016f839ccd6d04077",
+        "written_by": "lead measurement agent (P8 qualification attempt 3) from measured identities; NOT an approver"
+      },
+      "kernel_manifest_sha256": "43b3c723552b631075267dd49728225d3ca20d65a70c09fc5d06fce57a66840d",
+      "kernel_release": "6.8.0-151-generic",
+      "lifecycle_sha256": {
+        "controls.py": "4d2bcf24f18da19e3cd2b80d9ae420a4aa403d6eda645b278f1c8d9ec6bb676a",
+        "run.py": "9d8b69ba85f3a6c450fd62aa0de012db23d58968eab35026c4f0b085aa941624",
+        "scan.py": "604e0f9a976aa473fb06ef86f1e56ac754a860d92651dd51cd9cb6fe5474324d",
+        "workloads.py": "b641b11658a6cf745afe9cc702528388e01a1cc0a8880fc20d9e5e4de356be1b"
+      },
+      "loader_sha256": "6d34039565cd0cc4e654890f8d035f1e7d2a893ccbea62d2100fcf7e4e547098",
+      "objects": {
+        "unmodified": "a97212e37450ef4a8f0c8de0a146f565675ee7d7e679b6f8d56bf335aaaed742",
+        "widened": "b483994d19d0b5109fe3111795a0bc6beb7dd92520685e00e7a48c66577515ec"
+      },
+      "tracing_applicable": 1,
+      "vmlinux_sha256": "e9d2ccd751094e4070d98086f59692e489d3645d50ae8de016f839ccd6d04077",
+      "widened_build_dir": "/root/killtest16-j25",
+      "widened_source_sha256": "911c267bdc03ca591bf75d0973b2c8e03daf80c586521fa7c97d85415d1a8fcb"
+    },
+    {
+      "cite": {
+        "dossier_document": "tests/results/pure-mvp/impl/P8-qualification-3/uek-6.12/p8-dossier.json:1-16",
+        "dossier_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/uek-6.12/MANIFEST-original.sha256:532",
+        "kernel": "tests/results/pure-mvp/impl/P8-qualification-3/REPORT-lead-agent.md:35",
+        "kernel_manifest_document": "tests/results/pure-mvp/impl/P8-qualification-3/uek-6.12/kernel-manifest.json:1-6",
+        "kernel_manifest_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/uek-6.12/MANIFEST-original.sha256:530",
+        "kernel_release": "tests/results/pure-mvp/impl/P8-qualification-3/uek-6.12/kernel-manifest.json:3",
+        "lifecycle_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/uek-6.12/machine.json:13-16",
+        "loader_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/uek-6.12/MANIFEST-original.sha256:3",
+        "objects": {
+          "unmodified": "tests/results/pure-mvp/impl/P8-qualification-3/uek-6.12/MANIFEST-original.sha256:2",
+          "widened": "tests/results/pure-mvp/impl/P8-qualification-3/uek-6.12/MANIFEST-original.sha256:527"
+        },
+        "tracing_applicable": "tests/results/pure-mvp/impl/P8-qualification-3/uek-6.12/p8-dossier.json:8",
+        "vmlinux_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/uek-6.12/MANIFEST-original.sha256:5",
+        "widened_build_dir": "tests/results/pure-mvp/impl/P8-qualification-3/vm/prepare-uek.out:56",
+        "widened_source_sha256": "tests/results/pure-mvp/impl/P8-qualification-3/uek-6.12/MANIFEST-original.sha256:526"
+      },
+      "dossier_document": {
+        "kernel_manifest_sha256": "e87596429b6a1e4652c23e2d60f12203358090b6ad53c06aee3d8cac2d2561e2",
+        "loader_sha256": "471146d2d80522f7059ef59a0028fc60573c0b552f8c56d77f3ae271061b504c",
+        "objects": {
+          "unmodified": "885790da86e9ffba2863a1250ae299d108fdc3cd5812e7bdb8660889d6c48b2d",
+          "widened": "512c9076decf4a848765f9cd47c45bfa36d1b74c619876a9b54928181403b8a5"
+        },
+        "tracing_applicable": 1,
+        "widened_source": {
+          "origin": "K16/j25/k22d.bpf.c (race-control test build of j23/j24/j25)",
+          "path": "/srv/p8/widened/k22d.bpf.c",
+          "provenance": "widened object = clang build of K16/j25/k22d.bpf.c at the original path /root/killtest16-j24 (exact j25 build.sh command); sha256 512c9076decf4a848765f9cd47c45bfa36d1b74c619876a9b54928181403b8a5; recorded 512c9076decf4a848765f9cd47c45bfa36d1b74c619876a9b54928181403b8a5; identical=yes",
+          "sha256": "911c267bdc03ca591bf75d0973b2c8e03daf80c586521fa7c97d85415d1a8fcb"
+        },
+        "written_by": "lead measurement agent (P8 qualification attempt 3) from measured identities; NOT an approver (this dossier is NOT an approval)"
+      },
+      "dossier_sha256": "fb6fe56da0f54a4295ca05543c20adad777faf30a7c14c6c84ee4def41352df0",
+      "kernel": "uek-6.12",
+      "kernel_manifest_document": {
+        "header_source": "/srv/p8/j15/vmlinux.h",
+        "release": "6.12.0-208.112.5.4.el9uek.x86_64",
+        "vmlinux_sha256": "5ccf4aa2bdca8770f4ec202f7966e4cbf986eca4fd9d0dd6a3ec6be8b9f19470",
+        "written_by": "lead measurement agent (P8 qualification attempt 3) from measured identities; NOT an approver"
+      },
+      "kernel_manifest_sha256": "e87596429b6a1e4652c23e2d60f12203358090b6ad53c06aee3d8cac2d2561e2",
+      "kernel_release": "6.12.0-208.112.5.4.el9uek.x86_64",
+      "lifecycle_sha256": {
+        "controls.py": "4d2bcf24f18da19e3cd2b80d9ae420a4aa403d6eda645b278f1c8d9ec6bb676a",
+        "run.py": "9d8b69ba85f3a6c450fd62aa0de012db23d58968eab35026c4f0b085aa941624",
+        "scan.py": "604e0f9a976aa473fb06ef86f1e56ac754a860d92651dd51cd9cb6fe5474324d",
+        "workloads.py": "b641b11658a6cf745afe9cc702528388e01a1cc0a8880fc20d9e5e4de356be1b"
+      },
+      "loader_sha256": "471146d2d80522f7059ef59a0028fc60573c0b552f8c56d77f3ae271061b504c",
+      "objects": {
+        "unmodified": "885790da86e9ffba2863a1250ae299d108fdc3cd5812e7bdb8660889d6c48b2d",
+        "widened": "512c9076decf4a848765f9cd47c45bfa36d1b74c619876a9b54928181403b8a5"
+      },
+      "tracing_applicable": 1,
+      "vmlinux_sha256": "5ccf4aa2bdca8770f4ec202f7966e4cbf986eca4fd9d0dd6a3ec6be8b9f19470",
+      "widened_build_dir": "/root/killtest16-j24",
+      "widened_source_sha256": "911c267bdc03ca591bf75d0973b2c8e03daf80c586521fa7c97d85415d1a8fcb"
+    }
+  ],
+  "product_sources": {
+    "src/bpf/pure_recorder.bpf.c": "9593516deda457403b3feec5ab8c732056252da884225ddf91a268e36bce4d10",
+    "src/bpf/stretch.h": "d658fd4721c1eef0ad983cc25245336028a27c5df4978018a3789061d5ae7ac6",
+    "src/pure_capture_checkpoint.c": "5e07c51a5af1b8151745f2a33bb1f81bf880a80141bcbe7732a921df4fcc90b9",
+    "src/pure_capture_checkpoint.h": "1c358669258e2b6df2af36059023e333bfb91355bd5308643813bd7151edd9e9",
+    "src/pure_capture_loader.c": "2aa44ea48032e11ca098d12e0145d17853441446266235355a2cfc6905394d58"
+  },
+  "product_sources_cite": {
+    "src/bpf/pure_recorder.bpf.c": [
+      "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/vm/prepare-el8.out:7",
+      "tests/results/pure-mvp/impl/P8-qualification-3/vm/prepare-ubuntu.out:8",
+      "tests/results/pure-mvp/impl/P8-qualification-3/vm/prepare-uek.out:8"
+    ],
+    "src/bpf/stretch.h": [
+      "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/vm/prepare-el8.out:8",
+      "tests/results/pure-mvp/impl/P8-qualification-3/vm/prepare-ubuntu.out:9",
+      "tests/results/pure-mvp/impl/P8-qualification-3/vm/prepare-uek.out:9"
+    ],
+    "src/pure_capture_checkpoint.c": [
+      "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/vm/prepare-el8.out:10",
+      "tests/results/pure-mvp/impl/P8-qualification-3/vm/prepare-ubuntu.out:11",
+      "tests/results/pure-mvp/impl/P8-qualification-3/vm/prepare-uek.out:11"
+    ],
+    "src/pure_capture_checkpoint.h": [
+      "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/vm/prepare-el8.out:11",
+      "tests/results/pure-mvp/impl/P8-qualification-3/vm/prepare-ubuntu.out:12",
+      "tests/results/pure-mvp/impl/P8-qualification-3/vm/prepare-uek.out:12"
+    ],
+    "src/pure_capture_loader.c": [
+      "tests/results/pure-mvp/impl/P8-qualification-3/el8-4.18-b/vm/prepare-el8.out:9",
+      "tests/results/pure-mvp/impl/P8-qualification-3/vm/prepare-ubuntu.out:10",
+      "tests/results/pure-mvp/impl/P8-qualification-3/vm/prepare-uek.out:10"
+    ]
+  },
+  "schema": "p8-qualified-builds-v1"
+}
