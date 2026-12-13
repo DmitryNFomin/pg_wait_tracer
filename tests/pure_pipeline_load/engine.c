@@ -12,11 +12,9 @@
  * The legacy kind-90 records are not production K containers; checkpoint
  * mode is not implemented here.
  *
- * Build (replay.py --build-engine does the same):
- *   cc -std=c11 -O2 -Wall -Wextra -Werror -pedantic -Isrc/core \
- *      -include tests/pure_pipeline_load/engine_hooks.h tests/pure_pipeline_load/engine.c \
- *      src/core/pure_stream.c src/core/pure_sort.c src/core/pure_normalize.c \
- *      src/core/pure_waits.c src/core/pure_accounting.c src/core/pure_life.c -o engine
+ * Build: python3 -B tests/pure_pipeline_load/replay.py --build-engine /tmp/engine
+ * The builder scopes session stdio observation to a temporary translation
+ * unit including engine_life_io.h then the unchanged pure_life.c.
  *
  * Usage: engine --allowance BYTES --scratch DIR --ordinary-bytes N [--raw-bytes N]
  *               --writer-close OK|ERROR|UNKNOWN --writer-errors N|unknown
@@ -129,16 +127,15 @@ static const char *free_text(uint64_t bytes, bool known, char text[32])
     return text;
 }
 
-/* Two sort tapes need 224 bytes/record. Completed P6 sessions dominate:
- * the seven short kept recordings measured up to ceil(peak/raw_records)=2462
- * bytes/record. Add 25% (ceil(2462*1.25)=3078) and 64 MiB. This empirical
- * admission estimate is not a reservation or a bound on all possible inputs.
+/* BUILD-STAGE MINIMUM: two 112-byte sort tapes per 64-byte raw record,
+ * plus 64 MiB. P6 session growth is measured separately during the run;
+ * this is neither a whole-run bound nor a disk reservation.
  * Saturate on overflow so an enormous declaration cannot wrap to admission. */
 static uint64_t scratch_need(uint64_t raw)
 {
     uint64_t records = raw / 64 + (raw % 64 != 0);
     uint64_t margin = UINT64_C(64) << 20;
-    return records > (UINT64_MAX - margin) / 3078 ? UINT64_MAX : records * 3078 + margin;
+    return records > (UINT64_MAX - margin) / 224 ? UINT64_MAX : records * 224 + margin;
 }
 
 #include "engine_io.h"
@@ -353,7 +350,7 @@ int main(int argc, char **argv)
     uint64_t free_bytes = space.f_frsize && (uint64_t)space.f_bavail > UINT64_MAX / space.f_frsize ?
                           UINT64_MAX : (uint64_t)space.f_bavail * space.f_frsize;
     if (free_bytes < need) {
-        printf("ENGINE_OUTCOME outcome=REFUSED verdict=DISK_INSUFFICIENT scratch_need=%llu scratch_free=%llu\n",
+        printf("ENGINE_OUTCOME outcome=REFUSED verdict=DISK_INSUFFICIENT scratch_scope=BUILD_STAGE_MINIMUM scratch_need=%llu scratch_free=%llu\n",
                (unsigned long long)need, (unsigned long long)free_bytes);
         return 0;
     }
@@ -454,9 +451,9 @@ int main(int argc, char **argv)
     double amplification = declared ? (double)disk_peak / (double)declared : 0.0;
     char start_text[32], min_text[32], end_text[32], error_text[32];
     printf("ENGINE_COST peak_charged=%llu residual_charged=%llu peak_rss=%llu disk_peak=%llu disk_amplification=%.4f"
-           " disk_peak_build=%llu scratch_need=%llu"
+           " disk_peak_build=%llu scratch_scope=BUILD_STAGE_MINIMUM scratch_need=%llu"
            " disk_free_start=%s disk_free_min_sampled=%s disk_free_end=%s"
-           " io_diagnostics=normalizer_sorter build_s=%.3f query_s=%.3f finish_s=%.3f\n",
+           " io_diagnostics=normalizer_sorter_session build_s=%.3f query_s=%.3f finish_s=%.3f\n",
            (unsigned long long)account.peak, (unsigned long long)account.used,
            (unsigned long long)peak_rss_bytes(), (unsigned long long)disk_peak, amplification,
            (unsigned long long)disk_peak_build, (unsigned long long)need,
@@ -479,7 +476,8 @@ int main(int argc, char **argv)
     }
     if (rc) {
         printf("ENGINE_OUTCOME outcome=ERROR execution=%s rc=%d framing=%s"
-               " operation=%s errno=%d error=%s normalize_phase=%u disk_free_at_error=%s\n", exec_name(rc), rc,
+               " operation=%s errno=%d error=%s normalize_phase=%u disk_free_at_error=%s\n",
+               failed_errno == ENOSPC || failed_errno == EDQUOT || failed_errno == EFBIG ? "DISK" : exec_name(rc), rc,
                src.framing ? src.framing : "none", failed_operation ? failed_operation : "unknown",
                failed_errno, io_error_name(failed_errno), failed_normalize_phase,
                free_text(disk_free_at_error, disk_free_at_error_known, error_text));

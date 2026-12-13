@@ -45,6 +45,48 @@ static int io_status(const char *operation, int rc)
     errno = saved;
     return rc;
 }
+/* Session stdio is unbuffered by pure_life.c. Clear errno before each call
+ * so a short result without errno cannot inherit an unrelated old error. */
+int engine_life_mkstemp(char *path)
+{ errno = 0;return io_status("life.mkstemp", mkstemp(path)); }
+FILE *engine_life_fopen(const char *path, const char *mode)
+{
+    errno = 0;FILE *file = fopen(path, mode);
+    if (!file) io_status("life.fopen", -1);
+    return file;
+}
+FILE *engine_life_fdopen(int fd, const char *mode)
+{
+    errno = 0;FILE *file = fdopen(fd, mode);
+    if (!file) io_status("life.fdopen", -1);
+    return file;
+}
+size_t engine_life_fwrite(const void *p, size_t size, size_t n, FILE *file)
+{
+    errno = 0;size_t rc = fwrite(p, size, n, file);
+    if (rc != n) io_status("life.fwrite", -1);
+    return rc;
+}
+size_t engine_life_fread(void *p, size_t size, size_t n, FILE *file)
+{
+    errno = 0;size_t rc = fread(p, size, n, file);
+    if (rc != n) io_status("life.fread", -1);
+    return rc;
+}
+int engine_life_fseeko(FILE *file, off_t offset, int whence)
+{ errno = 0;return io_status("life.fseeko", fseeko(file, offset, whence)); }
+int engine_life_fclose(FILE *file)
+{ errno = 0;return io_status("life.fclose", fclose(file)); }
+int engine_life_remove(const char *path)
+{ errno = 0;return io_status("life.remove", remove(path)); }
+int engine_life_close(int fd)
+{ errno = 0;return io_status("life.close", close(fd)); }
+int engine_life_setvbuf(FILE *file, char *buffer, int mode, size_t size)
+{
+    errno = 0;int rc = setvbuf(file, buffer, mode, size);
+    if (rc) io_status("life.setvbuf", -1);
+    return rc;
+}
 int pgwt_normalize_test_mkstemp(char *path)
 { return io_status("normalize.mkstemp", mkstemp(path)); }
 ssize_t pgwt_normalize_test_pread(int fd, void *p, size_t n, off_t offset)

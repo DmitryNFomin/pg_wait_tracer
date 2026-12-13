@@ -1,7 +1,8 @@
 # Kept-recording replay diagnostics
 
 Build and run with `replay.py`; its module docstring describes the commands.
-The engine observes the normalizer and sorter's existing syscall test seams.
+The engine observes the normalizer and sorter's existing syscall test seams
+and wraps session-file libc calls in the replay build only.
 The normalizer releases its spool after the last read in both assignment and
 canonicalization, before finishing the corresponding sort. Metric semantics
 are unchanged. Both truncations use the existing checked path and failure cleanup.
@@ -9,7 +10,7 @@ are unchanged. Both truncations use the existing checked path and failure cleanu
 The engine captures the first failed scratch syscall before cleanup, for example:
 
 ```text
-ENGINE_OUTCOME outcome=ERROR execution=IO rc=-3 framing=none operation=sort.write errno=28 error=ENOSPC normalize_phase=2 disk_free_at_error=...
+ENGINE_OUTCOME outcome=ERROR execution=DISK rc=-3 framing=none operation=sort.write errno=28 error=ENOSPC normalize_phase=2 disk_free_at_error=...
 ```
 
 `normalize_phase` is 1 for the scan/facts sort, 2 for lifetime assignment,
@@ -36,7 +37,7 @@ sampled every lifetime before closing its machines (previously every 1,024
 lifetimes), as well as at the end. Disk peak remains a
 sampled logical file-size metric, rather than allocated filesystem blocks.
 The added syscall/phase hooks make these instrumented timings;
-`io_diagnostics=normalizer_sorter` identifies them in `ENGINE_COST`.
+`io_diagnostics=normalizer_sorter_session` identifies them in `ENGINE_COST`.
 Unused visit/comparison counters are inline no-ops.
 
 `replay.py --self-test` includes two small ENOSPC regressions using linked
@@ -50,9 +51,11 @@ are zero for this unfinished input). This detects retaining the spool in either
 assignment or canonicalization. A linked `statvfs` shim returning only 64 MiB free
 checks refusal before input consumption, normalizer allocation or dump creation;
 a Python probe hook checks refusal before launching an engine, and the engine
-shim also checks a lower free-space result after Python admission. The known
-size of `10-no-barrier` with fake 512 MiB free checks that P6 session cost is
-included before building, without replaying any recording bytes. A completed
+shim also checks a lower free-space result after Python admission. Exact-fit
+free space admits a complete fixture in both the runner and engine. An actual
+CLI run checks the separate DISK_INSUFFICIENT summary bucket and exit 2. A third
+ENOSPC shim fails a P6 session `fwrite` after the build, checking the same named
+DISK classification, first-error preservation and cleanup. A completed
 two-lifetime fixture checks that session files are actually sampled. The
 spool and ENOSPC checks use a two-entry sort buffer; normal replay retains its
 8 MiB buffer.
@@ -83,55 +86,240 @@ input bytes). A scratch-only probe also measured 775,622,656 allocated bytes
 sampled lower bounds on peak use. The former 1,024-lifetime cadence never
 sampled the P6 sessions in these completed cells, which have 12–14 lifetimes.
 
-## Empirical admission estimate
+## BUILD-STAGE MINIMUM admission
 
-Before the build starts, both the runner and engine estimate from the seven
-short kept recordings in finished mode at allowance 268,435,456 bytes:
+Before building, the runner and engine require the same deterministic
+**BUILD-STAGE MINIMUM**:
 
 ```text
 records = ceil(raw_bytes / 64)
 normalizer_two_tapes_per_record = 2 * 112 = 224 bytes
-measured_run_per_record = max(ceil(sampled_peak / records)) = 2462 bytes
-with_25_percent_margin = ceil(2462 * 1.25) = 3078 bytes
-scratch_need = records * 3078 + 67,108,864 bytes
+scratch_need = records * 224 + 67,108,864 bytes
 scratch_free = statvfs(scratch).f_bavail * statvfs(scratch).f_frsize
 ```
 
-The seven rounded measured coefficients are 692, 758, 747, 729, 2462, 224,
-and 104 bytes per nominal raw record, in recording order. The empirical
-coefficient includes normalizer and P6 files; 25% plus 64 MiB supplies the
-stated margin above those observations. The raw size includes legacy
-checkpoints, while the printed amplification uses ordinary bytes.
-
-This is an empirical admission estimate, not a universal per-record upper
-bound, a disk reservation, or evidence that arbitrary lifetime complexity
-scales linearly. Its adequacy for the excluded full replay is unmeasured.
-It can conservatively refuse inputs that would fail before reaching P6.
-Other disk users and runtime IO failures still require error reporting.
-`ENGINE_COST` separates `disk_peak_build` from total `disk_peak` and prints
-`scratch_need`; the runner checks engine/runner estimate equality and flags a
-sampled total above the estimate as an ERROR cell, so underestimation cannot
-silently pass a replay.
+This reserves capacity in the admission calculation for two sort tapes and
+64 MiB of overhead. It is not a filesystem reservation or a whole-run bound.
+The raw size includes legacy checkpoints; the printed amplification instead
+uses ordinary bytes. P6 session files can exceed this minimum and stay measured
+during the run. `ENGINE_COST` separates `disk_peak_build` from total `disk_peak`
+and prints `scratch_scope=BUILD_STAGE_MINIMUM scratch_need=<bytes>`; the runner
+checks engine/runner minimum equality. A larger measured total is permitted.
+For example, `10-no-barrier` needs 137,692,832 bytes for admission but its
+previously sampled total was 775,570,642 bytes. This policy does not promise
+that its session files fit on a disk with only the minimum free.
 
 The engine accepts `--raw-bytes`; legacy direct callers that supply only
 `--ordinary-bytes` use that value. Arithmetic saturates at UINT64_MAX rather
 than wrapping. The runner probes the filesystem containing its new scratch
 directory; the engine repeats the probe before opening the dump or allocating
-the normalizer, without consuming stdin. Short space is an explicit cell:
+the normalizer, without consuming stdin. Short space is explicit:
 
 ```text
-ENGINE_OUTCOME outcome=REFUSED verdict=DISK_INSUFFICIENT scratch_need=<bytes> scratch_free=<bytes>
+ENGINE_OUTCOME outcome=REFUSED verdict=DISK_INSUFFICIENT scratch_scope=BUILD_STAGE_MINIMUM scratch_need=<bytes> scratch_free=<bytes>
+CELL recording=... allowance=... mode=finished outcome=DISK_INSUFFICIENT verdict=DISK_INSUFFICIENT scratch_scope=BUILD_STAGE_MINIMUM scratch_need=<bytes> scratch_free=<bytes> wall_s=0.000
+REPLAY inputs=1 identity=PASS cells=1/1 outcomes=DISK_INSUFFICIENT:1 cross_allowance=not_compared elapsed_s=...
 ```
 
-A refusal leaves stdin unread, so the runner accepts it without requiring the
-engine to have consumed the identity-checked stream. It validates both capacity
-numbers and requires no engine input/build counters or scratch residue. Input
-identity checking still precedes every cell. The full kept-hour replay is
-deferred by owner decision; the original six IO failures' exact call and errno
-remain unverified. The old diagnostics fallback label `input.framing` was
-replaced with `unknown`; actual framing errors still name `input.framing`.
+The driver retains its explicit-outcome exit 0 protocol. The runner uses a
+separate `DISK_INSUFFICIENT` cell/summary bucket, never product `REFUSED`, and
+returns **exit 2 if any cell is DISK_INSUFFICIENT**, including an all-disk run.
+Identity failure or cross-allowance disagreement still takes precedence with
+exit 1. Product refusals such as SEQUENCE_GAP and UNFINISHED keep their own
+`REFUSED` bucket and successful runner exit when no other failure occurs.
 
-## Round 2 validation record (2026-12-12)
+A disk refusal leaves stdin unread, so the runner accepts it without requiring
+the engine to have consumed the identity-checked stream. It validates both
+capacity numbers and requires no engine input/build counters or scratch residue.
+Input identity checking still precedes every cell. Other disk users can exhaust
+space after admission. ENOSPC, EDQUOT or EFBIG from a captured scratch operation
+then produces `outcome=ERROR execution=DISK`, with the failing operation and
+numeric/symbolic errno, and exit 2. Session libc wrappers capture that first
+error before cleanup; they do not infer a disk failure from a bare IO code or
+stale errno. The normalizer/sorter hooks and per-lifetime disk sampling remain.
+The full kept-hour replay is deferred by owner decision; the original six IO
+failures' exact call and errno remain unverified. Actual framing errors still
+name `input.framing`.
+
+## Round 3 validation record (2026-12-13)
+
+Base `914dcffd5aabcac9674c1ee21cc95ff8b31f83fc`, branch
+`agent/1007-p6-replay-io`; the initial porcelain status was empty. Exact brief:
+
+```console
+scripts/lead/check-brief.sh /Users/dmitryfomin/work/git/pg_wait_tracer/tests/results/pure-mvp/impl/BRIEF-P6-replay-io-3.md
+CHECK BRIEF: covered #1007
+```
+
+CONTROLLING SCOPE DECISION: #1007 comment 7675893203
+"check up front only for the deterministic build/sort-tape minimum".
+The live comment's decision (d) also requires a separate DISK_INSUFFICIENT
+summary bucket. The owner's full-replay/session-disk tasks stay outside this
+round's scope. One implementation round; only replay test-driver files changed.
+
+Raw logs, replay JSON and before/after listings are retained outside the checkout
+at `/Users/dmitryfomin/Library/Caches/pgwt-p6-replay-r3-20261213`.
+The scratch sources and binaries are removed after validation.
+
+Commands ran serially through the machine lock; Python throughout was
+`/Users/dmitryfomin/.pyenv/versions/3.11.7/bin/python3 -B`, with `CC=clang`:
+
+```console
+scripts/check-lock.sh bash /private/tmp/p6io-r3-20261213/suites.sh
+scripts/check-lock.sh bash /private/tmp/p6io-r3-20261213/answers.sh
+scripts/check-lock.sh /Users/dmitryfomin/.pyenv/versions/3.11.7/bin/python3 -B /private/tmp/p6io-r3-20261213/controls.py
+```
+
+`suites.sh` ran these selections, stopping on any unexpected failure:
+
+```console
+CFLAGS='' python3 -B tests/pure_pipeline_load/replay.py --self-test
+CFLAGS='' python3 -B tests/test_pipeline_p6.py
+CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python3 -B tests/test_pipeline_p6.py --self-test
+CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python3 -B tests/test_pipeline_p6.py --step1 --seed 202612026 --generated 4096 --jobs 4
+CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python3 -B tests/pure_pipeline_load/replay.py --self-test
+```
+
+Final lines (all five commands exited 0):
+
+replay-default:
+
+```text
+REPLAY_ANSWER_CONTROL RED edit=query_window_right_stop+1 engine=COMPLETED differences=3 first=$.lifetimes[0].coverage.outside_envelope_ns
+REPLAY_SELF_TEST PASS green=identity_PASS,LIMIT,COMPLETED,NOT_IMPLEMENTED red=identity_FAIL_refused answer=reference_equal answer_control=RED io=ENOSPC_first_error_preserved disk_peak=merge_tapes
+```
+
+p6-default:
+
+```text
+LIFE_REBUILD histories=4096 differences=0 hash=84f22e4b318b51e9c7d17f03c853a0c78ac625ae98a7e2e3485fdc42d72b8286
+OLD_NEW union=STEP1 NOT_RUN mode=default (run --step1 for the git-history baseline)
+RANGE_EQUIVALENCE anchors_and_generated=PASS
+TIMING elapsed_seconds=131.891 load_start=(5.22412109375, 4.67626953125, 4.35888671875) load_end=(8.30029296875, 6.154296875, 4.9970703125)
+```
+
+p6-self-test:
+
+```text
+SELF_OLD_NEW_WORKERS start=forkserver jobs=4 worker_requests=4 exact_original=28111 result_hashes=equal PASS
+CONTROL-OLD-NEW-drop-worker-capture start=forkserver jobs=4 executed=4 parent_capture=28107 expected=28111 actual=28107 gate=OLD_NEW_CAPTURE_INVENTORY red=KILLED
+SELF_TEST PASS scope=production_counter_decisions_typed_comparator_and_migration_inventory
+TIMING elapsed_seconds=1.312 load_start=(8.30029296875, 6.154296875, 4.9970703125) load_end=(8.30029296875, 6.154296875, 4.9970703125)
+```
+
+p6-step1:
+
+```text
+LIFE_REBUILD histories=4096 differences=0 hash=84f22e4b318b51e9c7d17f03c853a0c78ac625ae98a7e2e3485fdc42d72b8286
+OLD_NEW union=STEP1 fixtures=4281 differences=0 hash=c426990b3fb7bb18f5af406a37fb3e6b12b1102bff1ec878258eefb38bcdba8f
+RANGE_EQUIVALENCE anchors_and_generated=PASS
+TIMING elapsed_seconds=199.252 load_start=(8.30029296875, 6.154296875, 4.9970703125) load_end=(9.9697265625, 7.9462890625, 5.98486328125)
+```
+
+replay-sanitized:
+
+```text
+REPLAY_ANSWER_CONTROL RED edit=query_window_right_stop+1 engine=COMPLETED differences=3 first=$.lifetimes[0].coverage.outside_envelope_ns
+REPLAY_SELF_TEST PASS green=identity_PASS,LIMIT,COMPLETED,NOT_IMPLEMENTED red=identity_FAIL_refused answer=reference_equal answer_control=RED io=ENOSPC_first_error_preserved disk_peak=merge_tapes
+```
+
+The low-space control removes only the C admission branch, builds, consumes
+the fixture and produces COMPLETED instead of refusing. The exact-fit control
+builds the prior HEAD driver: its 3078-byte coefficient refuses 67,110,880 free
+bytes even though that is exactly the new build-stage minimum. The session
+control builds the current driver with only DISK classification removed and
+reaches `life.fwrite` ENOSPC, then fails the intended execution-label assertion.
+The summary control restores the old REFUSED aggregation and successful exit;
+the actual CLI prints REFUSED:1/exit 0 instead of DISK_INSUFFICIENT:1/exit 2.
+All controls are scratch-only; production sources and frozen answers stay intact.
+
+```text
+EXPECTED RED low-space-gate-removed: engine=COMPLETED input_raw_bytes=576
+EXPECTED RED old-3078-over-refuses-exact-build-fit: scratch_need=67136566 scratch_free=67110880
+EXPECTED RED session-ENOSPC-reported-as-IO: execution=IO operation=life.fwrite errno=28 error=ENOSPC
+EXPECTED RED old-summary actual=REFUSED:1/exit0 required=DISK_INSUFFICIENT:1/exit2
+RED_CONTROLS PASS compiled=4 intended_failures=4
+```
+
+GREEN lines from the sanitized replay self-test (also pass with default flags):
+
+```text
+REPLAY_SESSION_DISK PASS peak=24064 build=1040 lifetimes=2 cleanup=0
+REPLAY_DISK_REFUSAL PASS engine=before_build runner=before_launch race=REFUSED cleanup=0
+REPLAY_BUILD_ADMISSION PASS scratch_need=67110880 scratch_free=67110880 engine=COMPLETED runner=COMPLETED
+REPLAY_DISK_SUMMARY PASS DISK_INSUFFICIENT=1 product_REFUSED=0 exit=2
+REPLAY_IO PASS operation=sort.write error=ENOSPC rc=-3 first_error=preserved free_probe=unknown cleanup=0
+REPLAY_IO PASS operation=normalize.pwrite error=ENOSPC rc=-3 first_error=preserved free_probe=unknown cleanup=0
+REPLAY_IO PASS operation=life.fwrite error=ENOSPC rc=-3 first_error=preserved free_probe=unknown cleanup=0
+REPLAY_DISK_PEAK PASS bytes=233728 merge_tapes=observed cleanup=0
+```
+
+The named runtime failure is `outcome=ERROR execution=DISK rc=-3
+operation=life.fwrite errno=28 error=ENOSPC`; cleanup's injected EACCES cannot
+replace it, and residual scratch/charged bytes are zero. Admission shortage
+is the separate DISK_INSUFFICIENT summary bucket, with runner exit **2**.
+
+The seven-recording command below ran once with master's engine and its runner
+from the existing read-only `replay-master` worktree, then with this branch's
+engine and runner. Both drivers were built using their respective
+`replay.py --build-engine`. Master was `3b17dde1645a4e690710d2e4e2d30d70ff30ccbf`,
+matching `origin/master` and the live GitHub `master` commit query this turn.
+`OUTPUT` and `ENGINE` were separate external paths for the two runs:
+
+```console
+python3 -B tests/pure_pipeline_load/replay.py --evidence-dir /Users/dmitryfomin/pgwt-cache/long-recording-20261202/a1 --recordings 03-barrier-audit,04-frozen-validation,05-checkpoint-validation,06-injection-control,10-no-barrier,12-delivery-loss,13-sigkill --allowances 268435456 --modes finished --engine-command ENGINE --output-dir OUTPUT
+```
+
+| Recording | Master outcome/verdict | Master output_fnv | Branch outcome/verdict | Branch output_fnv |
+| --- | --- | --- | --- | --- |
+| 03-barrier-audit | COMPLETED VALID | a58f25070d67493d | COMPLETED VALID | a58f25070d67493d |
+| 04-frozen-validation | COMPLETED VALID | abc620f72355f5a8 | COMPLETED VALID | abc620f72355f5a8 |
+| 05-checkpoint-validation | COMPLETED VALID | 5a2bd6eff1c0d12e | COMPLETED VALID | 5a2bd6eff1c0d12e |
+| 06-injection-control | COMPLETED VALID | 332019767e4a610c | COMPLETED VALID | 332019767e4a610c |
+| 10-no-barrier | COMPLETED VALID | 9b3b6e34cedb0233 | COMPLETED VALID | 9b3b6e34cedb0233 |
+| 12-delivery-loss | REFUSED SEQUENCE_GAP | not emitted | REFUSED SEQUENCE_GAP | not emitted |
+| 13-sigkill | REFUSED UNFINISHED | not emitted | REFUSED UNFINISHED | not emitted |
+
+```text
+REPLAY inputs=7 identity=PASS cells=7/7 outcomes=COMPLETED:5,REFUSED:2 cross_allowance=not_compared elapsed_s=5.162
+REPLAY inputs=7 identity=PASS cells=7/7 outcomes=COMPLETED:5,REFUSED:2 cross_allowance=not_compared elapsed_s=4.510
+ANSWERS_UNCHANGED cells=7
+```
+
+These are migration checks, not independent metric truth. Both refused cells
+emit no output digest. The new `10-no-barrier` run still samples 775,570,642
+bytes total versus its 137,692,832-byte BUILD-STAGE MINIMUM; it completes with
+its original digest, demonstrating that session growth above the minimum no
+longer becomes a false runner ERROR.
+
+Evidence listing uses sorted relative file paths, each line
+`size<TAB>path<LF>` from `Path.rglob`, `is_file()` and `stat().st_size`;
+SHA256 covers that UTF-8 listing. Both contain 460 files; `cmp` exited 0:
+
+```text
+before: cfcb2a83fc6da213435b4f0413d803cba588f1a404058813b039575ff341f6ff
+after:  cfcb2a83fc6da213435b4f0413d803cba588f1a404058813b039575ff341f6ff
+```
+
+Additional guards:
+
+```console
+scripts/check-test-registration.sh
+OK: test-registration guard (base 3b17dde1645a4e690710d2e4e2d30d70ff30ccbf) — append-only invariant holds
+scripts/check-runner-registration.sh
+OK: runner-registration guard -- every tests/ci_smoke.sh invocation (5) is also invoked by tests/run_all.sh (254 invocations total, including tests/unit_tests.list entries); every candidate test file on disk (234 scanned: tests/test_*.{py,sh} plus tests/web_unit/*.test.mjs) is invoked by a runner or covered by a glob; or is a documented exemption (2 listed, 2 currently invoke no runner).
+git diff --check
+(exit 0, no output)
+```
+
+The required report-audit command was attempted on the progress draft:
+`scripts/lead/audit-report.sh /private/tmp/p6io-r3-20261213/progress.md`.
+It returned `AUDIT INCONCLUSIVE (auditor exit 1)`; the nested process failed
+with `failed to initialize in-process app-server client: Operation not permitted
+(os error 1)`. It did not issue SEND. The audit command output is separate from the
+passing workload checks and is retained in `progress-audit.log`.
+
+## Round 2 validation record (2026-12-12; historical, admission policy superseded)
 
 Task base `1dad6f42c9db016856fac7685bfa168c66dbfd12`, branch
 `agent/1007-p6-replay-io`. Exact dispatch brief gate:
