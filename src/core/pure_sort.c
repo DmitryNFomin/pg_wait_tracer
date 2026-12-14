@@ -12,6 +12,9 @@
 #include <sys/types.h>
 #include <unistd.h>
 
+#ifndef PGWT_REBUILD_SORT_EVENT
+#define PGWT_REBUILD_SORT_EVENT(event, sorter, count, width) ((void)0)
+#endif
 /* No stdio, qsort, mappings or per-run allocations. A tape is a disk manifest:
  * [uint64 count, count * (uint64 ordinal, width payload bytes)] repeated.
  * Two tapes alternate; at most fan_in cursors/heads are resident. Host-endian
@@ -215,6 +218,7 @@ static int spill(pgwt_sort *s)
     if ((rc = write_full(s->fd[s->current], &count, sizeof(count)))) return rc;
     if ((rc = write_full(s->fd[s->current], s->buffer, s->count*s->stride))) return rc;
     ++s->runs;
+    PGWT_REBUILD_SORT_EVENT(1, s, s->count, s->config.width);
     s->count = 0;
     return 0;
 }
@@ -312,6 +316,7 @@ static int merge_pass(pgwt_sort *s)
     if ((rc = discard_tape(s, s->current))) return rc;
     s->current = destination;
     s->runs = new_runs;
+    PGWT_REBUILD_SORT_EVENT(2, s, s->runs, s->config.width);
     return 0;
 }
 int pgwt_sort_open(const pgwt_sort_config *c, pgwt_sort **out)
@@ -356,6 +361,7 @@ int pgwt_sort_open(const pgwt_sort_config *c, pgwt_sort **out)
     s->heads = (unsigned char *)(s->path[1]+paths);
     s->temporary = s->heads+heads;
     *out = s;
+    PGWT_REBUILD_SORT_EVENT(0, s, 0, s->config.width);
     return 0;
 }
 int pgwt_sort_push(pgwt_sort *s, const void *record)
@@ -382,6 +388,7 @@ int pgwt_sort_finish(pgwt_sort *s)
         while (s->runs > 1) if ((rc = merge_pass(s))) return fail(s, rc);
     } else sort_buffer(s);
     s->finished = true;
+    PGWT_REBUILD_SORT_EVENT(3, s, s->output_count, s->config.width);
     s->position = 0;
     s->output_position = 0;
     if (s->runs) s->count = 0;

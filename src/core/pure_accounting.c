@@ -7,6 +7,12 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifndef PGWT_REBUILD_PHASE
+#define PGWT_REBUILD_PHASE(name, detail, begin) ((void)0)
+#endif
+#ifndef PGWT_REBUILD_SORT
+#define PGWT_REBUILD_SORT(name, count, width, runs, passes) ((void)0)
+#endif
 #ifdef PGWT_ACCOUNTING_TEST
 /* Test builds count variable-size record/row/note scans, ordered comparison/
  * index visits, provenance entries and query cursor reads at their use. */
@@ -131,7 +137,7 @@ static int rowcmp(const void *a,const void *b,void *ctx)
 }
 static void unique_rows(vector *v)
 {
-    sort(v,rowcmp,NULL);size_t n=0;pgwt_a_row *p=v->p;
+    PGWT_REBUILD_SORT("A.rowcmp:v", (v)->n, (v)->width, (v)->n ? 1 : 0, 0);sort(v,rowcmp,NULL);size_t n=0;pgwt_a_row *p=v->p;
     for (size_t i=0;i<v->n;++i) { VISIT(0);if (!n || rowcmp(&p[i],&p[n-1],NULL)) p[n++]=p[i]; }
     v->n=n;
 }
@@ -176,7 +182,7 @@ static int intervalcmp(const void *a,const void *b,void *ctx)
 }
 static void union_intervals(vector *v)
 {
-    sort(v,intervalcmp,NULL);interval *p=v->p;size_t n=0;
+    PGWT_REBUILD_SORT("A.intervalcmp:v", (v)->n, (v)->width, (v)->n ? 1 : 0, 0);sort(v,intervalcmp,NULL);interval *p=v->p;size_t n=0;
     for (size_t i=0;i<v->n;++i) {
         VISIT(0);if (p[i].s>=p[i].e) continue;
         if (n && p[i].s<=p[n-1].e) p[n-1].e=hi(p[n-1].e,p[i].e);
@@ -232,7 +238,7 @@ static int read_raw(prepare *p,pgwt_waits_cursor *c)
             TRY(push(p->m,v.r.kind==61 ? &p->loss61:&p->loss68,&m));
         }
     }
-    sort(&p->seqs,seqcmp,p);raw *records=p->raws.p;size_t *idx=p->seqs.p;
+    PGWT_REBUILD_SORT("A.seqcmp:&p->seqs", (&p->seqs)->n, (&p->seqs)->width, (&p->seqs)->n ? 1 : 0, 0);sort(&p->seqs,seqcmp,p);raw *records=p->raws.p;size_t *idx=p->seqs.p;
     for (size_t i=1;i<p->seqs.n;++i) {
         VISIT(0);
         if (records[idx[i-1]].r.seq==records[idx[i]].r.seq) return -4;
@@ -248,7 +254,7 @@ static int read_raw(prepare *p,pgwt_waits_cursor *c)
                 TRY(push(p->m,&p->eligible,&r->ts));
         }
     }
-    sort(&p->eligible,u64cmp,NULL);
+    PGWT_REBUILD_SORT("A.u64cmp:&p->eligible", (&p->eligible)->n, (&p->eligible)->width, (&p->eligible)->n ? 1 : 0, 0);sort(&p->eligible,u64cmp,NULL);
     for (size_t i=0;i<p->raws.n;++i) {
         VISIT(0);
         const pgwt_stream_record *r=&records[i].r;
@@ -351,7 +357,7 @@ static int raw_supports(prepare *p)
         if ((records[i].r.kind==62 || records[i].r.kind==63) &&
             records[i].r.ts<records[i].r.end) TRY(push(p->m,&p->heap,&i));
     }
-    sort(&p->heap,raw_start_cmp,p);size_t *idx=p->heap.p;uint64_t furthest=0;
+    PGWT_REBUILD_SORT("A.raw_start_cmp:&p->heap", (&p->heap)->n, (&p->heap)->width, (&p->heap)->n ? 1 : 0, 0);sort(&p->heap,raw_start_cmp,p);size_t *idx=p->heap.p;uint64_t furthest=0;
     for (size_t i=0;i<p->heap.n;++i) {
         raw *r=&records[idx[i]];VISIT(0);
         if (furthest>r->r.ts || (i+1<p->heap.n && records[idx[i+1]].r.ts<r->r.end)) {
@@ -409,7 +415,7 @@ static int collect_snapshots(prepare *p)
             TRY(add_snapshot(p,r->ts,r->pre0,r->slp0));
         else if (k==68 && (r->val==1 || r->val==2)) TRY(add_snapshot(p,r->end,r->pre0,r->slp0));
     }
-    sort(&p->snapshots,snapcmp,NULL);snapshot *s=p->snapshots.p;size_t n=0;
+    PGWT_REBUILD_SORT("A.snapcmp:&p->snapshots", (&p->snapshots)->n, (&p->snapshots)->width, (&p->snapshots)->n ? 1 : 0, 0);sort(&p->snapshots,snapcmp,NULL);snapshot *s=p->snapshots.p;size_t n=0;
     for (size_t i=0;i<p->snapshots.n;++i) { VISIT(0);if (!n || snapcmp(&s[i],&s[n-1],NULL)) s[n++]=s[i]; }
     p->snapshots.n=n;
     for (size_t i=0;i<n;) {
@@ -474,7 +480,7 @@ static int collect_events(prepare *p)
     for (size_t i=0;i<p->raws.n;++i) { VISIT(0);if (barrier(&r[i].r)) TRY(add_event(p,r[i].r.ts,0,0,8)); }
     pair *sp=p->pairs.p;
     for (size_t i=0;i<p->pairs.n;++i) { VISIT(0);TRY(add_event(p,sp[i].t,0,0,16)); }
-    sort(&p->events,eventcmp,NULL);sort(&p->words,u64cmp,NULL);
+    PGWT_REBUILD_SORT("A.eventcmp:&p->events", (&p->events)->n, (&p->events)->width, (&p->events)->n ? 1 : 0, 0);sort(&p->events,eventcmp,NULL);PGWT_REBUILD_SORT("A.u64cmp:&p->words", (&p->words)->n, (&p->words)->width, (&p->words)->n ? 1 : 0, 0);sort(&p->words,u64cmp,NULL);
     uint64_t *w=p->words.p;size_t n=0;
     for (size_t i=0;i<p->words.n;++i) { VISIT(0);if (!n || w[i]!=w[n-1]) w[n++]=w[i]; }
     p->words.n=n;TRY(reserve(p->m,&p->word_counts,n));p->word_counts.n=n;
@@ -620,7 +626,7 @@ static int output_tail(prepare *p)
         item.value.segment.reasons=s[i].reasons;item.value.segment.cpu=s[i].cpu;
         item.value.segment.rq=s[i].rq;item.value.segment.asleep=s[i].asleep;TRY(emit(p,&item));
     }
-    sort(&p->counts,countcmp,NULL);count *c=p->counts.p;
+    PGWT_REBUILD_SORT("A.countcmp:&p->counts", (&p->counts)->n, (&p->counts)->width, (&p->counts)->n ? 1 : 0, 0);sort(&p->counts,countcmp,NULL);count *c=p->counts.p;
     for (size_t i=0;i<p->counts.n;++i) {
         VISIT(0);
         pgwt_a_item item={0};item.tag=PGWT_A_COUNT;item.id=i;item.observation_id=opt(c[i].observation);
@@ -657,7 +663,11 @@ static int prepare_inner(prepare *p,pgwt_waits_cursor *cursor,const pgwt_a_waits
      * buffer is reused as a union index by output_supports. */
     TRY(collect_events(p));TRY(output_supports(p));
     release(p->m,&p->raws);release(p->m,&p->seqs);release(p->m,&p->masks);
+    PGWT_REBUILD_PHASE("A_prepare", 0, 0);
+    PGWT_REBUILD_PHASE("A_sweep", 0, 1);
     TRY(sweep(p));
+    PGWT_REBUILD_PHASE("A_sweep", 0, 0);
+    PGWT_REBUILD_PHASE("A_tail", 0, 1);
     release(p->m,&p->events);release(p->m,&p->word_counts);release(p->m,&p->words);release(p->m,&p->heap);
     return output_tail(p);
 }
@@ -671,6 +681,7 @@ int pgwt_accounting_prepare(const pgwt_waits_input *in,pgwt_waits_cursor *cursor
         *out=(pgwt_waits_result){in->upstream,in->source_token};return 0;
     }
     if (!memory_ok(memory) || !cursor || !cursor->rewind || !cursor->next || !feed || !feed->replay || !sink || !sink->emit) return -4;
+    PGWT_REBUILD_PHASE("A_prepare", 0, 1);
     prepare *p=NULL;int rc=memory->alloc(memory->ctx,sizeof(*p),(void **)&p);if (rc) return rc;if (!p) return -2;
     memset(p,0,sizeof(*p));p->m=memory;p->in=in;p->sink=sink;
     p->b=in->exit_stamp.present ? lo(in->stop,in->exit_stamp.value):in->stop;
@@ -684,6 +695,7 @@ int pgwt_accounting_prepare(const pgwt_waits_input *in,pgwt_waits_cursor *cursor
         &p->snapshots,&p->pairs,&p->events,&p->segments,&p->counts,&p->rows,&p->words,&p->word_counts,&p->heap};
     for (size_t i=0;i<sizeof(vectors)/sizeof(vectors[0]);++i) release(memory,vectors[i]);
     memory->release(memory->ctx,p,sizeof(*p));
+    PGWT_REBUILD_PHASE("A_tail", 0, 0);
     if (!rc) *out=(pgwt_waits_result){in->upstream,in->source_token};
     return rc;
 }

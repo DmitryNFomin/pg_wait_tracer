@@ -1,6 +1,9 @@
 #include "pure_waits.h"
 #include <string.h>
 
+#ifndef PGWT_REBUILD_SORT
+#define PGWT_REBUILD_SORT(name, count, width, runs, passes) ((void)0)
+#endif
 #ifndef PGWT_WAITS_WORK
 #define PGWT_WAITS_WORK(n) ((void)0)
 #endif
@@ -231,6 +234,8 @@ static bool eligible(work *w, const pgwt_stream_record *r)
 }
 static void build_interval(work *w, intervals *v)
 {
+    PGWT_REBUILD_SORT(v == &w->supports ? "W.supports" : v == &w->extents ? "W.extents" : "W.fragments",
+                      v->count, sizeof(*v->items), v->count ? 1 : 0, 0);
     sort(w,v->items,v->count,2);
     index_maximum(w,v,0,v->count);
 }
@@ -654,7 +659,7 @@ static int emit(work *w, const pgwt_waits_sink *sink)
             if (e->predecessor!=NONE) { select_source(w,e->predecessor);note(w,"retry_without_observed_call"); }
         }
         w->source_count=0;
-        sort(w,w->touched,w->touched_count,0);
+        PGWT_REBUILD_SORT("W.touched", w->touched_count, sizeof(*w->touched), w->touched_count ? 1 : 0, 0);sort(w,w->touched,w->touched_count,0);
         for (size_t j=0;j<w->touched_count;++j) {
             PGWT_WAITS_WORK(1);
             size_t p=w->touched[j];w->selected[p]=0;
@@ -725,8 +730,8 @@ static int evaluate_control(const pgwt_waits_input *in, pgwt_waits_cursor *curso
             if (extent(r)) w->extents.items[ne++]=i;
             if (r->kind==60) w->failures[nf++]=i;
         }
-        sort(w,w->sequence,w->sequence_count,false);sort(w,w->events,w->event_count,true);
-        sort(w,w->failures,w->failure_count,2);
+        PGWT_REBUILD_SORT("W.sequence", w->sequence_count, sizeof(*w->sequence), w->sequence_count ? 1 : 0, 0);sort(w,w->sequence,w->sequence_count,false);PGWT_REBUILD_SORT("W.events", w->event_count, sizeof(*w->events), w->event_count ? 1 : 0, 0);sort(w,w->events,w->event_count,true);
+        PGWT_REBUILD_SORT("W.failures", w->failure_count, sizeof(*w->failures), w->failure_count ? 1 : 0, 0);sort(w,w->failures,w->failure_count,2);
         build_interval(w,&w->supports);build_interval(w,&w->extents);
         for (size_t k=0;k<w->event_count;++k) w->entries[w->events[k]].event_position=k;
         identify_calls(w);stores(w,in);source_events(w);rc=anchor_sources(w);
