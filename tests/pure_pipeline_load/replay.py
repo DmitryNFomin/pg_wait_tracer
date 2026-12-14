@@ -587,12 +587,20 @@ def io_failure_case(work, engine, operation='sort.write'):
         assert cell['engine']['ENGINE_INPUT']['raw_bytes'] == str(ident['raw_bytes']), cell
     assert cell['scratch_residual'] == 0 and \
         cell['engine']['ENGINE_COST']['residual_charged'] == '0', cell
-    assert 'INJECTED_CLEANUP error=EACCES' in Path(cell['log']).read_text(), 'cleanup fault was not reached'
+    cleanup_call = 'remove' if operation == 'life.fwrite' else 'unlink'
+    cleanup = [line for line in Path(cell['log']).read_text().splitlines()
+               if line.startswith('INJECTED_CLEANUP ')]
+    assert cleanup == ['INJECTED_CLEANUP call=%s error=EACCES' % cleanup_call], \
+        ('cleanup fault was not reached via ' + cleanup_call, cleanup)
     return cell
 
 
 def build_enospc_engine(work, operation='sort.write'):
     fault = work / 'enospc.c'
+    # Interpose the public call made by each core, not a libc implementation
+    # detail: P6 calls remove; glibc's remove uses a private __unlink that an
+    # unlink shim cannot intercept. These scratch paths are regular files.
+    cleanup_call = 'remove' if operation == 'life.fwrite' else 'unlink'
     signature = 'write(int fd, const void *p, size_t n)' if operation == 'sort.write' else \
         'pwrite(int fd, const void *p, size_t n, off_t offset)'
     unused_offset = '' if operation == 'sort.write' else '(void)offset;'
@@ -610,12 +618,12 @@ def build_enospc_engine(work, operation='sort.write'):
 #include <unistd.h>
 static int fault_reached;
 ''' + failure + '''
-int unlink(const char *path)
+int ''' + cleanup_call + '''(const char *path)
 {
     static int failed;
     if (fault_reached && !failed) {
         failed = 1;
-        fputs("INJECTED_CLEANUP error=EACCES", stderr); fputc(10, stderr);
+        fputs("INJECTED_CLEANUP call=''' + cleanup_call + ''' error=EACCES", stderr); fputc(10, stderr);
         errno = EACCES; return -1;
     }
     return unlinkat(AT_FDCWD, path, 0);
@@ -795,7 +803,8 @@ def self_test():
             io_work = work / operation
             io_work.mkdir()
             io_failure_case(io_work, build_enospc_engine(io_work, operation), operation)
-            print('REPLAY_IO PASS operation=%s error=ENOSPC rc=-3 first_error=preserved free_probe=unknown cleanup=0' % operation,
+            print('REPLAY_IO PASS operation=%s error=ENOSPC rc=-3 first_error=preserved free_probe=unknown cleanup=0 cleanup_call=%s' %
+                  (operation, 'remove' if operation == 'life.fwrite' else 'unlink'),
                   flush=True)
         peak_engine = work / 'engine-peak'
         build_engine(peak_engine, extra_flags=['-DENGINE_NORMALIZE_BUFFER_BYTES=224'])
