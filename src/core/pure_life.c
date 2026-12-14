@@ -228,6 +228,13 @@ static int file_close(life_file *f)
             int injected = PGWT_LIFE_IO(I_REMOVE);
             int removed = remove(f->path);
             if (!rc) rc = injected ? injected : removed ? -3 : 0;
+            if (removed) {
+                /* Match sorter/normalizer cleanup: retry removal once, but
+                 * retain the first error even when the retry succeeds. */
+                PGWT_LIFE_WORK(L_IO, 1);
+                (void)PGWT_LIFE_IO(I_REMOVE);
+                (void)remove(f->path);
+            }
         }
         f->memory.release(f->memory.ctx, f->path, f->path_bytes);
         f->path = NULL;
