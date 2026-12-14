@@ -1,3 +1,97 @@
+#include <errno.h>
+
+/* This libc interposition leaves the first selected file on disk on failure;
+ * later files are removed normally, isolating the retry of that exact path. */
+static struct {
+    bool enabled, persistent;
+    char path[4096];
+    unsigned calls, failures;
+} p6_remove;
+
+int pgwt_life_test_remove(const char *path)
+{
+    if (!p6_remove.enabled) return remove(path);
+    if (!p6_remove.path[0]) {
+        int n = snprintf(p6_remove.path, sizeof(p6_remove.path), "%s", path);
+        if (n < 0 || (size_t)n >= sizeof(p6_remove.path)) abort();
+    }
+    if (strcmp(path, p6_remove.path)) return remove(path);
+    ++p6_remove.calls;
+    if (p6_remove.persistent || p6_remove.calls == 1) {
+        ++p6_remove.failures;
+        errno = EACCES;
+        return -1;
+    }
+    return remove(path);
+}
+
+static int p6_remove_build(p6_concurrent_input *f, pgwt_life_config config, pgwt_life **out)
+{
+    raw_cursor raw = {0};raw.memory = config.memory;raw.records = f->records;
+    raw.n = f->n;raw.input = f->input;
+    pgwt_waits_cursor source = {&raw, raw_rewind, raw_next};
+    pgwt_life *empty = NULL;
+    int rc = pgwt_life_open(&config, &f->input, &empty);
+    if (!rc) rc = pgwt_life_rebuild(empty, &source, &f->cut, out);
+    int closed = pgwt_life_close(empty);
+    return rc ? rc : closed;
+}
+
+static int p6_remove_cleanup(void)
+{
+    bool failed = false;
+    for (unsigned scenario = 0; scenario < 5; ++scenario) {
+        accountant account = {0};
+        account.limit = 1073741824;account.alloc_at = SIZE_MAX;
+        for (unsigned i = 0; i < 6; ++i) account.fail[i] = UINT64_MAX;
+        pgwt_waits_memory memory = {&account, accounted_alloc, accounted_release};
+        pgwt_life_config config = {memory, ".", 0, 8};
+        p6_concurrent_input fixture;
+        p6_concurrent_input_init(&fixture, 0);
+        pgwt_life *life = NULL;
+        life_io_kind = 8;life_io_persistent = false;
+        memset(&p6_remove, 0, sizeof(p6_remove));
+        bool build_failure = scenario == 4;
+        int rc = build_failure ? 0 : p6_remove_build(&fixture, config, &life);
+        if (rc) return 2;
+        p6_remove.enabled = true;
+        p6_remove.persistent = scenario == 1 || scenario == 3;
+        memset(life_io_calls, 0, sizeof(life_io_calls));
+        /* Cancellation at I_REMOVE precedes the libc error; a WRITE failure
+         * precedes cleanup altogether. Neither may become the cleanup error. */
+        if (scenario >= 2) {
+            life_io_kind = build_failure ? 4 : 7;life_io_at = 0;life_io_code = -5;
+        }
+        rc = build_failure ? p6_remove_build(&fixture, config, &life) : pgwt_life_close(life);
+        bool published = build_failure && life;
+        if (!build_failure) life = NULL;
+        p6_remove.enabled = false;life_io_kind = 8;
+        struct stat st;
+        errno = 0;
+        int found = stat(p6_remove.path, &st);
+        bool residual = found == 0, missing = found == -1 && errno == ENOENT;
+        int wanted = scenario >= 2 ? -5 : -3;
+        bool pass = rc == wanted && p6_remove.calls == 2 &&
+                    p6_remove.failures == (p6_remove.persistent ? 2u : 1u) &&
+                    (p6_remove.persistent ? residual : missing) && !published;
+        /* Persistent failures deliberately leave a file; test teardown owns it. */
+        if (residual && remove(p6_remove.path)) return 2;
+        if (pgwt_life_close(life) || account.used || account.bad_release) return 2;
+        DIR *directory = opendir(".");
+        if (!directory) return 2;
+        struct dirent *entry;
+        while ((entry = readdir(directory)) != NULL)
+            if (!strncmp(entry->d_name, "pgwt-life-", 10)) pass = false;
+        if (closedir(directory)) return 2;
+        printf("REMOVE_CLEANUP %s scenario=%u mode=%s prior=%s rc=%d wanted=%d calls=%u failures=%u residual=%u used=%zu\n",
+               pass ? "PASS" : "RED", scenario, p6_remove.persistent ? "persistent" : "transient",
+               build_failure ? "write" : scenario >= 2 ? "remove_hook" : "none",
+               rc, wanted, p6_remove.calls, p6_remove.failures, residual ? 1u : 0u, account.used);
+        if (!pass) failed = true;
+    }
+    return failed ? 1 : 0;
+}
+
 /* Persistent failures model a full disk: the selected event and all later
  * events of that kind fail until the public resume boundary has returned.
  * p6_io_case phase 42 uses the review's multi-page ordinary-call lifetime. */

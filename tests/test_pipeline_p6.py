@@ -40,6 +40,14 @@ MUTANTS = module(ROOT / 'tests/pipeline_p6/mutants.py', 'p6_mutants')
 
 def build(work, compiler, extra='', life_source=None, accounting_source=None, objects=()):
     header = work / 'life_counter.h'
+    # Interpose the real removal only in P6, so a failed removal actually leaves
+    # the file in place. The ordinary PGWT_LIFE_IO hook reports errors but still
+    # calls libc and therefore cannot detect a missing cleanup retry.
+    life = work / 'life_remove.c'
+    life.write_text('#define _POSIX_C_SOURCE 200809L\n#include <stdio.h>\n'
+                    'int pgwt_life_test_remove(const char *);\n'
+                    '#define remove(path) pgwt_life_test_remove(path)\n#include ' +
+                    json.dumps(str(life_source or ROOT / 'src/core/pure_life.c')) + '\n')
     # -include puts this header before every translation unit's own first
     # line. A system header here would lock glibc's features.h under strict
     # -std=c11 before a unit's _POSIX_C_SOURCE is seen (Linux: mkstemp,
@@ -64,7 +72,7 @@ def build(work, compiler, extra='', life_source=None, accounting_source=None, ob
                [str(ROOT / 'src/core' / (name + '.c')) for name in
                 ('pure_stream', 'pure_waits')] +
                [str(accounting_source or ROOT / 'src/core/pure_accounting.c')] +
-               [str(life_source or ROOT / 'src/core/pure_life.c')] + list(map(str,objects)) +
+               [str(life)] + list(map(str,objects)) +
                ['-o', str(work / 'driver')])
     result = subprocess.run(command, capture_output=True, text=True, timeout=300)
     if result.returncode:
@@ -1058,6 +1066,13 @@ def b_access(work, binary, args, compiler):
     print('B_ACCESS PASS bound=unchanged prior_B_bytes=identical logical_and_physical_calls=bounded',flush=True)
 
 
+def remove_cleanup(work, binary):
+    result = subprocess.run([str(binary), '--p6-remove-cleanup'], cwd=work,
+                            capture_output=True, text=True, timeout=120)
+    print(result.stdout, end='', flush=True)
+    P3.require(result.returncode == 0, 'REMOVE_CLEANUP failed: ' + result.stderr)
+
+
 def self_test():
     from pipeline_p6 import frontier
     frontier.self_test()
@@ -1321,6 +1336,9 @@ def self_test():
                             ' expected='+str(expected['original'])+' actual='+str(coverage['original'])+' '+
                             'gate=OLD_NEW_CAPTURE_INVENTORY red=KILLED',flush=True)
                     else: raise AssertionError('drop-worker capture control survived')
+    with tempfile.TemporaryDirectory(prefix='pgwt-p6-remove-') as name:
+        work = Path(name)
+        remove_cleanup(work, build(work, os.environ.get('CC') or 'clang'))
     print('SELF_TEST PASS scope=production_counter_decisions_typed_comparator_and_migration_inventory', flush=True)
 
 
@@ -1339,6 +1357,7 @@ def main():
     parser.add_argument('--limit-diagnostic', action='store_true')
     parser.add_argument('--w-scale', action='store_true')
     parser.add_argument('--io-resources', action='store_true')
+    parser.add_argument('--remove-cleanup', action='store_true')
     parser.add_argument('--concurrency', action='store_true')
     parser.add_argument('--append-diff', action='store_true')
     parser.add_argument('--random-append', action='store_true')
@@ -1394,7 +1413,7 @@ def main():
         args.old_new_all=True
     selections=('old_new_control','old_new_native','old_new_all','b_catalog_access','b_cost','b_access','step1','step2',
         'compare','rig_rebuild','w_resume','live','life_context','resource_foundation','limit_diagnostic',
-        'w_scale','io_resources','concurrency','append_diff','random_append','frontier_edits','product_edits',
+        'w_scale','io_resources','remove_cleanup','concurrency','append_diff','random_append','frontier_edits','product_edits',
         'audit_coverage','frontier_coverage','contract_waits','contract_accounting','old_new_append',
         'a_scale','touching_scale','mask_scale','replay_audit','sc_scale','closure_scale','failure_scale',
         'exit_scale','horizon_work','horizon_scale','loss_scale','catalog_scale','rig_stream','range_evidence','self_test')
@@ -1440,6 +1459,8 @@ def main():
         with tempfile.TemporaryDirectory(prefix='pgwt-p6-') as name, ExitStack() as capture_stack:
             work = Path(name)
             binary = build(work, os.environ.get('CC') or 'clang')
+            if args.remove_cleanup:
+                remove_cleanup(work, binary)
             if args.concurrency:
                 from pipeline_p6 import concurrency
                 concurrency.suite(work, binary, os.environ.get('CC') or 'clang', build, controls=args.controls)

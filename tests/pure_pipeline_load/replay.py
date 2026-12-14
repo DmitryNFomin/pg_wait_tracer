@@ -31,6 +31,7 @@ recording of SRC (framing-complete, at most N raw bytes) into --output-dir,
 with its own declared identity, for small proofs; SRC is only read.
 """
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -39,6 +40,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 import zlib
 from pathlib import Path
@@ -50,6 +52,18 @@ MAX_CHECKPOINT_BYTES = 64 + ((34 + 512 + 4 * 4096) * 8 + 324 + 63) // 64 * 64
 KIND90 = b'\x5a\x00'
 MODES = ('finished', 'checkpoint')
 CONTAINER = 'legacy-k22sync-kind90'
+
+
+def scratch_need(raw_bytes):
+    # BUILD-STAGE MINIMUM, shared with engine.c: two 112-byte sort tapes
+    # per 64-byte raw record plus 64 MiB. P6 growth is measured at runtime;
+    # this is neither a whole-run bound nor a disk reservation.
+    return min((1 << 64) - 1, ((raw_bytes + 63) // 64) * 224 + (64 << 20))
+
+
+def scratch_free(directory):
+    space = os.statvfs(directory)
+    return space.f_bavail * space.f_frsize
 
 
 class Refusal(Exception):
@@ -239,8 +253,25 @@ def run_cell(engine, ident, allowance, output):
     if scratch.exists():
         raise Refusal('scratch directory already exists: ' + str(scratch))
     scratch.mkdir()
+    def preflight(text, status, code=0):
+        scratch.rmdir()
+        log.write_text(text)
+        return dict(recording=ident['recording'], allowance=allowance, mode='finished', exit=code,
+                    wall_s=0.0, fed_bytes=0, fed_complete=False, scratch_residual=0, log=str(log),
+                    engine=parse_lines(text), outcome=status,
+                    problems=[] if not code else ['scratch free-space probe failed'])
+    need = scratch_need(ident['raw_bytes'])
+    try:
+        free = scratch_free(scratch)
+    except OSError as error:
+        return preflight('ENGINE_OUTCOME outcome=ERROR execution=IO rc=-3 operation=scratch.statvfs '
+                         'errno=%d error=%s\n' % (error.errno, errno.errorcode.get(error.errno, 'OTHER')), 'ERROR', 2)
+    if free < need:
+        return preflight('ENGINE_OUTCOME outcome=REFUSED verdict=DISK_INSUFFICIENT '
+                         'scratch_scope=BUILD_STAGE_MINIMUM scratch_need=%d scratch_free=%d\n' % (need, free), 'DISK_INSUFFICIENT')
     command = engine + ['--allowance', str(allowance), '--scratch', str(scratch),
                         '--ordinary-bytes', str(ident['ordinary_records'] * 64),
+                        '--raw-bytes', str(ident['raw_bytes']),
                         '--writer-close', ident['writer_close'], '--writer-errors', ident['writer_errors']]
     digest = hashlib.sha256()
     fed = 0
@@ -275,7 +306,15 @@ def run_cell(engine, ident, allowance, output):
                 fed_bytes=fed, fed_complete=not early, scratch_residual=residual, log=str(log), engine=lines)
     status = outcome.get('outcome')
     problems = [feed_error] if feed_error else []
-    if status in ('COMPLETED', 'REFUSED'):
+    disk_refused = status == 'REFUSED' and outcome.get('verdict') == 'DISK_INSUFFICIENT'
+    if disk_refused:
+        try:
+            valid = int(outcome['scratch_need']) == need and 0 <= int(outcome['scratch_free']) < need
+        except (KeyError, ValueError):
+            valid = False
+        if not valid or 'ENGINE_INPUT' in lines or 'ENGINE_B' in lines:
+            problems.append('invalid up-front disk refusal')
+    elif status in ('COMPLETED', 'REFUSED'):
         consumed = lines.get('ENGINE_INPUT', {})
         if early or digest.hexdigest() != ident['raw_sha256'] or fed != ident['raw_bytes']:
             problems.append('fed bytes differ from the identity-checked input')
@@ -286,7 +325,10 @@ def run_cell(engine, ident, allowance, output):
         problems.append('engine exit %d outcome %s' % (code, status))
     if residual:
         problems.append('scratch residue %d entries' % residual)
-    cell['outcome'] = status if not problems else 'ERROR'
+    cost = lines.get('ENGINE_COST', {})
+    if cost and cost.get('scratch_need') != str(need):
+        problems.append('engine scratch estimate differs from runner')
+    cell['outcome'] = ('DISK_INSUFFICIENT' if disk_refused else status) if not problems else 'ERROR'
     cell['problems'] = problems
     return cell
 
@@ -303,12 +345,14 @@ def cell_line(cell):
     if cell.get('reason'):
         parts.append('reason=' + cell['reason'])
         return ' '.join(parts)
-    for key in ('verdict', 'lifetimes', 'evaluated', 'output_bytes', 'output_fnv', 'execution'):
+    for key in ('verdict', 'lifetimes', 'evaluated', 'output_bytes', 'output_fnv', 'execution', 'rc',
+                'operation', 'errno', 'error', 'normalize_phase', 'disk_free_at_error', 'scratch_scope', 'scratch_need', 'scratch_free'):
         if key in out:
             parts.append('%s=%s' % (key, out[key]))
     if lim:
         parts.append('limit=%s used=%s requested=%s' % (lim.get('limit'), lim.get('used'), lim.get('requested')))
-    for key in ('peak_charged', 'peak_rss', 'disk_peak', 'disk_amplification', 'build_s', 'query_s', 'finish_s'):
+    for key in ('peak_charged', 'peak_rss', 'disk_peak', 'disk_amplification', 'disk_peak_build', 'scratch_scope', 'scratch_need',
+                'disk_free_start', 'disk_free_min_sampled', 'disk_free_end', 'build_s', 'query_s', 'finish_s'):
         if key in cost:
             parts.append('%s=%s' % (key, cost[key]))
     if b:
@@ -517,6 +561,250 @@ def accounting_case(work, engine, label):
                 differences=differences, line=cell_line(cell))
 
 
+def io_failure_case(work, engine, operation='sort.write'):
+    """The tiny fixture spills with the regression build's two-entry buffer.
+    A linked syscall shim injects ENOSPC at a scratch write; neither the
+    production core nor the driver contains an injected error path."""
+    evidence = work / 'io-evidence'
+    synthetic_evidence(evidence, ROOT / 'contracts/pure-stream-v1/scenarios/01-two-lifetimes.json')
+    ident = identity(evidence / 'syn-valid')
+    output = work / 'io-out'
+    output.mkdir()
+    cell = run_cell([str(engine)], ident, 268435456, output)
+    print(cell_line(cell), flush=True)
+    outcome = cell['engine'].get('ENGINE_OUTCOME', {})
+    assert cell['outcome'] == 'ERROR' and cell['exit'] == 2, cell
+    assert outcome.get('execution') == 'DISK' and outcome.get('rc') == '-3', outcome
+    assert outcome.get('operation') == operation and outcome.get('error') == 'ENOSPC', outcome
+    if operation != 'life.fwrite':
+        assert outcome.get('normalize_phase') == ('2' if operation == 'sort.write' else '1'), outcome
+    assert outcome.get('errno') == str(errno.ENOSPC), outcome
+    assert outcome.get('disk_free_at_error') == 'unknown', outcome
+    if operation != 'life.fwrite':
+        assert all(cell['engine']['ENGINE_COST'][key] == 'unknown' for key in
+                   ('disk_free_start', 'disk_free_min_sampled', 'disk_free_end')), cell
+    else:
+        assert cell['engine']['ENGINE_INPUT']['raw_bytes'] == str(ident['raw_bytes']), cell
+    assert cell['scratch_residual'] == 0 and \
+        cell['engine']['ENGINE_COST']['residual_charged'] == '0', cell
+    cleanup_call = 'remove' if operation == 'life.fwrite' else 'unlink'
+    cleanup = [line for line in Path(cell['log']).read_text().splitlines()
+               if line.startswith('INJECTED_CLEANUP ')]
+    assert cleanup == ['INJECTED_CLEANUP call=%s error=EACCES' % cleanup_call], \
+        ('cleanup fault was not reached via ' + cleanup_call, cleanup)
+    return cell
+
+
+def build_enospc_engine(work, operation='sort.write', report_cleanup=True):
+    fault = work / 'enospc.c'
+    # Interpose the public call made by each core, not a libc implementation
+    # detail: P6 calls remove; glibc's remove uses a private __unlink that an
+    # unlink shim cannot intercept. These scratch paths are regular files.
+    cleanup_call = 'remove' if operation == 'life.fwrite' else 'unlink'
+    signature = 'write(int fd, const void *p, size_t n)' if operation == 'sort.write' else \
+        'pwrite(int fd, const void *p, size_t n, off_t offset)'
+    unused_offset = '' if operation == 'sort.write' else '(void)offset;'
+    failure = 'ssize_t ' + signature + '\n{ (void)fd; (void)p; (void)n; ' + \
+        unused_offset + ' fault_reached = 1; errno = ENOSPC; return -1; }'
+    if operation == 'life.fwrite':
+        failure = '''size_t fwrite(const void *p, size_t size, size_t n, FILE *file)
+{ (void)p; (void)size; (void)n; (void)file; fault_reached = 1; errno = ENOSPC; return 0; }'''
+    fault.write_text('''#define _POSIX_C_SOURCE 200809L
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <sys/types.h>
+#include <sys/statvfs.h>
+#include <sys/uio.h>
+#include <unistd.h>
+static int fault_reached;
+static void cleanup_report(void)
+{
+    static const char message[] = "INJECTED_CLEANUP call=''' + cleanup_call + ''' error=EACCES\\n";
+    struct iovec part = {(void *)message, sizeof(message) - 1};
+    /* No stdio or interposed write/pwrite: glibc and macOS writev use their
+       vector syscall. A volatile target keeps this an indirect call, outside
+       compiler libc-call rewriting even with a constant message. */
+    ssize_t (*volatile report)(int, const struct iovec *, int) = writev;
+    while (part.iov_len) {
+        ssize_t n = report(STDERR_FILENO, &part, 1);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) _exit(97);
+        part.iov_base = (char *)part.iov_base + n;
+        part.iov_len -= (size_t)n;
+    }
+}
+''' + failure + '''
+int ''' + cleanup_call + '''(const char *path)
+{
+    static int failed;
+    if (fault_reached && !failed) {
+        failed = 1;
+        if (''' + ('1' if report_cleanup else '0') + ''') cleanup_report();
+        errno = EACCES; return -1;
+    }
+    return unlinkat(AT_FDCWD, path, 0);
+}
+int statvfs(const char *path, struct statvfs *out)
+{
+    static int probes;
+    (void)path;
+    if (probes++ < ''' + ('3' if operation == 'life.fwrite' else '1') + ''') {
+        out->f_bavail = 1U << 28; out->f_frsize = 4096; return 0;
+    }
+    errno = EIO; return -1;
+}
+''')
+    engine = work / 'engine-enospc'
+    build_engine(engine, extra_flags=['-DENGINE_NORMALIZE_BUFFER_BYTES=224', str(fault)])
+    return engine
+
+
+def disk_peak_case(work, engine):
+    # One unfinished lifetime, large enough to merge several tiny sort runs.
+    # Spool released: peak at most the two sort tapes (2*112 bytes per input
+    # record), plus their manifest headers and P6 session files (zero here:
+    # UNFINISHED never opens a lifetime). Initial runs hold two entries and
+    # the next pass has fan-in 16; each run adds one eight-byte count header.
+    records = [struct.pack('<6Q3I2H', 10 + i, 4096, 0, 0, 0, 0,
+                           7, 0, i + 1, 1, 24 if not i else 16) for i in range(1024)]
+    evidence = work / 'peak-evidence'
+    kind90_evidence(evidence, records, 'syn-peak')
+    ident = identity(evidence / 'syn-peak')
+    output = work / 'peak-out'
+    output.mkdir()
+    cell = run_cell([str(engine)], ident, 268435456, output)
+    print(cell_line(cell), flush=True)
+    assert cell['outcome'] == 'REFUSED' and cell['engine']['ENGINE_OUTCOME']['verdict'] == 'UNFINISHED', cell
+    peak = int(cell['engine']['ENGINE_COST']['disk_peak'])
+    tapes = 2 * 112 * len(records)
+    initial_runs = (len(records) + 1) // 2
+    headers = 8 * (initial_runs + (initial_runs + 15) // 16)
+    assert peak >= tapes, 'disk peak missed the merge tapes: %d' % peak
+    assert peak <= tapes + headers, 'spool retained past last read: %d > %d' % (peak, tapes + headers)
+    assert cell['scratch_residual'] == 0 and cell['engine']['ENGINE_COST']['residual_charged'] == '0', cell
+    print('REPLAY_DISK_PEAK PASS bytes=%d merge_tapes=observed cleanup=0' % peak, flush=True)
+
+
+def build_low_disk_engine(work, source=None):
+    # Link-time hook: fake capacity without filling a filesystem.
+    fault = work / 'low-disk.c'
+    fault.write_text('''#define _POSIX_C_SOURCE 200809L
+#include <sys/statvfs.h>
+#include <stdlib.h>
+int statvfs(const char *path, struct statvfs *out)
+{
+    (void)path;
+    const char *free_bytes = getenv("PGWT_REPLAY_TEST_FREE_BYTES");
+    out->f_bavail = free_bytes ? strtoull(free_bytes, 0, 10) : 67108864;
+    out->f_frsize = 1;
+    return 0;
+}
+''')
+    engine = work / 'engine-low-disk'
+    build_engine(engine, source=source, extra_flags=[str(fault)])
+    return engine
+
+
+def low_disk_case(work, engine):
+    from unittest.mock import patch
+    evidence = work / 'low-evidence'
+    synthetic_evidence(evidence, ROOT / 'contracts/pure-stream-v1/scenarios/01-two-lifetimes.json')
+    ident = identity(evidence / 'syn-valid')
+    ordinary = ident['ordinary_records'] * 64
+    # Hand calculation: 7 ordinary records, plus two 64-byte checkpoint
+    # units. 7*224+67108864=67110432; 9*224+67108864=67110880.
+    assert ordinary == 448 and ident['raw_bytes'] == 576, ident
+    assert scratch_need(ordinary) == 67110432 and scratch_need(576) == 67110880
+    assert scratch_need((1 << 64) - 1) == (1 << 64) - 1
+    scratch = work / 'low-scratch'
+    scratch.mkdir()
+    # Direct engine proof: stdin is valid, yet refusal happens before reading
+    # it, allocating the normalizer, or even opening the requested dump file.
+    raw = b''.join(chunks(evidence / 'syn-valid/capture.stream.gz'))
+    dump = work / 'must-not-open.jsonl'
+    run = subprocess.run([str(engine), '--allowance', '268435456', '--scratch', str(scratch),
+                          '--ordinary-bytes', str(ordinary), '--writer-close', 'OK', '--writer-errors', '0',
+                          '--dump', str(dump)], input=raw, capture_output=True)
+    lines = parse_lines(run.stdout.decode())
+    outcome = lines.get('ENGINE_OUTCOME', {})
+    assert run.returncode == 0 and outcome == dict(outcome='REFUSED', verdict='DISK_INSUFFICIENT',
+        scratch_scope='BUILD_STAGE_MINIMUM', scratch_need='67110432', scratch_free='67108864'), run.stdout.decode()
+    assert set(lines) == {'ENGINE_OUTCOME'} and not list(scratch.iterdir()) and not dump.exists(), lines
+    print(run.stdout.decode().strip(), flush=True)
+    # Runner's independent admission must not launch any engine.
+    output = work / 'low-python-out'
+    output.mkdir()
+    with patch(__name__ + '.scratch_free', return_value=0), patch('subprocess.Popen', side_effect=AssertionError('engine started')):
+        cell = run_cell([str(engine)], ident, 268435456, output)
+    assert cell['outcome'] == 'DISK_INSUFFICIENT' and cell['fed_bytes'] == 0 and not cell['problems'], cell
+    assert cell['engine']['ENGINE_OUTCOME']['scratch_need'] == str(scratch_need(ident['raw_bytes'])), cell
+    print(cell_line(cell), flush=True)
+    error_output = work / 'probe-error-out'
+    error_output.mkdir()
+    with patch(__name__ + '.scratch_free', side_effect=OSError(errno.EIO, 'probe')), \
+            patch('subprocess.Popen', side_effect=AssertionError('engine started')):
+        cell = run_cell([str(engine)], ident, 268435456, error_output)
+    assert cell['outcome'] == 'ERROR' and cell['engine']['ENGINE_OUTCOME']['error'] == 'EIO', cell
+    assert cell['scratch_residual'] == 0 and not list(error_output.glob('*-scratch')), cell
+    # Race after Python admission: engine's lower probe is still a REFUSED
+    # cell, even though its stdin is deliberately left unread.
+    cell = run_cell([str(engine)], ident, 268435456, work)
+    assert cell['outcome'] == 'DISK_INSUFFICIENT' and not cell['problems'] and cell['scratch_residual'] == 0, cell
+    print('REPLAY_DISK_REFUSAL PASS engine=before_build runner=before_launch race=REFUSED cleanup=0', flush=True)
+    disk_admission_case(work, engine, ident)
+    # Exercise the actual CLI summary and its nonzero exit, not a local count.
+    summary_out = work / 'disk-summary-out'
+    run = subprocess.run([sys.executable, '-B', str(Path(__file__).resolve()),
+                          '--evidence-dir', str(evidence), '--engine-command', str(engine),
+                          '--allowances', '268435456', '--modes', 'finished', '--output-dir', str(summary_out)],
+                         capture_output=True, text=True, timeout=60)
+    assert run.returncode == 2 and ' outcomes=DISK_INSUFFICIENT:1 ' in run.stdout, run.stdout
+    assert 'REFUSED:1' not in run.stdout.splitlines()[-1], run.stdout
+    print(run.stdout.splitlines()[-1], flush=True)
+    print('REPLAY_DISK_SUMMARY PASS DISK_INSUFFICIENT=1 product_REFUSED=0 exit=2', flush=True)
+
+
+def disk_admission_case(work, engine, ident):
+    from unittest.mock import patch
+    # Exactly the BUILD-STAGE MINIMUM must admit a complete real fixture.
+    # The former whole-run coefficient would refuse this same capacity.
+    need = scratch_need(ident['raw_bytes'])
+    command = [str(engine), '--allowance', '268435456', '--scratch', str(work),
+               '--ordinary-bytes', str(ident['ordinary_records'] * 64), '--raw-bytes', str(ident['raw_bytes']),
+               '--writer-close', 'OK', '--writer-errors', '0']
+    env = dict(os.environ, PGWT_REPLAY_TEST_FREE_BYTES=str(need))
+    raw = b''.join(chunks(ident['directory'] / 'capture.stream.gz'))
+    run = subprocess.run(command, input=raw, capture_output=True, env=env)
+    lines = parse_lines(run.stdout.decode())
+    assert run.returncode == 0 and lines['ENGINE_OUTCOME']['outcome'] == 'COMPLETED', run.stdout.decode()
+    assert lines['ENGINE_COST']['scratch_need'] == str(need), lines
+    output = work / 'admitted-python-out'
+    output.mkdir()
+    with patch(__name__ + '.scratch_free', return_value=need), patch.dict(os.environ, env):
+        cell = run_cell([str(engine)], ident, 268435456, output)
+    assert cell['outcome'] == 'COMPLETED' and not cell['problems'], cell
+    assert cell['engine']['ENGINE_OUTCOME']['output_fnv'] == lines['ENGINE_OUTCOME']['output_fnv'], cell
+    print('REPLAY_BUILD_ADMISSION PASS scratch_need=%d scratch_free=%d engine=COMPLETED runner=COMPLETED' %
+          (need, need), flush=True)
+
+
+def session_disk_peak_case(work, engine):
+    evidence = work / 'session-evidence'
+    synthetic_evidence(evidence, ROOT / 'contracts/pure-stream-v1/scenarios/01-two-lifetimes.json')
+    ident = identity(evidence / 'syn-valid')
+    output = work / 'session-out'
+    output.mkdir()
+    cell = run_cell([str(engine)], ident, 268435456, output)
+    assert cell['outcome'] == 'COMPLETED', cell
+    cost = cell['engine']['ENGINE_COST']
+    peak, build = int(cost['disk_peak']), int(cost['disk_peak_build'])
+    # This two-lifetime fixture creates more than one 4 KiB page of P6 state;
+    # the old 1024-lifetime cadence observes only its ~1 KiB normalizer files.
+    assert peak >= 4096 and peak > build, 'session files missed: peak=%d build=%d' % (peak, build)
+    print('REPLAY_SESSION_DISK PASS peak=%d build=%d lifetimes=2 cleanup=0' % (peak, build), flush=True)
+
+
 def self_test():
     import tempfile
     scenario = ROOT / 'contracts/pure-stream-v1/scenarios/01-two-lifetimes.json'
@@ -524,6 +812,34 @@ def self_test():
         work = Path(name)
         engine = work / 'engine'
         build_engine(engine)
+        session_disk_peak_case(work, engine)
+        low_work = work / 'low-disk'
+        low_work.mkdir()
+        low_disk_case(low_work, build_low_disk_engine(low_work))
+        for operation in ('sort.write', 'normalize.pwrite', 'life.fwrite'):
+            io_work = work / operation
+            io_work.mkdir()
+            io_failure_case(io_work, build_enospc_engine(io_work, operation), operation)
+            print('REPLAY_IO PASS operation=%s error=ENOSPC rc=-3 first_error=preserved free_probe=unknown cleanup=0 cleanup_call=%s' %
+                  (operation, 'remove' if operation == 'life.fwrite' else 'unlink'),
+                  flush=True)
+        # A report-only mutant must reach the same cleanup/errno assertions,
+        # then fail specifically because the evidence was lost. This detects
+        # report loss on macOS too; it does not reproduce Linux's fputs rewrite.
+        control_work = work / 'cleanup-report-control'
+        control_work.mkdir()
+        control_engine = build_enospc_engine(control_work, 'life.fwrite', report_cleanup=False)
+        try:
+            io_failure_case(control_work, control_engine, 'life.fwrite')
+        except AssertionError as error:
+            assert error.args == (('cleanup fault was not reached via remove', []),), error
+        else:
+            raise AssertionError('suppressed cleanup report was not detected')
+        print('REPLAY_CLEANUP_REPORT_CONTROL RED operation=life.fwrite cleanup_call=remove report=suppressed '
+              'assertion=missing_report cleanup=0', flush=True)
+        peak_engine = work / 'engine-peak'
+        build_engine(peak_engine, extra_flags=['-DENGINE_NORMALIZE_BUFFER_BYTES=224'])
+        disk_peak_case(work, peak_engine)
         records = synthetic_evidence(work / 'green', scenario)
         synthetic_evidence(work / 'red', scenario, flip=100)
         def replay(evidence, output):
@@ -566,19 +882,26 @@ def self_test():
         print('REPLAY_ANSWER_CONTROL RED edit=query_window_right_stop+1 engine=COMPLETED differences=%d first=%s' % (
             len(control['differences']), control['differences'][0]), flush=True)
     print('REPLAY_SELF_TEST PASS green=identity_PASS,LIMIT,COMPLETED,NOT_IMPLEMENTED red=identity_FAIL_refused '
-          'answer=reference_equal answer_control=RED', flush=True)
+          'answer=reference_equal answer_control=RED io=ENOSPC_first_error_preserved cleanup_report_control=RED '
+          'disk_peak=merge_tapes', flush=True)
 
 
-def build_engine(path, source=None):
+def build_engine(path, source=None, extra_flags=()):
     compiler = shlex.split(os.environ.get('CC') or 'clang')
     here = ROOT / 'tests/pure_pipeline_load'
     core = ROOT / 'src/core'
-    command = compiler + ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-pedantic'] + \
-        shlex.split(os.environ.get('CFLAGS', '')) + ['-I' + str(core), '-include', str(here / 'engine_hooks.h'),
-                                                      str(source or here / 'engine.c')] + \
-        [str(core / (name + '.c')) for name in ('pure_stream', 'pure_sort', 'pure_normalize', 'pure_waits',
-                                                 'pure_accounting', 'pure_life')] + ['-o', str(path)]
-    subprocess.run(command, check=True)
+    with tempfile.TemporaryDirectory(prefix='pgwt-replay-build-') as name:
+        # Scope libc observation to the session implementation. The generated
+        # translation unit and all build scratch stay outside the checkout.
+        life = Path(name) / 'life.c'
+        life.write_text('#include "engine_life_io.h"\n#include ' + json.dumps(str(core / 'pure_life.c')) + '\n')
+        command = compiler + ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-pedantic'] + \
+            shlex.split(os.environ.get('CFLAGS', '')) + list(extra_flags) + \
+            ['-I' + str(here), '-I' + str(core), '-include', str(here / 'engine_hooks.h'),
+             str(source or here / 'engine.c')] + \
+            [str(core / (name + '.c')) for name in ('pure_stream', 'pure_sort', 'pure_normalize', 'pure_waits',
+                                                     'pure_accounting')] + [str(life), '-o', str(path)]
+        subprocess.run(command, check=True)
     print('ENGINE_BUILT path=%s compiler=%s' % (path, ' '.join(compiler)), flush=True)
 
 
@@ -705,7 +1028,7 @@ def main():
         time.monotonic() - started), flush=True)
     if not passed or not consistent:
         return 1
-    if 'ERROR' in summary or len(cells) != expected:
+    if 'ERROR' in summary or 'DISK_INSUFFICIENT' in summary or len(cells) != expected:
         return 2
     return 0
 

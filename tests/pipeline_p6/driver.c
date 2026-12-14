@@ -14,6 +14,7 @@
 #endif
 int main(int argc, char **argv)
 {
+    if (argc == 2 && !strcmp(argv[1], "--p6-remove-cleanup")) return p6_remove_cleanup();
     if (argc == 2 && !strcmp(argv[1], "--p6-io-retry")) return p6_io_retry();
     if (argc == 3 && !strcmp(argv[1], "--p6-concurrency-inflate")) { p6_inflate_charge = true;return p6_concurrency(argv[2]); }
     if (argc == 3 && !strcmp(argv[1], "--p6-concurrency")) return p6_concurrency(argv[2]);
