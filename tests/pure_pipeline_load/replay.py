@@ -595,7 +595,7 @@ def io_failure_case(work, engine, operation='sort.write'):
     return cell
 
 
-def build_enospc_engine(work, operation='sort.write'):
+def build_enospc_engine(work, operation='sort.write', report_cleanup=True):
     fault = work / 'enospc.c'
     # Interpose the public call made by each core, not a libc implementation
     # detail: P6 calls remove; glibc's remove uses a private __unlink that an
@@ -615,15 +615,32 @@ def build_enospc_engine(work, operation='sort.write'):
 #include <stdio.h>
 #include <sys/types.h>
 #include <sys/statvfs.h>
+#include <sys/uio.h>
 #include <unistd.h>
 static int fault_reached;
+static void cleanup_report(void)
+{
+    static const char message[] = "INJECTED_CLEANUP call=''' + cleanup_call + ''' error=EACCES\\n";
+    struct iovec part = {(void *)message, sizeof(message) - 1};
+    /* No stdio or interposed write/pwrite: glibc and macOS writev use their
+       vector syscall. A volatile target keeps this an indirect call, outside
+       compiler libc-call rewriting even with a constant message. */
+    ssize_t (*volatile report)(int, const struct iovec *, int) = writev;
+    while (part.iov_len) {
+        ssize_t n = report(STDERR_FILENO, &part, 1);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) _exit(97);
+        part.iov_base = (char *)part.iov_base + n;
+        part.iov_len -= (size_t)n;
+    }
+}
 ''' + failure + '''
 int ''' + cleanup_call + '''(const char *path)
 {
     static int failed;
     if (fault_reached && !failed) {
         failed = 1;
-        fputs("INJECTED_CLEANUP call=''' + cleanup_call + ''' error=EACCES", stderr); fputc(10, stderr);
+        if (''' + ('1' if report_cleanup else '0') + ''') cleanup_report();
         errno = EACCES; return -1;
     }
     return unlinkat(AT_FDCWD, path, 0);
@@ -806,6 +823,20 @@ def self_test():
             print('REPLAY_IO PASS operation=%s error=ENOSPC rc=-3 first_error=preserved free_probe=unknown cleanup=0 cleanup_call=%s' %
                   (operation, 'remove' if operation == 'life.fwrite' else 'unlink'),
                   flush=True)
+        # A report-only mutant must reach the same cleanup/errno assertions,
+        # then fail specifically because the evidence was lost. This detects
+        # report loss on macOS too; it does not reproduce Linux's fputs rewrite.
+        control_work = work / 'cleanup-report-control'
+        control_work.mkdir()
+        control_engine = build_enospc_engine(control_work, 'life.fwrite', report_cleanup=False)
+        try:
+            io_failure_case(control_work, control_engine, 'life.fwrite')
+        except AssertionError as error:
+            assert error.args == (('cleanup fault was not reached via remove', []),), error
+        else:
+            raise AssertionError('suppressed cleanup report was not detected')
+        print('REPLAY_CLEANUP_REPORT_CONTROL RED operation=life.fwrite cleanup_call=remove report=suppressed '
+              'assertion=missing_report cleanup=0', flush=True)
         peak_engine = work / 'engine-peak'
         build_engine(peak_engine, extra_flags=['-DENGINE_NORMALIZE_BUFFER_BYTES=224'])
         disk_peak_case(work, peak_engine)
@@ -851,7 +882,8 @@ def self_test():
         print('REPLAY_ANSWER_CONTROL RED edit=query_window_right_stop+1 engine=COMPLETED differences=%d first=%s' % (
             len(control['differences']), control['differences'][0]), flush=True)
     print('REPLAY_SELF_TEST PASS green=identity_PASS,LIMIT,COMPLETED,NOT_IMPLEMENTED red=identity_FAIL_refused '
-          'answer=reference_equal answer_control=RED io=ENOSPC_first_error_preserved disk_peak=merge_tapes', flush=True)
+          'answer=reference_equal answer_control=RED io=ENOSPC_first_error_preserved cleanup_report_control=RED '
+          'disk_peak=merge_tapes', flush=True)
 
 
 def build_engine(path, source=None, extra_flags=()):

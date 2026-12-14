@@ -60,6 +60,26 @@ two-lifetime fixture checks that session files are actually sampled. The
 spool and ENOSPC checks use a two-entry sort buffer; normal replay retains its
 8 MiB buffer.
 
+Cleanup-fault evidence goes directly to stderr through `writev`, called via a
+volatile function pointer. It bypasses stdio and every interposed interface
+(`write`, `pwrite`, `fwrite`, `remove`, `unlink`, `statvfs`); the indirect call
+prevents compiler libc-call rewriting. Linux glibc's
+[`writev` implementation](https://github.com/bminor/glibc/blob/master/sysdeps/unix/sysv/linux/writev.c)
+invokes the vector syscall, and macOS has a separate
+[`writev` syscall/stub](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/syscalls.master).
+Neither routes the report through the public functions the shim replaces.
+Short writes advance the buffer, EINTR retries, and other report errors or zero
+progress terminate with exit 97. The cleanup hook sets EACCES after reporting.
+The assertion still requires exactly one complete line naming `remove` for
+`life.fwrite`, or `unlink` for the other variants.
+
+The self-test also builds a `life.fwrite` mutant with only its cleanup report
+suppressed. It must build and pass the ENOSPC, first-error and scratch-cleanup
+assertions, then fail with exactly `('cleanup fault was not reached via remove', [])`.
+An unrelated failure or an unexpected pass fails the self-test. This control
+detects missing evidence on macOS; it would **not** have caught Linux's
+compiler-specific `fputs` rewrite on macOS, where the original report survived.
+
 ## Normalizer tapes for the kept hour-long recordings
 
 The kept `tables/summary.json` and `tables/kinds.jsonl` supply these counts.
@@ -714,3 +734,75 @@ Evidence listing hash format: sorted relative file paths, each line `size<TAB>pa
 before: cfcb2a83fc6da213435b4f0413d803cba588f1a404058813b039575ff341f6ff
 after: cfcb2a83fc6da213435b4f0413d803cba588f1a404058813b039575ff341f6ff
 ```
+
+## Cleanup-report channel validation (round 6, 2026-12-14)
+
+Base HEAD was `478c8a433e393b6194e8e0b2a08b3994ae4c3360` and initial
+`git status --porcelain` output was empty. Exact supplied brief gate:
+
+```text
+scripts/lead/check-brief.sh /private/tmp/pgwt-codex/agent%2F1007-p6-replay-io.lock/brief.gTSDVJ
+CHECK BRIEF: covered #1007
+```
+
+Platform: Darwin arm64, Apple clang 17.0.0. These are macOS results only;
+Linux validation remains with the lead. One implementation round.
+Logs are outside the checkout at
+`/Users/dmitryfomin/Library/Caches/pgwt-p6-replay-r6-20261214`.
+
+The focused RED/GREEN runner was stored temporarily outside the checkout as
+`/private/tmp/p6io-r6-20261214/cleanup-report-control.py`:
+
+```python
+import runpy
+import sys
+import tempfile
+from pathlib import Path
+
+replay = runpy.run_path('tests/pure_pipeline_load/replay.py')
+reported = sys.argv[1] == 'reported'
+with tempfile.TemporaryDirectory(prefix='pgwt-cleanup-control-') as name:
+    work = Path(name)
+    engine = replay['build_enospc_engine'](work, 'life.fwrite', report_cleanup=reported)
+    replay['io_failure_case'](work, engine, 'life.fwrite')
+print('REPLAY_CLEANUP_REPORT GREEN operation=life.fwrite cleanup_call=remove count=1')
+```
+
+Commands ran sequentially through the machine-wide lock:
+
+```sh
+scripts/check-lock.sh /Users/dmitryfomin/.pyenv/versions/3.11.7/bin/python3 -B /private/tmp/p6io-r6-20261214/cleanup-report-control.py suppressed
+scripts/check-lock.sh /Users/dmitryfomin/.pyenv/versions/3.11.7/bin/python3 -B /private/tmp/p6io-r6-20261214/cleanup-report-control.py reported
+scripts/check-lock.sh env CFLAGS='' /Users/dmitryfomin/.pyenv/versions/3.11.7/bin/python3 -B tests/pure_pipeline_load/replay.py --self-test
+scripts/check-lock.sh env CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' /Users/dmitryfomin/.pyenv/versions/3.11.7/bin/python3 -B tests/pure_pipeline_load/replay.py --self-test
+```
+
+Focused RED (exit 1, `control-red.log`) and GREEN (exit 0, `control-green.log`):
+
+```text
+AssertionError: ('cleanup fault was not reached via remove', [])
+REPLAY_CLEANUP_REPORT GREEN operation=life.fwrite cleanup_call=remove count=1
+```
+
+Both full self-tests exited 0 (`replay-default.log`, `replay-sanitized.log`).
+Each includes the following control witnesses:
+
+```text
+REPLAY_IO PASS operation=sort.write error=ENOSPC rc=-3 first_error=preserved free_probe=unknown cleanup=0 cleanup_call=unlink
+REPLAY_IO PASS operation=normalize.pwrite error=ENOSPC rc=-3 first_error=preserved free_probe=unknown cleanup=0 cleanup_call=unlink
+REPLAY_IO PASS operation=life.fwrite error=ENOSPC rc=-3 first_error=preserved free_probe=unknown cleanup=0 cleanup_call=remove
+REPLAY_CLEANUP_REPORT_CONTROL RED operation=life.fwrite cleanup_call=remove report=suppressed assertion=missing_report cleanup=0
+```
+
+Final lines, default then sanitized:
+
+```text
+REPLAY_SELF_TEST PASS green=identity_PASS,LIMIT,COMPLETED,NOT_IMPLEMENTED red=identity_FAIL_refused answer=reference_equal answer_control=RED io=ENOSPC_first_error_preserved cleanup_report_control=RED disk_peak=merge_tapes
+REPLAY_SELF_TEST PASS green=identity_PASS,LIMIT,COMPLETED,NOT_IMPLEMENTED red=identity_FAIL_refused answer=reference_equal answer_control=RED io=ENOSPC_first_error_preserved cleanup_report_control=RED disk_peak=merge_tapes
+```
+
+An additional locked Python check generated each shim outside the checkout,
+compiled it alone with `clang -std=c11 -O2 -Wall -Wextra -Werror -pedantic -c`,
+and inspected `nm -u` and `otool -tvV` (`shim-symbols.log`, exit 0).
+For all three variants the unresolved symbols were exactly `___error`,
+`__exit`, `_unlinkat`, `_writev`; the report call remained an indirect `blr x8`.
