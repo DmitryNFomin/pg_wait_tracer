@@ -21,7 +21,6 @@ import time
 sys.dont_write_bytecode = True
 # Hang detector only, not a budget: allow severe machine contention.
 HANG_TIMEOUT = 1800
-import pipeline_build_hooks
 from pipeline_modes import execute_products, verify_modes, finish_mode
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -361,7 +360,7 @@ def product_checks(work, binary, args):
         ('sorting', lambda: sorting(binary, args.seed, args.generated)),
         ('spill', lambda: spill_tests(binary)),
         ('resources', lambda: resources(binary)),
-        ('build-hooks', lambda: pipeline_build_hooks.suite(work, 1)),
+        ('build-hooks', lambda: __import__('pipeline_build_hooks').suite(work, 1)),
         ('witnesses', lambda: witness_checks(binary)),
         ('scales', lambda: scale_test(work, long=args.long)),
     ]

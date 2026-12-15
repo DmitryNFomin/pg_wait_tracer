@@ -12,6 +12,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / 'src/core'
+MUTANT_COUNTS = {1: 17, 4: 15, 6: 22}
 
 
 def require(ok, message):
@@ -143,20 +144,28 @@ def definitions(unit, source):
 
 
 def suite(work, unit, *, p6=None, mutants=False):
+    filename = {1: 'pure_sort.c', 4: 'pure_normalize.c', 6: 'pure_life.c'}[unit]
+    source = (CORE / filename).read_text()
+    # Pin the inventory independently of the loop, then account for every row
+    # only after its intended assertion has killed a reached, built mutant.
+    rows = list(definitions(unit, source)) if mutants else []
+    names = [row[0] for row in rows]
+    if mutants:
+        require(len(names) == len(set(names)) == MUTANT_COUNTS[unit],
+                f'BUILD_HOOKS P{unit} INVENTORY defined={len(names)} expected={MUTANT_COUNTS[unit]}')
     directory = work / f'build-hooks-P{unit}'
     directory.mkdir()
-    name = {1: 'pure_sort.c', 4: 'pure_normalize.c', 6: 'pure_life.c'}[unit]
-    source = (CORE / name).read_text()
     clean = compile_run(directory / 'clean', unit, source, p6=p6)
     require(clean.returncode == 0, 'BUILD_HOOKS clean: ' + clean.stdout)
     print(clean.stdout, end='', flush=True)
     if unit in (1, 4):
         clean = compile_run(directory / 'distinct-errors', unit, distinct_errors(source), distinct=True)
         require(clean.returncode == 0, 'BUILD_HOOKS distinct clean: ' + clean.stdout)
+    print(f'BUILD_HOOKS P{unit} CLEAN=PASS', flush=True)
     if not mutants:
         return
-    killed = 0
-    for name, before, after, label, distinct in definitions(unit, source):
+    killed = []
+    for name, before, after, label, distinct in rows:
         changed = replace_once(source, before, after)
         if distinct:
             changed = distinct_errors(changed)
@@ -164,8 +173,10 @@ def suite(work, unit, *, p6=None, mutants=False):
         require(run.returncode == 1 and f'HOOK_ASSERT {label} reached=1' in run.stdout,
                 'BUILD_HOOKS SURVIVED_OR_UNREACHED ' + name + ': ' + run.stdout)
         print(f'BUILD_HOOKS KILLED {name} assertion={label} reached=1', flush=True)
-        killed += 1
-    print(f'BUILD_HOOKS P{unit} mutants={killed}/{killed} PASS', flush=True)
+        killed.append(name)
+    require(killed == names,
+            f'BUILD_HOOKS P{unit} INCOMPLETE killed={len(killed)} defined={len(names)}')
+    print(f'BUILD_HOOKS P{unit} MUTANTS={len(killed)}/{len(names)} PASS', flush=True)
 
 
 if __name__ == '__main__':
@@ -174,6 +185,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--unit', type=int, required=True, choices=(1, 4, 6))
     args = parser.parse_args()
-    import test_pipeline_p6 as p6
+    p6 = None
+    if args.unit == 6:
+        import test_pipeline_p6 as p6
     with tempfile.TemporaryDirectory(prefix='pgwt-build-hooks-') as name:
         suite(Path(name), args.unit, p6=p6, mutants=True)
