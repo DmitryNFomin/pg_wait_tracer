@@ -65,6 +65,12 @@ int pgwt_life_replay(const pgwt_life *, const pgwt_a_sink *);
  * Invalid helper windows return -4; public invalid-window objects use project. */
 int pgwt_life_replay_range(const pgwt_life *, pgwt_a_window, const pgwt_a_sink *);
 int pgwt_life_live_project(const pgwt_life *, const pgwt_life_query *, const pgwt_a_json *, const pgwt_a_json *);
+/* Exclusive ascending W-id page. Observations, notes and source readers are
+ * callback-scoped; copy them during emit. No observations at/before after_id
+ * are replayed. A zero limit probes for more without emitting. Stage callbacks
+ * privately; last_id/more are committed only on success (null/false on error). */
+int pgwt_life_observations(const pgwt_life *, uint64_t after_id, size_t limit,
+ const pgwt_waits_sink *, pgwt_waits_optional *last_id, bool *more);
 int pgwt_life_compare(const pgwt_life *, const pgwt_life *, pgwt_life_comparison *);
 int pgwt_life_close(pgwt_life *);
 #endif

@@ -10,6 +10,22 @@
 #include <string.h>
 #include <sys/types.h>
 #include <unistd.h>
+/* Optional historical-build diagnostics. Standalone callers have no scope.
+ * Kept in this unit so isolated P1/P4/P6 builds need no extra dependency. */
+typedef void (*pgwt_build_disk_report)(void *,const char *,int);
+static _Thread_local void *build_disk_owner;
+static _Thread_local pgwt_build_disk_report build_disk_reporter;
+void pgwt_normalize_build_disk_scope(void *owner,pgwt_build_disk_report report,
+                           void **previous_owner,pgwt_build_disk_report *previous_report)
+{
+    *previous_owner=build_disk_owner;*previous_report=build_disk_reporter;
+    build_disk_owner=owner;build_disk_reporter=report;
+}
+static int build_disk_error(const char *operation,int error)
+{
+    if (build_disk_reporter) build_disk_reporter(build_disk_owner,operation,error);
+    return -3;
+}
 
 /* Private host-format files, never reusable indexes. No stdio, mappings,
  * uncharged allocations or input-sized arrays. Every file/replay buffer is
@@ -247,6 +263,11 @@ typedef struct {
     unsigned char *block;
 } tape;
 enum { SPOOL, EXITS, RECORDS, CATALOG, RUN, TEXT, TAPES };
+/* Layout-derived admission workspace: four record tapes, a catalog and text
+ * tape, and two sort tapes including ordinal and worst one-record run header.
+ * This is a build-stage floor, not a bound on later numerical/index growth. */
+size_t pgwt_normalize_build_stage_record_bytes(void)
+{ return 4*sizeof(entry)+sizeof(catalog)+32+2*(sizeof(entry)+16); }
 struct pgwt_normalize {
     pgwt_normalize_config config;
     pgwt_normalize_input input;
@@ -278,7 +299,7 @@ static int transfer(int fd, void *data, size_t size, uint64_t offset, bool writi
         if (o<0 || (uint64_t)o!=offset) return -4;
         size_t n=size>32768 ? 32768 : size;
         ssize_t got=writing ? io_pwrite(fd,p,n,o) : io_pread(fd,p,n,o);
-        if (got<0) { if (errno==EINTR) continue;return -3; }
+        if (got<0) { if (errno==EINTR) continue;return build_disk_error(writing ? "P4.pwrite":"P4.pread",errno); }
         if (!got || (size_t)got>n) return -3;
         if ((uint64_t)got>UINT64_MAX-offset) return -4;
         offset+=(uint64_t)got;p+=got;size-=(size_t)got;
@@ -309,7 +330,7 @@ static int tape_reset(tape *t, bool truncate)
 {
     int rc=flush(t);if (rc) return rc;
     if (truncate) {
-        if (io_truncate(t->fd,0)) return -3;
+        if (io_truncate(t->fd,0)) return build_disk_error("P4.ftruncate",errno);
         t->size=0;
     }
     t->read_at=0;t->position=t->loaded=0;return 0;
@@ -338,7 +359,7 @@ static int make_files(pgwt_normalize *s)
     for (unsigned i=0;i<TAPES;++i) {
         tape *t=&s->files[i];
         memcpy(t->path,s->directory,n);memcpy(t->path+n,"/pgwt-normalize-XXXXXX",sizeof("/pgwt-normalize-XXXXXX"));
-        t->fd=io_mkstemp(t->path);if (t->fd<0) return -3;
+        t->fd=io_mkstemp(t->path);if (t->fd<0) return build_disk_error("P4.mkstemp",errno);
         t->owned=true;
     }
     return 0;
@@ -676,9 +697,10 @@ int pgwt_normalize_close(pgwt_normalize *s)
     int rc=close_sort(s);
     for (unsigned i=0;i<TAPES;++i) {
         tape *t=&s->files[i];
-        if (t->fd>=0) { if (io_close(t->fd)) rc=-3;t->fd=-1; }
+        if (t->fd>=0) { if (io_close(t->fd)) { int closed=build_disk_error("P4.close",errno);if (!rc) rc=closed; }t->fd=-1; }
         if (t->owned && io_unlink(t->path)) {
-            rc=-3;/* Retry transient removal, retaining the original IO result. */
+            int removed=build_disk_error("P4.unlink",errno);if (!rc) rc=removed;
+            /* Retry transient removal, retaining the original IO result. */
             (void)io_unlink(t->path);
         }
     }
