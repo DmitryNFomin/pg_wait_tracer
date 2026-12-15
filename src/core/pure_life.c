@@ -52,6 +52,12 @@ static int pgwt_waits_machine_resume_impl(const pgwt_waits_machine *trusted, pgw
 #include <unistd.h>
 #include <limits.h>
 
+#ifndef PGWT_REBUILD_PHASE
+#define PGWT_REBUILD_PHASE(name, detail, begin) ((void)0)
+#endif
+#ifndef PGWT_REBUILD_SORT
+#define PGWT_REBUILD_SORT(name, count, width, runs, passes) ((void)0)
+#endif
 #ifndef PGWT_LIFE_WORK
 #define PGWT_LIFE_WORK(kind, n) ((void)0)
 #endif
@@ -982,6 +988,7 @@ static void index_sift(life_index *v, size_t root, size_t n)
 }
 static void index_sort(life_index *v, size_t n)
 {
+    PGWT_REBUILD_SORT("life.index", n, sizeof(*v), n ? 1 : 0, 0);
     if (n < 2) return;
     bool ordered = true;
     for (size_t i = 1; i < n; ++i) {
@@ -1019,6 +1026,7 @@ static uint64_t index_maxima(life_index *v, size_t begin, size_t end)
  * Resume will replace changed ranges rather than retain these build arrays. */
 static int tape_build_indexes(life_tape *t)
 {
+    PGWT_REBUILD_PHASE("tape_build_indexes", t->waits != NULL, 1);
     for (unsigned tag = PGWT_A_OBSERVATION; tag <= PGWT_A_COUNT; ++tag) {
         PGWT_LIFE_WORK(L_CONTROL, 1);
         uint64_t count = t->manifest.counts[tag];
@@ -1145,6 +1153,7 @@ static int tape_build_indexes(life_tape *t)
         t->data.memory.release(t->data.memory.ctx, v, (size_t)count * sizeof(*v));
         if (rc) return rc;
     }
+    PGWT_REBUILD_PHASE("tape_build_indexes", t->waits != NULL, 0);
     return 0;
 }
 static int tape_sources(void *ctx, uint64_t index, uint32_t *out, size_t capacity, size_t *got)
@@ -1811,6 +1820,7 @@ static int raw_ordinal_index(pgwt_waits_machine *m)
     if (!m->raw_count) return 0;
     if (m->raw_count > SIZE_MAX / sizeof(life_raw)) return -4;
     size_t n = (size_t)m->raw_count;
+    PGWT_REBUILD_SORT("life.raw_ordinal", n, sizeof(life_raw), n ? 1 : 0, 0);
     life_raw *v = NULL;
     LTRY(lalloc(m->config.memory, n * sizeof(*v), (void **)&v));
     int rc = file_seek(&m->raw, sizeof(life_raw_manifest));
@@ -2072,10 +2082,14 @@ int pgwt_waits_machine_rebuild(const pgwt_life_config *c, const pgwt_waits_input
     pgwt_waits_cursor cursor = {m, raw_rewind, raw_next};
     pgwt_waits_sink sink = {m, waits_emit};
     pgwt_waits_result result;
+    PGWT_REBUILD_PHASE("W_evaluate", 0, 1);
     if (!rc) rc = pgwt_waits_evaluate_retained(&m->input, &cursor, &m->config.memory, &sink, &result, &m->store_zero);
+    PGWT_REBUILD_PHASE("W_evaluate", 0, 0);
     if (!rc && (result.verdict != in->upstream || result.source_token != in->source_token)) rc = -4;
     if (!rc) rc = tape_seal(&m->observations);
+    PGWT_REBUILD_PHASE("raw_ordinal_index", 0, 1);
     if (!rc) rc = raw_ordinal_index(m);
+    PGWT_REBUILD_PHASE("raw_ordinal_index", 0, 0);
     if (!rc) m->observation_count = m->observations.manifest.counts[PGWT_A_OBSERVATION];
     if (!rc && !m->first_store_seen) rc = rebuild_read_group(m, &m->latest_read);
     if (!rc && !m->first_store_seen) rc = rebuild_read_group(m, &m->previous_read);
@@ -3522,6 +3536,7 @@ static void cow_sift(cow_node *v, size_t root, size_t count)
 }
 static void cow_sort(cow_node *v, size_t count)
 {
+    PGWT_REBUILD_SORT("life.cow", count, sizeof(*v), count ? 1 : 0, 0);
     bool ordered = true;
     for (size_t i = 1; i < count; ++i) {
         PGWT_LIFE_WORK(L_CONTROL, 1);
@@ -3607,7 +3622,11 @@ static int cow_build(life_tape *t)
         PGWT_LIFE_WORK(L_CONTROL, 1);
         unsigned tag = cow_tag(tree);
         uint64_t count = t->manifest.counts[tag];
-        if (!count) continue;
+        PGWT_REBUILD_PHASE("cow_build", tree, 1);
+        if (!count) {
+            PGWT_REBUILD_PHASE("cow_build", tree, 0);
+            continue;
+        }
         if (count > SIZE_MAX / sizeof(cow_node)) return -4;
         cow_node *nodes = NULL;
         LTRY(lalloc(t->data.memory, (size_t)count * sizeof(*nodes), (void **)&nodes));
@@ -3644,6 +3663,7 @@ static int cow_build(life_tape *t)
             if (!rc) rc = file_write(&t->cow, nodes, (size_t)count * sizeof(*nodes));
         }
         t->data.memory.release(t->data.memory.ctx, nodes, (size_t)count * sizeof(*nodes));
+        PGWT_REBUILD_PHASE("cow_build", tree, 0);
         if (rc) return rc;
     }
     return file_flush(&t->cow);
