@@ -19,6 +19,7 @@ CHURN_EL8_ENTRY = "test_init_hint_recovery|959|el8@4.18|exit=93"
 CHURN_TEST = "test_init_hint_recovery"
 LEGACY_ENTRIES = [
     "test_query_event|871|el8@4.18|exit=81",
+    "test_aas_accuracy|1033|el8@4.18|exit=84",
     "test_preseed_startup_live|1014|el8@4.18|exit=82",
     "test_preseed_startup_live|1014|ubuntu@6.8|exit=82",
     "test_cross_validate|1015|el8@4.18|exit=83",
