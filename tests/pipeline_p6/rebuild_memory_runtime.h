@@ -7,6 +7,9 @@
 typedef struct { uint64_t used, peak, limit; } p6_account;
 int p6_memory_alloc(void *, size_t, void **);
 void p6_memory_release(void *, void *, size_t);
+/* One active rebuild; begin assigns a process-local nonzero identity. Sort
+ * events capture that identity and the opening phase (zero owner outside a
+ * rebuild). Release retires an unfinished sorter whose charged object is p. */
 void p6_memory_begin(p6_account *);
 int p6_memory_end(const char *, uint64_t, unsigned, int);
 void p6_memory_sort_report(const char *, size_t, unsigned);
