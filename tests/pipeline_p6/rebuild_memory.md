@@ -7,6 +7,11 @@ suite, check step 31, `run_all.sh`, or `unit_tests.list`.
 scripts/check-lock.sh /Users/dmitryfomin/.pyenv/versions/3.11.7/bin/python3 -B \
   tests/pipeline_p6/rebuild_memory.py --gate
 scripts/check-lock.sh /Users/dmitryfomin/.pyenv/versions/3.11.7/bin/python3 -B \
+  tests/pipeline_p6/rebuild_memory_runtime_test.py
+CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' \
+  scripts/check-lock.sh /Users/dmitryfomin/.pyenv/versions/3.11.7/bin/python3 -B \
+  tests/pipeline_p6/rebuild_memory_runtime_test.py
+scripts/check-lock.sh /Users/dmitryfomin/.pyenv/versions/3.11.7/bin/python3 -B \
   tests/pipeline_p6/rebuild_memory.py --controls --reach --object-identity
 scripts/check-lock.sh /Users/dmitryfomin/.pyenv/versions/3.11.7/bin/python3 -B \
   tests/pipeline_p6/rebuild_memory.py --measure --short-recordings \
@@ -49,6 +54,12 @@ The accountant charges requested capacities, matching the existing replay
 accountant; this is charged memory, not RSS or allocator usable size. The
 observer uses fixed-capacity metadata and fails on overflow.
 
+`build(work, *, product_tus=DEFAULT_PRODUCT_TUS, driver=None, extra_flags=())`
+wraps every supplied product source with marker hooks and allocation/disk
+interposition. The defaults retain the six original core translation units and
+the original driver. Driver, runtime and probe allocations remain outside the
+product libc counter. Additional flags follow `CFLAGS`.
+
 Scratch high-water values are exact sums of live **logical file lengths**:
 the existing normalizer/sorter syscall seams and test-only session fwrite/remove
 shims observe every successful extension, truncation and unlink. They are not
@@ -58,13 +69,35 @@ Thus the total includes already-owned normalizer/seed files. Directory stats
 check the observer at call boundaries; every cell must close with zero charges,
 zero scratch bytes and an empty scratch directory.
 
-The current rebuild's heapsorts use one resident run for a nonempty input and
-zero external merge passes. Repeated identical sort cells retain an invocation
-count. `--reach` prints these actual rebuild sorts at default and tiny file
-buffers, and separately prints every external sort in the normalizer input
-stage. It streams the same 4,096-call source at 8 MiB/fan-in 16 and
-4 KiB/fan-in 2. Every nontrivial tiny external sort must reach runs > 1 and
-passes > 1. This does not claim the rebuild itself uses the external sorter.
+The current rebuild's heapsort markers report one resident run for nonempty
+input and zero merge passes. Repeated identical resident sort cells retain an
+invocation count. `--reach` also validates and prints actual external rebuild
+sorts when present, separately from normalizer sorts. It streams the same
+4,096-call source at 8 MiB/fan-in 16 and 4 KiB/fan-in 2. Every nontrivial tiny
+normalizer sort must reach runs > 1 and passes > 1. The capped product currently
+uses the external sorter only before the rebuild.
+
+Every rebuild summary, phase and resident sort carries `rebuild_id`; zero is
+reserved for external sorts opened outside measurement. Each external open
+emits `EXTERNAL_SORT_BEGIN` with a separate process-wide invocation `id`, its
+opening rebuild and phase, and record width. Completion emits `EXTERNAL_SORT`
+with that identity and observed runs/passes. Releasing an unfinished or failed
+sorter's charged object emits `EXTERNAL_SORT_RETIRED`. Completion and retirement
+reuse the slot; at most 16 unfinished external handles may coexist. Overflow,
+duplicate opens and unmatched events fail loudly. External IDs never index the
+resident inventory. Rebuild summaries count starts, completions and retirements,
+and an unfinished owned handle makes the measurement invalid at end.
+
+The parser joins events by explicit identity even when they precede the summary
+or follow another rebuild's summary. It checks matching open/completion owners,
+phase membership and exact summary counts, rejecting dropped, duplicate and
+misattributed events. The standalone test exercises 40 distinct sequential
+handles, repeated addresses, unfinished/failed closes, interleaved inventories
+and two consecutive rebuilds. It compiles scratch-only defects and requires
+named assertions before a crash can count as a kill. A real sorter supplies
+multi-run/multi-pass rebuild events. An additional product TU must link, emit
+markers, account for scratch writes and turn the libc gate RED when its direct
+allocation is enabled; its disabled baseline must be GREEN.
 
 The optional short-recording run reads only 03, 04, 05, 06 and 10. It reuses the
 replay runner's archive/framing/writer identity checks, rehashes the bytes fed
@@ -78,6 +111,7 @@ The only production additions are optional marker macros. `--object-identity`
 compiles the pinned baseline and current versions of each affected source
 without test macros, at the same temporary source/object paths with `-O2`, and
 requires byte-for-byte identical `objdump -d` output. This comparison checks
-instructions, not debug line tables. All build/session scratch is temporary
+instructions, not debug line tables. It is a one-shot historical measurement,
+not an ongoing gate after product changes. All build/session scratch is temporary
 and outside the checkout; evidence is stdout. `CC` and `CFLAGS` select the
 measurement compiler and instrumentation, including ASan/UBSan.
