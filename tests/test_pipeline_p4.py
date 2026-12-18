@@ -1153,6 +1153,7 @@ def product_checks(work,binary,fixtures,expected,baseline,oracle,reader,args,sca
         ('priorities', lambda: priorities(binary,oracle)),
         ('text-exit', lambda: text_exit_coverage(binary,oracle,args.seed)),
         ('resources', lambda: resources(binary)),
+        ('build-hooks', lambda: __import__('pipeline_build_hooks').suite(work, 4)),
         ('witnesses', lambda: supplemental_checks(binary,oracle,reader)),
         ('scales', scale_check),
     ]

@@ -45,12 +45,32 @@ static int pgwt_life_compare_audit_impl(const pgwt_life *trusted, const pgwt_lif
 static int pgwt_waits_machine_resume_impl(const pgwt_waits_machine *trusted, pgwt_waits_cursor *delta,
                               const pgwt_life_cut *cut, pgwt_waits_machine **out, pgwt_life_step *step);
 #define pgwt_waits_machine_resume pgwt_waits_machine_resume_impl
+static int pgwt_life_observations_impl(const pgwt_life *life, uint64_t after_id, size_t limit,
+                           const pgwt_waits_sink *sink, pgwt_waits_optional *last_id, bool *more);
+#define pgwt_life_observations pgwt_life_observations_impl
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <limits.h>
+#include <errno.h>
+/* Optional historical-build diagnostics. Standalone callers have no scope.
+ * Kept in this unit so isolated P1/P4/P6 builds need no extra dependency. */
+typedef void (*pgwt_build_disk_report)(void *,const char *,int);
+static _Thread_local void *build_disk_owner;
+static _Thread_local pgwt_build_disk_report build_disk_reporter;
+void pgwt_life_build_disk_scope(void *owner,pgwt_build_disk_report report,
+                           void **previous_owner,pgwt_build_disk_report *previous_report)
+{
+    *previous_owner=build_disk_owner;*previous_report=build_disk_reporter;
+    build_disk_owner=owner;build_disk_reporter=report;
+}
+static int build_disk_error(const char *operation,int error)
+{
+    if (build_disk_reporter) build_disk_reporter(build_disk_owner,operation,error);
+    return -3;
+}
 
 #ifndef PGWT_REBUILD_PHASE
 #define PGWT_REBUILD_PHASE(name, detail, begin) ((void)0)
@@ -172,7 +192,7 @@ static int file_open(life_file *f, const pgwt_life_config *c)
     PGWT_LIFE_WORK(L_IO, 1);
     LTRY(PGWT_LIFE_IO(I_CREATE));
     int fd = mkstemp(f->path);
-    if (fd < 0) return -3;
+    if (fd < 0) return build_disk_error("P6.mkstemp", errno);
     PGWT_LIFE_WORK(L_IO, 1);
     int injected = PGWT_LIFE_IO(I_OPEN);
     if (injected) {
@@ -182,9 +202,10 @@ static int file_open(life_file *f, const pgwt_life_config *c)
     }
     f->handle = fdopen(fd, "w+b");
     if (!f->handle) {
+        int rc = build_disk_error("P6.fdopen", errno);
         PGWT_LIFE_WORK(L_IO, 1);
         (void)close(fd);
-        return -3;
+        return rc;
     }
     PGWT_LIFE_WORK(L_IO, 1);
     LTRY(PGWT_LIFE_IO(I_OPEN));
@@ -202,6 +223,7 @@ static int file_release(life_file *f)
         PGWT_LIFE_WORK(L_IO, 1);
         int injected = PGWT_LIFE_IO(I_CLOSE);
         int closed = fclose(f->handle);
+        if (closed) (void)build_disk_error("P6.fclose", errno);
         if (!rc) rc = injected ? injected : closed ? -3 : 0;
         f->handle = NULL;
     }
@@ -233,6 +255,7 @@ static int file_close(life_file *f)
             PGWT_LIFE_WORK(L_IO, 1);
             int injected = PGWT_LIFE_IO(I_REMOVE);
             int removed = remove(f->path);
+            if (removed) (void)build_disk_error("P6.remove", errno);
             if (!rc) rc = injected ? injected : removed ? -3 : 0;
             if (removed) {
                 /* Match sorter/normalizer cleanup: retry removal once, but
@@ -280,7 +303,7 @@ static int file_position(life_file *f, uint64_t offset)
     if (offset == f->physical) return 0;
     PGWT_LIFE_WORK(L_IO, 1);
     LTRY(PGWT_LIFE_IO(I_SEEK));
-    if (fseeko(f->handle, (off_t)offset, SEEK_SET)) return -3;
+    if (fseeko(f->handle, (off_t)offset, SEEK_SET)) return build_disk_error("P6.fseeko", errno);
     f->physical = offset;
     return 0;
 }
@@ -288,13 +311,14 @@ static int file_flush(life_file *f)
 {
     LTRY(PGWT_LIFE_IO(I_FLUSH));
     if (!f->dirty) return 0;
+    if (f->page > UINT64_MAX - f->valid) return -4;
     LTRY(file_position(f, f->page));
     PGWT_LIFE_WORK(L_IO, 1);
     LTRY(PGWT_LIFE_IO(I_WRITE));
     size_t put = fwrite(f->buffer, 1, f->valid, f->handle);
     f->physical += put;
     if (put && f->physical > f->stored) f->stored = f->physical;
-    if (put != f->valid) return -3;
+    if (put != f->valid) return build_disk_error("P6.fwrite", errno);
     f->dirty = false;
     return 0;
 }
@@ -309,7 +333,7 @@ static int file_page(life_file *f)
         PGWT_LIFE_WORK(L_IO, 1);
         LTRY(PGWT_LIFE_IO(I_OPEN));
         f->handle = fopen(f->path, "r+b");
-        if (!f->handle) return -3;
+        if (!f->handle) return build_disk_error("P6.fopen", errno);
         PGWT_LIFE_WORK(L_IO, 1);
         LTRY(PGWT_LIFE_IO(I_OPEN));
         if (setvbuf(f->handle, NULL, _IONBF, 0)) return -3;
@@ -344,7 +368,7 @@ static int file_page(life_file *f)
         LTRY(PGWT_LIFE_IO(I_READ));
         size_t got = fread(f->buffer, 1, n, f->handle);
         f->physical += got;
-        if (got != n) return -3;
+        if (got != n) return build_disk_error("P6.fread", errno);
         f->valid = n;
     }
     f->cached = true;
@@ -1298,6 +1322,8 @@ static int tape_next(void *ctx, pgwt_a_item *item, bool *eof)
 }
 
 typedef struct { pgwt_stream_record record; uint64_t ordinal; } life_raw;
+/* Mandatory raw tape payload; numerical/provenance indexes are later growth. */
+size_t pgwt_life_build_stage_record_bytes(void) { return sizeof(life_raw); }
 static int raw_by_sequence(pgwt_waits_machine *, uint32_t, life_raw *);
 static int raw_by_ordinal(pgwt_waits_machine *, uint64_t, life_raw *, bool *);
 typedef struct {
@@ -3393,6 +3419,33 @@ static int ordered_item(life_tape *t, unsigned tag, uint64_t index, cow_reader *
     if (!t->cow_active) return tape_item(t,tag,index,item);
     if (!reader->ready || reader->tag!=tag || reader->rank!=index) LTRY(cow_reader_seek(reader,t,tag,index));
     return cow_reader_item(reader,item);
+}
+int pgwt_life_observations(const pgwt_life *life, uint64_t after_id, size_t limit,
+                            const pgwt_waits_sink *sink, pgwt_waits_optional *last_id, bool *more)
+{
+    if (last_id) *last_id = (pgwt_waits_optional){false, 0};
+    if (more) *more = false;
+    if (!life || !sink || !sink->emit || !last_id || !more) return -4;
+    life_tape *t = life_accounting(life);
+    uint64_t position;
+    /* Strict lower bound on the existing W-id index, including UINT64_MAX.
+     * The same index and ordered cursor cover initial and COW generations. */
+    LTRY(index_lower(t, PGWT_A_OBSERVATION, after_id, false, true, &position));
+    uint64_t end = t->manifest.counts[PGWT_A_OBSERVATION];
+    pgwt_waits_optional last = {false, 0};
+    cow_reader reader;
+    memset(&reader, 0, sizeof(reader));
+    for (size_t emitted = 0; emitted < limit && position < end; ++emitted, ++position) {
+        PGWT_LIFE_WORK(L_CONTROL, 1);
+        pgwt_a_item item;
+        LTRY(ordered_item(t, PGWT_A_OBSERVATION, position, &reader, &item));
+        LTRY(sink->emit(sink->ctx, PGWT_WAITS_UPSERT, &item.value.observation));
+        last = (pgwt_waits_optional){true, item.value.observation.id};
+        PGWT_LIFE_WORK(L_OUTPUT, 1);
+    }
+    *last_id = last;
+    *more = position < end;
+    return 0;
 }
 static int cow_store(life_tape *t, const pgwt_a_item *item, uint64_t *value)
 {
@@ -6034,6 +6087,7 @@ int pgwt_life_sparse_check(const pgwt_life_config *config, uint64_t *checked_off
 #undef pgwt_life_compare
 #undef pgwt_life_compare_audit
 #undef pgwt_waits_machine_resume
+#undef pgwt_life_observations
 
 #define LIFE_CHECKED_CALL(name, parameters, arguments, shortcut, on_error) \
 int name parameters { \
@@ -6088,6 +6142,12 @@ LIFE_CHECKED_CALL(pgwt_life_compare_audit, (const pgwt_life *trusted, const pgwt
     (trusted, candidate, out), (void)0, if (out) memset(out, 0, sizeof(*out)))
 LIFE_OUTPUT_CALL(pgwt_waits_machine_resume, (const pgwt_waits_machine *trusted, pgwt_waits_cursor *delta, const pgwt_life_cut *cut, pgwt_waits_machine **out, pgwt_life_step *step),
     (trusted, delta, cut, out, step), pgwt_waits_machine_close, *step = PGWT_LIFE_NEEDS_BATCH)
+/* The as-of coordinator's indexed observation page: the files it pages are
+ * drained at this boundary like every other public read. A release failure
+ * still reports no page (the impl's own error contract). */
+LIFE_CHECKED_CALL(pgwt_life_observations, (const pgwt_life *life, uint64_t after_id, size_t limit, const pgwt_waits_sink *sink, pgwt_waits_optional *last_id, bool *more),
+    (life, after_id, limit, sink, last_id, more), (void)0,
+    if (last_id) *last_id = ((pgwt_waits_optional){false, 0}); if (more) *more = false)
 #undef LIFE_CALL
 #undef LIFE_CHECKED_CALL
 #undef LIFE_OUTPUT_CALL

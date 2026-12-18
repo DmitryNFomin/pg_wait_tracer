@@ -52,6 +52,23 @@ extern off_t pgwt_sort_test_seek(int, off_t, int);
 #define sort_seek lseek
 #endif
 
+/* Optional historical-build diagnostics. Standalone callers have no scope.
+ * Kept in this unit so isolated P1/P4/P6 builds need no extra dependency. */
+typedef void (*pgwt_build_disk_report)(void *,const char *,int);
+static _Thread_local void *build_disk_owner;
+static _Thread_local pgwt_build_disk_report build_disk_reporter;
+void pgwt_sort_build_disk_scope(void *owner,pgwt_build_disk_report report,
+                           void **previous_owner,pgwt_build_disk_report *previous_report)
+{
+    *previous_owner=build_disk_owner;*previous_report=build_disk_reporter;
+    build_disk_owner=owner;build_disk_reporter=report;
+}
+static int build_disk_error(const char *operation,int error)
+{
+    if (build_disk_reporter) build_disk_reporter(build_disk_owner,operation,error);
+    return -3;
+}
+
 typedef struct {
     uint64_t offset, remaining;
     size_t position, loaded;
@@ -130,7 +147,7 @@ static int write_full(int fd, const void *data, size_t length)
     while (done < length) {
         size_t chunk = length-done > IO_CHUNK ? IO_CHUNK : length-done;
         ssize_t n = sort_write(fd, p+done, chunk);
-        if (n < 0) { if (errno == EINTR) continue; return -3; }
+        if (n < 0) { if (errno == EINTR) continue; return build_disk_error("P1.write", errno); }
         if (n == 0) return -3; /* zero write */
         done += (size_t)n;
     }
@@ -143,7 +160,7 @@ static int read_full(int fd, void *data, size_t length)
     while (done < length) {
         size_t chunk = length-done > IO_CHUNK ? IO_CHUNK : length-done;
         ssize_t n = sort_read(fd, p+done, chunk);
-        if (n < 0) { if (errno == EINTR) continue; return -3; }
+        if (n < 0) { if (errno == EINTR) continue; return build_disk_error("P1.read", errno); }
         if (n == 0) return -3; /* truncated record, never exact EOF */
         done += (size_t)n;
     }
@@ -153,7 +170,7 @@ static int seek_to(int fd, uint64_t offset)
 {
     off_t value = (off_t)offset;
     if (value < 0 || (uint64_t)value != offset) return -4;
-    return sort_seek(fd, value, SEEK_SET) == value ? 0 : -3;
+    return sort_seek(fd, value, SEEK_SET) == value ? 0 : build_disk_error("P1.lseek", errno);
 }
 #ifdef PGWT_SORT_TEST
 static uint64_t test_origin;
@@ -176,7 +193,7 @@ static int create_tape(pgwt_sort *s, int slot)
     memcpy(s->path[slot], s->directory, n);
     memcpy(s->path[slot]+n, "/pgwt-sort-XXXXXX", 18);
     s->fd[slot] = sort_mkstemp(s->path[slot]);
-    if (s->fd[slot] < 0) return -3;
+    if (s->fd[slot] < 0) return build_disk_error("P1.mkstemp", errno);
     s->owned[slot] = true;
 #ifdef F_NOCACHE
     /* Large, temporary sequential transfers should not compete with the host's
@@ -193,14 +210,15 @@ static int discard_tape(pgwt_sort *s, int slot)
 {
     int rc = 0;
     if (s->fd[slot] >= 0) {
-        if (sort_close(s->fd[slot])) rc = -3;
+        if (sort_close(s->fd[slot])) rc = build_disk_error("P1.close", errno);
         /* POSIX close failure can leave descriptor state unspecified. Do not
          * retry close and risk closing a descriptor reused by another thread. */
         s->fd[slot] = -1;
     }
     if (s->owned[slot]) {
         if (sort_unlink(s->path[slot])) {
-            rc = -3;
+            int removed = build_disk_error("P1.unlink", errno);
+            if (!rc) rc = removed;
             /* Still report the original error; retry transient removal once. */
             if (sort_unlink(s->path[slot]) == 0 || errno == ENOENT) s->owned[slot] = false;
         } else s->owned[slot] = false; /* remove ownership */
@@ -454,7 +472,7 @@ int pgwt_sort_test_offset(pgwt_sort *s, bool *correct)
     uint64_t offset, marker = UINT64_C(0x0123456789abcdef), actual = 0;
     if (rc) return rc;
     if ((rc = advance(UINT64_C(1)<<32, 1, 4096, &offset))) return rc;
-    if (sort_seek(s->fd[s->current], (off_t)offset, SEEK_SET) != (off_t)offset) return -3;
+    if (sort_seek(s->fd[s->current], (off_t)offset, SEEK_SET) != (off_t)offset) return build_disk_error("P1.lseek", errno);
     if ((rc = write_full(s->fd[s->current], &marker, sizeof(marker))) ||
         (rc = seek_to(s->fd[s->current], offset)) ||
         (rc = read_full(s->fd[s->current], &actual, sizeof(actual)))) return rc;

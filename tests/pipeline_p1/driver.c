@@ -85,7 +85,8 @@ static bool trigger(unsigned kind)
 {
     ++calls[kind];
     if (fault_kind == 7 && kind == 2 && stage != 3) return false;
-    if ((fault_kind == kind || (fault_kind == 7 && kind == 2)) &&
+    if ((fault_kind == kind || (fault_kind == 7 && kind == 2) ||
+         (fault_kind == 8 && (kind == 4 || kind == 5))) &&
         (!fault_index || calls[kind] == fault_index)) {
         triggered = true;
         return true;
