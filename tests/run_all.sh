@@ -205,6 +205,20 @@ KNOWN_FAILING=(
     # this entry does not close or excuse the defect and grants no release exclusion
     # Remove this entry and status 81 with the legacy ring-drop fix (871/998).
     'test_query_event|871|el8@4.18|exit=81'
+    # EL8 / 4.18, issue 1033: only Client AAS fails, LOW (< 4 * 0.8), with
+    # exactly four client backends; DB Time, System AAS, partition and Timeout
+    # pass, both tracers exit cleanly, and the session_event tracer's own
+    # map reports ringbuf_wait_transition_drops_total >= 1 (84).
+    # The same-process counter corroborates loss; it does not identify which
+    # wait-end record was dropped (871/998's diagnosed long PgSleep tail).
+    # PG scope: every major, as for exit 81; CI's EL8 cell runs PG 18,
+    # box-check runs PG 17, and test_aas_accuracy.py has no PG pin.
+    # Owner decision: #1033 comment 7818744605:
+    # "add the scoped EL8 4.18 known-failing entry for test_aas_accuracy
+    # (exact diagnosed symptom + drop counter moved)"
+    # this entry does not close or excuse the defect and grants no release exclusion
+    # Remove this entry and status 84 with the legacy ring-drop fix (871/998).
+    'test_aas_accuracy|1033|el8@4.18|exit=84'
     # EL8 / 4.18, issue 1014: the startup and skip-wait-seed trace readers both
     # exit status 2 with no reader message in either arm; red controls A/C/D
     # must all run and pass, with no other failures (test exit 82).
