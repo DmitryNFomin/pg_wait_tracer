@@ -16,6 +16,7 @@
  * Overflow or an unmatched event invalidates the measurement, never truncates. */
 #define PHASES 128u
 #define SORTS 512u
+#define EXTERNAL_SORTS 16u
 #define FILES 128u
 #define PATH_BYTES 4096u
 static void check(bool ok)
@@ -33,18 +34,26 @@ typedef struct {
 } sort_sample;
 typedef struct {
     const void *handle;
-    uint64_t runs;
-    unsigned passes;
+    uint64_t id, rebuild_id, runs;
+    unsigned phase_id, passes;
+    size_t width;
 } external_sort;
 static phase phases[PHASES];
 static unsigned phase_count, stack[PHASES], depth;
 static sort_sample sorts[SORTS];
 static unsigned sort_count;
-static external_sort external[16];
-static unsigned external_count;
+static external_sort external[EXTERNAL_SORTS];
+static uint64_t external_id, rebuild_id;
+static uint64_t external_started, external_completed, external_retired;
 static p6_account *active;
 static uint64_t libc_calls[4], disk_used, disk_peak, disk_entry;
 static bool seam_bad;
+
+static external_sort *free_external_slot(void)
+{
+    for (unsigned i=0;i<EXTERNAL_SORTS;++i) if (!external[i].handle) return &external[i];
+    return NULL;
+}
 
 typedef struct { char path[PATH_BYTES];int fd;uint64_t size;bool live; } disk_file;
 static disk_file files[FILES];
@@ -179,7 +188,17 @@ int p6_memory_alloc(void *ctx,size_t n,void **out)
 void p6_memory_release(void *ctx,void *p,size_t n)
 {
     p6_account *a=ctx;
-    if (p) { check(a->used>=n);a->used-=n;free(p); }
+    if (p) {
+        /* Close has no marker. The sorter itself is the charged object. */
+        for (unsigned i=0;i<EXTERNAL_SORTS;++i) if (external[i].handle==p) {
+            external_sort *s=&external[i];
+            printf("EXTERNAL_SORT_RETIRED {\"id\":%" PRIu64 ",\"rebuild_id\":%" PRIu64
+                   ",\"phase_id\":%u}\n",s->id,s->rebuild_id,s->phase_id);
+            if (active && s->rebuild_id==rebuild_id) ++external_retired;
+            memset(s,0,sizeof(*s));
+        }
+        check(a->used>=n);a->used-=n;free(p);
+    }
 }
 void p6_memory_phase(const char *name,unsigned detail,int begin)
 {
@@ -198,6 +217,8 @@ void p6_memory_phase(const char *name,unsigned detail,int begin)
 void p6_memory_begin(p6_account *a)
 {
     check(active==NULL);active=a;phase_count=depth=sort_count=0;seam_bad=false;
+    check(rebuild_id<UINT64_MAX);++rebuild_id;
+    external_started=external_completed=external_retired=0;
     memset(libc_calls,0,sizeof(libc_calls));disk_entry=disk_peak=disk_used;
     p6_memory_phase("rebuild",0,1);
 }
@@ -218,48 +239,60 @@ void p6_memory_sort(const char *name,uint64_t count,size_t width,uint64_t runs,u
 void p6_memory_sort_event(unsigned event,const void *handle,uint64_t count,size_t width)
 {
     external_sort *s=NULL;
-    for (unsigned i=0;i<external_count;++i) if (external[i].handle==handle) s=&external[i];
+    check(handle!=NULL);
+    for (unsigned i=0;i<EXTERNAL_SORTS;++i) if (external[i].handle==handle) s=&external[i];
     if (!event) {
-        if (!s) { check(external_count<16);s=&external[external_count++]; }
-        *s=(external_sort){handle,0,0};return;
+        check(s==NULL);
+        s=free_external_slot();
+        check(s!=NULL && external_id<UINT64_MAX);
+        *s=(external_sort){handle,++external_id,active ? rebuild_id:0,0,depth ? stack[depth-1]:0,0,width};
+        if (active) ++external_started;
+        printf("EXTERNAL_SORT_BEGIN {\"id\":%" PRIu64 ",\"rebuild_id\":%" PRIu64
+               ",\"phase_id\":%u,\"width\":%zu}\n",s->id,s->rebuild_id,s->phase_id,width);
+        return;
     }
-    check(s!=NULL);
+    check(s!=NULL && s->width==width);
     if (event==1) ++s->runs;
     else if (event==2) ++s->passes;
     else if (event==3) {
-        printf("EXTERNAL_SORT {\"id\":%u,\"records\":%" PRIu64 ",\"width\":%zu,\"runs\":%" PRIu64
-               ",\"passes\":%u}\n",sort_count++,count,width,s->runs ? s->runs:(count ? 1:0),s->passes);
-        s->handle=NULL;
+        printf("EXTERNAL_SORT {\"id\":%" PRIu64 ",\"rebuild_id\":%" PRIu64 ",\"phase_id\":%u,"
+               "\"records\":%" PRIu64 ",\"width\":%zu,\"runs\":%" PRIu64
+               ",\"passes\":%u}\n",s->id,s->rebuild_id,s->phase_id,count,width,s->runs ? s->runs:(count ? 1:0),s->passes);
+        if (active && s->rebuild_id==rebuild_id) ++external_completed;
+        memset(s,0,sizeof(*s));
     } else check(false);
 }
 void p6_memory_sort_report(const char *label,size_t buffer,unsigned fan_in)
 {
     printf("SORT_CONFIG label=%s buffer_bytes=%zu fan_in=%u scope=normalizer_before_rebuild\n",label,buffer,fan_in);
-    sort_count=external_count=0;
 }
 int p6_memory_end(const char *label,uint64_t records,unsigned pid,int execution)
 {
     check(active!=NULL);
     p6_memory_phase("rebuild",0,0);
     bool valid=!seam_bad && depth==0 && !execution;
+    for (unsigned i=0;i<EXTERNAL_SORTS;++i)
+        if (external[i].handle && external[i].rebuild_id==rebuild_id) valid=false;
     phase total=phases[0];uint64_t return_used=active->used;active=NULL;
-    printf("REBUILD_MEMORY {\"label\":\"%s\",\"records\":%" PRIu64 ",\"pid\":%u,\"execution\":%d,"
+    printf("REBUILD_MEMORY {\"rebuild_id\":%" PRIu64 ",\"external_started\":%" PRIu64 ",\"external_completed\":%" PRIu64 ","
+           "\"external_retired\":%" PRIu64 ",\"label\":\"%s\",\"records\":%" PRIu64 ",\"pid\":%u,\"execution\":%d,"
            "\"valid\":%s,\"entry\":%" PRIu64 ",\"return_used\":%" PRIu64 ",\"peak_delta\":%" PRIu64 ",\"largest_request\":%" PRIu64
            ",\"libc\":[%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%" PRIu64 "],\"scratch_entry\":%" PRIu64
            ",\"scratch_peak\":%" PRIu64 ",\"scratch_delta\":%" PRIu64 "}\n",
-           label,records,pid,execution,valid ? "true":"false",total.entry,return_used,total.peak-total.entry,total.largest,
+           rebuild_id,external_started,external_completed,external_retired,label,records,pid,execution,
+           valid ? "true":"false",total.entry,return_used,total.peak-total.entry,total.largest,
            libc_calls[0],libc_calls[1],libc_calls[2],libc_calls[3],disk_entry,disk_peak,disk_peak-disk_entry);
     for (unsigned i=1;i<phase_count;++i) {
         phase *p=&phases[i];
-        printf("REBUILD_PHASE {\"id\":%u,\"phase\":\"%s\",\"detail\":%u,\"entry\":%" PRIu64
+        printf("REBUILD_PHASE {\"rebuild_id\":%" PRIu64 ",\"id\":%u,\"phase\":\"%s\",\"detail\":%u,\"entry\":%" PRIu64
                ",\"peak_delta\":%" PRIu64 ",\"peak_above_rebuild_entry\":%" PRIu64 ",\"largest_request\":%" PRIu64 "}\n",
-               i,p->name,p->detail,p->entry,p->peak-p->entry,p->peak>total.entry ? p->peak-total.entry:0,p->largest);
+               rebuild_id,i,p->name,p->detail,p->entry,p->peak-p->entry,p->peak>total.entry ? p->peak-total.entry:0,p->largest);
     }
     for (unsigned i=0;i<sort_count;++i) {
         sort_sample *s=&sorts[i];
-        printf("REBUILD_SORT {\"name\":\"%s\",\"phase_id\":%u,\"records\":%" PRIu64
+        printf("REBUILD_SORT {\"rebuild_id\":%" PRIu64 ",\"name\":\"%s\",\"phase_id\":%u,\"records\":%" PRIu64
                ",\"width\":%zu,\"runs\":%" PRIu64 ",\"passes\":%u,\"calls\":%" PRIu64 "}\n",
-               s->name,s->phase_id,s->records,s->width,s->runs,s->passes,s->calls);
+               rebuild_id,s->name,s->phase_id,s->records,s->width,s->runs,s->passes,s->calls);
     }
     return valid ? 0:2;
 }

@@ -24,6 +24,8 @@ HERE = Path(__file__).resolve().parent
 CORE = ROOT / 'src/core'
 SHORTS = ('03-barrier-audit', '04-frozen-validation', '05-checkpoint-validation',
           '06-injection-control', '10-no-barrier')
+DEFAULT_PRODUCT_TUS = tuple(CORE / (name + '.c') for name in (
+    'pure_stream', 'pure_sort', 'pure_normalize', 'pure_waits', 'pure_accounting', 'pure_life'))
 PHASE_NAMES = ('W_evaluate', 'raw_ordinal_index', 'A_prepare', 'A_sweep', 'tape_build_indexes', 'cow_build')
 
 
@@ -32,21 +34,21 @@ def require(ok, message):
         raise AssertionError(message)
 
 
-def build(work):
+def build(work, *, product_tus=DEFAULT_PRODUCT_TUS, driver=None, extra_flags=()):
     wrappers = []
-    for name in ('pure_stream', 'pure_sort', 'pure_normalize', 'pure_waits', 'pure_accounting', 'pure_life'):
-        path = work / (name + '.c')
+    for index, source in enumerate(product_tus):
+        path = work / f'product-{index}.c'
         path.write_text('#ifdef __APPLE__\n#define _DARWIN_C_SOURCE\n#endif\n'
                         '#define _POSIX_C_SOURCE 200809L\n'
                         '#include "rebuild_memory_product.h"\n#include ' +
-                        json.dumps(str(CORE / (name + '.c'))) + '\n')
+                        json.dumps(str(Path(source).resolve())) + '\n')
         wrappers.append(str(path))
     binary = work / 'memory-driver'
     command = shlex.split(os.environ.get('CC') or 'clang') + [
         '-std=c11', '-O2', '-g', '-Wall', '-Wextra', '-Werror', '-pedantic',
         '-DPGWT_SORT_TEST', '-DPGWT_NORMALIZE_TEST', '-include', str(HERE / 'rebuild_memory_hooks.h'),
-        '-I' + str(CORE), '-I' + str(HERE)] + shlex.split(os.environ.get('CFLAGS', '')) + [
-        str(HERE / 'rebuild_memory_driver.c'), str(HERE / 'rebuild_memory_runtime.c'),
+        '-I' + str(CORE), '-I' + str(HERE)] + shlex.split(os.environ.get('CFLAGS', '')) + list(extra_flags) + [
+        str(driver or HERE / 'rebuild_memory_driver.c'), str(HERE / 'rebuild_memory_runtime.c'),
         str(HERE / 'rebuild_memory_probe.c')] + wrappers + ['-o', str(binary)]
     print('BUILD ' + shlex.join(command), flush=True)
     subprocess.run(command, check=True, timeout=300)
@@ -93,21 +95,64 @@ def run(binary, arguments, scratch, *, recording=None, replay=None):
 
 def parse(text):
     result = dict(rebuilds=[], external=[], shapes=[])
-    current = None
+    rebuilds, events, rows = {}, {}, []
     for line in text.splitlines():
         head, _, body = line.partition(' ')
         if head == 'REBUILD_MEMORY':
-            current = json.loads(body)
-            require(current['valid'] and not current['execution'], 'invalid measurement')
-            current.update(phases=[], sorts=[])
-            result['rebuilds'].append(current)
+            sample = json.loads(body)
+            ident = sample['rebuild_id']
+            require(ident > 0 and ident not in rebuilds, 'rebuild identity')
+            require(sample['valid'] and not sample['execution'], 'invalid measurement')
+            sample.update(phases=[], sorts=[], external=[], retired=[])
+            rebuilds[ident] = sample
+            result['rebuilds'].append(sample)
         elif head in ('REBUILD_PHASE', 'REBUILD_SORT'):
-            require(current is not None, 'phase/sort without rebuild')
-            current['phases' if head == 'REBUILD_PHASE' else 'sorts'].append(json.loads(body))
-        elif head == 'EXTERNAL_SORT':
-            result['external'].append(json.loads(body))
+            rows.append((head, json.loads(body)))
+        elif head == 'EXTERNAL_SORT_BEGIN':
+            event = json.loads(body)
+            require(event['id'] > 0 and event['id'] not in events, 'external invocation identity')
+            events[event['id']] = dict(begin=event, end=None, retired=False)
+        elif head in ('EXTERNAL_SORT', 'EXTERNAL_SORT_RETIRED'):
+            event = json.loads(body)
+            require(event['id'] in events, 'external completion without begin')
+            pair = events[event['id']]
+            require(pair['end'] is None, 'duplicate external completion')
+            require(all(event[key] == pair['begin'][key] for key in ('rebuild_id', 'phase_id')),
+                    'external owner identity')
+            pair.update(end=event, retired=head == 'EXTERNAL_SORT_RETIRED')
         elif head == 'REBUILD_SHAPE':
             result['shapes'].append(dict(token.split('=', 1) for token in body.split()))
+    for head, row in rows:
+        require(row['rebuild_id'] in rebuilds, 'phase/sort without rebuild identity')
+        rebuilds[row['rebuild_id']]['phases' if head == 'REBUILD_PHASE' else 'sorts'].append(row)
+    for sample in rebuilds.values():
+        ids = [p['id'] for p in sample['phases']]
+        require(len(ids) == len(set(ids)) and all(i > 0 for i in ids), 'phase identity')
+        for sort in sample['sorts']:
+            require(sort['name'] and sort['phase_id'] in [0, *ids] and sort['calls'] > 0,
+                    'resident sort inventory')
+    for pair in events.values():
+        begin, end = pair['begin'], pair['end']
+        require(end is not None, 'external completion inventory')
+        owner = begin['rebuild_id']
+        require(owner == 0 or owner in rebuilds, 'external rebuild identity')
+        if not pair['retired']:
+            require(end['width'] == begin['width'] and end['width'] > 0 and
+                    end['runs'] >= int(end['records'] > 0) and end['passes'] >= 0 and
+                    (end['passes'] == 0 or end['runs'] > 1), 'external sort counters')
+        if owner:
+            sample = rebuilds[owner]
+            require(begin['phase_id'] in [0, *(p['id'] for p in sample['phases'])], 'external phase identity')
+            sample['retired' if pair['retired'] else 'external'].append(end)
+        else:
+            require(begin['phase_id'] == 0, 'normalizer phase identity')
+            if not pair['retired']:
+                result['external'].append(end)
+    for sample in rebuilds.values():
+        require(sample['external_completed'] == len(sample['external']) and
+                sample['external_retired'] == len(sample['retired']) and
+                sample['external_started'] == len(sample['external']) + len(sample['retired']),
+                'external rebuild inventory')
     return result
 
 
@@ -158,11 +203,16 @@ def reach(binary, scratch):
                   f' runs={sort["runs"]} passes={sort["passes"]}', flush=True)
         require(len(observed['rebuilds']) == 1, 'rebuild route not reached in sort cell')
         for sort in observed['rebuilds'][0]['sorts']:
-            require(sort['passes'] == 0 and sort['runs'] <= 1, 'unexpected external rebuild sort')
             print(f'SORT_REACH stage=rebuild name={sort["name"]} phase_id={sort["phase_id"]}'
                   f' buffer_bytes={65536 if buffer == 8388608 else buffer} fan_in={fan}'
                   f' records={sort["records"]} runs={sort["runs"]} passes={sort["passes"]}'
                   f' calls={sort["calls"]}', flush=True)
+        for sort in observed['rebuilds'][0]['external']:
+            print(f'SORT_REACH stage=rebuild external_id={sort["id"]}'
+                  f' rebuild_id={sort["rebuild_id"]} phase_id={sort["phase_id"]}'
+                  f' buffer_bytes={65536 if buffer == 8388608 else buffer} fan_in={fan}'
+                  f' records={sort["records"]} width={sort["width"]}'
+                  f' runs={sort["runs"]} passes={sort["passes"]}', flush=True)
         cells.append(observed['external'])
     require(len(cells[0]) == len(cells[1]), 'normalizer sort inventory differs by buffer')
     for ordinary, tiny in zip(*cells):
@@ -170,7 +220,7 @@ def reach(binary, scratch):
         if tiny['records'] > 2:
             require(tiny['runs'] > 1 and tiny['passes'] > 1, 'tiny-buffer external sort did not reach multiple runs/passes')
     require(any(s['runs'] > 1 and s['passes'] > 1 for s in cells[1]), 'vacuous external reach gate')
-    print('SORT_REACH PASS scope=normalizer_before_rebuild; rebuild_heapsorts_have_no_external_runs_or_passes', flush=True)
+    print('SORT_REACH PASS scope=normalizer_before_rebuild; rebuild_inventory=validated', flush=True)
 
 
 def listing(path):
