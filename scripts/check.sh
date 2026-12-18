@@ -280,7 +280,12 @@ run python3 -B tests/test_pipeline_modes.py
 check_slow_26() {
 run pipeline_qualification 14/14 env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p1.py --all --seed 202612021 --generated 4096
 }
-slow_step "pipeline sorter (check_slow_26)" 'tests/*pipeline*.py tests/test_pipeline_p1.py tests/pipeline_p1/* src/core/pure_sort.* scripts/check.sh tests/unit_tests.list' check_slow_26
+slow_step "pipeline sorter (check_slow_26)" 'tests/*pipeline*.py tests/pipeline_build_hooks.h tests/test_pipeline_p1.py tests/pipeline_p1/* src/core/pure_sort.* scripts/check.sh tests/unit_tests.list' check_slow_26
+
+check_slow_33() {
+run env CFLAGS="$core_cflags" python3 -B tests/pipeline_build_hooks.py --unit 1
+}
+slow_step "pipeline P1 build-hook clean tests and mutants (check_slow_33)" 'tests/pipeline_build_hooks.* tests/test_pipeline_p1.py tests/pipeline_modes.py tests/pipeline_p1/* src/core/pure_sort.* scripts/check.sh' check_slow_33
 
 check_slow_27() {
 run pipeline_qualification 143/143 env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p2.py --all --seed 202612022 --generated 4608
@@ -295,7 +300,12 @@ slow_step "pipeline accounting (check_slow_28)" 'tests/*pipeline*.py tests/test_
 check_slow_29() {
 run pipeline_qualification 230/230 env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p4.py --all --seed 202612024 --generated 4096 --checkpoint-reference contracts/pure-checkpoint-v1/reference
 }
-slow_step "pipeline normaliser (check_slow_29)" 'tests/*pipeline*.py tests/test_pipeline_p4.py tests/pipeline_p4/* src/core/pure_stream.* src/core/pure_sort.* src/core/pure_waits.h src/core/pure_normalize.* contracts/pure-stream-v1/* contracts/pure-checkpoint-v1/* scripts/check.sh tests/unit_tests.list' check_slow_29
+slow_step "pipeline normaliser (check_slow_29)" 'tests/*pipeline*.py tests/pipeline_build_hooks.h tests/test_pipeline_p4.py tests/pipeline_p4/* src/core/pure_stream.* src/core/pure_sort.* src/core/pure_waits.h src/core/pure_normalize.* contracts/pure-stream-v1/* contracts/pure-checkpoint-v1/* scripts/check.sh tests/unit_tests.list' check_slow_29
+
+check_slow_34() {
+run env CFLAGS="$core_cflags" python3 -B tests/pipeline_build_hooks.py --unit 4
+}
+slow_step "pipeline P4 build-hook clean tests and mutants (check_slow_34)" 'tests/pipeline_build_hooks.* tests/pipeline_p4/* src/core/pure_sort.* src/core/pure_stream.* src/core/pure_normalize.* scripts/check.sh' check_slow_34
 
 check_slow_30() {
 run pipeline_qualification 92/92 env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p5.py --all --seed 202612025 --generated 1024
@@ -310,7 +320,12 @@ run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p6.py --self-test
 run env CFLAGS="$core_cflags" python3 -B tests/test_pipeline_p6.py --step1 --seed 202612026 --generated 4096 --jobs 4
 run env CFLAGS="$core_cflags" python3 -B tests/pure_pipeline_load/replay.py --self-test
 }
-slow_step "pipeline lifetime machines (check_slow_31)" 'tests/*pipeline*.py tests/test_pipeline_p6.py tests/pipeline_p6/* tests/pure_pipeline_load/* tests/pipeline_p0/* tests/pipeline_p2/* tests/pipeline_p3/* tests/pure_stream/* src/core/pure_stream.* src/core/pure_sort.* src/core/pure_normalize.* src/core/pure_waits.* src/core/pure_accounting.* src/core/pure_life.c contracts/pure-stream-v1/* contracts/pure-waits-v1/* contracts/pure-accounting-v1/* contracts/pure-checkpoint-v1/* contracts/pure-asof-v1/* scripts/check.sh tests/unit_tests.list' check_slow_31
+slow_step "pipeline lifetime machines (check_slow_31)" 'tests/*pipeline*.py tests/pipeline_build_hooks.h tests/test_pipeline_p6.py tests/pipeline_p6/* tests/pure_pipeline_load/* tests/pipeline_p0/* tests/pipeline_p2/* tests/pipeline_p3/* tests/pure_stream/* src/core/pure_stream.* src/core/pure_sort.* src/core/pure_normalize.* src/core/pure_waits.* src/core/pure_accounting.* src/core/pure_life.c contracts/pure-stream-v1/* contracts/pure-waits-v1/* contracts/pure-accounting-v1/* contracts/pure-checkpoint-v1/* contracts/pure-asof-v1/* scripts/check.sh tests/unit_tests.list' check_slow_31
+
+check_slow_35() {
+run env CFLAGS="$core_cflags" python3 -B tests/pipeline_build_hooks.py --unit 6
+}
+slow_step "pipeline P6 build-hook clean tests and mutants (check_slow_35)" 'tests/pipeline_build_hooks.* tests/*pipeline*.py tests/pipeline_p6/* tests/pipeline_p3/* tests/pipeline_p2/* tests/pure_stream/* src/core/pure_stream.* src/core/pure_sort.* src/core/pure_normalize.* src/core/pure_waits.* src/core/pure_accounting.* src/core/pure_life.* scripts/check.sh' check_slow_35
 
 # P8's portable tests: the checkpoint writer against the independent reader,
 # P5's C reader over every writer prefix, loader syntax/helpers and the
@@ -527,6 +542,7 @@ run python3 -B tests/test_run_all_known_failing.py
 
 step "legacy EL8 failure symptom self-tests (Refs #1007)"
 run python3 -B tests/test_query_event.py --self-test
+run python3 -B tests/test_aas_accuracy.py --self-test
 run python3 -B tests/test_cross_validate.py --self-test
 
 # Runner-image pin guard (2026-10-22). GitHub rolled `ubuntu-latest` to Ubuntu

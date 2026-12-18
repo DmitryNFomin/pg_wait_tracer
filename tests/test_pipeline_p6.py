@@ -1459,6 +1459,10 @@ def main():
         with tempfile.TemporaryDirectory(prefix='pgwt-p6-') as name, ExitStack() as capture_stack:
             work = Path(name)
             binary = build(work, os.environ.get('CC') or 'clang')
+            if default:
+                import pipeline_build_hooks
+                from types import SimpleNamespace
+                pipeline_build_hooks.suite(work, 6, p6=SimpleNamespace(build=build))
             if args.remove_cleanup:
                 remove_cleanup(work, binary)
             if args.concurrency:

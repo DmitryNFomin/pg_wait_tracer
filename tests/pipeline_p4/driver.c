@@ -24,7 +24,8 @@ void pgwt_normalize_test_sorted(void) { ++sorted_records; }
 static bool trigger(unsigned kind)
 {
     ++calls[kind];
-    if ((kind==fault_kind || (fault_kind==20 && kind==2 && stage==1)) &&
+    if ((kind==fault_kind || (fault_kind==20 && kind==2 && stage==1) ||
+         (fault_kind==21 && (kind==4 || kind==5))) &&
         calls[kind]==fault_index) { triggered=true;return true; }
     return false;
 }

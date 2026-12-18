@@ -360,6 +360,7 @@ def product_checks(work, binary, args):
         ('sorting', lambda: sorting(binary, args.seed, args.generated)),
         ('spill', lambda: spill_tests(binary)),
         ('resources', lambda: resources(binary)),
+        ('build-hooks', lambda: __import__('pipeline_build_hooks').suite(work, 1)),
         ('witnesses', lambda: witness_checks(binary)),
         ('scales', lambda: scale_test(work, long=args.long)),
     ]
