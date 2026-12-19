@@ -2494,7 +2494,9 @@ int pgwt_accounting_prepare_external(const pgwt_b_env *env,const pgwt_waits_inpu
         void *ignored_owner;pgwt_b_disk_report ignored_report;
         pgwt_sort_build_disk_scope(previous_owner,previous_report,&ignored_owner,&ignored_report);
     }
-    if (!rc) *out=(pgwt_waits_result){in->upstream,in->source_token};
+    if (!rc) {
+        *out=(pgwt_waits_result){in->upstream,in->source_token};
+    }
     return rc;
 }
 #ifdef PGWT_A_EXTERNAL_TEST

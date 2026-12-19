@@ -76,7 +76,8 @@ void p6_a_phase(const char *name,unsigned detail,int begin)
 }
 static int allocate(void *ctx,size_t n,void **out)
 {
-    *out=NULL;if (fault(ALLOC)) return injected_code;int rc=p6_memory_alloc(ctx,n,out);
+    *out=NULL;if (fault(ALLOC)) return injected_code;
+    int rc=p6_memory_alloc(ctx,n,out);
     if (rc==-1) {
         p6_account *a=ctx;
         fprintf(stderr,"RESOURCE_LIMIT limit=%" PRIu64 " used=%" PRIu64 " requested=%zu\n",a->limit,a->used,n);
@@ -172,11 +173,13 @@ static int replay_waits(void *ctx,const pgwt_waits_sink *sink,pgwt_waits_result 
             o.timing_source=s->strings[2][0] ? s->strings[2]:NULL;o.call_family=s->strings[3][0] ? s->strings[3]:NULL;
             o.start_status=s->strings[4][0] ? s->strings[4]:NULL;o.end_status=s->strings[5][0] ? s->strings[5]:NULL;
             o.ownership=s->strings[6][0] ? s->strings[6]:NULL;
-            for (size_t j=0;j<o.note_count;++j) t->note_pointers[j]=s->notes[j];o.notes=t->note_pointers;
+            for (size_t j=0;j<o.note_count;++j) t->note_pointers[j]=s->notes[j];
+            o.notes=t->note_pointers;
             o.source_seqs.ctx=t;o.source_seqs.read=replay_sources;
             uint64_t shift=episode*t->stamp_stride;
             o.id+=episode*t->id_stride;o.observed_at+=shift;if (o.episode) o.episode+=episode*t->seq_stride;
-            if (o.start.present) o.start.value+=shift;if (o.end.present) o.end.value+=shift;
+            if (o.start.present) o.start.value+=shift;
+            if (o.end.present) o.end.value+=shift;
             if (o.end_upper.present) o.end_upper.value+=shift;
             if (o.call_seq.present) o.call_seq.value+=episode*t->seq_stride;
             CHECK(sink->emit(sink->ctx,PGWT_WAITS_UPSERT,&o));
@@ -240,10 +243,14 @@ static void tail_record(uint64_t index,unsigned shape,uint64_t stop,pgwt_stream_
 }
 
 static int raw_rewind_external(void *ctx)
-{ raw_input *r=ctx;if (fault(REWIND)) return injected_code;r->at=0;return 0; }
+{
+    raw_input *r=ctx;if (fault(REWIND)) return injected_code;
+    r->at=0;return 0;
+}
 static int raw_next_external(void *ctx,pgwt_stream_record *out,uint64_t *ordinal,bool *eof)
 {
-    raw_input *r=ctx;if (fault(NEXT)) return injected_code;*eof=r->at==r->n;
+    raw_input *r=ctx;if (fault(NEXT)) return injected_code;
+    *eof=r->at==r->n;
     if (!*eof) {
         if (r->generated) {
             uint64_t index=r->origin+r->at;rich_record(index,r->shape,r->seed,out);
@@ -306,7 +313,10 @@ int pgwt_a_external_reorder(const void *sink_pointer,const void *item_pointer)
  * padding or addresses. Staging and comparison use bounded file buffers. */
 typedef struct { FILE *file;uint64_t count,tag_counts[10];bool failed;const void *token;unsigned classes,causes,categories,reasons,qualifications; } canonical;
 static void word64(FILE *f,uint64_t value)
-{ unsigned char bytes[8];for (unsigned i=0;i<8;++i) bytes[i]=(unsigned char)(value>>(i*8));REQUIRE(fwrite(bytes,1,8,f)==8); }
+{
+    unsigned char bytes[8];for (unsigned i=0;i<8;++i) bytes[i]=(unsigned char)(value>>(i*8));
+    REQUIRE(fwrite(bytes,1,8,f)==8);
+}
 static void text_field(FILE *f,const char *s)
 { word64(f,s ? strlen(s)+1:0);if (s) REQUIRE(fwrite(s,1,strlen(s)+1,f)==strlen(s)+1); }
 static void optional_field(FILE *f,pgwt_waits_optional value)
@@ -357,7 +367,8 @@ static int canonical_emit(void *ctx,const pgwt_a_item *item)
         for (uint64_t at=0;at<o->source_seqs.count;) {
             uint32_t values[64];size_t got=0;CHECK(o->source_seqs.read(o->source_seqs.ctx,at,values,64,&got));
             REQUIRE(got && got<=64 && got<=o->source_seqs.count-at);
-            for (size_t i=0;i<got;++i) word64(f,values[i]);at+=got;
+            for (size_t i=0;i<got;++i) word64(f,values[i]);
+            at+=got;
         }
         break;
     }
@@ -569,7 +580,10 @@ static int identity_mode(int argc,char **argv)
 }
 /* Batch transport uses validated immutable raw recordings/fixtures. */
 static uint64_t get64(const unsigned char *p)
-{ uint64_t value=0;for (unsigned i=0;i<8;++i) value|=(uint64_t)p[i]<<(8*i);return value; }
+{
+    uint64_t value=0;for (unsigned i=0;i<8;++i) value|=(uint64_t)p[i]<<(8*i);
+    return value;
+}
 static int batch_mode(int argc,char **argv)
 {
     REQUIRE(argc==3);unsigned char header[24];uint64_t cases=0,lifetimes=0;
