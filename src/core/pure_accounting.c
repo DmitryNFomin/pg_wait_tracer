@@ -1,3 +1,13 @@
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+#ifdef __APPLE__
+#ifndef _DARWIN_C_SOURCE
+#define _DARWIN_C_SOURCE
+#endif
+#endif
+#endif
 /* pure-accounting-v1 r2. W decides ownership; this layer partitions its
  * original evidence and publishes only whole, reason-free scheduler segments.
  * No reference implementation is linked or included here. */
@@ -1697,3 +1707,813 @@ int pgwt_accounting_live_segments(pgwt_a_cursor *cursor,pgwt_a_window window,con
 }
 #undef TRY
 #undef CMP
+
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+#include "pure_accounting_external.h"
+#include "pure_sort.h"
+#include <errno.h>
+#include <stdlib.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+#define AE_TRY(x) do { int status_=(x); if (status_) return status_; } while (0)
+#define AE_CMP(a,b) (((a)>(b))-((a)<(b)))
+
+/* Private, call-scoped disk tables. No table has a resident history index.
+ * Sort comparisons use aligned copies: pure_sort payloads are byte aligned.
+ * The reservation covers scalar call frames and sort-copy temporaries. */
+enum ae_family {
+    AE_RAW, AE_SEQUENCE, AE_LOSS61, AE_LOSS68, AE_ELIGIBLE, AE_MASK,
+    AE_UNION, AE_SUPPORT, AE_SNAPSHOT, AE_PAIR, AE_EVENT, AE_SEGMENT,
+    AE_COUNT, AE_ROW, AE_WORD, AE_WORD_COUNT, AE_HEAP, AE_RAW_START,
+    AE_JOIN, AE_ENDED, AE_FAMILIES
+};
+static const char *const ae_names[AE_FAMILIES]={
+    "raw","sequence","loss61","loss68","eligible","original_mask",
+    "union_mask","support","snapshot","pair","event","segment",
+    "count","row_candidate","word","word_count","heap","raw_start",
+    "provenance_join","ended_support"
+};
+typedef struct { raw value; uint64_t rank; } ae_raw;
+typedef struct { uint64_t t, index; unsigned type, roles; } ae_event;
+typedef union {
+    ae_raw r; support s; interval i; snapshot snap; pair pair_value;
+    ae_event event_value; segment segment_value; count count_value;
+    pgwt_a_row row; uint64_t u;
+} ae_value;
+typedef struct {
+    FILE *file; char *path; size_t path_bytes, width;
+    uint64_t count, position; unsigned direction; bool owned;
+    unsigned char buffer[4096],pending[4096];
+    size_t pending_count;uint64_t pending_begin;
+    unsigned char stdio_reservation[sizeof(FILE)+512];
+} ae_tape;
+#ifdef PGWT_A_EXTERNAL_TEST
+extern unsigned pgwt_a_external_retain;
+extern void pgwt_a_external_inventory(const char *,uint64_t);
+extern void pgwt_a_external_active_peak(uint64_t);
+extern void pgwt_a_external_sort_family(const char *);
+extern void pgwt_a_external_dictionary(uint64_t);
+typedef struct ae_retention { struct ae_retention *next; unsigned char bytes[4096]; } ae_retention;
+#endif
+typedef struct {
+    const pgwt_b_env *env; const pgwt_waits_input *in; const pgwt_a_sink *sink;
+    ae_tape tapes[AE_FAMILIES]; pgwt_sort *sorter;
+    pgwt_waits_optional a; uint64_t b, observations, last_observation;
+    bool have_observation,copying; unsigned quals;
+    uint64_t families[AE_FAMILIES],active_peak;
+    ae_raw sequence_cache[64];size_t sequence_cached;
+    pair pair_head;uint64_t pair_cursor;bool pair_loaded;
+    uint64_t word_cache[64];
+#ifdef PGWT_A_EXTERNAL_TEST
+    ae_retention *retention; uint64_t retained;
+#endif
+    unsigned char frames[16384];
+} ae_prepare;
+static int ae_disk(ae_prepare *p,const char *op,int error)
+{
+    if (p->env->disk_error) p->env->disk_error(p->env->diagnostic_ctx,op,error);
+    return -3;
+}
+static int ae_seen(ae_prepare *p,unsigned family)
+{
+    if (p->copying) return 0;
+    if (p->families[family]==UINT64_MAX) return -4;
+    ++p->families[family];
+#ifdef PGWT_A_EXTERNAL_TEST
+    if (pgwt_a_external_retain==family+1 && !(p->retained++%4096)) {
+        ae_retention *v=NULL;
+        AE_TRY(p->env->config->memory.alloc(p->env->config->memory.ctx,sizeof(*v),(void **)&v));
+        if (!v) return -2;
+        v->next=p->retention;p->retention=v;
+    }
+#endif
+    return 0;
+}
+static int ae_position(ae_prepare *,ae_tape *,uint64_t,unsigned);
+static int ae_flush(ae_prepare *,ae_tape *);
+static int ae_drop(ae_prepare *p,ae_tape *t)
+{
+    int rc=0;
+    if (t->file) {
+        rc=ae_flush(p,t);
+        if (fflush(t->file)) { int flushed=ae_disk(p,"P6.fflush",errno);if (!rc) rc=flushed; }
+        if (fclose(t->file)) { int closed=ae_disk(p,"P6.fclose",errno);if (!rc) rc=closed; }
+        t->file=NULL;
+    }
+    if (t->owned) {
+        if (remove(t->path)) {
+            int saved=errno;rc=ae_disk(p,"P6.remove",saved);
+            /* Retry a transient cleanup failure, but retain the first error.
+             * Persistent failure leaves this exact mkstemp path on disk. */
+            if (remove(t->path)) (void)ae_disk(p,"P6.remove",errno);
+        }
+        t->owned=false;
+    }
+    if (t->path) p->env->config->memory.release(p->env->config->memory.ctx,t->path,t->path_bytes);
+    t->path=NULL;t->count=0;t->position=0;t->direction=0;t->pending_count=0;
+    return rc;
+}
+static int ae_open(ae_prepare *p,ae_tape *t)
+{
+    const char *directory=p->env->config->scratch_dir;
+    size_t n=strlen(directory);
+    if (n>SIZE_MAX-32) return -4;
+    t->path_bytes=n+32;
+    AE_TRY(p->env->config->memory.alloc(p->env->config->memory.ctx,t->path_bytes,(void **)&t->path));
+    if (!t->path) return -2;
+    int printed=snprintf(t->path,t->path_bytes,"%s/pgwt-a-XXXXXX",directory);
+    if (printed<0 || (size_t)printed>=t->path_bytes) return -4;
+    int fd=mkstemp(t->path);
+    if (fd<0) return ae_disk(p,"P6.mkstemp",errno);
+    t->owned=true;t->file=fdopen(fd,"w+b");
+    if (!t->file) {
+        int saved=errno;
+        int rc=ae_disk(p,"P6.fdopen",saved);
+        if (close(fd)) (void)ae_disk(p,"P6.close",errno);
+        return rc;
+    }
+    if (setvbuf(t->file,(char *)t->buffer,_IOFBF,sizeof(t->buffer)))
+        return ae_disk(p,"P6.setvbuf",errno);
+    return 0;
+}
+static int ae_position(ae_prepare *p,ae_tape *t,uint64_t rank,unsigned direction)
+{
+    if (!t->width || rank>UINT64_MAX/t->width) return -4;
+    uint64_t bytes=rank*t->width;off_t offset=(off_t)bytes;
+    if (offset<0 || (uint64_t)offset!=bytes) return -4;
+    if (t->position!=rank || t->direction!=direction) {
+        if (fseeko(t->file,offset,SEEK_SET)) return ae_disk(p,"P6.fseeko",errno);
+        t->position=rank;t->direction=direction;
+    }
+    return 0;
+}
+/* Appends share a fixed, charged write-behind block. Reads and overwrites
+ * flush it before touching the backing file; cleanup includes its failures. */
+static int ae_flush(ae_prepare *p,ae_tape *t)
+{
+    if (!t->pending_count) return 0;
+    AE_TRY(ae_position(p,t,t->pending_begin,2));
+    if (fwrite(t->pending,t->width,t->pending_count,t->file)!=t->pending_count)
+        return ae_disk(p,"P6.fwrite",errno);
+    t->position+=t->pending_count;t->pending_count=0;return 0;
+}
+static int ae_read(ae_prepare *p,unsigned family,uint64_t rank,void *value)
+{
+    ae_tape *t=&p->tapes[family];
+    if (rank>=t->count || !t->file) return -4;
+    AE_TRY(ae_flush(p,t));AE_TRY(ae_position(p,t,rank,1));
+    if (fread(value,t->width,1,t->file)!=1) return ae_disk(p,"P6.fread",errno);
+    ++t->position;return 0;
+}
+static int ae_write(ae_prepare *p,unsigned family,uint64_t rank,const void *value)
+{
+    ae_tape *t=&p->tapes[family];
+    if (rank>t->count || rank==UINT64_MAX || !t->width || t->width>sizeof(t->pending)) return -4;
+    if (rank+1>UINT64_MAX/t->width) return -4;
+    uint64_t end=(rank+1)*t->width;off_t checked=(off_t)end;
+    if (checked<0 || (uint64_t)checked!=end) return -4;
+    if (!t->file) AE_TRY(ae_open(p,t));
+    if (rank==t->count) {
+        if (t->pending_count==sizeof(t->pending)/t->width) AE_TRY(ae_flush(p,t));
+        if (!t->pending_count) t->pending_begin=rank;
+        memcpy(t->pending+t->pending_count*t->width,value,t->width);
+        ++t->pending_count;++t->count;return ae_seen(p,family);
+    }
+    AE_TRY(ae_flush(p,t));AE_TRY(ae_position(p,t,rank,2));
+    if (fwrite(value,t->width,1,t->file)!=1) return ae_disk(p,"P6.fwrite",errno);
+    ++t->position;return 0;
+}
+static int ae_append(ae_prepare *p,unsigned family,const void *value)
+{ return ae_write(p,family,p->tapes[family].count,value); }
+static int ae_order(const void *a,const void *b,void *ctx)
+{
+    unsigned family=*(const unsigned *)ctx;ae_value x,y;
+    size_t width=sizeof(uint64_t);
+    switch (family) {
+    case AE_SEQUENCE:case AE_RAW_START:width=sizeof(ae_raw);break;
+    case AE_LOSS61:case AE_LOSS68:case AE_UNION:width=sizeof(interval);break;
+    case AE_SNAPSHOT:width=sizeof(snapshot);break;
+    case AE_EVENT:width=sizeof(ae_event);break;
+    case AE_COUNT:width=sizeof(count);break;
+    case AE_ROW:width=sizeof(pgwt_a_row);break;
+    default:break;
+    }
+    memcpy(&x,a,width);memcpy(&y,b,width);
+    if (family==AE_SEQUENCE) return AE_CMP(x.r.value.r.seq,y.r.value.r.seq);
+    if (family==AE_RAW_START) {
+        int c=AE_CMP(x.r.value.r.ts,y.r.value.r.ts);return c ? c:AE_CMP(x.r.rank,y.r.rank);
+    }
+    if (family==AE_LOSS61 || family==AE_LOSS68 || family==AE_UNION)
+        return intervalcmp(&x.i,&y.i,NULL);
+    if (family==AE_SNAPSHOT) return snapcmp(&x.snap,&y.snap,NULL);
+    if (family==AE_EVENT) {
+        int c=AE_CMP(x.event_value.t,y.event_value.t);
+        if (!c) c=AE_CMP(x.event_value.type,y.event_value.type);
+        return c ? c:AE_CMP(x.event_value.index,y.event_value.index);
+    }
+    if (family==AE_COUNT) return countcmp(&x.count_value,&y.count_value,NULL);
+    if (family==AE_ROW) return rowcmp(&x.row,&y.row,NULL);
+    return AE_CMP(x.u,y.u);
+}
+static int ae_sorted(ae_prepare *p,unsigned family)
+{
+    ae_tape *t=&p->tapes[family];const pgwt_life_config *c=p->env->config;
+    pgwt_sort_config config={t->width,c->buffer_bytes,c->fan_in,c->scratch_dir,
+        {c->memory.ctx,c->memory.alloc,c->memory.release},ae_order,&family};
+#ifdef PGWT_A_EXTERNAL_TEST
+    pgwt_a_external_sort_family(ae_names[family]);
+#endif
+    int rc=pgwt_sort_open(&config,&p->sorter);
+    ae_value value;
+    for (uint64_t i=0;!rc && i<t->count;++i) {
+        rc=ae_read(p,family,i,&value);
+        if (!rc) rc=pgwt_sort_push(p->sorter,&value);
+    }
+    if (!rc) rc=pgwt_sort_finish(p->sorter);
+    /* The original tape is no longer needed. Reuse its charged path/buffer
+     * descriptor after closing it; no history-sized sort manifest in RAM. */
+    if (!rc) rc=ae_drop(p,t);
+    bool eof=false;
+    while (!rc) {
+        rc=pgwt_sort_next(p->sorter,&value,&eof);
+        if (rc || eof) break;
+        /* Sorting is not an additional logical family record. */
+        p->copying=true;rc=ae_append(p,family,&value);p->copying=false;
+    }
+    if (p->sorter) { int closed=pgwt_sort_close(p->sorter);p->sorter=NULL;if (!rc) rc=closed; }
+    return rc;
+}
+static int ae_union(ae_prepare *p,unsigned family)
+{
+    AE_TRY(ae_sorted(p,family));ae_tape *t=&p->tapes[family];uint64_t n=0;
+    interval previous={0};bool have=false;
+    uint64_t count_before=t->count;
+    for (uint64_t i=0;i<count_before;++i) {
+        interval v;AE_TRY(ae_read(p,family,i,&v));
+        if (v.s>=v.e) continue;
+        if (have && v.s<=previous.e) previous.e=hi(previous.e,v.e);
+        else {
+            if (have) { AE_TRY(ae_write(p,family,n,&previous));++n; }
+            previous=v;have=true;
+        }
+    }
+    if (have) { AE_TRY(ae_write(p,family,n,&previous));++n; }
+    t->count=n;return 0;
+}
+static int ae_inside(ae_prepare *p,unsigned family,uint64_t stamp,bool *out)
+{
+    uint64_t left=0,right=p->tapes[family].count;interval v;
+    while (left<right) {
+        uint64_t mid=left+(right-left)/2;AE_TRY(ae_read(p,family,mid,&v));
+        if (v.e<=stamp) left=mid+1;else right=mid;
+    }
+    *out=false;
+    if (left<p->tapes[family].count) { AE_TRY(ae_read(p,family,left,&v));*out=v.s<=stamp; }
+    return 0;
+}
+static int ae_intersects(ae_prepare *p,uint64_t s,uint64_t e,bool *out)
+{
+    *out=false;if (s>=e) return 0;
+    uint64_t left=0,right=p->tapes[AE_UNION].count;interval v;
+    while (left<right) {
+        uint64_t mid=left+(right-left)/2;AE_TRY(ae_read(p,AE_UNION,mid,&v));
+        if (v.e<=s) left=mid+1;else right=mid;
+    }
+    if (left<p->tapes[AE_UNION].count) { AE_TRY(ae_read(p,AE_UNION,left,&v));*out=v.s<e; }
+    return 0;
+}
+static int ae_sequence(ae_prepare *p,uint32_t seq,ae_raw *out)
+{
+    /* A fixed read-through block accelerates local provenance episodes.
+     * Sequence records are immutable after their uniqueness check. */
+    if (p->sequence_cached && seq>=p->sequence_cache[0].value.r.seq &&
+        seq<=p->sequence_cache[p->sequence_cached-1].value.r.seq) {
+        size_t left=0,right=p->sequence_cached;
+        while (left<right) {
+            size_t mid=left+(right-left)/2;
+            if (p->sequence_cache[mid].value.r.seq<seq) left=mid+1;else right=mid;
+        }
+        if (left==p->sequence_cached || p->sequence_cache[left].value.r.seq!=seq) return -4;
+        *out=p->sequence_cache[left];return 0;
+    }
+    uint64_t left=0,right=p->tapes[AE_SEQUENCE].count;
+    while (left<right) {
+        uint64_t mid=left+(right-left)/2;AE_TRY(ae_read(p,AE_SEQUENCE,mid,out));
+        if (out->value.r.seq<seq) left=mid+1;else right=mid;
+    }
+    if (left==p->tapes[AE_SEQUENCE].count) return -4;
+    AE_TRY(ae_read(p,AE_SEQUENCE,left,out));if (out->value.r.seq!=seq) return -4;
+    uint64_t begin=left-left%64,available=p->tapes[AE_SEQUENCE].count-begin;
+    p->sequence_cached=available<64 ? (size_t)available:64;
+    for (size_t i=0;i<p->sequence_cached;++i)
+        AE_TRY(ae_read(p,AE_SEQUENCE,begin+i,&p->sequence_cache[i]));
+    return 0;
+}
+static int ae_raw_input(ae_prepare *p,pgwt_waits_cursor *cursor)
+{
+    AE_TRY(cursor->rewind(cursor->ctx));bool eof=false;
+    for (;;) {
+        ae_raw v={0};AE_TRY(cursor->next(cursor->ctx,&v.value.r,&v.value.ordinal,&eof));
+        if (eof) break;
+        if (v.value.r.pid!=p->in->pid) return -4;
+        v.rank=p->tapes[AE_RAW].count;
+        AE_TRY(ae_append(p,AE_RAW,&v));
+        if (v.value.r.seq) AE_TRY(ae_append(p,AE_SEQUENCE,&v));
+        pgwt_stream_record *r=&v.value.r;
+        if (evidence(r->kind)) {
+            if (r->ts<=p->b && (!p->a.present || r->ts<p->a.value)) p->a=opt(r->ts);
+            if (r->ts>p->b) p->quals|=1u<<2;
+        }
+        if (span(r->kind) && r->end>p->b) p->quals|=1u<<2;
+        if (r->kind==61 || r->kind==68) {
+            interval m={r->ts,r->end,v.value.ordinal};AE_TRY(ae_append(p,AE_MASK,&m));
+            AE_TRY(ae_append(p,r->kind==61 ? AE_LOSS61:AE_LOSS68,&m));
+        }
+        if ((r->kind==62 || r->kind==63) && r->ts<r->end) AE_TRY(ae_append(p,AE_RAW_START,&v));
+    }
+    AE_TRY(ae_sorted(p,AE_SEQUENCE));
+    uint32_t previous=0;
+    for (uint64_t i=0;i<p->tapes[AE_SEQUENCE].count;++i) {
+        ae_raw v;AE_TRY(ae_read(p,AE_SEQUENCE,i,&v));
+        if (v.value.r.seq==previous) return -4;
+        previous=v.value.r.seq;
+    }
+    AE_TRY(ae_union(p,AE_LOSS61));AE_TRY(ae_union(p,AE_LOSS68));
+    for (uint64_t i=0;i<p->tapes[AE_RAW].count;++i) {
+        ae_raw v;AE_TRY(ae_read(p,AE_RAW,i,&v));
+        if (v.value.r.kind!=1) continue;
+        bool address,loss;
+        AE_TRY(ae_inside(p,AE_LOSS68,v.value.r.ts,&address));
+        AE_TRY(ae_inside(p,AE_LOSS61,v.value.r.ts,&loss));
+        if (address && !(v.value.r.flags&64)) p->quals|=1u<<0;
+        if (!loss && (!address || (v.value.r.flags&64))) AE_TRY(ae_append(p,AE_ELIGIBLE,&v.value.r.ts));
+    }
+    AE_TRY(ae_sorted(p,AE_ELIGIBLE));
+    for (uint64_t i=0;i<p->tapes[AE_RAW].count;++i) {
+        ae_raw v;AE_TRY(ae_read(p,AE_RAW,i,&v));pgwt_stream_record *r=&v.value.r;
+        if /* external */ (r->kind!=60 || (r->val&255)!=4) continue;
+        uint64_t left=0,right=p->tapes[AE_ELIGIBLE].count,stamp=p->b;
+        while (left<right) {
+            uint64_t mid=left+(right-left)/2;AE_TRY(ae_read(p,AE_ELIGIBLE,mid,&stamp));
+            if (stamp<r->ts) left=mid+1;else right=mid;
+        }
+        stamp=p->b;
+        if (left<p->tapes[AE_ELIGIBLE].count) { AE_TRY(ae_read(p,AE_ELIGIBLE,left,&stamp));stamp=lo(stamp,p->b); }
+        interval m={r->ts,stamp,v.value.ordinal};AE_TRY(ae_append(p,AE_MASK,&m));
+    }
+    AE_TRY(ae_drop(p,&p->tapes[AE_LOSS61]));AE_TRY(ae_drop(p,&p->tapes[AE_LOSS68]));
+    return ae_drop(p,&p->tapes[AE_ELIGIBLE]);
+}
+static int ae_observation(void *ctx,pgwt_waits_action action,const pgwt_waits_observation *o)
+{
+    ae_prepare *p=ctx;
+    if (action!=PGWT_WAITS_UPSERT || !o || !o->kind || !o->timing_source ||
+        !o->ownership || !o->end_status || !o->source_seqs.read ||
+        (o->note_count && !o->notes) || (p->have_observation && o->id<=p->last_observation)) return -4;
+    p->have_observation=true;p->last_observation=o->id;
+    bool kernel=eq(o->timing_source,"kernel_call"),store=eq(o->timing_source,"store_probe");
+    bool call_note=note(o,"call_overlap"),store_note=note(o,"store_call_overlap");
+    if (call_note) p->quals|=1u<<1;
+    if (store_note) p->quals|=1u<<5;
+    pgwt_waits_optional interruption={false,0};uint32_t previous=0;
+    for (uint64_t at=0;at<o->source_seqs.count;) {
+        uint32_t sources[64];size_t got=0;
+        AE_TRY(o->source_seqs.read(o->source_seqs.ctx,at,sources,64,&got));
+        if (!got || got>64 || got>o->source_seqs.count-at) return -4;
+        for (size_t j=0;j<got;++j) {
+            if (sources[j]<=previous) return -4;
+            previous=sources[j];ae_raw v;AE_TRY(ae_sequence(p,sources[j],&v));AE_TRY(ae_seen(p,AE_JOIN));
+            if (((kernel && call_note) || (store && store_note)) &&
+                (v.value.r.kind==62 || v.value.r.kind==63)) {
+                ae_raw original;AE_TRY(ae_read(p,AE_RAW,v.rank,&original));original.value.conflict=true;
+                AE_TRY(ae_write(p,AE_RAW,v.rank,&original));
+            }
+            if (barrier(&v.value.r) && v.value.r.ts>=o->observed_at &&
+                (!interruption.present || v.value.r.ts<interruption.value)) interruption=opt(v.value.r.ts);
+        }
+        at+=got;
+    }
+    /* This unchanged reducer owns W-to-support/count semantics. Its vectors
+     * hold one observation only and are released before the next callback. */
+    pgwt_a_item si,ci;bool has_count=false;
+    AE_TRY(pgwt_accounting_retained_observation(p->in,o,interruption,&p->env->config->memory,&si,&ci,&has_count));
+    support s={0};s.s=si.value.support.s;s.e=si.value.support.e;s.word=si.value.support.word;
+    s.cause=si.value.support.cause ? cause_index(si.value.support.cause):-1;
+    s.named=si.value.support.named;s.uncertain=si.value.support.uncertain;
+    s.unclassified=si.value.support.unclassified;s.from_w=true;s.observation=o->id;
+    AE_TRY(ae_append(p,AE_SUPPORT,&s));
+    if (s.word.known) { pgwt_a_row row={classes[0],NULL,s.word};AE_TRY(ae_append(p,AE_ROW,&row)); }
+    if (has_count) {
+        count c={0};c.t=ci.value.count.stamp;c.observation=o->id;c.word=ci.value.count.word;
+        while (c.category<6 && !eq(ci.value.count.category,categories[c.category])) ++c.category;
+        if (c.category==6) return -4;
+        AE_TRY(ae_append(p,AE_COUNT,&c));
+    }
+    if (p->observations==UINT64_MAX) return -4;
+    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations++;
+    item.observation_id=opt(o->id);item.value.observation=*o;
+    return p->sink->emit(p->sink->ctx,&item);
+}
+static int ae_raw_supports(ae_prepare *p)
+{
+    AE_TRY(ae_sorted(p,AE_RAW_START));uint64_t furthest=0;
+    for (uint64_t i=0;i<p->tapes[AE_RAW_START].count;++i) {
+        ae_raw v,next;AE_TRY(ae_read(p,AE_RAW_START,i,&v));bool conflict=furthest>v.value.r.ts;
+        if (i+1<p->tapes[AE_RAW_START].count) {
+            AE_TRY(ae_read(p,AE_RAW_START,i+1,&next));conflict|=next.value.r.ts<v.value.r.end;
+        }
+        if (conflict) {
+            ae_raw original;AE_TRY(ae_read(p,AE_RAW,v.rank,&original));original.value.conflict=true;
+            AE_TRY(ae_write(p,AE_RAW,v.rank,&original));p->quals|=1u<<1;
+        }
+        furthest=hi(furthest,v.value.r.end);
+    }
+    for (uint64_t i=0;i<p->tapes[AE_RAW].count;++i) {
+        ae_raw v;AE_TRY(ae_read(p,AE_RAW,i,&v));
+        if (v.value.r.kind!=62 && v.value.r.kind!=63) continue;
+        support s={0};s.s=v.value.r.ts;s.e=v.value.r.end;s.ordinal=v.value.ordinal;
+        s.uncertain=v.value.conflict;s.cause=s.uncertain ? 0:-1;
+        AE_TRY(ae_append(p,AE_SUPPORT,&s));
+    }
+    ae_raw previous={0};
+    for (uint64_t i=0;i<p->tapes[AE_SEQUENCE].count;++i) {
+        ae_raw v;AE_TRY(ae_read(p,AE_SEQUENCE,i,&v));
+        if (v.value.r.kind==67) {
+            support s={0};s.s=s.e=v.value.r.ts;s.ordinal=v.value.ordinal;s.uncertain=true;s.cause=2;
+            if (i) s.s=span(previous.value.r.kind) ? previous.value.r.end:previous.value.r.ts;
+            AE_TRY(ae_append(p,AE_SUPPORT,&s));
+        }
+        previous=v;
+    }
+    return ae_drop(p,&p->tapes[AE_RAW_START]);
+}
+static int ae_snapshot(ae_prepare *p,uint64_t stamp,uint64_t rq,uint64_t asleep)
+{
+    if (!p->a.present || stamp<p->a.value || stamp>p->b) return 0;
+    snapshot v={stamp,rq,asleep};return ae_append(p,AE_SNAPSHOT,&v);
+}
+static int ae_snapshots(ae_prepare *p)
+{
+    for (uint64_t i=0;i<p->tapes[AE_RAW].count;++i) {
+        ae_raw v;AE_TRY(ae_read(p,AE_RAW,i,&v));pgwt_stream_record *r=&v.value.r;unsigned k=r->kind;
+        if (k==20 /* external */ || k==22 || k==53 || k==54 || k==62 || k==63 || k==66) {
+            AE_TRY(ae_snapshot(p,r->ts,r->pre0,r->slp0));AE_TRY(ae_snapshot(p,r->end,r->pre1,r->slp1));
+        } /* external */ else if (k==1 || k==30 || k==31 || k==32 || k==50 || k==67)
+            AE_TRY(ae_snapshot(p,r->ts,r->pre0,r->slp0));
+        else if (k==68 && (r->val==1 || r->val==2)) AE_TRY(ae_snapshot(p,r->end,r->pre0,r->slp0));
+    }
+    AE_TRY(ae_sorted(p,AE_SNAPSHOT));uint64_t unique=0;bool have=false;snapshot previous={0};
+    uint64_t original=p->tapes[AE_SNAPSHOT].count;
+    for (uint64_t i=0;i<original;++i) {
+        snapshot v;AE_TRY(ae_read(p,AE_SNAPSHOT,i,&v));
+        if (!have || snapcmp(&v,&previous,NULL)) {
+            if (unique!=i) AE_TRY(ae_write(p,AE_SNAPSHOT,unique,&v));
+            ++unique;previous=v;have=true;
+        }
+    }
+    p->tapes[AE_SNAPSHOT].count=unique;pair previous_pair={0};have=false;
+    for (uint64_t i=0;i<unique;) {
+        snapshot v;AE_TRY(ae_read(p,AE_SNAPSHOT,i,&v));uint64_t end=i+1;
+        while (end<unique) {
+            snapshot next;AE_TRY(ae_read(p,AE_SNAPSHOT,end,&next));if (next.t!=v.t) break;++end;
+        }
+        pair result={v.t,v.p,v.s,end-i>1};AE_TRY(ae_append(p,AE_PAIR,&result));
+        if (result.conflict) p->quals|=1u<<4;
+        if (have) {
+            unsigned bits=arithmetic(&previous_pair,&result,result.t-previous_pair.t,NULL,NULL);
+            if (bits&(1u<<4)) p->quals|=1u<<6;
+            if (bits&(1u<<5)) p->quals|=1u<<3;
+        }
+        previous_pair=result;have=true;i=end;
+    }
+    return 0;
+}
+static int ae_event_add(ae_prepare *p,uint64_t stamp,uint64_t index,unsigned type,unsigned roles)
+{
+    if (!p->a.present || stamp<p->a.value || stamp>p->b) return 0;
+    ae_event v={stamp,index,type,roles};return ae_append(p,AE_EVENT,&v);
+}
+static int ae_endpoints(ae_prepare *p,uint64_t s,uint64_t e,uint64_t idx,unsigned begin,unsigned end,unsigned role)
+{
+    if (!p->a.present) return 0;
+    if (hi(s,p->a.value)<lo(e,p->b)) {
+        AE_TRY(ae_event_add(p,hi(s,p->a.value),idx,begin,s>=p->a.value ? role:0));
+        return ae_event_add(p,lo(e,p->b),idx,end,e<=p->b ? role:0);
+    }
+    AE_TRY(ae_event_add(p,s,0,0,role));return ae_event_add(p,e,0,0,role);
+}
+static int ae_events(ae_prepare *p)
+{
+    for (uint64_t i=0;i<p->tapes[AE_MASK].count;++i) {
+        interval v;AE_TRY(ae_read(p,AE_MASK,i,&v));AE_TRY(ae_append(p,AE_UNION,&v));
+    }
+    if (!p->a.present) return ae_union(p,AE_UNION);
+    AE_TRY(ae_event_add(p,p->a.value,0,0,1));AE_TRY(ae_event_add(p,p->b,0,0,1));
+    for (uint64_t i=0;i<p->tapes[AE_SUPPORT].count;++i) {
+        support s;AE_TRY(ae_read(p,AE_SUPPORT,i,&s));AE_TRY(ae_endpoints(p,s.s,s.e,i,2,1,2));
+        if (s.uncertain) { uint64_t w=s.word.known ? (uint64_t)s.word.value+1:0;AE_TRY(ae_append(p,AE_WORD,&w)); }
+    }
+    for (uint64_t i=0;i<p->tapes[AE_MASK].count;++i) {
+        interval v;AE_TRY(ae_read(p,AE_MASK,i,&v));AE_TRY(ae_endpoints(p,v.s,v.e,i,4,3,4));
+    }
+    for (uint64_t i=0;i<p->tapes[AE_RAW].count;++i) {
+        ae_raw v;AE_TRY(ae_read(p,AE_RAW,i,&v));
+        if (barrier(&v.value.r)) AE_TRY(ae_event_add(p,v.value.r.ts,0,0,8));
+    }
+    for (uint64_t i=0;i<p->tapes[AE_PAIR].count;++i) {
+        pair v;AE_TRY(ae_read(p,AE_PAIR,i,&v));AE_TRY(ae_event_add(p,v.t,0,0,16));
+    }
+    AE_TRY(ae_sorted(p,AE_EVENT));AE_TRY(ae_sorted(p,AE_WORD));
+    uint64_t unique=0,previous=0;bool have=false;
+    uint64_t original=p->tapes[AE_WORD].count;
+    for (uint64_t i=0;i<original;++i) {
+        uint64_t value;AE_TRY(ae_read(p,AE_WORD,i,&value));
+        if (!have || value!=previous) {
+            AE_TRY(ae_write(p,AE_WORD,unique++,&value));previous=value;have=true;
+            uint64_t z=0;AE_TRY(ae_append(p,AE_WORD_COUNT,&z));
+        }
+    }
+    p->tapes[AE_WORD].count=unique;
+#ifdef PGWT_A_EXTERNAL_TEST
+    pgwt_a_external_dictionary(unique);
+#endif
+    return ae_union(p,AE_UNION);
+}
+static int ae_output_supports(ae_prepare *p)
+{
+    for (uint64_t i=0;i<p->tapes[AE_SUPPORT].count;++i) {
+        support v;AE_TRY(ae_read(p,AE_SUPPORT,i,&v));pgwt_a_item item={0};item.tag=PGWT_A_SUPPORT;item.id=i;
+        if (v.from_w) item.observation_id=opt(v.observation);else item.raw_ordinal=opt(v.ordinal);
+        item.value.support.s=v.s;item.value.support.e=v.e;item.value.support.word=v.word;
+        item.value.support.cause=v.cause<0 ? NULL:causes[v.cause];item.value.support.named=v.named;
+        item.value.support.uncertain=v.uncertain;item.value.support.unclassified=v.unclassified;
+        AE_TRY(p->sink->emit(p->sink->ctx,&item));
+    }
+    for (uint64_t i=0;i<p->tapes[AE_MASK].count;++i) {
+        interval v;AE_TRY(ae_read(p,AE_MASK,i,&v));pgwt_a_item item={0};item.tag=PGWT_A_MASK;item.id=i;
+        item.raw_ordinal=opt(v.ordinal);item.value.mask.s=v.s;item.value.mask.e=v.e;
+        AE_TRY(p->sink->emit(p->sink->ctx,&item));
+    }
+    uint64_t j=0;
+    for (uint64_t i=0;i<p->tapes[AE_COUNT].count;++i) {
+        count c;AE_TRY(ae_read(p,AE_COUNT,i,&c));if (c.category!=0) continue;
+        support s={0};
+        while (j<p->tapes[AE_SUPPORT].count) {
+            AE_TRY(ae_read(p,AE_SUPPORT,j,&s));if (s.from_w && s.observation>=c.observation) break;++j;
+        }
+        if (j==p->tapes[AE_SUPPORT].count || s.observation!=c.observation) return -4;
+        bool intersects;AE_TRY(ae_intersects(p,s.s,s.e,&intersects));
+        if (intersects) { c.category=5;AE_TRY(ae_write(p,AE_COUNT,i,&c)); }
+    }
+    return 0;
+}
+static int ae_word_index(ae_prepare *p,pgwt_a_word word,uint64_t *out)
+{
+    uint64_t value=word.known ? (uint64_t)word.value+1:0,left=0,right=p->tapes[AE_WORD].count;
+    while (left<right) {
+        uint64_t mid=left+(right-left)/2,w;AE_TRY(ae_read(p,AE_WORD,mid,&w));
+        if (w<value) left=mid+1;else right=mid;
+    }
+    if (left==p->tapes[AE_WORD].count) return -4;
+    *out=left;return 0;
+}
+/* Named support ranks live in a disk heap. Inactive roots are removed at
+ * every boundary, so even a long chain has no history-sized resident state. */
+static int ae_heap_push(ae_prepare *p,uint64_t value)
+{
+    uint64_t index=p->tapes[AE_HEAP].count,leaf=index;AE_TRY(ae_append(p,AE_HEAP,&value));
+    while (index) {
+        uint64_t parent=(index-1)/2,other;AE_TRY(ae_read(p,AE_HEAP,parent,&other));
+        if (other<=value) break;
+        AE_TRY(ae_write(p,AE_HEAP,index,&other));index=parent;
+    }
+    return index==leaf ? 0:ae_write(p,AE_HEAP,index,&value);
+}
+static int ae_heap_clean(ae_prepare *p)
+{
+    ae_tape *heap=&p->tapes[AE_HEAP];
+    while (heap->count) {
+        uint64_t root;AE_TRY(ae_read(p,AE_HEAP,0,&root));support s;AE_TRY(ae_read(p,AE_SUPPORT,root,&s));
+        if (s.active) break;
+        uint64_t value;AE_TRY(ae_read(p,AE_HEAP,heap->count-1,&value));--heap->count;uint64_t i=0;
+        while (i<heap->count/2) {
+            uint64_t child=i*2+1,cv;AE_TRY(ae_read(p,AE_HEAP,child,&cv));
+            if (child+1<heap->count) {
+                uint64_t right;AE_TRY(ae_read(p,AE_HEAP,child+1,&right));
+                if (right<cv) { ++child;cv=right; }
+            }
+            if (cv>=value) break;
+            AE_TRY(ae_write(p,AE_HEAP,i,&cv));i=child;
+        }
+        if (heap->count) AE_TRY(ae_write(p,AE_HEAP,i,&value));
+    }
+    return 0;
+}
+static int ae_find_pair(ae_prepare *p,uint64_t stamp,pair *out,bool *found)
+{
+    /* Sweep queries are monotone, with each right endpoint repeated as the
+     * next left endpoint. One lookahead replaces a history index/search. */
+    while (!p->pair_loaded || p->pair_head.t<stamp) {
+        if (p->pair_cursor==p->tapes[AE_PAIR].count) { *found=false;return 0; }
+        AE_TRY(ae_read(p,AE_PAIR,p->pair_cursor++,&p->pair_head));p->pair_loaded=true;
+    }
+    *out=p->pair_head;*found=out->t==stamp;return 0;
+}
+static int ae_sweep(ae_prepare *p)
+{
+    size_t masks=0,unclassified=0,cause_counts[5]={0},distinct=0;uint64_t word_xor=0,boundary=0,active=0;
+    for (uint64_t at=0;at<p->tapes[AE_EVENT].count;) {
+        ae_event first,next;AE_TRY(ae_read(p,AE_EVENT,at,&first));unsigned roles=0;uint64_t end=at;
+        while (end<p->tapes[AE_EVENT].count) {
+            ae_event ev;AE_TRY(ae_read(p,AE_EVENT,end,&ev));if (ev.t!=first.t) break;
+            roles|=ev.roles;unsigned type=ev.type;
+            if (type==3 || type==4) AE_TRY(multiplicity(&masks,type==4));
+            else if (type==1 || type==2) {
+                support s;AE_TRY(ae_read(p,AE_SUPPORT,ev.index,&s));bool insert=type==2;s.active=insert;
+                if (insert) { if (active==UINT64_MAX) return -4;++active;if (active>p->active_peak) p->active_peak=active; }
+                else { if (!active) return -4;--active; }
+                if (s.named) AE_TRY(ae_write(p,AE_SUPPORT,ev.index,&s));
+                if (!insert) AE_TRY(ae_seen(p,AE_ENDED));
+                if (s.uncertain) {
+                    if (s.cause<0 || s.cause>=5) return -4;
+                    AE_TRY(multiplicity(&cause_counts[s.cause],insert));
+                    uint64_t index,n;AE_TRY(ae_word_index(p,s.word,&index));
+                    if (index<64) n=p->word_cache[index];else AE_TRY(ae_read(p,AE_WORD_COUNT,index,&n));
+                    bool was=n!=0;
+                    if (insert) { if (n==UINT64_MAX) return -4;++n; }
+                    else { if (!n) return -4;--n; }
+                    if (index<64) p->word_cache[index]=n;else AE_TRY(ae_write(p,AE_WORD_COUNT,index,&n));
+                    AE_TRY(ae_seen(p,AE_WORD_COUNT));bool now=n!=0;
+                    if (was!=now) { AE_TRY(multiplicity(&distinct,now));word_xor^=index; }
+                }
+                if (s.named && insert) AE_TRY(ae_heap_push(p,ev.index));
+                if (s.unclassified) AE_TRY(multiplicity(&unclassified,insert));
+            }
+            ++end;
+        }
+        pgwt_a_item item={0};item.tag=PGWT_A_BOUNDARY;item.id=boundary++;
+        item.value.boundary.stamp=first.t;item.value.boundary.roles=roles;
+        AE_TRY(p->sink->emit(p->sink->ctx,&item));
+        if (end<p->tapes[AE_EVENT].count) {
+            AE_TRY(ae_read(p,AE_EVENT,end,&next));segment v={0};v.s=first.t;v.e=next.t;AE_TRY(ae_heap_clean(p));
+            if (masks) v.row.class_name=classes[4];
+            else if (distinct) {
+                v.row.class_name=classes[2];
+                for (unsigned c=0;c<5;++c) if (cause_counts[c]) { v.row.cause=causes[c];break; }
+                if (!v.row.cause) return -4;
+                uint64_t value=0;if (distinct==1) AE_TRY(ae_read(p,AE_WORD,word_xor,&value));
+                if (value) v.row.word=(pgwt_a_word){true,(uint32_t)(value-1)};
+                AE_TRY(ae_append(p,AE_ROW,&v.row));
+            } else if (p->tapes[AE_HEAP].count) {
+                uint64_t rank;support s;AE_TRY(ae_read(p,AE_HEAP,0,&rank));AE_TRY(ae_read(p,AE_SUPPORT,rank,&s));
+                v.row.class_name=classes[0];v.row.word=s.word;
+            } else v.row.class_name=unclassified ? classes[1]:classes[3];
+            if (eq(v.row.class_name,classes[4])) v.reasons|=1u<<0;
+            if (eq(v.row.class_name,classes[2])) v.reasons|=1u<<1;
+            pair left,right;bool have_left,have_right;
+            AE_TRY(ae_find_pair(p,v.s,&left,&have_left));AE_TRY(ae_find_pair(p,v.e,&right,&have_right));
+            if (!have_left || !have_right) v.reasons|=1u<<2;
+            if ((have_left && left.conflict) || (have_right && right.conflict)) v.reasons|=1u<<3;
+            v.reasons|=arithmetic(have_left ? &left:NULL,have_right ? &right:NULL,v.e-v.s,&v.rq,&v.asleep);
+            if (have_left && have_right && !left.conflict && !right.conflict && !(v.reasons&((1u<<4)|(1u<<5))))
+                v.cpu=v.e-v.s-v.rq-v.asleep;
+            AE_TRY(ae_append(p,AE_SEGMENT,&v));
+        }
+        at=end;
+    }
+    return 0;
+}
+static int ae_tail(ae_prepare *p)
+{
+    for (uint64_t i=0;i<p->tapes[AE_SNAPSHOT].count;++i) {
+        snapshot v;AE_TRY(ae_read(p,AE_SNAPSHOT,i,&v));pgwt_a_item item={0};item.tag=PGWT_A_SNAPSHOT;item.id=i;
+        item.value.snapshot.stamp=v.t;item.value.snapshot.p=v.p;item.value.snapshot.s=v.s;
+        AE_TRY(p->sink->emit(p->sink->ctx,&item));
+    }
+    for (uint64_t i=0;i<p->tapes[AE_SEGMENT].count;++i) {
+        segment v;AE_TRY(ae_read(p,AE_SEGMENT,i,&v));pgwt_a_item item={0};item.tag=PGWT_A_SEGMENT;item.id=i;
+        item.value.segment.s=v.s;item.value.segment.e=v.e;item.value.segment.row=v.row;
+        item.value.segment.reasons=v.reasons;item.value.segment.cpu=v.cpu;item.value.segment.rq=v.rq;
+        item.value.segment.asleep=v.asleep;AE_TRY(p->sink->emit(p->sink->ctx,&item));
+    }
+    AE_TRY(ae_sorted(p,AE_COUNT));
+    for (uint64_t i=0;i<p->tapes[AE_COUNT].count;++i) {
+        count v;AE_TRY(ae_read(p,AE_COUNT,i,&v));pgwt_a_item item={0};item.tag=PGWT_A_COUNT;item.id=i;
+        item.observation_id=opt(v.observation);item.value.count.stamp=v.t;
+        item.value.count.category=categories[v.category];item.value.count.word=v.word;
+        AE_TRY(p->sink->emit(p->sink->ctx,&item));
+    }
+    for (unsigned i=1;i<5;++i) { pgwt_a_row row={classes[i],NULL,{false,0}};AE_TRY(ae_append(p,AE_ROW,&row)); }
+    AE_TRY(ae_sorted(p,AE_ROW));pgwt_a_row previous={0};bool have=false;uint64_t id=0;
+    for (uint64_t i=0;i<p->tapes[AE_ROW].count;++i) {
+        pgwt_a_row row;AE_TRY(ae_read(p,AE_ROW,i,&row));
+        if (have && !rowcmp(&row,&previous,NULL)) continue;
+        pgwt_a_item item={0};item.tag=PGWT_A_ROW;item.id=id++;item.value.row=row;
+        AE_TRY(p->sink->emit(p->sink->ctx,&item));previous=row;have=true;
+    }
+    id=0;
+    for (unsigned i=0;i<7;++i) if (p->quals&(1u<<i)) {
+        pgwt_a_item item={0};item.tag=PGWT_A_QUALIFICATION;item.id=id++;item.value.qualification=qualifications[i];
+        AE_TRY(p->sink->emit(p->sink->ctx,&item));
+    }
+    return 0;
+}
+int pgwt_accounting_prepare_external(const pgwt_b_env *env,const pgwt_waits_input *in,
+    pgwt_waits_cursor *cursor,const pgwt_a_waits *feed,const pgwt_a_sink *sink,pgwt_waits_result *out)
+{
+    if (!out) return -4;
+    *out=(pgwt_waits_result){PGWT_STREAM_INTERNAL_ERROR,NULL};
+    if (!in || !in->source_token || in->upstream<PGWT_STREAM_VALID || in->upstream>=PGWT_STREAM_INTERNAL_ERROR) return -4;
+    if (in->upstream!=PGWT_STREAM_VALID || !in->has_lifetime) {
+        *out=(pgwt_waits_result){in->upstream,in->source_token};return 0;
+    }
+    if (!env || !env->config || !memory_ok(&env->config->memory) || !env->config->scratch_dir ||
+        !cursor || !cursor->rewind || !cursor->next || !feed || !feed->replay || !sink || !sink->emit) return -4;
+    const pgwt_accounting_memory *memory=&env->config->memory;
+    void *previous_owner=NULL;pgwt_b_disk_report previous_report=NULL;
+    if (env->disk_error) pgwt_sort_build_disk_scope(env->diagnostic_ctx,env->disk_error,&previous_owner,&previous_report);
+    PGWT_REBUILD_PHASE("A_prepare",0,1);
+    ae_prepare *p=NULL;int rc=memory->alloc(memory->ctx,sizeof(*p),(void **)&p);unsigned phase=0;
+    if (!rc && !p) rc=-2;
+    if (!rc) {
+        memset(p,0,sizeof(*p));p->env=env;p->in=in;p->sink=sink;
+        p->b=in->exit_stamp.present ? lo(in->stop,in->exit_stamp.value):in->stop;
+        for (unsigned i=0;i<AE_FAMILIES;++i) p->tapes[i].width=sizeof(uint64_t);
+        p->tapes[AE_RAW].width=p->tapes[AE_SEQUENCE].width=p->tapes[AE_RAW_START].width=sizeof(ae_raw);
+        p->tapes[AE_LOSS61].width=p->tapes[AE_LOSS68].width=p->tapes[AE_MASK].width=p->tapes[AE_UNION].width=sizeof(interval);
+        p->tapes[AE_SUPPORT].width=sizeof(support);p->tapes[AE_SNAPSHOT].width=sizeof(snapshot);
+        p->tapes[AE_PAIR].width=sizeof(pair);p->tapes[AE_EVENT].width=sizeof(ae_event);
+        p->tapes[AE_SEGMENT].width=sizeof(segment);p->tapes[AE_COUNT].width=sizeof(count);p->tapes[AE_ROW].width=sizeof(pgwt_a_row);
+        rc=ae_raw_input(p,cursor);
+        if (!rc) {
+            pgwt_a_item item={0};item.tag=PGWT_A_LIFE;item.value.life.input=*in;item.value.life.a=p->a;
+            item.value.life.b=p->b;item.value.life.ends_at_exit=in->exit_stamp.present && in->exit_stamp.value<=in->stop;
+            rc=sink->emit(sink->ctx,&item);
+        }
+        if (!rc) {
+            pgwt_waits_sink observations={p,ae_observation};pgwt_waits_result result={PGWT_STREAM_INTERNAL_ERROR,NULL};
+            rc=feed->replay(feed->ctx,&observations,&result);
+            if (!rc && (result.verdict!=in->upstream || result.source_token!=in->source_token)) rc=-4;
+        }
+        if (!rc) rc=ae_raw_supports(p);
+        if (!rc) rc=ae_snapshots(p);
+        if (!rc) rc=ae_events(p);
+        if (!rc) rc=ae_output_supports(p);
+        if (!rc) {
+            const unsigned done[]={AE_RAW,AE_SEQUENCE,AE_MASK,AE_UNION};
+            for (unsigned i=0;!rc && i<sizeof(done)/sizeof(done[0]);++i) rc=ae_drop(p,&p->tapes[done[i]]);
+        }
+        if (!rc) {
+            PGWT_REBUILD_PHASE("A_prepare",0,0);PGWT_REBUILD_PHASE("A_sweep",0,1);phase=1;
+            rc=ae_sweep(p);
+        }
+        if (!rc) {
+            PGWT_REBUILD_PHASE("A_sweep",0,0);PGWT_REBUILD_PHASE("A_tail",0,1);phase=2;
+            const unsigned done[]={AE_EVENT,AE_SUPPORT,AE_PAIR,AE_WORD,AE_WORD_COUNT,AE_HEAP};
+            for (unsigned i=0;!rc && i<sizeof(done)/sizeof(done[0]);++i) rc=ae_drop(p,&p->tapes[done[i]]);
+            if (!rc) rc=ae_tail(p);
+        }
+        if (p->sorter) { int closed=pgwt_sort_close(p->sorter);if (!rc) rc=closed; }
+        for (unsigned i=0;i<AE_FAMILIES;++i) { int closed=ae_drop(p,&p->tapes[i]);if (!rc) rc=closed; }
+#ifdef PGWT_A_EXTERNAL_TEST
+        for (unsigned i=0;i<AE_FAMILIES;++i) pgwt_a_external_inventory(ae_names[i],p->families[i]);
+        pgwt_a_external_active_peak(p->active_peak);
+        while (p->retention) {
+            ae_retention *v=p->retention;p->retention=v->next;memory->release(memory->ctx,v,sizeof(*v));
+        }
+#else
+        (void)ae_names;
+#endif
+        memory->release(memory->ctx,p,sizeof(*p));
+    }
+    if (phase==0) { PGWT_REBUILD_PHASE("A_prepare",0,0); }
+    else if (phase==1) { PGWT_REBUILD_PHASE("A_sweep",0,0); }
+    else { PGWT_REBUILD_PHASE("A_tail",0,0); }
+    if (env->disk_error) {
+        void *ignored_owner;pgwt_b_disk_report ignored_report;
+        pgwt_sort_build_disk_scope(previous_owner,previous_report,&ignored_owner,&ignored_report);
+    }
+    if (!rc) *out=(pgwt_waits_result){in->upstream,in->source_token};
+    return rc;
+}
+#ifdef PGWT_A_EXTERNAL_TEST
+/* Sparse offsets exercise the same checked tape accessors as the stage. */
+int pgwt_a_external_test_offsets(const pgwt_b_env *env)
+{
+    const pgwt_accounting_memory *m=&env->config->memory;ae_prepare *p=NULL;
+    int rc=m->alloc(m->ctx,sizeof(*p),(void **)&p);if (rc) return rc;if (!p) return -2;
+    memset(p,0,sizeof(*p));p->env=env;p->tapes[AE_RAW].width=sizeof(uint64_t);
+    uint64_t rank=(UINT64_C(1)<<32)/sizeof(uint64_t)+7,value=UINT64_C(0x5782fa6720eae761),read_back=0;
+    p->tapes[AE_RAW].count=rank;
+    rc=ae_write(p,AE_RAW,rank,&value);
+    if (!rc) rc=ae_read(p,AE_RAW,rank,&read_back);
+    if (!rc && read_back!=value) rc=-4;
+    if (!rc && ae_position(p,&p->tapes[AE_RAW],UINT64_MAX,1)!=-4) rc=-4;
+    if (!rc && ae_write(p,AE_RAW,UINT64_MAX,&value)!=-4) rc=-4;
+    int closed=ae_drop(p,&p->tapes[AE_RAW]);if (!rc) rc=closed;
+    m->release(m->ctx,p,sizeof(*p));return rc;
+}
+#endif
+
+#endif

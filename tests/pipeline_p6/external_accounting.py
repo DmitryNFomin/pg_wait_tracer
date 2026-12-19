@@ -1,0 +1,357 @@
+#!/usr/bin/env python3
+"""Opt-in U4 accounting stage qualification. Run through scripts/check-lock.sh.
+
+Oracle sources come only from the pinned squash commit, hash checked before
+compilation. All build, tape, fixture and report scratch is outside the tree.
+"""
+import argparse
+from concurrent.futures import ProcessPoolExecutor
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import struct
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+CORE = ROOT / 'src/core'
+PIN = 'ecdcb1546e0d12ee3e1993dde15e38b14a32f5b0'
+HASHES = {
+    'pure_accounting.c': '93b92e43ccf09dd71468a07da085b28f41ffe2df49486c305633afd551aa8555',
+    'pure_waits.c': '4b8e2b1630612d35217245727f0f9a0b6376a6a4d74a1a2b07cdeb1aaf76b9c7',
+}
+
+PINNED_HEADERS = {
+    'pure_waits.h': '84a101da094a03ce6674ef910361705e4de49d382aec1f599b6c0e98d8ecb773',
+    'pure_accounting.h': 'dab1133f003fd553946fa0b488d4d3c7ebcfd8ec37031ca4ec548a5b4b01a861',
+    'pure_sort.h': '5efcc41057641c5ba67f143e64fc27d188cf9a54c9d6a36b602c79cc7732308c',
+}
+
+
+def module(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    value = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(value)
+    return value
+
+
+MEMORY = module(HERE / 'rebuild_memory.py', 'a_external_memory')
+
+
+def build(work, *, sanitize=False, mutant=None):
+    flags = ['-std=c11', '-O2', '-g', '-Wall', '-Wextra', '-Werror', '-pedantic', '-I' + str(CORE)]
+    if sanitize:
+        flags += ['-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-fno-sanitize-recover=all']
+    compiler = shlex.split(os.environ.get('CC') or 'clang')
+    for name, digest in PINNED_HEADERS.items():
+        data = subprocess.check_output(['git', 'show', PIN + ':src/core/' + name], cwd=ROOT)
+        assert hashlib.sha256(data).hexdigest() == digest and (CORE / name).read_bytes() == data
+        (work / name).write_bytes(data)
+    sources = {}
+    for name, digest in HASHES.items():
+        data = subprocess.check_output(['git', 'show', PIN + ':src/core/' + name], cwd=ROOT)
+        assert hashlib.sha256(data).hexdigest() == digest, 'oracle hash: ' + name
+        sources[name] = data.decode()
+        print('ORACLE_PIN PASS source=' + name + ' sha256=' + digest, flush=True)
+    names = sorted(set(re.findall(r'\b(pgwt_(?:accounting|waits|life)_[a-z0-9_]+)\s*\(', ''.join(sources.values()))))
+    prefix = ''.join('#define ' + name + ' oracle_' + name + '\n' for name in names)
+    objects = []
+    for name, source in sources.items():
+        path = work / ('oracle-' + name)
+        path.write_text(prefix + source)
+        obj = path.with_suffix('.o')
+        subprocess.run(compiler + flags + ['-c', str(path), '-o', str(obj)], check=True)
+        objects.append(str(obj))
+    declarations = '''
+#include <stdio.h>
+#include <sys/types.h>
+void p6_a_phase(const char *,unsigned,int);
+#undef PGWT_REBUILD_PHASE
+#define PGWT_REBUILD_PHASE(n,d,b) p6_a_phase(n,d,b)
+void pgwt_a_external_mutant_reached(void);
+int pgwt_a_external_reorder(const void *,const void *);
+int p6_a_mkstemp(char *);
+FILE *p6_a_fdopen(int,const char *);
+int p6_a_fseeko(FILE *,off_t,int);
+size_t p6_a_fread(void *,size_t,size_t,FILE *);
+size_t p6_a_fwrite(const void *,size_t,size_t,FILE *);
+int p6_a_fflush(FILE *);
+int p6_a_close(int);
+int p6_a_fclose(FILE *);
+int p6_a_remove(const char *);
+int p6_a_setvbuf(FILE *,char *,int,size_t);
+'''
+    wrapper = work / 'accounting-io.c'
+    text = (CORE / 'pure_accounting.c').read_text()
+    if mutant:
+        before, after = mutant
+        prefix, separator, external = text.partition('/* Private, call-scoped disk tables.')
+        assert separator and external.count(before) == 1, 'unique external mutant anchor'
+        text = prefix + separator + external.replace(before, after)
+    source = work / 'external-accounting-product.c'
+    source.write_text(text)
+    wrapper.write_text(declarations + ''.join('#undef ' + name + '\n#define ' + name + ' p6_a_' + name + '\n'
+        for name in ('mkstemp', 'fdopen', 'fseeko', 'fread', 'fwrite', 'fflush', 'fclose', 'remove', 'setvbuf', 'close')) +
+        '#include ' + json.dumps(str(source)) + '\n')
+    sorter = work / 'sort-io.c'
+    sorter.write_text(''.join('#define pgwt_sort_test_' + name + ' p6_a_sort_' + name + '\n'
+        for name in ('mkstemp', 'read', 'write', 'close', 'unlink', 'seek')) +
+        '#include ' + json.dumps(str(CORE / 'pure_sort.c')) + '\n')
+    extra = ['-DPGWT_P6_EXTERNAL_BUILD=1', '-DPGWT_A_EXTERNAL_TEST', *objects]
+    if sanitize:
+        extra += ['-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-fno-sanitize-recover=all']
+    return MEMORY.build(work, product_tus=(wrapper, sorter, CORE / 'pure_stream.c'),
+                        driver=HERE / 'external_accounting.c', extra_flags=extra)
+
+
+def command(binary, args, *, data=None, expected=0, include_stderr=False):
+    result = subprocess.run([str(binary), *map(str, args)], input=data, capture_output=True, timeout=3600)
+    text, error = result.stdout.decode(), result.stderr.decode()
+    if result.returncode != expected or 'runtime error:' in error or 'Sanitizer' in error:
+        raise AssertionError(f'command={args} execution={result.returncode}\n{text[-10000:]}\n{error}')
+    return text + (error if include_stderr else '')
+
+
+def identity(binary, scratch, *, n=64, seed=202612026):
+    text = command(binary, ['--identity', n, seed, scratch, 4096, 2])
+    print(text, end='', flush=True)
+    text = command(binary, ['--identity', 512, seed | (1 << 63), scratch, 4096, 2])
+    assert 'A_DICTIONARY_FALLBACK PASS' in text
+    print(text, end='', flush=True)
+
+
+def scale(binary, scratch, buffers):
+    all_samples = {}
+    semantics = [0, 0, 0, 0, 0]
+    for shape in (0, 1):
+        for buffer, fan in buffers:
+            samples = []
+            inventories = []
+            active_peaks = []
+            catalogs = []
+            word_counts = []
+            for n in (100000, 1000000):
+                text = command(binary, ['--scale', n, shape, scratch, buffer, fan, 0, 202612026])
+                print(text, end='', flush=True)
+                parsed = MEMORY.parse(text)
+                assert len(parsed['rebuilds']) == 1
+                sample = parsed['rebuilds'][0]
+                assert sample['entry'] == sample['return_used'] > 0
+                assert {p['phase'] for p in sample['phases']} == {'A_prepare', 'A_sweep', 'A_tail'}
+                samples.append(sample)
+                family_by_id, pending = {}, None
+                for line in text.splitlines():
+                    if line.startswith('A_SORT_FAMILY name='):
+                        pending = line.split('=', 1)[1]
+                    elif line.startswith('EXTERNAL_SORT_BEGIN '):
+                        event = json.loads(line.split(' ', 1)[1])
+                        family_by_id[event['id']] = pending
+                assert set(family_by_id.values()) == {'sequence', 'loss61', 'loss68', 'eligible', 'raw_start',
+                    'snapshot', 'event', 'word', 'union_mask', 'count', 'row_candidate'}
+                for event in sample['external']:
+                    print(f'A_SORT_REACH shape={shape} records={n} family={family_by_id[event["id"]]}'
+                          f' buffer={buffer} fan={fan} runs={event["runs"]} passes={event["passes"]}', flush=True)
+                inventory = dict((name, int(count)) for name, count in re.findall(r'A_FAMILY name=(\S+) records=(\d+)', text))
+                assert len(inventory) == 20
+                inventories.append(inventory)
+                semantic = re.search(r'A_SEMANTICS classes=(\d+) causes=(\d+) categories=(\d+) reasons=(\d+) qualifications=(\d+)', text)
+                assert semantic
+                semantics = [a | int(b) for a, b in zip(semantics, semantic.groups())]
+                word_counts.append(int(re.search(r"dictionary_slots=(\d+)", text).group(1)))
+                catalogs.append(int(re.search(r"A_SHAPE catalog_rows=(\d+)", text).group(1)))
+                active_peaks.append(int(re.search(r"A_ACTIVE peak=(\d+)", text).group(1)))
+                print(f'A_MEASURE shape={shape} records={n} buffer={buffer} fan={fan}'
+                      f' scratch_B_per_record={sample["scratch_peak"] / n:.6f}', flush=True)
+            assert active_peaks[0] == active_peaks[1] > 0, active_peaks
+            assert catalogs[0] == catalogs[1] >= 5, catalogs
+            assert word_counts[0] == word_counts[1] > 0, word_counts
+            assert MEMORY.gate(samples, f'A_shape{shape}_buffer{buffer}_fan{fan}')
+            for a, b in zip(samples[0]['phases'], samples[1]['phases']):
+                assert (a['phase'], a['peak_delta'], a['largest_request']) == (b['phase'], b['peak_delta'], b['largest_request']), (a, b)
+            for name in inventories[0]:
+                assert inventories[0][name] > 0 and inventories[1][name] > inventories[0][name], name
+            for sample in (samples if buffer == 4096 else samples[1:]):
+                for event in sample['external']:
+                    assert event['records'] > 0
+                    # The word dictionary has fixed true cardinality, rather
+                    # than a scalable tape after its reduction.
+                    assert event['runs'] > 1 and event['passes'] > 1, event
+            all_samples[(shape, buffer, fan)] = samples
+    assert semantics == [31, 31, 63, 63, 127], semantics
+    print('A_SEMANTICS PASS classes=5 causes=5 count_categories=6 preparation_reasons=6 qualifications=7', flush=True)
+    print('A_FAMILY_MATRIX GREEN shapes=2 sizes=100000,1000000 phases=A_prepare,A_sweep,A_tail libc=0', flush=True)
+    return all_samples
+
+
+def controls(binary, scratch, baseline):
+    buffer, fan = 65536, 16
+    names = ("raw", "sequence", "loss61", "loss68", "eligible", "original_mask", "union_mask", "support",
+             "snapshot", "pair", "event", "segment", "count", "row_candidate", "word", "word_count", "heap",
+             "raw_start", "provenance_join", "ended_support")
+    for family in range(1, 21):
+        samples = []
+        reached = []
+        for n in (100000, 1000000):
+            text = command(binary, ['--scale', n, 1, scratch, buffer, fan, family, 202612026])
+            parsed = MEMORY.parse(text)
+            sample = parsed['rebuilds'][0]
+            assert sample['entry'] == sample['return_used'] and not any(sample['libc'])
+            samples.append(sample)
+            counts = dict((name, int(count)) for name, count in re.findall(r'A_FAMILY name=(\S+) records=(\d+)', text))
+            reached.append(counts[names[family - 1]])
+        label = names[family - 1]
+        assert 0 < reached[0] < reached[1], (label, reached)
+        phase = 'A_sweep' if label in ('segment', 'word_count', 'heap', 'ended_support') else 'A_prepare'
+        phases = [next(p for p in sample['phases'] if p['phase'] == phase) for sample in samples]
+        assert phases[0]['peak_delta'] != phases[1]['peak_delta'], (label, phase, phases)
+        print(f'A_RETENTION_REACHED family={label} records_100k={reached[0]} records_1M={reached[1]}'
+              f' phase={phase} buffer={buffer} fan={fan}', flush=True)
+        # The word_count family counts its historical update records,
+        # while its dictionary has fixed true cardinality.
+        green = MEMORY.gate(samples, 'A_retain_' + label)
+        assert not green, 'family control survived: ' + label
+    print('A_CONTROLS PASS released_before_return=20', flush=True)
+
+
+def batch_worker(task):
+    binary, data = task
+    with tempfile.TemporaryDirectory(prefix='pgwt-a-worker-') as name:
+        text = command(binary, ['--batch', name], data=data)
+    assert 'A_BATCH PASS' in text
+    return text
+
+
+def histories(binary, seed, count, jobs):
+    p3 = module(ROOT / 'tests/test_pipeline_p3.py', 'a_identity_histories')
+    packets = []
+    for _, fixture in p3.CASES.generated(seed, 4096):
+        try:
+            data, close, errors = p3.WIRE.encode(fixture)
+        except p3.WIRE.Malformed:
+            data, close, errors = b'\x00', 'OK', 0
+        packets.append(struct.pack('<3Q', len(data), ('OK', 'ERROR', 'UNKNOWN').index(close),
+                                   (2**64 - 1) if errors is None else errors) + data)
+        if len(packets) == count:
+            break
+    tasks = [(str(binary), b''.join(packets[i:i+32])) for i in range(0, len(packets), 32)]
+    if jobs == 1:
+        outputs = list(map(batch_worker, tasks))
+    else:
+        with ProcessPoolExecutor(max_workers=jobs) as pool:
+            outputs = list(pool.map(batch_worker, tasks))
+    identities = [line for text in outputs for line in text.splitlines() if line.startswith('A_IDENTITY')]
+    digest = hashlib.sha256(('\n'.join(identities) + '\n').encode()).hexdigest()
+    assert identities and all('differences=0' in line for line in identities)
+    print(f'A_HISTORIES PASS seed={seed} histories={len(packets)} jobs={jobs} lifetimes={len(identities)} sha256={digest}', flush=True)
+    print(identities[0], flush=True)
+    return digest
+
+
+def kills(work, *, sanitize=False):
+    mutations = {
+        'A.identity': ('item.tag=PGWT_A_SUPPORT;item.id=i;',
+                       'item.tag=PGWT_A_SUPPORT;item.id=i+1;pgwt_a_external_mutant_reached();'),
+        'A.endpoint': ('item.value.support.s=v.s;item.value.support.e=v.e;',
+                       'item.value.support.s=v.s+1;item.value.support.e=v.e;pgwt_a_external_mutant_reached();'),
+        'A.winner': ('AE_TRY(ae_heap_clean(p));', 'pgwt_a_external_mutant_reached();(void)&ae_heap_clean;'),
+        'A.lost_sources': ('item.observation_id=opt(o->id);item.value.observation=*o;',
+                           'item.observation_id=opt(o->id);item.value.observation=*o;item.value.observation.source_seqs.count=0;pgwt_a_external_mutant_reached();'),
+        'A.W_order': ('return p->sink->emit(p->sink->ctx,&item);',
+                      'return pgwt_a_external_reorder(p->sink,&item);'),
+    }
+    for name, patch in mutations.items():
+        directory = work / name
+        directory.mkdir()
+        binary = build(directory, sanitize=sanitize, mutant=patch)
+        scratch = directory / 'scratch'
+        scratch.mkdir()
+        text = command(binary, ['--identity', 64, 202612027, scratch, 4096, 2], expected=1)
+        assert 'A_MUTANT_REACHED' in text and 'A_IDENTITY' in text
+        line = next(line for line in text.splitlines() if line.startswith('A_IDENTITY'))
+        assert 'old_execution=0 new_execution=0' in line and 'differences=0' not in line, line
+        assert not list(scratch.iterdir())
+        print(f'A_KILL PASS name={name} reached=1 assertion=complete_ordered_identity execution=1', flush=True)
+
+
+def short_recordings(binary, scratch, directory):
+    replay = module(ROOT / 'tests/pure_pipeline_load/replay.py', 'a_short_replay')
+    before = MEMORY.listing(directory)
+    for name in MEMORY.SHORTS:
+        ident = replay.identity(directory / name)
+        assert ident['identity'] == 'PASS' and not ident['framing']
+        source = b''.join(replay.chunks(directory / name / 'capture.stream.gz'))
+        ordinary = bytearray()
+        at = 0
+        while at < len(source):
+            kind = struct.unpack_from('<H', source, at + 60)[0]
+            if kind == 90:
+                at += struct.unpack_from('<I', source, at + 56)[0]
+            else:
+                ordinary += source[at:at + 64]
+                at += 64
+        assert at == len(source) and len(ordinary) == ident['ordinary_records'] * 64
+        close = ('OK', 'ERROR', 'UNKNOWN').index(ident['writer_close'])
+        errors = None if ident['writer_errors'] == 'unknown' else int(ident['writer_errors'])
+        packet = struct.pack('<3Q', len(ordinary), close, 2**64-1 if errors is None else errors) + ordinary
+        text = command(binary, ['--recording', scratch], data=packet)
+        print(f'A_SHORT_RECORDING name={name} sha256={ident["raw_sha256"]}', flush=True)
+        print(text, end='', flush=True)
+        assert 'A_SHORT_LIFETIME' in text
+    assert before == MEMORY.listing(directory)
+    print('A_SHORT_RECORDINGS PASS recordings=5 all_lifetimes=separate input_listing=unchanged', flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for flag in ('build-only', 'identity', 'large-identity', 'histories', 'matrix', 'controls', 'failures', 'kills'):
+        parser.add_argument('--' + flag, action='store_true')
+    parser.add_argument('--sanitize', action='store_true')
+    parser.add_argument('--seed', type=int, default=202612026)
+    parser.add_argument('--generated', type=int, default=4096)
+    parser.add_argument('--jobs', type=int, choices=(1, 4), default=1)
+    parser.add_argument('--keep-build', type=Path)
+    parser.add_argument('--short-recordings', type=Path)
+    args = parser.parse_args()
+    def run(work):
+        binary = build(work, sanitize=args.sanitize)
+        scratch = work / 'scratch'
+        scratch.mkdir(exist_ok=True)
+        if args.build_only:
+            print('A_BUILD PASS strict_C11=clang sanitizer=' + str(args.sanitize), flush=True)
+        if args.identity:
+            identity(binary, scratch)
+        if args.large_identity:
+            for shape in (0, 1):
+                for n in (100000, 1000000):
+                    print(command(binary, ['--scale-identity', n, shape, scratch, 4096, 2, 0, args.seed]), end='', flush=True)
+        if args.histories:
+            histories(binary, args.seed, args.generated, args.jobs)
+        if args.matrix:
+            scale(binary, scratch, ((65536, 16), (4096, 2)))
+        if args.controls:
+            controls(binary, scratch, None)
+        if args.failures:
+            print(command(binary, ['--failures', scratch], include_stderr=True), end='', flush=True)
+        if args.kills:
+            kills(work, sanitize=args.sanitize)
+        if args.short_recordings:
+            short_recordings(binary, scratch, args.short_recordings)
+    if args.keep_build:
+        args.keep_build.mkdir(exist_ok=True)
+        run(args.keep_build)
+    else:
+        with tempfile.TemporaryDirectory(prefix='pgwt-external-a-') as name:
+            run(Path(name))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
