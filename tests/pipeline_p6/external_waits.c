@@ -99,7 +99,11 @@ static bool fault(unsigned op)
     ++calls[op];
     bool fail=((int)op==fail_op && (calls[op]==fail_at || (persistent && calls[op]>=fail_at))) ||
         ((int)op==secondary_op && calls[op]==1);
-    if (fail) { if (!hit) emits_at_failure=calls[F_EMIT];hit=true;errno=EIO; }return fail;
+    if (fail) {
+        if (!hit) emits_at_failure=calls[F_EMIT];
+        hit=true;errno=EIO;
+    }
+    return fail;
 }
 int u3_mkstemp(char *p) { return fault(F_MKSTEMP) ? -1:p6_disk_mkstemp(p); }
 FILE *u3_fdopen(int fd,const char *mode) { return fault(F_FDOPEN) ? NULL:fdopen(fd,mode); }
@@ -107,7 +111,10 @@ int u3_setvbuf(FILE *f,char *p,int mode,size_t n) { return fault(F_SETVBUF) ? -1
 int u3_seek(FILE *f,off_t offset,int whence) { return fault(F_SEEK) ? -1:fseeko(f,offset,whence); }
 size_t u3_read(void *p,size_t width,size_t n,FILE *f)
 {
-    if (fault(F_READ)) { if (reading_source) provenance_fault=true;return 0; }
+    if (fault(F_READ)) {
+        if (reading_source) provenance_fault=true;
+        return 0;
+    }
     return fread(p,width,n,f);
 }
 size_t u3_write(const void *p,size_t width,size_t n,FILE *f) { return fault(F_WRITE) ? 0:p6_disk_fwrite(p,width,n,f); }
@@ -120,7 +127,10 @@ static void remember_residual(const char *p)
 }
 int u3_remove(const char *p)
 {
-    if (fault(F_REMOVE)) { if (persistent) remember_residual(p);return -1; }
+    if (fault(F_REMOVE)) {
+        if (persistent) remember_residual(p);
+        return -1;
+    }
     return p6_disk_remove(p);
 }
 int u3_close(int fd) { bool fail=fault(F_FD_CLOSE);int rc=close(fd);return fail ? -1:rc; }
@@ -136,7 +146,10 @@ off_t u3_sort_seek(int fd,off_t n,int w) { return fault(F_SORT_SEEK) ? -1:pgwt_s
 int u3_sort_close(int fd) { bool fail=fault(F_SORT_CLOSE);int rc=pgwt_sort_test_close(fd);return fail ? -1:rc; }
 int u3_sort_remove(const char *p)
 {
-    if (fault(F_SORT_REMOVE)) { if (persistent) remember_residual(p);return -1; }
+    if (fault(F_SORT_REMOVE)) {
+        if (persistent) remember_residual(p);
+        return -1;
+    }
     return pgwt_sort_test_unlink(p);
 }
 static void report(void *ctx,const char *op,int error)
@@ -195,7 +208,10 @@ static int tape_next(void *ctx,pgwt_stream_record *r,uint64_t *ordinal,bool *eof
 }
 typedef struct { FILE *file;uint64_t items; } staging;
 static void number(FILE *f,uint64_t n)
-{ unsigned char bytes[8];for (unsigned i=0;i<8;++i) bytes[i]=(unsigned char)(n>>(8*i));require(fwrite(bytes,1,8,f)==8,"canonical write"); }
+{
+    unsigned char bytes[8];for (unsigned i=0;i<8;++i) bytes[i]=(unsigned char)(n>>(8*i));
+    require(fwrite(bytes,1,8,f)==8,"canonical write");
+}
 static void word(FILE *f,const char *s)
 { size_t n=s ? strlen(s):0;number(f,s ? n+1:0);if (s) require(fwrite(s,1,n,f)==n,"canonical string"); }
 static int stage_emit(void *ctx,pgwt_waits_action action,const pgwt_waits_observation *o)
@@ -217,7 +233,8 @@ static int stage_emit(void *ctx,pgwt_waits_action action,const pgwt_waits_observ
     for (uint64_t i=0;i<o->source_seqs.count;) {
         reading_source=true;int rc=o->source_seqs.read(o->source_seqs.ctx,i,sources,17,&got);reading_source=false;if (rc) { emit_failed=true;return rc; }
         require(got && got<=17 && got<=o->source_seqs.count-i,"source pager progress");
-        for (size_t j=0;j<got;++j) number(f,sources[j]);i+=got;
+        for (size_t j=0;j<got;++j) number(f,sources[j]);
+        i+=got;
     }
     if (o->source_seqs.count) {
         reading_source=true;int rc=o->source_seqs.read(o->source_seqs.ctx,o->source_seqs.count-1,sources,1,&got);reading_source=false;if (rc) { emit_failed=true;return rc; }
@@ -386,7 +403,8 @@ static void batch(const char *scratch,size_t buffer,unsigned fan)
 {
     uint64_t serial=0;
     for (;;) {
-        uint64_t header[6];size_t got=fread(header,8,6,stdin);if (!got) break;require(got==6,"batch header");
+        uint64_t header[6];size_t got=fread(header,8,6,stdin);if (!got) break;
+        require(got==6,"batch header");
         tape t={tmpfile(),header[0],0};require(t.file!=NULL,"batch tape");
         unsigned char row[72];for (uint64_t i=0;i<t.n;++i) require(fread(row,1,72,stdin)==72 && fwrite(row,1,72,t.file)==72,"batch row");
         pgwt_waits_input in={(pgwt_stream_reason)header[3],(void *)calls,header[4]!=0,(uint32_t)header[5],0,header[1],{header[2]!=UINT64_MAX,header[2]}};
@@ -554,7 +572,8 @@ static int counted_rewind(void *ctx)
 static int counted_next(void *ctx,pgwt_stream_record *r,uint64_t *ordinal,bool *eof)
 {
     counted_cursor *c=ctx;int rc=c->cursor.next(c->cursor.ctx,r,ordinal,eof);
-    if (!rc && !*eof && ++c->at>c->maximum) c->maximum=c->at;return rc;
+    if (!rc && !*eof && ++c->at>c->maximum) c->maximum=c->at;
+    return rc;
 }
 static void recording(const char *scratch,size_t buffer,unsigned fan)
 {

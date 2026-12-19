@@ -162,7 +162,7 @@ def parse_inventory(text):
 
 
 def anchors():
-    old = subprocess.check_output(['git', 'show', 'HEAD:src/core/pure_waits.c'], cwd=ROOT).decode()
+    old = subprocess.check_output(['git', 'show', PIN + ':src/core/pure_waits.c'], cwd=ROOT).decode()
     new = (CORE / 'pure_waits.c').read_text()
     rows = []
     for track in ('pipeline_p2', 'pipeline_p3', 'pipeline_p6'):
