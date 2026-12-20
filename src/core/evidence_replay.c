@@ -388,6 +388,9 @@ static pgwt_replay_status replay_file(const pgwt_evidence_file *file,
     size_t *assigned = NULL;
     pgwt_core_evidence *e = &out->projection;
     const bool target_capture = same(file->capture, in->capture);
+    bool has_frontier = false, identity_uncertain = false;
+    uint64_t frontier = 0, latest_void = 0, identity_void = 0;
+    pgwt_evidence_counters baseline = file->baseline;
     if (n > SIZE_MAX / sizeof(*history) || n > SIZE_MAX / sizeof(*g) ||
         n > SIZE_MAX / sizeof(*runs) || n > SIZE_MAX / sizeof(*candidate) || n > SIZE_MAX / sizeof(*assigned))
         goto allocation_error;
@@ -404,15 +407,12 @@ static pgwt_replay_status replay_file(const pgwt_evidence_file *file,
         if (file->records[i].kind == PGWT_EVIDENCE_TRANS)
             history[count++] = (transition){&file->records[i], i};
     if (count) qsort(history, count, sizeof(*history), transition_order);
-    bool has_frontier = false, identity_uncertain = false;
-    uint64_t frontier = 0, latest_void = 0, identity_void = 0;
     size_t epoch_start = 0;
     if (report) {
         report->frontier_count = report->revoked_frontier_count = 0;
         report->has_frontier = report->has_high_water = false;
         report->has_lifecycle_uncertainty = false;
     }
-    pgwt_evidence_counters baseline = file->baseline;
     for (size_t i = 0; i <= n; ++i) {
         bool eof = i == n;
         const pgwt_evidence_record *r = eof ? NULL : &file->records[i];
