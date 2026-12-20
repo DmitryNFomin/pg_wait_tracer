@@ -54,7 +54,7 @@ def module(path, name):
 MEMORY = module(HERE / 'rebuild_memory.py', 'u2_memory')
 
 
-def anchor_counts():
+def anchor_counts(overrides=None, *, echo=True, catalog=None):
     rows = []
     for track, default in ((2, 'pure_waits.c'), (3, 'pure_accounting.c'), (6, 'pure_life.c')):
         mutants = module(ROOT / f'tests/pipeline_p{track}/mutants.py', f'u2_mutants_{track}')
@@ -78,10 +78,13 @@ def anchor_counts():
                         if path is None:
                             continue  # Non-C/generated adapter anchors have their own runner.
                         relative = str(path.relative_to(ROOT))
-                        baseline = subprocess.check_output(['git', 'show', 'HEAD:' + relative], cwd=ROOT).decode()
-                        old, new = baseline.count(anchor), path.read_text().count(anchor)
-                        require(old == new, f'changed mutant anchor P{track} {filename}: {anchor!r}')
+                        baseline = subprocess.check_output(['git', 'show', S + ':' + relative], cwd=ROOT).decode()
+                        candidate = (overrides or {}).get(relative, path.read_text())
+                        old, new = baseline.count(anchor), candidate.count(anchor)
+                        require(old == new, f'ANCHOR_COUNT P{track} {relative} wanted={old} actual={new} anchor={anchor!r}')
                         rows.append((track, relative, hashlib.sha256(anchor.encode()).hexdigest(), old, new))
+                        if catalog is not None:
+                            catalog.append((relative, anchor, old))
                 for key, child in value.items():
                     if key not in ('before', 'after'):
                         visit(child)
@@ -93,8 +96,39 @@ def anchor_counts():
             if isinstance(value, (list, tuple, dict)):
                 visit(value)
     digest = hashlib.sha256(json.dumps(sorted(rows), separators=(',', ':')).encode()).hexdigest()
-    print(f'MUTANT_ANCHORS entries={len(rows)} before_sha256={digest} after_sha256={digest} unchanged=1', flush=True)
+    if echo:
+        print(f'MUTANT_ANCHORS baseline={S} entries={len(rows)} before_sha256={digest} after_sha256={digest} unchanged=1', flush=True)
     return rows
+
+
+def anchor_controls():
+    catalog = []
+    anchor_counts(echo=False, catalog=catalog)
+    relative, anchor, _ = next(row for row in catalog if row[2] == 1)
+    original = (ROOT / relative).read_text()
+    for name, changed in (
+            ('changed-line', original.replace(anchor, '/* removed anchor control */', 1)),
+            ('duplicate-anchor', original + '\n' + anchor + '\n')):
+        # Model the wrapper having committed the changed file: HEAD and the
+        # candidate now contain identical mutant bytes. A HEAD-baselined check
+        # would survive this control; S must still reject it.
+        original_show = subprocess.check_output
+
+        def committed_show(command, *args, **kwargs):
+            if command == ['git', 'show', 'HEAD:' + relative]:
+                return changed.encode()
+            return original_show(command, *args, **kwargs)
+
+        subprocess.check_output = committed_show
+        try:
+            anchor_counts({relative: changed}, echo=False)
+        except AssertionError as error:
+            require(str(error).startswith('ANCHOR_COUNT '), 'unrelated anchor-control failure')
+            print(f'ANCHOR_CONTROL {name} RED committed_HEAD=mutant assertion={error}', flush=True)
+        else:
+            raise AssertionError('ANCHOR_CONTROL ' + name + ' SURVIVED')
+        finally:
+            subprocess.check_output = original_show
 
 
 def build(work, *, sanitize=False, source=None, reuse=None):
@@ -517,18 +551,20 @@ def recordings(binary, work, scratch, evidence):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for flag in ('build-only', 'identity', 'matrix', 'controls', 'faults', 'mutants', 'anchors', 'sanitize', 'reach', 'scale-identity'):
+    for flag in ('build-only', 'identity', 'matrix', 'controls', 'faults', 'mutants', 'anchors', 'anchor-controls', 'sanitize', 'reach', 'scale-identity'):
         parser.add_argument('--' + flag, action='store_true')
     parser.add_argument('--seed', type=int, default=202612026)
     parser.add_argument('--histories', type=int, default=4096)
     parser.add_argument('--jobs', type=int, default=1)
     parser.add_argument('--short-recordings', type=Path)
     args = parser.parse_args()
-    if not any((args.build_only, args.identity, args.matrix, args.controls, args.faults, args.mutants, args.anchors, args.short_recordings, args.reach, args.scale_identity)):
+    if not any((args.build_only, args.identity, args.matrix, args.controls, args.faults, args.mutants, args.anchors, args.anchor_controls, args.short_recordings, args.reach, args.scale_identity)):
         parser.error('select an explicit opt-in mode')
     started = time.monotonic()
     try:
         before = anchor_counts()
+        if args.anchor_controls:
+            anchor_controls()
         if args.anchors and not any((args.build_only, args.identity, args.matrix, args.controls, args.faults, args.mutants, args.short_recordings, args.reach, args.scale_identity)):
             return 0
         with tempfile.TemporaryDirectory(prefix='pgwt-p6-r2u2-') as name:

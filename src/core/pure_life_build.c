@@ -491,4 +491,6 @@ int pgwt_life_build_cow(const pgwt_b_env *env, const pgwt_lb_items *items,
     if (!rc) *layout = result;
     return rc;
 }
+#else
+typedef int pgwt_p6_external_build_disabled;
 #endif
