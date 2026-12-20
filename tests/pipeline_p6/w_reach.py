@@ -1,0 +1,555 @@
+#!/usr/bin/env python3
+"""Measure W recipe reach, retaining build/unreached/surviving cells as gaps.
+
+Patch receipts come from executing the existing patch applicators on temporary
+copies, including their generated strings, ordered edits and extra patches.
+The JSON table goes to stdout, or --out outside the repository. No retargeting.
+"""
+import argparse
+from contextlib import contextmanager
+import difflib
+import hashlib
+import inspect
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import ordinary_waits as W
+
+LOCAL = ('quadratic', 'interval-pruning', 'failure-lower-bound', 'source-token',
+         'unrelated', 'bad-anchor', 'duplicate-anchor', 'build', 'crash', 'unreachable', 'noop')
+SUBROUTES = W.ROUTES + ('external',)
+PREFIXES = ('void pgwt_p2_mutant_reached(void);\n', 'extern void pgwt_a_mutant_reached(void);\n')
+
+
+class Captured(Exception):
+    pass
+
+
+class ReceiptText(str):
+    """Record replacements at application time, including constructed strings."""
+    def __new__(cls, value, path, recorder):
+        obj = super().__new__(cls, value)
+        obj.path, obj.recorder = path, recorder
+        return obj
+
+    def replace(self, before, after, count=-1):
+        value = super().replace(before, after, count)
+        frame = inspect.currentframe().f_back
+        self.recorder['pending'].append(dict(target=self.path.name, anchor=before,
+            replacement=after, occurrences=str(self).count(before), limit=count,
+            applied_by=dict(file=Path(frame.f_code.co_filename).name, function=frame.f_code.co_name,
+                            line=frame.f_lineno),
+            line_before=str(self).count('\n', 0, str(self).find(before)) + 1,
+            before_sha256=hashlib.sha256(self.encode()).hexdigest(),
+            after_sha256=hashlib.sha256(value.encode()).hexdigest(),
+            _before=str(self), _after=value))
+        return ReceiptText(value, self.path, self.recorder)
+
+    def __add__(self, value):
+        return ReceiptText(str(self) + str(value), self.path, self.recorder)
+
+    def __radd__(self, value):
+        return ReceiptText(str(value) + str(self), self.path, self.recorder)
+
+
+def normalized_equal(expected, actual, normalizer):
+    choices = [expected] + [prefix + expected for prefix in PREFIXES]
+    return any(actual == text or (normalizer is not None and actual == normalizer(text)) for text in choices)
+
+
+@contextmanager
+def recording(directory, normalizer=None):
+    """Reject every computational write not explained by a replacement receipt.
+
+Only the existing declaration injection and P3's lexical statement splitting
+are allowed without a recipe replacement; their bytes are checked exactly.
+"""
+    state = dict(pending=[], edits=[], writes=[], originals={})
+    read, write = Path.read_text, Path.write_text
+
+    def read_text(path, *args, **kw):
+        value = read(path, *args, **kw)
+        if path.is_relative_to(directory) and path.suffix in ('.c', '.h'):
+            state['originals'].setdefault(path.name, value)
+            return ReceiptText(value, path, state)
+        return value
+
+    def write_text(path, value, *args, **kw):
+        if path.is_relative_to(directory) and path.suffix in ('.c', '.h'):
+            before = read(path) if path.exists() else ''
+            pending = [p for p in state['pending'] if p['target'] == path.name]
+            expected = before
+            for edit in pending:
+                W.require(normalized_equal(expected, edit['_before'], None),
+                          'unrecorded pre-replacement mutation ' + path.name)
+                W.require(edit['occurrences'] == 1, 'nonunique applied anchor ' + path.name)
+                expected = edit['_after']
+                receipt = {k: v for k, v in edit.items() if not k.startswith('_')}
+                receipt['order'] = len(state['edits'])
+                receipt['original_occurrences'] = state['originals'][path.name].count(edit['anchor'])
+                receipt['derived_from'] = [r['order'] for r in state['edits'] if r['target'] == path.name] if receipt['original_occurrences'] != 1 else []
+                state['edits'].append(receipt)
+            W.require(normalized_equal(expected, str(value), normalizer),
+                      'unrecorded computational write ' + path.name)
+            state['pending'] = [p for p in state['pending'] if p['target'] != path.name]
+            state['writes'].append(dict(target=path.name, replacements=len(pending),
+                sha256=hashlib.sha256(str(value).encode()).hexdigest()))
+        return write(path, str(value), *args, **kw)
+
+    Path.read_text, Path.write_text = read_text, write_text
+    try:
+        yield state
+        W.require(not state['pending'], 'unwritten replacement receipt')
+    finally:
+        Path.read_text, Path.write_text = read, write
+
+
+def capture_one(directory, p2, p3, source, definition=None, local=None):
+    target = directory / 'copy'
+    name = local if source == 'runner-local' else definition['name']
+    row = dict(id=source + ':' + name, source=source, name=name,
+               field=definition.get('field') if definition else 'control',
+               witness=definition.get('witness') if definition else None)
+    normalizer = p3.statement_lines if source == 'P3' else None
+    error = None
+    resolved = {}
+    original_mutate = p2.mutate
+
+    def observe_mutate(path, actual):
+        resolved.update(actual)
+        return original_mutate(path, actual)
+    if local:
+        p2.mutate = observe_mutate
+    try:
+        with recording(directory, normalizer) as receipts:
+            try:
+                if source == 'P2':
+                    p2.mutate(target, definition)
+                elif source == 'P3':
+                    p3.mutate(target, definition, None)
+                else:
+                    p2.control(directory, local, {}, {}, {}, None, None, None)
+            except Captured:
+                pass
+            except p2.Infrastructure as exc:
+                # Missing/duplicate anchors are explicit runner controls. They
+                # remain in the population and cannot kill.
+                W.require(local in ('bad-anchor', 'duplicate-anchor') and 'BAD_ANCHOR' in str(exc),
+                          'unexpected capture failure ' + str(exc))
+                error = str(exc)
+    finally:
+        p2.mutate = original_mutate
+    if resolved:
+        row['field'], row['witness'] = resolved['field'], resolved.get('witness')
+        if local == 'source-token':
+            row['field'] = 'source_identity_preserved'
+    elif local:
+        row['field'] = 'work'
+    row['edits'], row['writes'] = receipts['edits'], receipts['writes']
+    w_paths = [p for p in directory.rglob('pure_waits.c')]
+    W.require(len(w_paths) == 1, 'one computational W copy per recipe')
+    row['_path'] = w_paths[0]
+    row['capture_error'] = error
+    if error:
+        before, after = resolved['before'], resolved['after']
+        pairs = zip(before, after) if isinstance(before, list) else [(before, after)]
+        text = w_paths[0].read_text()
+        row['refused_edits'] = [dict(target=resolved['filename'], anchor=a, replacement=b,
+                                      occurrences=text.count(a)) for a, b in pairs]
+    W.require(error or any(e['target'] == 'pure_waits.c' for e in row['edits']),
+              'W recipe without a runtime patch receipt ' + row['id'])
+    row['patched_sha256'] = hashlib.sha256(w_paths[0].read_bytes()).hexdigest()
+    row['application'] = 'test_pipeline_p3.mutate' if source == 'P3' else 'test_pipeline_p2.' + ('control' if local else 'mutate')
+    return row
+
+
+def inventory(work):
+    p2 = W.module(W.ROOT / 'tests/test_pipeline_p2.py', 'w0_inventory_p2')
+    p3 = W.module(W.ROOT / 'tests/test_pipeline_p3.py', 'w0_inventory_p3')
+    m2 = W.module(W.ROOT / 'tests/pipeline_p2/mutants.py', 'w0_m2')
+    m3 = W.module(W.ROOT / 'tests/pipeline_p3/mutants.py', 'w0_m3')
+    # Execute the existing applicator right up to its compiler boundary. The
+    # captured files are then compiled by the common in-process differential.
+    def captured_build(directory, *args, **kw):
+        raise Captured()
+
+    original_builds = p2.build, p3.build
+    p2.build = p3.build = captured_build
+
+    def local_mutant_run(directory, definitions, *args, **kw):
+        W.require(len(definitions) == 1, 'one runner-local recipe')
+        # Preserve its resolved dynamic assertion and exact generated edits.
+        p2.mutate(directory / 'local', definitions[0])
+    p2.mutant_run = local_mutant_run
+    rows = []
+    for source, definitions in (('P2', m2.MUTANTS + m2.EXTRA_MUTANTS),
+                                ('P3', m3.MUTANTS + m3.PRODUCT)):
+        for definition in definitions:
+            edits = [definition] + definition.get('extra', [])
+            targets = [e.get('filename', 'pure_accounting.c' if source == 'P3' else 'pure_waits.c') for e in edits]
+            targets += [p[0] for p in definition.get('patches', [])]
+            if 'pure_waits.c' not in targets:
+                continue
+            directory = work / (source + '-' + definition['name'])
+            directory.mkdir()
+            rows.append(capture_one(directory, p2, p3, source, definition))
+    for local in LOCAL:
+        directory = work / ('runner-local-' + local)
+        directory.mkdir()
+        rows.append(capture_one(directory, p2, p3, 'runner-local', local=local))
+    W.require(len({r['id'] for r in rows}) == len(rows), 'stable recipe keys unique')
+    oracle = subprocess.check_output(['git', 'show', W.PIN + ':src/core/pure_waits.c'], cwd=W.ROOT)
+    W.require(hashlib.sha256(oracle).hexdigest() == W.U3.HASHES['pure_waits.c'], 'inventory S W source pin')
+    old, candidate = oracle.decode(), (W.CORE / 'pure_waits.c').read_text()
+    for row in rows:
+        for edit in row['edits']:
+            if edit['target'] != 'pure_waits.c':
+                continue
+            anchor = edit['anchor']
+            edit['oracle_occurrences'], edit['candidate_occurrences'] = old.count(anchor), candidate.count(anchor)
+            if edit['oracle_occurrences'] == 1:
+                W.require(edit['candidate_occurrences'] == 1, 'baseline-unique candidate anchor ' + row['id'])
+    p2.build, p3.build = original_builds
+    return rows, p2, p3
+
+
+def coverage_lines(binary, raw_profile, source, directory):
+    profile = directory / 'coverage.profdata'
+    W.command(['xcrun', 'llvm-profdata', 'merge', '-sparse', raw_profile, '-o', profile])
+    data = json.loads(W.command(['xcrun', 'llvm-cov', 'export', binary,
+                                '-instr-profile=' + str(profile), str(source)]).stdout)
+    counts = {}
+    for unit in data['data']:
+        for file in unit['files']:
+            if Path(file['filename']).resolve() != source.resolve():
+                continue
+            # Segments change the current execution count. Only statement
+            # regions with a count are evidence; gap regions are not reach.
+            segments = file['segments']
+            for index, segment in enumerate(segments):
+                line, _, count, has_count, _, gap = segment
+                if has_count and not gap:
+                    # A segment's counter applies up to the next location,
+                    # including statement lines without a new counter entry.
+                    end = segments[index+1] if index+1 < len(segments) else segment
+                    last = end[0] - (end[1] == 1 and end[0] > line)
+                    for covered in range(line, last+1):
+                        counts[covered] = max(counts.get(covered, 0), count)
+    return counts
+
+
+def changed_lines(source, clean):
+    before, after = clean.splitlines(), source.splitlines()
+    result = set()
+    for tag, _, _, lo, hi in difflib.SequenceMatcher(a=before, b=after, autojunk=False).get_opcodes():
+        if tag != 'equal':
+            for i in range(lo, max(lo + 1, hi)):
+                if i < len(after) and after[i].strip() not in PREFIXES and 'mutant_reached(void);' not in after[i]:
+                    result.add(i + 1)
+    return sorted(result)
+
+
+def fixture_for(row, fixtures, p2):
+    witness = row['witness']
+    if witness is None:
+        # Extras are corpus-union recipes, not assigned a new frozen witness.
+        return None
+    if isinstance(witness, str):
+        if witness == 'exit-stamp':
+            return p2.CASES.exit_stamp_witness()
+        if witness == 'barrier-tie':
+            return p2.CASES.barrier_tie_witness()
+        W.require(witness in fixtures, 'unknown named witness ' + witness)
+        return fixtures[witness]
+    found = [f for name, f in fixtures.items() if name.split('-')[0].isdigit() and int(name.split('-')[0]) == witness]
+    W.require(len(found) == 1, 'missing/duplicate frozen witness ' + str(witness))
+    return found[0]
+
+
+def fixture_map(contract):
+    result = {}
+    for path in sorted((W.ROOT / 'contracts' / contract / 'scenarios').glob('*.json')):
+        value = json.loads(path.read_text())
+        result[path.stem] = value
+    return result
+
+
+def make_payloads(rows, p2, p3):
+    stream, _ = p2.oracle_modules()
+    frozen2, frozen3 = fixture_map('pure-waits-v1'), fixture_map('pure-accounting-v1')
+    accounting_expected = json.loads((W.ROOT / 'contracts/pure-accounting-v1/expected.json').read_text())
+    generated, _ = p2.CASES.generated(202612026, 4608)
+    extras = list(frozen2.values()) + [p2.CASES.exit_stamp_witness(), p2.CASES.barrier_tie_witness()] + [f for _, f in generated]
+    extra_payload = b''.join(W.fixture_payload(f, stream)[0] for f in extras)
+    for row in rows:
+        fixtures = frozen3 if row['source'] == 'P3' else frozen2
+        fixture = fixture_for(row, fixtures, p2)
+        if fixture is None:
+            row['_payload'] = extra_payload
+            row['corpus'] = 'frozen95+separating2+generated4096(seed=202612026)'
+        else:
+            row['_payload'], _ = W.fixture_payload(fixture, stream)
+            row['corpus'] = fixture['id']
+        if row['source'] == 'P3':
+            row['_fixture'] = fixture
+            scenario = next(name for name, value in frozen3.items() if value is fixture)
+            row['expected_keys'] = [f'{scenario}/{i}' for i in range(len(fixture['windows']))]
+            row['_frozen_counts'] = [p3.projection(accounting_expected[key], 'counts') for key in row['expected_keys']]
+
+
+def extra_witnesses(work, rows, p2, pin):
+    """Use X01-X05's unchanged randomized corpus and named field assertions.
+
+    The existing P2 adapter locates each first separating witness; the matrix
+    then runs that exact immutable fixture through all five in-process routes.
+    This avoids mistaking the old generated corpus's missing relations for an
+    external implementation gap. No expected output or recipe is changed.
+    """
+    pending = {r['name']: r for r in rows if r['source'] == 'P2' and r['name'].startswith('X')}
+    baseline_dir = work / 'X-baseline'
+    p2.sources(baseline_dir)
+    (baseline_dir / 'pure_waits.c').write_bytes((pin / 'pure_waits.c').read_bytes())
+    baseline = p2.build(baseline_dir, plain=True)
+    binaries = {name: p2.build(row['_path'].parent, plain=True) for name, row in pending.items()}
+    stream, waits = p2.oracle_modules()
+    generator = p2.CASES.RandomizedLifetimes()
+    for start in range(0, 8192, 32):
+        fixtures = [generator.stream(i) for i in range(start, start+32)]
+        clean = p2.run(baseline, fixtures)
+        for name, row in list(pending.items()):
+            changed = p2.run(binaries[name], fixtures)
+            for index, (fixture, a, b) in enumerate(zip(fixtures, clean, changed)):
+                if b['exec'] != 'OK' or not b['mutant_reached']:
+                    continue
+                if p2.field_projection(a['result'], row['field']) == p2.field_projection(b['result'], row['field']):
+                    continue
+                _, truth = p2.reference(fixture, stream, waits)
+                W.require(a['exec'] == 'OK' and a['result'] == truth, 'X S baseline/independent disagreement ' + name)
+                row['_payload'], _ = W.fixture_payload(fixture, stream)
+                row['corpus'] = fixture['id']
+                row['witness_search'] = dict(source='P2.RandomizedLifetimes', seed=p2.CASES.RANDOM_SEED,
+                    serial=start+index, assertion=row['field'], independent_baseline_equal=True)
+                del pending[name]
+                print(f'W_REACH_WITNESS recipe={row["id"]} seed={p2.CASES.RANDOM_SEED} serial={start+index} assertion={row["field"]}', flush=True)
+                break
+        if not pending:
+            break
+    for row in pending.values():
+        row['witness_search'] = dict(source='P2.RandomizedLifetimes', seed=p2.CASES.RANDOM_SEED,
+                                    searched=8192, result='no named separation; matrix retains original corpus gap')
+
+
+def cell(*, built=False, reached=False, killed=False, reason, **kw):
+    return dict(built=built, reached=reached, killed=killed, reason=reason, **kw)
+
+
+def measure(row, shared, p3, refs, out):
+    directory = row['_path'].parent
+    if row['capture_error']:
+        return {route: cell(reason='anchor application refused: ' + row['capture_error']) for route in SUBROUTES}
+    source = row['_path']
+    try:
+        binary = W.link_head(directory, shared, source, ('-fprofile-instr-generate', '-fcoverage-mapping'))
+    except RuntimeError as error:
+        return {route: cell(reason='build failure', diagnostic=str(error)) for route in SUBROUTES}
+    row['compiled_files'] = W.dependency_inventory(directory / 'head.d')
+    result = {}
+    text = source.read_text()
+    hit_probe = bool(re.search(r'pgwt_(?:p2|a)_mutant_reached\(\);?', text.replace(PREFIXES[0], '').replace(PREFIXES[1], '')))
+    clean = (W.CORE / 'pure_waits.c').read_text()
+    lines = changed_lines(text, clean)
+    row['changed_lines'] = lines
+    for route in SUBROUTES:
+        if row['source'] == 'P3' and route in ('retained_candidate', 'retained_call'):
+            result[route] = cell(built=True, reason='not applicable: descriptor API does not emit a complete W feed for S accounting counts')
+            continue
+        profile = directory / (route + '.profraw')
+        env = dict(os.environ, LLVM_PROFILE_FILE=str(profile))
+        try:
+            compared, accounting = W.run(binary, row['_payload'], route=route,
+                                         accounting=row['source'] == 'P3', env=env)
+        except W.ExecutionError as error:
+            partial = [json.loads(line.partition(' ')[2]) for line in error.result.stdout.decode(errors='replace').splitlines()
+                       if line.startswith('W_COMPARE ')]
+            hits = sum(r['hits'] for r in partial)
+            count_map = coverage_lines(binary, profile, source, directory) if profile.exists() else {}
+            counts = {line: count_map.get(line, 0) for line in lines}
+            reached = bool(hits) if hit_probe else any(counts.values())
+            result[route] = cell(built=True, reached=reached, reason='execution failure (not a kill)',
+                                 hit_calls=hits, coverage=counts, diagnostic=str(error))
+            continue
+        W.require(all(r['old_execution'] == 0 for r in compared), 'S baseline execution failure ' + row['id'])
+        count_map = coverage_lines(binary, profile, source, directory)
+        counts = {line: count_map.get(line, 0) for line in lines}
+        hits = sum(r['hits'] for r in compared)
+        reached = bool(hits) if hit_probe else any(counts.values())
+        differences = sum(r['differences'] + r['token_differences'] for r in compared)
+        success = all(r['new_execution'] == 0 for r in compared)
+        named = None
+        changed_fields = sorted({field for r in compared for field in r['changed_fields']})
+        assertion = row['field']
+        if row['source'] != 'P3' and route != 'retained_candidate':
+            named = bool(sum(r['token_differences'] for r in compared)) if assertion == 'source_identity_preserved' else assertion in changed_fields
+        if row['source'] == 'P3':
+            W.require(len(accounting) == len(row['_fixture']['windows']), 'accounting window inventory')
+            named = any(p3.projection(a['answers'][0], 'counts') != p3.projection(a['answers'][1], 'counts') for a in accounting)
+            # All frozen named counts are also checked independently. Wake
+            # fields are deliberately irrelevant to the counts projection.
+            expected = p3.reference(row['_fixture'], refs)[2]
+            for a, truth, frozen in zip(accounting, expected, row['_frozen_counts']):
+                W.require(p3.projection(a['answers'][0], 'counts') == p3.projection(truth, 'counts') == frozen,
+                          'S counts differ from frozen independent assertion ' + row['id'])
+        # W0's kill assertion is the complete ordered differential. Preserve
+        # the original P2 field result separately; runner-local "unrelated"
+        # deliberately changes duration while its original assertion is kind.
+        # The brief explicitly requires the P3 counts assertion as well.
+        killed = reached and bool(differences) and success and (row['source'] != 'P3' or named is True)
+        original_named_killed = reached and bool(differences) and success and named is True
+        reason = 'killed' if killed else 'unreached mutation' if not reached else 'execution refused' if not success else 'unrelated complete-output difference' if differences else 'complete output survived'
+        result[route] = cell(built=True, reached=reached, killed=killed, reason=reason,
+            differences=differences, named_assertion='counts' if row['source'] == 'P3' else 'retained_candidate' if route == 'retained_candidate' else 'complete_ordered_W',
+            original_named_assertion=assertion, original_named_difference=named,
+            original_named_killed=original_named_killed, hit_calls=hits, coverage=counts,
+            changed_fields=changed_fields,
+            compared_lifetimes=len(compared), successful_execution=success,
+            old_sha256=hashlib.sha256(''.join(r['old_sha256'] for r in compared).encode()).hexdigest(),
+            new_sha256=hashlib.sha256(''.join(r['new_sha256'] for r in compared).encode()).hexdigest())
+    return result
+
+
+def controls(work, rows):
+    # A missing receipt must fail before compiling or crediting any cell.
+    directory = work / 'receipt-control'
+    directory.mkdir()
+    source = directory / 'pure_waits.c'
+    source.write_text('int recorded_anchor;\n')
+    for name, transform in (
+            ('unrecorded-write', lambda s: 'int silently_changed;\n'),
+            ('missing-anchor', lambda s: s.replace('missing_anchor', 'bad')),
+            ('duplicate-anchor', lambda s: s.replace('int', 'long'))):
+        source.write_text('int int;\n' if name == 'duplicate-anchor' else 'int recorded_anchor;\n')
+        failed = False
+        try:
+            with recording(directory):
+                source.write_text(transform(source.read_text()))
+        except AssertionError:
+            failed = True
+        W.require(failed, 'inventory control escaped ' + name)
+        print(f'W_REACH_CONTROL RED name={name} assertion=patch_receipt built=NA killed=0', flush=True)
+    source.write_text('int recorded_anchor;\n')
+    failed = False
+    try:
+        with recording(directory) as receipts:
+            text = source.read_text().replace('recorded_anchor', f'generated_{202612026}')
+            receipts['pending'].clear()
+            source.write_text(text)
+    except AssertionError:
+        failed = True
+    W.require(failed, 'dropped dynamically generated receipt escaped')
+    print('W_REACH_CONTROL RED name=dropped-dynamic-receipt assertion=patch_receipt built=NA killed=0', flush=True)
+    W.require(any(r['source'] == 'P2' and r['name'] == 'M89.4' and
+                  any(e['target'] == 'adapter.c' for e in r['edits']) for r in rows), 'extra adapter patch not captured')
+    W.require(any(r['source'] == 'P2' and r['name'] == 'M81' and
+                  sum(e['target'] == 'pure_waits.c' for e in r['edits']) == 5 for r in rows), 'generated multi-edit receipt missing')
+    print('W_REACH_CONTROL PASS dynamic_strings=recorded extra_edits=recorded multi_edits=ordered', flush=True)
+
+
+def decision_controls(rows):
+    recipes = {row['id']: row for row in rows}
+    for name in ('bad-anchor', 'duplicate-anchor', 'build', 'crash', 'unreachable', 'noop'):
+        W.require(not any(c['killed'] for c in recipes['runner-local:' + name]['cells'].values()),
+                  'false kill from ' + name)
+    W.require(all(recipes['P2:M02']['cells']['batch'][field] for field in ('built', 'reached', 'killed')),
+              'M02 complete-output RED not measured')
+    unrelated = recipes['runner-local:unrelated']['cells']['batch']
+    W.require(unrelated['killed'] and not unrelated['original_named_killed'], 'complete-object versus original-field control')
+    print('W_REACH_CONTROL PASS failed_builds_crashes_noops_unreached=not_kills M02_batch=RED original_unrelated_kind=unchanged complete_output=RED', flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--baseline', required=True)
+    parser.add_argument('--matrix', action='store_true')
+    parser.add_argument('--controls', action='store_true')
+    parser.add_argument('--accounting-oracle', required=True)
+    parser.add_argument('--out', type=Path)
+    parser.add_argument('--build-only', action='store_true')
+    args = parser.parse_args()
+    W.require(args.baseline in ('S', W.PIN) and args.accounting_oracle in ('S', W.PIN), 'only pinned S supported')
+    W.require(args.matrix or args.build_only, 'select --matrix or --build-only')
+    if args.out:
+        W.require(not args.out.resolve().is_relative_to(W.ROOT), '--out must be outside repository')
+    with tempfile.TemporaryDirectory(prefix='pgwt-w-reach-') as name:
+        work = Path(name)
+        shared_dir = work / 'shared'
+        shared_dir.mkdir()
+        shared = W.build_shared(shared_dir, '1', 'w_reach.c')
+        if args.build_only:
+            W.link_head(shared_dir, shared)
+            print('W_REACH_BUILD PASS macro=1 strict_C11=1', flush=True)
+            return 0
+        rows, p2, p3 = inventory(work)
+        make_payloads(rows, p2, p3)
+        extra_witnesses(work, rows, p2, shared[3])
+        refs = p3.references()
+        if args.controls:
+            controls(work, rows)
+        for row in rows:
+            row['input_sha256'] = hashlib.sha256(row['_payload']).hexdigest()
+            row['cells'] = measure(row, shared, p3, refs, args.out)
+            print('W_REACH_ROW ' + row['id'] + ' ' + ' '.join(
+                f'{route}={int(c["built"])}/{int(c["reached"])}/{int(c["killed"])}' for route, c in row['cells'].items()), flush=True)
+        if args.controls:
+            decision_controls(rows)
+        counts = {source: sum(r['source'] == source for r in rows) for source in ('P2', 'P3', 'runner-local')}
+        reconciliation = dict(P2_expected=127, P3_expected=5,
+            P2_named=[r['id'] for r in rows if r['source'] == 'P2' and not r['name'].startswith('X')],
+            P2_extras=[r['id'] for r in rows if r['source'] == 'P2' and r['name'].startswith('X')],
+            P3=[r['id'] for r in rows if r['source'] == 'P3'],
+            P2_delta=counts['P2']-127, P3_delta=counts['P3']-5)
+        clean_rows = [{k: v for k, v in row.items() if not k.startswith('_')} for row in rows]
+        table = dict(baseline=W.PIN, accounting_oracle=W.PIN,
+                     population_by_source=counts, reconciliation=reconciliation,
+                     python_inputs={str(path.relative_to(W.ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
+                                    for path in (W.ROOT / 'tests/test_pipeline_p2.py', W.ROOT / 'tests/test_pipeline_p3.py',
+                                                 W.ROOT / 'tests/pipeline_p2/cases.py', W.ROOT / 'tests/pipeline_p2/mutants.py',
+                                                 W.ROOT / 'tests/pipeline_p3/mutants.py', HERE / 'ordinary_waits.py', HERE / 'w_reach.py')},
+                     recipes={r['id']: r for r in clean_rows})
+        encoded = json.dumps(table, sort_keys=True, indent=2) + '\n'
+        if args.out:
+            args.out.write_text(encoded)
+            print(f'W_REACH_TABLE path={args.out} sha256={hashlib.sha256(encoded.encode()).hexdigest()}', flush=True)
+        else:
+            print('W_REACH_TABLE ' + json.dumps(table, sort_keys=True), flush=True)
+        print('W_REACH_POPULATION ' + ' '.join(f'{k}={v}' for k, v in counts.items()) +
+              f' reconciliation=P2:{len(reconciliation["P2_named"])}_named+{len(reconciliation["P2_extras"])}_X'
+              f' P2_delta={reconciliation["P2_delta"]} P3_delta={reconciliation["P3_delta"]} expected=127+5', flush=True)
+        for route in SUBROUTES:
+            cells = [r['cells'][route] for r in rows]
+            print(f'W_REACH_SUMMARY route={route} population={len(rows)} built={sum(c["built"] for c in cells)} '
+                  f'reached={sum(c["reached"] for c in cells)} killed={sum(c["killed"] for c in cells)}', flush=True)
+        # Retained is the union, with its constituent entry points retained in
+        # the machine-readable table. A row is never counted more than once.
+        for route in ('retained',):
+            cells = [[r['cells'][k] for k in W.ROUTES[1:]] for r in rows]
+            print(f'W_REACH_SUMMARY route={route} population={len(rows)} '
+                  f'built={sum(any(c["built"] for c in group) for group in cells)} '
+                  f'reached={sum(any(c["reached"] for c in group) for group in cells)} '
+                  f'killed={sum(any(c["killed"] for c in group) for group in cells)}', flush=True)
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (AssertionError, OSError, RuntimeError, subprocess.SubprocessError) as error:
+        print('W_REACH_ERROR ' + str(error), file=sys.stderr, flush=True)
+        sys.exit(1)
