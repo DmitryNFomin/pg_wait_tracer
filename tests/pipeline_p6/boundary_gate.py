@@ -29,6 +29,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import ordinary_accounting as OA
 import boundary_policy as POLICY
+from anchor_inventory import reconcile_u4
 from boundary_source import authority, definitions, executable_text, require_shared, DELETED, SHARED, RETIRED, LANDING
 from ordinary_product import extract
 
@@ -118,11 +119,13 @@ def inventory_receipts(directory):
     stamp = read(directory / 'inventory-complete.json')
     require(stamp['baseline'] in ('S', OA.PIN), 'INVENTORY_PIN')
     for field, name in (('runner_sha256', 'anchor_inventory.py'), ('helper_sha256', 'ordinary_product.py'),
-                        ('boundary_source_sha256', 'boundary_source.py')):
+                        ('boundary_source_sha256', 'boundary_source.py'),
+                        ('u4_runner_sha256', 'a_reach.py'), ('u4_helper_sha256', 'ordinary_accounting.py')):
         require(stamp[field] == sha((HERE / name).read_bytes()), 'INVENTORY_RUNNER_IDENTITY ' + name)
     for name, digest in stamp['sha256'].items():
         require(sha((directory / name).read_bytes()) == digest, 'INVENTORY_RECEIPT_DIGEST ' + name)
     owners = read(directory / 'key-owners.json')
+    reconcile_u4(owners['keys'])
     require(owners['counts']['missing'] == owners['counts']['multiply_assigned'] == 0, 'INVENTORY_OWNERS')
     require(len(owners['keys']) == owners['counts']['keys'], 'INVENTORY_OWNER_POPULATION')
     populations = {r['population'] for r in owners['keys'].values()}
@@ -766,6 +769,7 @@ def freeze(args):
     original = read(reference / 'execution.json')
     measured = read(g1 / 'execution.json')
     compare(original, measured, {}, g1=measured, policy=spec['obligations'], through='G1')
+    write(args.out / 'u4-ledger.json', u4_receipts(spec, measured))
     digest = seal(args.out)
     print(f'BOUNDARY_FREEZE PASS path={args.out} sha256={digest}', flush=True)
 
@@ -779,6 +783,9 @@ def check(args):
     for name in ('boundary_gate.py', 'boundary_source.py', 'boundary_policy.py', 'boundary_retained.py', 'boundary_work.py'):
         require(sha((HERE / name).read_bytes()) ==
                 sha((args.reference / 'tree/tests/pipeline_p6' / name).read_bytes()), 'FROZEN_VERIFIER_IDENTITY ' + name)
+    spec = read(args.reference / 'spec.json')
+    g1 = read(args.reference / 'g1/execution.json')
+    require(read(args.reference / 'u4-ledger.json') == u4_receipts(spec, g1), 'U4_ORIGINAL_M_RECEIPT')
     translations = read(args.translations) if args.translations else {}
     execute(args.reference, args.out, OA.revision(args.candidate), role='check', translations=args.translations,
             original_candidate=read(args.reference / 'spec.json')['original_candidate'], through=args.through)
@@ -791,6 +798,7 @@ def check(args):
     compare(reference, measured, translations, g1=g1, policy=spec['obligations'], through=args.through)
     if args.controls:
         started = time.monotonic()
+        u4_controls(spec, g1)
         controls(reference, measured, translations, g1=g1, policy=spec['obligations'], through=args.through)
         sources = {family: OA.show(spec['original_candidate'], 'src/core/pure_' + name + '.c').decode()
                    for family, name in (('W', 'waits'), ('A', 'accounting'))}
@@ -806,6 +814,49 @@ def check(args):
         print(f'BOUNDARY_CONTROLS_ELAPSED seconds={time.monotonic()-started:.3f}', flush=True)
     require(validate_bundle(args.reference) == digest, 'FROZEN_REFERENCE_CHANGED')
     print(f'BOUNDARY_CHECK PASS reference_sha256={digest} recipes={len(measured["recipes"])}', flush=True)
+
+
+def u4_receipts(spec, g1):
+    rows = reconcile_u4(spec['owners'], spec['obligations'])
+    result = {}
+    recipes = {row['id']: row for row in spec['A'] if row['source'] == 'U4.external'}
+    for key, row in rows.items():
+        original = row['original_external_recipe']
+        captured = recipes.get(original['id'], {})
+        require(all(original[field] == captured.get(field) for field in
+                    ('ordered_edits', 'capture_baseline', 'capture_baseline_sha256',
+                     'applied_sha256', 'witness', 'original_assertion')), 'U4_ORIGINAL_RECIPE')
+        result[key] = dict(owner=row['owner'], matrix_key=row['matrix_key'],
+            original_M_external_receipt=g1['recipes'][row['matrix_key']]['routes']['external'])
+    return result
+
+
+def u4_controls(spec, g1):
+    for name in ('missing', 'extra', 'different-owner', 'policy-owner', 'policy-missing', 'policy-extra'):
+        changed = copy.deepcopy(spec)
+        rows = reconcile_u4(changed['owners'], changed['obligations'])
+        key, row = next(iter(rows.items()))
+        if name == 'missing':
+            del changed['owners'][key]
+        elif name == 'extra':
+            changed['owners'][key + '-extra'] = row
+        elif name == 'different-owner':
+            changed['owners'][key]['owner'] = 'A4b'
+        elif name == 'policy-owner':
+            changed['obligations'][row['matrix_key']]['owner'] = 'A4b'
+        elif name == 'policy-missing':
+            del changed['obligations'][row['matrix_key']]
+        else:
+            changed['obligations'][row['matrix_key'] + '-extra'] = changed['obligations'][row['matrix_key']]
+        try:
+            u4_receipts(changed, g1)
+        except AssertionError as error:
+            require(str(error) == 'U4_LEDGER_POLICY', 'CONTROL_UNRELATED U4-' + name + ': ' + str(error))
+            print('BOUNDARY_CONTROL RED name=U4-ledger-' + name + ' assertion=U4_LEDGER_POLICY', flush=True)
+        else:
+            raise AssertionError('BOUNDARY_CONTROL_SURVIVED U4-' + name)
+    require(len(u4_receipts(spec, g1)) == 5, 'U4_LEDGER_POLICY')
+    print('BOUNDARY_CONTROL PASS name=U4-ledger-policy-positive', flush=True)
 
 
 def controls(reference, measured, translations, *, g1, policy, through):

@@ -40,6 +40,8 @@ SOURCES = tuple(f'tests/test_pipeline_p{n}.py' for n in (2, 3, 6)) + tuple(
     ('contract_mutants', 'frontier', 'product_edits', 'concurrency', 'catalog_scale', 'migration',
      'qualification_shapes'))
 ACTIVE = None
+U4_OWNERS = {'A.lost_sources': 'A1c', 'A.W_order': 'A1c', 'A.winner': 'A3b',
+             'A.identity': 'A4a', 'A.endpoint': 'A4a'}
 
 
 def require(condition, assertion):
@@ -838,6 +840,46 @@ def recipe_keys(node):
     return {(node['population'], node['suite'], application['build_variant']) for application in applications}
 
 
+def reconcile_u4(owners, policy=None):
+    """U4 has M-only patches; its H keys must still bind the frozen policy."""
+    rows = {key: row for key, row in owners.items() if row['population'] == 'U4.external'}
+    expected = {json.dumps(('U4.external', 'U4.external/' + name, 'M.external'),
+                           separators=(',', ':')): owner for name, owner in U4_OWNERS.items()}
+    require({key: row['owner'] for key, row in rows.items()} == expected, 'U4_LEDGER_POLICY')
+    for key, row in rows.items():
+        population, suite, variant = json.loads(key)
+        require(row.get('suite') == suite and row.get('build_variant') == variant and
+                row.get('matrix_key') == 'A:U4.external:' + suite.split('/', 1)[1], 'U4_LEDGER_POLICY')
+    if policy is not None:
+        bindings = {key: row for key, row in policy.items() if key.startswith('A:U4.external:')}
+        require(set(bindings) == {'A:U4.external:' + name for name in U4_OWNERS}, 'U4_LEDGER_POLICY')
+        for key, row in rows.items():
+            binding = bindings.get(row['matrix_key'], {})
+            require(binding.get('owner') == row['owner'] and binding.get('inventory_keys') == [key],
+                    'U4_LEDGER_POLICY')
+    return rows
+
+
+def u4_owners():
+    # Reuse A's actual U4 recipe application capture. There is no S patch or
+    # synthetic S DAG node: the separately frozen M receipt is authoritative.
+    import a_reach as AR
+    import ordinary_accounting as OA
+    with tempfile.TemporaryDirectory(prefix='pgwt-u4-inventory-') as name:
+        rows = AR.external_applications(Path(name), OA.show(OA.U4, 'src/core/pure_accounting.c').decode())
+    result = {}
+    for row in rows:
+        name = row['recipe']
+        key = json.dumps(('U4.external', 'U4.external/' + name, 'M.external'), separators=(',', ':'))
+        require(name in U4_OWNERS and key not in result, 'U4_LEDGER_POLICY')
+        result[key] = dict(owner=U4_OWNERS[name], population='U4.external',
+            suite='U4.external/' + name, build_variant='M.external', ordered_nodes=[],
+            original_anchor_identities=[], matrix_key='A:' + row['id'],
+            original_external_recipe=row, reference_route='routes/external')
+    reconcile_u4(result)
+    return result
+
+
 def ordered_owners(inventory, out):
     """Expand the existing application inventory; never re-declare recipes.
 
@@ -896,6 +938,8 @@ def ordered_owners(inventory, out):
             build_variant=variant, ordered_nodes=[n['id'] for n in sorted(nodes, key=lambda n: n['id'])],
             original_anchor_identities=[dict(target=n['target'], sha256=sha(base64.b64decode(n['before'])))
                                         for n in sorted(nodes, key=lambda n: n['id'])])
+    result.update(u4_owners())
+    reconcile_u4(result)
     counts = dict(keys=len(result), owners=len({r['owner'] for r in result.values()}),
                   missing=0, multiply_assigned=0)
     require(result, 'OWNER_EMPTY')
@@ -1107,6 +1151,8 @@ def main():
                 (out / filename).write_text(json.dumps(values, indent=2, sort_keys=True) + '\n')
             stamp = dict(baseline=args.baseline, runner_sha256=runner_sha256, helper_sha256=helper_sha256,
                 boundary_source_sha256=sha(Path(__file__).with_name('boundary_source.py').read_bytes()),
+                u4_runner_sha256=sha(Path(__file__).with_name('a_reach.py').read_bytes()),
+                u4_helper_sha256=sha(Path(__file__).with_name('ordinary_accounting.py').read_bytes()),
                 sha256={name: sha((out / name).read_bytes()) for name in (
                     'baseline-hashes.json', 'patch-receipts.json', 'write-receipts.json',
                     'copy-receipts.json', 'recipes.json', 'key-owners.json')})

@@ -226,6 +226,7 @@ def retained_export(receipt, through):
 
 def bind(rows, owners):
     """Resolve matrix aliases into H's frozen keys; no candidate identities."""
+    from anchor_inventory import reconcile_u4
     result = {}
     for family, row in rows:
         key = family + ':' + row['id']
@@ -251,13 +252,13 @@ def bind(rows, owners):
         elif row['source'] == 'U4.external':
             # U4 has no S counterpart. Its original executed edit is frozen
             # alongside, and inherits the adopted explicit U4 owner table.
-            matches = []
+            matches = [k for k, v in owners.items() if v['population'] == 'U4.external' and
+                       v['suite'] == 'U4.external/' + name]
         else:
             raise AssertionError('IDENTITY_MAPPING_UNKNOWN ' + key)
         if row['source'] == 'U4.external':
-            owner = {'A.lost_sources': 'A1c', 'A.W_order': 'A1c', 'A.winner': 'A3b',
-                     'A.identity': 'A4a', 'A.endpoint': 'A4a'}.get(name)
-            require(owner is not None, 'IDENTITY_MAPPING_MISSING ' + key)
+            require(len(matches) == 1, 'U4_LEDGER_POLICY')
+            owner = owners[matches[0]]['owner']
         else:
             # Refused-anchor controls have no applied-patch H key. Freeze
             # their explicit refusal predicate rather than inventing a patch.
@@ -279,6 +280,7 @@ def bind(rows, owners):
         if key in ('A:P3.contract:M24.substitute-latch-word', 'A:P3.contract:M90.loss-is-end-bound'):
             result[key]['descriptor_predicates'] = {'retained_observation': 'raw-free-clean'}
     require(len(result) == len(rows), 'IDENTITY_MAPPING_DUPLICATE')
+    reconcile_u4(owners, result)
     return result
 
 
