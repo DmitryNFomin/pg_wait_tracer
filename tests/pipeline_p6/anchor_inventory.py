@@ -32,6 +32,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ordinary_product import extract, outside, sha
+from boundary_source import authority, final_owner, LANDING
 
 SOURCES = tuple(f'tests/test_pipeline_p{n}.py' for n in (2, 3, 6)) + tuple(
     f'tests/pipeline_p{n}/mutants.py' for n in (2, 3, 6)) + tuple(
@@ -818,6 +819,67 @@ def recipe_keys(node):
     return {(node['population'], node['suite'], application['build_variant']) for application in applications}
 
 
+def ordered_owners(inventory, out):
+    """Expand the existing application inventory; never re-declare recipes.
+
+    Shared anchor identities are legal. Each ordered application node still
+    has exactly one final owner, selected in the adopted landing order.
+    Normalized retained ports inherit their original manifest's assignment.
+    """
+    groups = defaultdict(list)
+    manifest = {}
+    for node in inventory.nodes.values():
+        if node['kind'] not in ('patch', 'whole-source-substitution'):
+            continue
+        for key in recipe_keys(node):
+            groups[key].append(node)
+        if node.get('population') in ('P2.manifest', 'P3.manifest'):
+            target = node['target']
+            if target not in ('src/core/pure_waits.c', 'src/core/pure_accounting.c'):
+                continue
+            original = inventory.baselines[target]
+            anchor = base64.b64decode(node['before']).decode()
+            function = authority(original, original.find(anchor)) if original.count(anchor) == 1 else None
+            family = 'W' if target.endswith('pure_waits.c') else 'A'
+            manifest.setdefault((family, node['recipe']), set()).add(function)
+    inherited = {key: final_owner(key[0], functions - {None}, key[1]) for key, functions in manifest.items()}
+    result = {}
+    for key, nodes in sorted(groups.items()):
+        candidates = []
+        for node in nodes:
+            family = ('W' if node['target'].endswith('pure_waits.c') else
+                      'A' if node['target'].endswith('pure_accounting.c') else None)
+            if family and (family, node['recipe']) in inherited:
+                candidates.append(inherited[(family, node['recipe'])])
+        population, suite, variant = key
+        # Additional populations have explicit continuing E1 ownership in 2c.
+        if not candidates:
+            owner = 'E1' if population.startswith('P6.') else 'A4b' if 'migration_evidence' in suite else 'G1'
+            if population == 'P2.runner-local':
+                owner = ('W1a' if 'failure-lower-bound' in suite else
+                         'W1b' if 'interval-pruning' in suite else 'W3b')
+            if population == 'P2.runner-controls':
+                owner = 'W3b' if any(s in suite for s in ('source-token', 'partial-output')) else 'W1a'
+            if population == 'P3.runner-controls':
+                owner = 'A4b' if 'join' in suite else 'A1c' if 'source-token' in suite else 'A1a'
+        else:
+            owner = max(candidates, key=LANDING.index)
+        require(owner in LANDING, 'OWNER_MISSING ' + repr(key))
+        encoded_key = json.dumps(key, separators=(',', ':'))
+        require(encoded_key not in result, 'OWNER_MULTIPLY_ASSIGNED ' + encoded_key)
+        result[encoded_key] = dict(owner=owner, population=population, suite=suite,
+            build_variant=variant, ordered_nodes=[n['id'] for n in sorted(nodes, key=lambda n: n['id'])],
+            original_anchor_identities=[dict(target=n['target'], sha256=sha(base64.b64decode(n['before'])))
+                                        for n in sorted(nodes, key=lambda n: n['id'])])
+    counts = dict(keys=len(result), owners=len({r['owner'] for r in result.values()}),
+                  missing=0, multiply_assigned=0)
+    require(result, 'OWNER_EMPTY')
+    path = out / 'key-owners.json'
+    path.write_text(json.dumps(dict(counts=counts, keys=result), sort_keys=True, indent=2) + '\n')
+    print('INVENTORY_OWNERS path=' + str(path) + ' ' + ' '.join(f'{k}={v}' for k, v in counts.items()), flush=True)
+    return result
+
+
 def audit_sites(inventory, out):
     """Fail closed on uncovered patch/write paths; no best-effort inventory."""
     missing = []
@@ -1005,6 +1067,7 @@ def main():
             for receipt in inventory.writes:
                 inventory.verify(receipt['node'])
             rows = populations(inventory, out)
+            ordered_owners(inventory, out)
             anchors = enforce(inventory)
             print(f'ANCHOR_ENFORCEMENT baseline={args.baseline} candidate=HEAD unique={len(anchors)} '
                   'missing=0 duplicated=0 PASS', flush=True)
@@ -1017,7 +1080,9 @@ def main():
                                      ('recipes.json', inventory.recipes)):
                 (out / filename).write_text(json.dumps(values, indent=2, sort_keys=True) + '\n')
             stamp = dict(baseline=args.baseline, runner_sha256=runner_sha256, helper_sha256=helper_sha256,
-                sha256={name: sha((out / name).read_bytes()) for name in ('baseline-hashes.json', 'patch-receipts.json')})
+                sha256={name: sha((out / name).read_bytes()) for name in (
+                    'baseline-hashes.json', 'patch-receipts.json', 'write-receipts.json',
+                    'copy-receipts.json', 'recipes.json', 'key-owners.json')})
             (out / 'inventory-complete.json').write_text(json.dumps(stamp, indent=2, sort_keys=True) + '\n')
             keys = {key for node in inventory.nodes.values() if node['kind'] in ('patch', 'whole-source-substitution')
                     for key in recipe_keys(node)}

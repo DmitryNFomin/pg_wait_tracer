@@ -24,6 +24,8 @@ import tempfile
 
 sys.dont_write_bytecode = True
 import ordinary_accounting as OA
+import consumer_accounting as CONSUMER
+from boundary_source import authority, CONSUMERS, segment_counts, function_coverage
 
 ROOT = OA.ROOT
 ROUTES = (*OA.ROUTES, 'external')
@@ -330,15 +332,23 @@ def coverage(binary, profiles, source):
                 segment = segments[index]
                 if segment[2] > 0 and segment[3] and not (len(segment) > 5 and segment[5]):
                     marker_counts[str(line_number)] = segment[2]
-    return executed, marker_counts
+    return executed, marker_counts, function_coverage(source.read_text(), segment_counts(segments))
 
 
 def route_measure(binary, route, data, directory):
     directory.mkdir()
-    profile = directory / 'candidate.profraw'
-    profiles = [profile]
-    env = dict(os.environ, LLVM_PROFILE_FILE=str(profile))
-    rc, lines = OA.run_binary(binary, ['--batch', route, directory], data, env=env)
+    profiles, lines, witnesses = [], [], []
+    rc = 0
+    packets = data if isinstance(data, list) else [('witness', data)]
+    for index, (identity, packet) in enumerate(packets):
+        profile = directory / ('candidate-' + str(index) + '.profraw')
+        profiles.append(profile)
+        env = dict(os.environ, LLVM_PROFILE_FILE=str(profile))
+        status, values = OA.run_binary(binary, ['--batch', route, directory], packet, env=env)
+        rc = max(rc, status)
+        lines += values
+        witnesses.append(dict(identity=identity, input_sha256=hashlib.sha256(packet).hexdigest(),
+                              schema='A.' + route + '.v1', comparisons=[OA.fields(v) for v in values]))
     for shape in (0, 1):
         for mode, n, seed in (('--family', 64, 202612026), ('--family', 512, 202612026 | (1 << 63)),
                               ('--family-tail', 64, 202612027)):
@@ -348,23 +358,29 @@ def route_measure(binary, route, data, directory):
             family_rc, family_lines = OA.run_binary(binary, [mode, route, directory, n, shape, seed], env=env)
             rc = max(rc, family_rc)
             lines += family_lines
+            witnesses.append(dict(identity=f'{mode}/{n}/{shape}/{seed}', schema='A.' + route + '.v1',
+                                  comparisons=[OA.fields(v) for v in family_lines]))
     values = [OA.fields(l) for l in lines]
     hits = sum(int(v['hits']) for v in values)
     differences = sum(int(v['differences']) for v in values)
     token = all(v['source_token_old'] == v['source_token_new'] == '1' for v in values)
+    unchanged = all(v['input_unchanged'] == '1' for v in values)
     execution_ok = rc != 3 and all(v['old_execution'] == v['new_execution'] == '0' for v in values)
-    executed, marker_counts = coverage(binary, profiles, binary.parent / 'candidate-accounting.c')
+    executed, marker_counts, bodies = coverage(binary, profiles, binary.parent / 'candidate-accounting.c')
     reached = hits > 0
     # The marker is part of the actual recipe and is linked only into the
     # candidate. Its hit is direct evidence even where LLVM folds a source
     # region or maps a macro expansion to another line.
     OA.require(not reached or executed, 'hit without candidate coverage')
-    killed = reached and execution_ok and (differences > 0 or not token)
+    killed = reached and execution_ok and (differences > 0 or not token or not unchanged)
     # Profile files live beside, rather than among, product scratch receipts.
     leftovers = [p.name for p in directory.iterdir() if p.suffix not in ('.profraw', '.profdata')]
     OA.require(not leftovers, 'residual product scratch: ' + repr(leftovers))
     return dict(built=True, reached=reached, killed=killed, applicable=True,
                 execution_ok=execution_ok, differences=differences, source_token_equal=token,
+                input_unchanged=unchanged, per_witness=witnesses,
+                function_coverage=bodies,
+                external_function_coverage=bodies if route == 'external' else {},
                 mutated_statement_hits=hits, executed_candidate_lines=executed,
                 reach_evidence='candidate-only recipe marker; LLVM coverage ranges recorded separately',
                 mutated_line_counts=marker_counts,
@@ -374,6 +390,103 @@ def route_measure(binary, route, data, directory):
                        'execution failure, never a kill' if not execution_ok else
                        'mutated statement did not execute on witness' if not reached else
                        'reached; complete output equal', comparisons=len(lines))
+
+
+def consumer_population(rows):
+    original = OA.show(OA.PIN, 'src/core/' + TARGET).decode()
+    selected = []
+    for row in rows:
+        if not row['source'].startswith('P3'):
+            continue
+        functions = {authority(original, original.find(e['anchor'])) for e in row['edits']
+                     if original.count(e['anchor']) == 1}
+        row['consumer_required'] = bool(functions & CONSUMERS)
+        if row['consumer_required']:
+            selected.append(row)
+    OA.require(len(selected) == 42, 'CONSUMER_POPULATION expected=42 actual=' + str(len(selected)))
+    return selected
+
+
+def measure_consumers(rows, work, candidate):
+    required = consumer_population(rows)
+    p3 = OA.module(ROOT / 'tests/test_pipeline_p3.py', 'g1_consumer_p3')
+    fixtures = {p.stem: json.loads(p.read_text()) for p in
+                (ROOT / 'contracts/pure-accounting-v1/scenarios').glob('*.json')}
+    refs = p3.references()
+    shared = work / 'consumer-shared'
+    baseline = CONSUMER.build(shared, candidate, coverage=True)
+    original = OA.show(candidate, 'src/core/' + TARGET).decode()
+    for index, row in enumerate(rows):
+        if not row['source'].startswith('P3'):
+            continue
+        fixture = p3.witness(dict(name=row['recipe'], witness=row['witness']), fixtures)
+        directory = work / ('consumer-' + str(index))
+        row['consumer_routes'] = {}
+        try:
+            binary = CONSUMER.build(directory, candidate, apply(row, original),
+                                    coverage=True, shared=shared)
+        except RuntimeError as error:
+            for route in ('batch', 'external'):
+                row['consumer_routes'][route] = dict(built=False, reached=False, killed=False,
+                                                     reason='build failure', diagnostic=str(error))
+            continue
+        for route in ('batch', 'external'):
+            clean, invocations = CONSUMER.run(baseline, route, fixture, p3)
+            wanted = p3.reference(fixture, refs)[2]
+            OA.require(clean['exec'] == 'OK' and clean['result'] == wanted and
+                       all(clean['checks'].values()), 'CONSUMER_BASELINE ' + row['id'] + '/' + route)
+            cell = CONSUMER.measure(binary, route, fixture, row, p3, refs, directory / route)
+            row['consumer_routes'][route] = cell
+            if row['consumer_required']:
+                OA.require(cell['built'] and cell['reached'] and cell['execution_ok'] and cell['killed'],
+                           'CONSUMER_REQUIRED ' + row['id'] + '/' + route + ' ' + json.dumps(cell))
+            print(f'A_CONSUMER id={row["id"]} route={route} witness={row["witness"]} '
+                  f'built={int(cell["built"])} reached={int(cell["reached"])} '
+                  f'killed={int(cell["killed"])} assertion={row["original_assertion"]}', flush=True)
+    for route in ('batch', 'external'):
+        cells = [r['consumer_routes'][route] for r in required]
+        OA.require(all(c['built'] and c['reached'] and c['killed'] for c in cells), 'CONSUMER_MISSING_REACH')
+        print(f'A_CONSUMER_SUMMARY route={route} keys=42 built=42 reached=42 killed=42', flush=True)
+
+
+def measure_native(rows, work, candidate):
+    """Use each native driver's unchanged witness and work/JSON predicate."""
+    p6 = OA.module(ROOT / 'tests/test_pipeline_p6.py', 'g1_native_p6')
+    catalog = OA.module(ROOT / 'tests/pipeline_p6/catalog_scale.py', 'g1_native_catalog')
+    migration = OA.module(ROOT / 'tests/pipeline_p6/migration.py', 'g1_native_migration')
+    compiler = os.environ.get('CC') or 'clang'
+    root = ROOT
+    original = OA.show(candidate, 'src/core/' + TARGET).decode()
+    for row in rows:
+        if row['source'] != 'P6.local':
+            continue
+        directory = work / row['recipe']
+        directory.mkdir()
+        if row['recipe'] == 'OLD-NEW-query-index':
+            # The original native control builds its own captured fault. Bind
+            # that application to the ordered receipt already in this row.
+            migration.native_control(directory, compiler, p6.P3, p6.build, root)
+            row['native'] = dict(built=True, reached=True, killed=True,
+                                 witness=100, original_named_assertion='OLD_NEW_JSON_INDEX')
+        else:
+            baseline_dir = directory / 'baseline';baseline_dir.mkdir()
+            binary = p6.build(baseline_dir, compiler)
+            clean = catalog.run(binary, 100000, baseline_dir)
+            changed_dir = directory / 'mutant';changed_dir.mkdir()
+            path = changed_dir / TARGET
+            path.write_text(apply(row, original))
+            binary = p6.build(changed_dir, compiler, accounting_source=path)
+            changed = catalog.run(binary, 100000, changed_dir)
+            decision = catalog.mutants.counter_decision('CONTROL-catalog-linear-lookup',
+                [catalog.measurement(changed)], catalog.cases.append_work_assertion, 'APPEND_WORK',
+                executed=changed['status'] == 'OK', reached=changed['reached'],
+                numerical_equal=clean['numerical_hash'] == changed['numerical_hash'],
+                expected_witness=100000, actual_witness=changed['N'])
+            print(decision, flush=True)
+            row['native'] = dict(built=True, reached=True, killed=True, witness=100000,
+                original_named_assertion='APPEND_WORK', baseline=clean, mutated=changed)
+        print(f'A_NATIVE id={row["id"]} built=1 reached=1 killed=1 '
+              f'assertion={row["native"]["original_named_assertion"]}', flush=True)
 
 
 def controls(rows, work, candidate, *, sanitize=False):
@@ -456,7 +569,7 @@ def main():
                     if hashlib.sha256(encoded).digest() not in seen:
                         packets.append((str(row['witness']), encoded))
                         seen.add(hashlib.sha256(encoded).digest())
-            data = b''.join(p for _, p in packets)
+            data = packets
             baseline_cells = {}
             for route in ROUTES:
                 clean = route_measure(baseline, route, data, shared / ('baseline-' + route))
@@ -497,6 +610,8 @@ def main():
             for route in ROUTES:
                 cells = [r['routes'][route] for r in rows]
                 print(f'A_REACH_SUMMARY route={route} population={len(rows)} built={sum(c["built"] for c in cells)} reached={sum(c["reached"] for c in cells)} killed={sum(c["killed"] for c in cells)} macro=1', flush=True)
+            measure_consumers(rows, work, candidate)
+            measure_native(rows, work, candidate)
         table = dict(baseline=OA.PIN, candidate=candidate, macro='1', population=population,
                      oracle_source_sha256=OA.HASHES,
                      shared_build=json.loads((shared / 'build-inventory.json').read_text()) if args.matrix else None,

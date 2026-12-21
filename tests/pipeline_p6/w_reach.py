@@ -22,6 +22,7 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import ordinary_waits as W
+from boundary_source import function_coverage
 
 LOCAL = ('quadratic', 'interval-pruning', 'failure-lower-bound', 'source-token',
          'unrelated', 'bad-anchor', 'duplicate-anchor', 'build', 'crash', 'unreachable', 'noop')
@@ -223,7 +224,14 @@ def inventory(work):
 
 def coverage_lines(binary, raw_profile, source, directory):
     profile = directory / 'coverage.profdata'
-    W.command(['xcrun', 'llvm-profdata', 'merge', '-sparse', raw_profile, '-o', profile])
+    profiles = raw_profile if isinstance(raw_profile, list) else [raw_profile]
+    # Keep argv below macOS's limit even for the complete generated corpus.
+    merged = []
+    for start in range(0, len(profiles), 256):
+        part = directory / ('coverage-' + str(start) + '.profdata')
+        W.command(['xcrun', 'llvm-profdata', 'merge', '-sparse', *profiles[start:start+256], '-o', part])
+        merged.append(part)
+    W.command(['xcrun', 'llvm-profdata', 'merge', '-sparse', *merged, '-o', profile])
     data = json.loads(W.command(['xcrun', 'llvm-cov', 'export', binary,
                                 '-instr-profile=' + str(profile), str(source)]).stdout)
     counts = {}
@@ -288,15 +296,19 @@ def make_payloads(rows, p2, p3):
     accounting_expected = json.loads((W.ROOT / 'contracts/pure-accounting-v1/expected.json').read_text())
     generated, _ = p2.CASES.generated(202612026, 4608)
     extras = list(frozen2.values()) + [p2.CASES.exit_stamp_witness(), p2.CASES.barrier_tie_witness()] + [f for _, f in generated]
-    extra_payload = b''.join(W.fixture_payload(f, stream)[0] for f in extras)
+    extra_witnesses = [(f.get('id', 'corpus-' + str(i)), W.fixture_payload(f, stream)[0])
+                       for i, f in enumerate(extras)]
+    extra_payload = b''.join(p for _, p in extra_witnesses)
     for row in rows:
         fixtures = frozen3 if row['source'] == 'P3' else frozen2
         fixture = fixture_for(row, fixtures, p2)
         if fixture is None:
             row['_payload'] = extra_payload
+            row['_witnesses'] = extra_witnesses
             row['corpus'] = 'frozen95+separating2+generated4096(seed=202612026)'
         else:
             row['_payload'], _ = W.fixture_payload(fixture, stream)
+            row['_witnesses'] = [(fixture.get('id', str(row['witness'])), row['_payload'])]
             row['corpus'] = fixture['id']
         if row['source'] == 'P3':
             row['_fixture'] = fixture
@@ -334,6 +346,7 @@ def extra_witnesses(work, rows, p2, pin):
                 _, truth = p2.reference(fixture, stream, waits)
                 W.require(a['exec'] == 'OK' and a['result'] == truth, 'X S baseline/independent disagreement ' + name)
                 row['_payload'], _ = W.fixture_payload(fixture, stream)
+                row['_witnesses'] = [(fixture['id'], row['_payload'])]
                 row['corpus'] = fixture['id']
                 row['witness_search'] = dict(source='P2.RandomizedLifetimes', seed=p2.CASES.RANDOM_SEED,
                     serial=start+index, assertion=row['field'], independent_baseline_equal=True)
@@ -371,23 +384,33 @@ def measure(row, shared, p3, refs, out):
         if row['source'] == 'P3' and route in ('retained_candidate', 'retained_call'):
             result[route] = cell(built=True, reason='not applicable: descriptor API does not emit a complete W feed for S accounting counts')
             continue
-        profile = directory / (route + '.profraw')
-        env = dict(os.environ, LLVM_PROFILE_FILE=str(profile))
+        profiles = []
+        compared, accounting, witnesses = [], [], []
         try:
-            compared, accounting = W.run(binary, row['_payload'], route=route,
-                                         accounting=row['source'] == 'P3', env=env)
+            for index, (identity, payload) in enumerate(row['_witnesses']):
+                profile = directory / (route + '-' + str(index) + '.profraw')
+                profiles.append(profile)
+                env = dict(os.environ, LLVM_PROFILE_FILE=str(profile))
+                values, downstream = W.run(binary, payload, route=route,
+                                           accounting=row['source'] == 'P3', env=env)
+                compared.extend(values)
+                accounting.extend(downstream)
+                witnesses.append(dict(identity=identity, input_sha256=hashlib.sha256(payload).hexdigest(),
+                                      schema='W.descriptor.v1' if route in ('retained_candidate', 'retained_call') else 'W.full-stream.v1',
+                                      comparisons=values, accounting=downstream))
         except W.ExecutionError as error:
             partial = [json.loads(line.partition(' ')[2]) for line in error.result.stdout.decode(errors='replace').splitlines()
                        if line.startswith('W_COMPARE ')]
             hits = sum(r['hits'] for r in partial)
-            count_map = coverage_lines(binary, profile, source, directory) if profile.exists() else {}
+            available = [p for p in profiles if p.exists()]
+            count_map = coverage_lines(binary, available, source, directory) if available else {}
             counts = {line: count_map.get(line, 0) for line in lines}
             reached = bool(hits) if hit_probe else any(counts.values())
             result[route] = cell(built=True, reached=reached, reason='execution failure (not a kill)',
                                  hit_calls=hits, coverage=counts, diagnostic=str(error))
             continue
         W.require(all(r['old_execution'] == 0 for r in compared), 'S baseline execution failure ' + row['id'])
-        count_map = coverage_lines(binary, profile, source, directory)
+        count_map = coverage_lines(binary, profiles, source, directory)
         counts = {line: count_map.get(line, 0) for line in lines}
         hits = sum(r['hits'] for r in compared)
         reached = bool(hits) if hit_probe else any(counts.values())
@@ -420,6 +443,9 @@ def measure(row, shared, p3, refs, out):
             original_named_killed=original_named_killed, hit_calls=hits, coverage=counts,
             changed_fields=changed_fields,
             compared_lifetimes=len(compared), successful_execution=success,
+            per_witness=witnesses,
+            function_coverage=function_coverage(text, count_map),
+            external_function_coverage=function_coverage(text, count_map) if route == 'external' else {},
             old_sha256=hashlib.sha256(''.join(r['old_sha256'] for r in compared).encode()).hexdigest(),
             new_sha256=hashlib.sha256(''.join(r['new_sha256'] for r in compared).encode()).hexdigest())
     return result

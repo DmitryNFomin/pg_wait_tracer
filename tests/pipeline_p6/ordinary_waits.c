@@ -305,7 +305,7 @@ static int execute(bool old, unsigned route, const char *scratch, const pgwt_wai
         pgwt_waits_evaluate(in,cursor,memory,&sink,result);
     if (old) return oracle_pgwt_waits_evaluate_retained(in,cursor,memory,&sink,result,zero);
     if (route==1) return pgwt_waits_evaluate_retained(in,cursor,memory,&sink,result,zero);
-#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD && defined(P6_W_REACH)
     pgwt_life_config config={*memory,scratch,4096,2};
     pgwt_b_env env={&config,NULL,NULL};
     return pgwt_waits_evaluate_external(&env,in,cursor,&sink,result,zero);

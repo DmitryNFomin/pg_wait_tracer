@@ -76,6 +76,16 @@ def compile_command(command):
         raise RuntimeError('BUILD_ERROR (not a kill): ' + shlex.join(command) + '\n' + result.stdout + result.stderr)
 
 
+def require_dependencies(roles, candidate):
+    for name in ('pure_stream.c', 'pure_sort.c'):
+        require(roles['oracle'][name]['revision'] == PIN and
+                roles['oracle'][name]['sha256'] == hashlib.sha256(show(PIN, 'src/core/' + name)).hexdigest(),
+                'ORACLE_DEPENDENCY_OWNERSHIP ' + name)
+        require(roles['candidate'][name]['revision'] == candidate and
+                roles['candidate'][name]['sha256'] == hashlib.sha256(show(candidate, 'src/core/' + name)).hexdigest(),
+                'CANDIDATE_DEPENDENCY_OWNERSHIP ' + name)
+
+
 def build(work, *, candidate='HEAD', macro='unset', sanitize=False, accounting=None,
           reach=False, coverage=False, shared=None):
     """Compile independent oracle objects and candidate accounting, in process.
@@ -110,7 +120,14 @@ def build(work, *, candidate='HEAD', macro='unset', sanitize=False, accounting=N
             require((work / name).read_bytes() == data, 'frozen header differs: ' + name)
         if name in ('pure_waits.c', 'pure_accounting.c'):
             oracle[name] = data.decode()
-    symbols = sorted(set(re.findall(r'\b(pgwt_(?:accounting|waits|life)_[a-z0-9_]+)\s*\(', ''.join(oracle.values()))))
+    # Oracle dependencies have their own symbols as well as their own bytes.
+    # Linking one candidate sort object into both reducers silently makes S
+    # depend on the very implementation it is meant to check.
+    for name in ('pure_stream.c', 'pure_sort.c'):
+        data = show(PIN, 'src/core/' + name)
+        oracle[name] = data.decode()
+        inventory.append([PIN, 'src/core/' + name, hashlib.sha256(data).hexdigest()])
+    symbols = sorted(set(re.findall(r'\b(pgwt_(?:accounting|waits|life|stream|sort)_[a-z0-9_]+)\s*\(', ''.join(oracle.values()))))
     prefix = ''.join('#define ' + name + ' oracle_' + name + '\n' for name in symbols)
     objects = []
     for name, source in oracle.items():
@@ -151,7 +168,12 @@ def build(work, *, candidate='HEAD', macro='unset', sanitize=False, accounting=N
     inventory += [[candidate, 'src/core/pure_accounting.c', hashlib.sha256(source.encode()).hexdigest()],
                   ['working-tree', str(driver.relative_to(ROOT)), hashlib.sha256(driver.read_bytes()).hexdigest()],
                   ['working-tree', 'tests/pipeline_p6/ordinary_accounting.c', hashlib.sha256((HERE / 'ordinary_accounting.c').read_bytes()).hexdigest()]]
+    roles = {role: {name: dict(revision=revision, sha256=hashlib.sha256(show(revision, 'src/core/' + name)).hexdigest())
+                    for name in ('pure_stream.c', 'pure_sort.c')}
+             for role, revision in (('oracle', PIN), ('candidate', candidate))}
+    require_dependencies(roles, candidate)
     (work / 'build-inventory.json').write_text(json.dumps(dict(compiler=compiler, flags=flags, coverage=cov_flags,
+                                                            dependency_roles=roles,
                                                             shared=str(shared) if shared else None, sources=inventory), indent=2))
     return binary
 
@@ -234,7 +256,7 @@ def stable_lines(lines):
 def compare_corpus(binary, cases, *, jobs=1, routes=ROUTES, families=True, log=None):
     outputs = []
     for route in routes:
-        tasks = [(str(binary), route, b''.join(p for _, p in cases[i:i + 32])) for i in range(0, len(cases), 32)]
+        tasks = [(str(binary), route, packet) for _, packet in cases]
         if jobs == 1:
             chunks = list(map(worker, tasks))
         else:
@@ -294,6 +316,56 @@ def controls(work, *, sanitize=False):
     substitute = build(work / 'control-substitute', candidate=PIN, macro='0', sanitize=sanitize)
     digest, n = compare_corpus(substitute, corpus(generated=0), families=True)
     print(f'O_A_CONTROL PASS name=S-for-candidate trivially_equal=1 comparisons={n} sha256={digest} differences=0', flush=True)
+    roles = json.loads((clean / 'build-inventory.json').read_text())['dependency_roles']
+    for role, assertion in (('oracle', 'ORACLE_DEPENDENCY_OWNERSHIP'), ('candidate', 'CANDIDATE_DEPENDENCY_OWNERSHIP')):
+        changed_roles = json.loads(json.dumps(roles))
+        changed_roles[role]['pure_sort.c']['revision'] = 'wrong-side'
+        try:
+            require_dependencies(changed_roles, 'HEAD')
+        except RuntimeError as error:
+            require(str(error).startswith(assertion), 'unrelated dependency control')
+            print(f'O_A_CONTROL RED name=wrong-{role}-dependency assertion={assertion}', flush=True)
+        else:
+            raise RuntimeError('dependency control survived ' + role)
+
+
+def retained_controls(work, macros, *, sanitize=False):
+    source = show('HEAD', 'src/core/pure_accounting.c').decode()
+    controls = (
+        ('retained_region', 'item.value.segment.asleep=segments[i].asleep;rc=emit(&p,&item);',
+         'item.value.segment.asleep=segments[i].asleep+1;pgwt_a_mutant_reached();rc=emit(&p,&item);'),
+        ('retained_observation', 'support_out->value.support.s=v->s;support_out->value.support.e=v->e;',
+         'pgwt_a_mutant_reached();support_out->value.support.s=v->s+1;support_out->value.support.e=v->e;'),
+    )
+    for macro in macros:
+        clean = work / ('retained-clean-' + macro)
+        baseline = build(clean, macro=macro, sanitize=sanitize)
+        substitute = build(work / ('retained-substitute-' + macro), candidate=PIN,
+                           macro=macro, sanitize=sanitize)
+        for route, anchor, replacement in controls:
+            require(source.count(anchor) == 1, 'unique direct retained control ' + route)
+            mutant = build(work / (route + '-' + macro), macro=macro,
+                           accounting=source.replace(anchor, replacement, 1), shared=clean,
+                           sanitize=sanitize)
+            with tempfile.TemporaryDirectory(prefix='pgwt-oa-retained-control-') as name:
+                arguments = ['--family', route, name, 64, 0, 202612026]
+                clean_rc, _ = run_binary(baseline, arguments)
+                rc, lines = run_binary(mutant, arguments)
+                values = [fields(line) for line in lines]
+                def sensitive(status, comparisons):
+                    require(clean_rc == 0 and status == 1 and any(int(v['hits']) > 0 and
+                            int(v['differences']) > 0 and v['old_execution'] == v['new_execution'] == '0'
+                            for v in comparisons), 'DIRECT_RETAINED_SENSITIVITY ' + route)
+                sensitive(rc, values)
+                print(f'O_A_CONTROL RED macro={macro} name={route} built=1 reached=1 '
+                      'assertion=complete_ordered_A', flush=True)
+                try:
+                    status, comparisons = run_binary(substitute, arguments)
+                    sensitive(status, [fields(line) for line in comparisons])
+                except RuntimeError as error:
+                    require(str(error) == 'DIRECT_RETAINED_SENSITIVITY ' + route, 'unrelated retained failure')
+                    print(f'O_A_CONTROL RED macro={macro} name=S-for-candidate-{route} '
+                          'assertion=DIRECT_RETAINED_SENSITIVITY', flush=True)
 
 
 def main():
@@ -337,6 +409,7 @@ def main():
                     print(f'O_A_RESULT PASS candidate={candidate} macro={macro} jobs={args.jobs} generated={args.generated} comparisons={n} sha256={digest} differences=0 source_token=equal', flush=True)
         if args.controls:
             controls(work, sanitize=args.sanitize)
+            retained_controls(work, macros, sanitize=args.sanitize)
     return 0
 
 
