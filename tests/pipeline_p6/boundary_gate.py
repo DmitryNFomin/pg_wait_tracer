@@ -891,6 +891,28 @@ def controls(reference, measured, translations, *, g1, policy, through):
         else:
             cell['per_witness'][0]['comparisons'][0][field] = value
         red(name, assertion, lambda: compare(reference, changed, translations, g1=g1, policy=policy, through=through))
+    # Coverage is deliberately outside semantic receipt parity. Remove it
+    # from a real measured route that the frozen recipe proves executable,
+    # so only compare_recipe's production coverage guard can reject it.
+    coverage_key, coverage_route = next(
+        (key, route)
+        for key, row in g1['recipes'].items()
+        for route, cell in row.get('routes', {}).items()
+        if cell.get('built') and any(
+            node.get('function') and cell.get('function_coverage', {}).get(
+                node['function'], {}).get('executable_body_lines')
+            for node in row.get('applied_receipts', [])))
+    original = reference['recipes'][coverage_key]
+    frozen = g1['recipes'][coverage_key]
+    candidate = measured['recipes'][coverage_key]
+    obligation = policy[coverage_key]
+    translation = translations.get(coverage_key, {})
+    compare_recipe(coverage_key, original, frozen, candidate, obligation, through, translation)
+    print('BOUNDARY_CONTROL PASS name=executable-patch-coverage-positive', flush=True)
+    uncovered = copy.deepcopy(candidate)
+    uncovered['routes'][coverage_route]['function_coverage'] = {}
+    red('anchor-in-uncalled-function', 'EXECUTABLE_PATCH_COVERAGE', lambda:
+        compare_recipe(coverage_key, original, frozen, uncovered, obligation, through, translation))
     for owner in ('A3a', 'A3b'):
         target = next(k for k, v in policy.items() if v['owner'] == owner and v['semantic'] and
                       g1['recipes'][k].get('consumers', {}).get('batch', {}).get('killed') and
@@ -1004,13 +1026,13 @@ def runtime_controls(args, W, consumer):
         require_shared(text, bodies, ['f'], [], set())
         print('BOUNDARY_CONTROL PASS name=external-authority-body-coverage-positive', flush=True)
         try:
-            require(bodies['successor']['executable_body_lines'], 'EXECUTABLE_PATCH_COVERAGE')
+            require_shared(text, bodies, ['successor'], [], set())
         except AssertionError as error:
-            require(str(error) == 'EXECUTABLE_PATCH_COVERAGE', 'CONTROL_UNRELATED dead-successor')
-            print('BOUNDARY_CONTROL RED name=anchor-in-uncalled-function '
-                  'built=1 reached=0 assertion=EXECUTABLE_PATCH_COVERAGE', flush=True)
+            require(str(error).startswith('EXTERNAL_AUTHORITY_COVERAGE'), 'CONTROL_UNRELATED dead-successor')
+            print('BOUNDARY_CONTROL RED name=uncalled-successor-authority '
+                  'built=1 reached=0 assertion=EXTERNAL_AUTHORITY_COVERAGE', flush=True)
         else:
-            raise AssertionError('BOUNDARY_CONTROL_SURVIVED anchor-in-uncalled-function')
+            raise AssertionError('BOUNDARY_CONTROL_SURVIVED uncalled-successor-authority')
         same_line = 'int f(void) { return 1; } int successor(void) { return 7; }\n'
         same_coverage = function_coverage(same_line, {1: 1})
         try:

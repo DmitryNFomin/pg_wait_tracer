@@ -309,14 +309,9 @@ def controls(policy, g1, sources):
 
     for number, (key, owner) in enumerate(PENDING.items(), 1):
         old = g1[key]['consumers']
-        # A renamed duplicate is deliberately invisible to old-name checks;
-        # the same owner external-kill predicate must still reject its output.
-        renamed = dict(sources)
-        names = RETIRED[owner].split()
-        for name in names:
-            renamed['A'] = renamed['A'].replace(name, name + '_renamed')
-        require(not any(name in definitions(renamed['A']) for name in names), 'CONTROL_RENAMED_DUPLICATE')
-        red('R' + str(number) + '-owner-external-kill-renamed-duplicate', 'OWNER_EXTERNAL_KILL',
+        # Compiled renamed-duplicate fixtures live in runtime_controls;
+        # this receipt control exercises the owner predicate directly.
+        red('R' + str(number) + '-owner-external-kill', 'OWNER_EXTERNAL_KILL',
             lambda key=key, owner=owner, old=old: consumer_gate(key, owner, old, old, owner))
         fixed = copy.deepcopy(old)
         fixed['external'] = copy.deepcopy(fixed['batch'])
