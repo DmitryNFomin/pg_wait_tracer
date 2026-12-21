@@ -3,7 +3,9 @@
 
 Run with check-lock.sh. --all invokes the unchanged P6 --all selection on both
 trees (hours); --cases accepts comma-separated P6 selection names, e.g.
-limit-diagnostic,resource-foundation,step1. Corpus sizes are never reduced.
+limit-diagnostic,resource-foundation,step1. Corpus sizes are never reduced. --baseline-receipts reuses only validated S;
+HEAD always executes. --receipt-cache-self-test replays a full fresh pair and
+checks cache rejection controls without re-running qualification.
 The executable proxy tees streams, including interactive Popen protocols and
 isolated candidate workers. It captures clean P6 builds, not fault-injected
 source builds. Suite assertions still run normally. Receipts stay outside the
@@ -28,6 +30,8 @@ import uuid
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
+COMPACT = 'receipt-set.json'
+H_ARCHIVE = Path('/Users/dmitryfomin/pgwt-cache/p0-all-h-ae245ed7-S/all/S')
 PIN = 'ecdcb1546e0d12ee3e1993dde15e38b14a32f5b0'
 ORACLE_PINS = {
     'src/core/pure_life.c': '1efccb59a422f190a35aac8a982b13b707309adbec9af7863290fbb1e7030d3a',
@@ -71,6 +75,269 @@ def driver_body(driver, destination):
     Path(destination).write_text(text)
 
 
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False)
+
+
+def read_json(path):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            require(key not in result, 'P0_CACHE_DUPLICATE_JSON_KEY ' + key)
+            result[key] = value
+        return result
+    try:
+        return json.loads(Path(path).read_text(), object_pairs_hook=unique)
+    except (OSError, ValueError) as error:
+        raise AssertionError('P0_CACHE_MISS ' + str(path) + ' ' + str(error)) from error
+
+
+def normalized(data, tree, work):
+    # Generated include paths and compile flags contain ephemeral extraction
+    # directories. Bind their contents and roles, not those directory names.
+    for path, replacement in ((work, '<work>'), (tree, '<tree>'), (ROOT, '<harness>')):
+        for spelling in {str(path), str(Path(path).resolve())}:
+            data = data.replace(spelling.encode(), replacement.encode())
+    return data
+
+
+def proxy_launcher(work):
+    command = [sys.executable, '-B', str(Path(__file__).resolve()), '_proxy',
+               str(Path(work) / 'driver.capture.json'), str(Path(work) / 'driver.native')]
+    return '#!/bin/sh\nexec ' + shlex.join(command) + ' "$@"\n'
+
+
+def build_identity(tree, work, command):
+    tree, work = Path(tree), Path(work)
+    generated = {}
+    for path in sorted(work.iterdir()):
+        if path.suffix in ('.c', '.h', '.inc', '.o') and path.is_file():
+            generated[path.name] = sha(normalized(path.read_bytes(), tree, work))
+    return dict(command=[normalized(str(arg).encode(), tree, work).decode() for arg in command],
+                launcher_sha256=sha(normalized(proxy_launcher(work).encode(), tree, work)),
+                generated=generated)
+
+
+def compiler_identity():
+    command = shlex.split(os.environ.get('CC') or 'clang')
+    path = shutil.which(command[0])
+    require(path is not None, 'P0_CACHE_COMPILER_IDENTITY missing compiler')
+    return dict(command=command, path=str(Path(path).resolve()), sha256=file_sha(path),
+                version=subprocess.check_output([*command, '--version'], text=True),
+                cflags=os.environ.get('CFLAGS', ''),
+                python=dict(path=sys.executable, sha256=file_sha(sys.executable), version=sys.version))
+
+
+def tree_identities(tree):
+    result = dict(source={}, runner={}, fixture={})
+    for relative in ('src/core', 'tests', 'contracts'):
+        for path in sorted((Path(tree) / relative).rglob('*')):
+            name = path.relative_to(tree).as_posix()
+            if (not path.is_file() or '__pycache__' in path.parts or
+                    name.startswith(('tests/results/', 'tests/web_snapshots/'))):
+                continue
+            kind = ('source' if path.suffix in ('.c', '.h') else
+                    'runner' if path.suffix in ('.py', '.sh') else 'fixture')
+            result[kind][name] = file_sha(path)
+    result['runner']['<harness>/ordinary_product.py'] = file_sha(__file__)
+    result['source']['<harness>/ordinary_product.c'] = file_sha(Path(__file__).with_suffix('.c'))
+    return result
+
+
+def identity_worker(tree, recipes, output):
+    """Regenerate build inputs through S's own runner, never its qualification.
+
+    Only historical native objects are compiled. The product link command is
+    captured without execution, just as on the fresh capture path.
+    """
+    tree = Path(tree).resolve()
+    sys.path.insert(0, str(tree / 'tests'))
+    p6 = importlib.import_module('test_pipeline_p6')
+    from pipeline_p6 import migration
+    identities = []
+    for recipe in read_json(recipes):
+        require(recipe in ('ordinary', 'migration'), 'P0_CACHE_BUILD_RECIPE ' + str(recipe))
+        with tempfile.TemporaryDirectory(prefix='pgwt-p0-identity-') as name:
+            work = Path(name) / 'build'
+            captured = []
+            original = subprocess.run
+            def capture(command, *args, **kwargs):
+                driver = str(tree / 'tests/pipeline_p6/driver.c')
+                if isinstance(command, list) and driver in command:
+                    body = work / 'p0_driver.inc'
+                    driver_body(driver, body)
+                    command = list(command)
+                    command[command.index(driver)] = str(Path(__file__).with_suffix('.c'))
+                    command += ['-DP0_P6_DRIVER=' + json.dumps(str(body)), '-I' + str(Path(driver).parent)]
+                    captured.append(build_identity(tree, work, command))
+                    return subprocess.CompletedProcess(command, 0, '', '')
+                return original(command, *args, **kwargs)
+            subprocess.run = capture
+            try:
+                if recipe == 'migration':
+                    migration.build_native(work, os.environ.get('CC') or 'clang', p6.P3, p6.build, tree)
+                else:
+                    work.mkdir()
+                    p6.build(work, os.environ.get('CC') or 'clang')
+            finally:
+                subprocess.run = original
+            require(len(captured) == 1, 'P0_CACHE_BUILD_CAPTURE')
+            identities.append(captured[0])
+    Path(output).write_text(canonical(identities))
+    return 0
+
+
+def current_builds(tree, recipes, environment):
+    with tempfile.TemporaryDirectory(prefix='pgwt-p0-identities-') as name:
+        request, response = Path(name) / 'recipes.json', Path(name) / 'identities.json'
+        request.write_text(canonical(recipes))
+        command = [sys.executable, '-B', str(Path(__file__).resolve()), '_identity-worker',
+                   str(tree), str(request), str(response)]
+        subprocess.run(command, cwd=tree, env=environment, check=True, capture_output=True, text=True)
+        return read_json(response)
+
+
+def request_token(row):
+    # The UUID names one receipt file. This logical token is stable across
+    # independent runs; lists retain multiplicity and canonical comparison order.
+    return json.dumps([row['builder'], row['command'], row['input_sha256']], sort_keys=True)
+
+
+def product(row):
+    return {key: row[key] for key in ('exit', 'stdout_sha256', 'stderr_sha256', 'files')}
+
+
+def ordered_receipts(directory):
+    return sorted(((path.stem, read_json(path)) for path in directory.glob('*.json')
+                   if path.name != COMPACT),
+                  key=lambda item: (item[1]['capture_order'], item[0]))
+
+
+def seal(document):
+    return sha(canonical({key: value for key, value in document.items() if key != 'sha256'}).encode())
+
+
+def export_receipts(directory, *, label, revision, baseline, case, macro, tree, environment):
+    entries, builds = [], {}
+    for order, (receipt, row) in enumerate(ordered_receipts(directory)):
+        manifest = read_json(row['inputs'])
+        identity = manifest['identity']
+        build_key = sha(canonical(identity).encode())
+        recipe = 'migration' if row['builder'] == '-DPGWT_P6_MIGRATION' else 'ordinary'
+        require(row['builder'] in ('', '-DPGWT_P6_MIGRATION'), 'P0_CACHE_BUILD_RECIPE')
+        builds[build_key] = dict(recipe=recipe, identity=identity)
+        entries.append(dict(receipt=receipt, token=request_token(row), case=row['case'], order=order,
+                            product=product(row), totals=row['totals'], build=build_key,
+                            receipt_sha256=file_sha(directory / (receipt + '.json')),
+                            work_sha256=file_sha(directory / (receipt + '.work'))))
+    document = dict(format=1, side=label, revision=revision, baseline=baseline, macro=macro,
+                    case=case, request_count=len(entries), inventory=entries, identities=tree_identities(tree),
+                    compiler=compiler_identity_for(environment), builds=builds)
+    document['inventory_sha256'] = sha(canonical(entries).encode())
+    document['sha256'] = seal(document)
+    (directory / COMPACT).write_text(canonical(document) + '\n')
+
+
+def compiler_identity_for(environment):
+    # No global environment mutation: the worker records the effective flags.
+    result = compiler_identity()
+    result['cflags'] = environment.get('CFLAGS', '')
+    return result
+
+
+def cache_directory(directory, case):
+    directory = Path(directory).resolve()
+    for candidate in (directory, directory / case / 'S', directory / 'all' / 'S'):
+        if (candidate / COMPACT).is_file():
+            return candidate
+    raise AssertionError('P0_CACHE_MISS ' + str(directory))
+
+
+def validate_receipts(directory, document):
+    entries = document['inventory']
+    names = [entry['receipt'] for entry in entries]
+    require(len(names) == len(set(names)), 'P0_CACHE_DUPLICATED_REQUEST')
+    require(all(re.fullmatch(r'[0-9a-f]{32}', name) for name in names), 'P0_CACHE_RECEIPT_NAME')
+    require(len(entries) == document['request_count'], 'P0_CACHE_OMITTED_REQUEST inventory count')
+    actual = {path.stem for path in directory.glob('*.json') if path.name != COMPACT}
+    require(set(names) <= actual, 'P0_CACHE_OMITTED_REQUEST missing receipt')
+    require(actual <= set(names), 'P0_CACHE_EXTRA_REQUEST')
+    require([entry['order'] for entry in entries] == list(range(len(entries))), 'P0_CACHE_REQUEST_ORDER')
+    require(all(entry['case'] in (document['case'], 'step1') and
+                entry['case'] == read_json(directory / (entry['receipt'] + '.json'))['case']
+                for entry in entries), 'P0_CACHE_REQUEST_CASE')
+    result = {}
+    for entry in entries:
+        name = entry['receipt']
+        path = directory / (name + '.json')
+        row = read_json(path)
+        require(entry['product'] == product(row), 'P0_CACHE_PRODUCT_FIELD ' + name)
+        require(entry['totals'] == row['totals'], 'P0_CACHE_WORK_TOTAL ' + name)
+        require(entry['token'] == request_token(row), 'P0_CACHE_REQUEST_TOKEN ' + name)
+        require(file_sha(path) == entry['receipt_sha256'], 'P0_CACHE_TAMPERED_RECEIPT ' + name)
+        for channel in ('stdout', 'stderr'):
+            stream = directory / (name + '.' + channel)
+            require(stream.is_file() and file_sha(stream) == row[channel + '_sha256'],
+                    'P0_CACHE_TAMPERED_RECEIPT ' + name + '.' + channel)
+            row[channel] = str(stream)
+        work = directory / (name + '.work')
+        require(work.is_file() and file_sha(work) == entry['work_sha256'], 'P0_CACHE_TAMPERED_RECEIPT ' + name + '.work')
+        totals = {'hooks.' + key: value for key, value in read_json(work).items()}
+        require(len(totals) == 12 and all(type(value) is int for value in totals.values()) and
+                totals == row['totals'], 'P0_CACHE_WORK_TOTAL ' + name)
+        manifest = Path(row['inputs'])
+        # Receipts are portable: only the build UUID, not its old absolute path,
+        # selects the manifest next to the compact set.
+        manifest = directory / 'builds' / manifest.parent.name / 'inputs.json'
+        require(manifest.is_file() and file_sha(manifest) == row['inputs_sha256'],
+                'P0_CACHE_TAMPERED_RECEIPT build ' + name)
+        saved = read_json(manifest)
+        require(entry['build'] in document['builds'] and
+                saved['identity'] == document['builds'][entry['build']]['identity'],
+                'P0_CACHE_SOURCE_IDENTITY build ' + name)
+        for item in saved['generated_inputs'].values():
+            generated = manifest.parent / Path(item['receipt']).name
+            require(generated.is_file() and file_sha(generated) == item['sha256'],
+                    'P0_CACHE_TAMPERED_RECEIPT generated ' + name)
+        result.setdefault(entry['token'], []).append(row)
+    require(sha(canonical(entries).encode()) == document['inventory_sha256'], 'P0_CACHE_INVENTORY_DIGEST')
+    require(result, 'P0_CACHE_MISS empty inventory')
+    require(set(document['builds']) == {entry['build'] for entry in entries}, 'P0_CACHE_EXTRA_BUILD')
+    for values in result.values():
+        values.sort(key=lambda row: json.dumps([row['exit'], row['stdout_sha256'], row['stderr_sha256'], row['files']]))
+    return result
+
+
+def _load_cache(directory, baseline, macro, tree, environment, case):
+    require(baseline == PIN, 'P0_CACHE_ONLY_S')
+    directory = cache_directory(directory, case)
+    document = read_json(directory / COMPACT)
+    require(document['side'] == 'S', 'P0_CACHE_BASELINE_SIDE')
+    require(document['baseline'] == baseline and document['revision'] == baseline, 'P0_CACHE_BASELINE_REVISION')
+    require(document['format'] == 1 and document['macro'] == macro, 'P0_CACHE_MACRO')
+    require(document['case'] in (case, 'all'), 'P0_CACHE_REQUEST_CASE')
+    identities = tree_identities(tree)
+    for kind in ('source', 'runner', 'fixture'):
+        require(document['identities'][kind] == identities[kind], 'P0_CACHE_' + kind.upper() + '_IDENTITY')
+    require(document['compiler'] == compiler_identity_for(environment), 'P0_CACHE_COMPILER_IDENTITY')
+    builds = list(document['builds'].values())
+    expected = current_builds(tree, [item['recipe'] for item in builds], environment)
+    for item, identity in zip(builds, expected):
+        require(item['identity'] == identity, 'P0_CACHE_SOURCE_IDENTITY generated/flags')
+    result = validate_receipts(directory, document)
+    require(document['sha256'] == seal(document), 'P0_CACHE_SET_DIGEST')
+    return result, document
+
+
+def load_cache(directory, baseline, macro, tree, environment, case):
+    try:
+        return _load_cache(directory, baseline, macro, tree, environment, case)
+    except (KeyError, TypeError, ValueError, AttributeError, IndexError) as error:
+        raise AssertionError('P0_CACHE_SCHEMA ' + str(error)) from error
+    except (OSError, subprocess.SubprocessError) as error:
+        raise AssertionError('P0_CACHE_IDENTITY_RECOMPUTE ' + str(error)) from error
+
+
 def build_inputs(tree, work, command, receipts):
     """Retain generated bytes and a conservative source/header dependency set."""
     tree, work = Path(tree), Path(work)
@@ -95,7 +362,7 @@ def build_inputs(tree, work, command, receipts):
         shutil.copyfile(path, saved)
         generated[name] = dict(original=str(path), receipt=str(saved), sha256=file_sha(saved))
     manifest = directory / 'inputs.json'
-    manifest.write_text(json.dumps(dict(command=command, direct_inputs=direct,
+    manifest.write_text(json.dumps(dict(identity=build_identity(tree, work, command), command=command, direct_inputs=direct,
         tree_sources_and_headers=tree_files, generated_inputs=generated,
         policy='conservative tree source/header superset plus direct objects and generated bytes'),
         indent=2, sort_keys=True) + '\n')
@@ -132,6 +399,7 @@ def proxy(configuration, actual, arguments):
     config = json.loads(Path(configuration).read_text())
     receipts = Path(config['receipts'])
     token = uuid.uuid4().hex
+    capture_order = time.time_ns()
     stdout_path, stderr_path = receipts / (token + '.stdout'), receipts / (token + '.stderr')
     input_hash = hashlib.sha256()
     errors = []
@@ -204,7 +472,8 @@ def proxy(configuration, actual, arguments):
                 if before.get(str(output)) != (stat.st_mtime_ns, stat.st_size):
                     files[output.name] = dict(bytes=stat.st_size, sha256=file_sha(output))
     normalized = [arg if not Path(arg).is_absolute() else '<file>/' + Path(arg).name for arg in arguments]
-    row = dict(command=normalized, input_sha256=input_hash.hexdigest(), exit=status,
+    row = dict(case=os.environ.get('PGWT_P0_CASE', config['selection']), capture_order=capture_order,
+               command=normalized, input_sha256=input_hash.hexdigest(), exit=status,
                stdout_sha256=file_sha(stdout_path), stderr_sha256=file_sha(stderr_path),
                stdout=str(stdout_path), stderr=str(stderr_path), files=files,
                totals={'hooks.' + key: value for key, value in hook_totals.items()},
@@ -252,17 +521,27 @@ def suite_worker(tree, receipts, selection):
         inputs, inputs_sha256 = build_inputs(tree, work, compile_commands[0], receipts)
         binary.rename(actual)
         configuration = binary.with_name(binary.name + '.capture.json')
-        configuration.write_text(json.dumps(dict(receipts=receipts, builder=extra,
+        configuration.write_text(json.dumps(dict(selection=selection, receipts=receipts, builder=extra,
             binary_sha256=binary_sha256, compile_command=compile_commands[0],
             inputs=inputs, inputs_sha256=inputs_sha256)))
-        command = [sys.executable, '-B', str(Path(__file__).resolve()), '_proxy',
-                   str(configuration), str(actual)]
-        binary.write_text('#!/bin/sh\nexec ' + shlex.join(command) + ' "$@"\n')
+        binary.write_text(proxy_launcher(work))
         binary.chmod(0o700)
         captured += 1
         return binary
 
     p6.build = instrument
+    original_step1 = p6.step1
+    def marked_step1(*args, **kwargs):
+        previous = os.environ.get('PGWT_P0_CASE')
+        os.environ['PGWT_P0_CASE'] = 'step1'
+        try:
+            return original_step1(*args, **kwargs)
+        finally:
+            if previous is None:
+                os.environ.pop('PGWT_P0_CASE', None)
+            else:
+                os.environ['PGWT_P0_CASE'] = previous
+    p6.step1 = marked_step1
     sys.argv = [str(Path(tree) / 'tests/test_pipeline_p6.py'), '--' + selection]
     contracts = Path(tree) / 'contracts'
     for flag, relative in (
@@ -282,6 +561,8 @@ def suite_worker(tree, receipts, selection):
 def rows(directory):
     result = {}
     for path in sorted(directory.glob('*.json')):
+        if path.name == COMPACT:
+            continue
         row = json.loads(path.read_text())
         key = json.dumps([row['builder'], row['command'], row['input_sha256']], sort_keys=True)
         # Compare multiplicities too. Parallel scheduling does not define order.
@@ -352,24 +633,168 @@ def controls(before, after):
             raise AssertionError('P0_CONTROL_SURVIVED ' + name)
 
 
+def select_cached(cached, document, case):
+    if document['case'] == case:
+        return cached
+    require(document['case'] == 'all' and case == 'step1', 'P0_CACHE_MISS case ' + case)
+    wanted = Counter(entry['token'] for entry in document['inventory'] if entry['case'] == case)
+    require(wanted, 'P0_CACHE_MISS case inventory ' + case)
+    # Token duplicates in the full run may belong to other cases. Select by
+    # the recorded case, retaining exactly its multiplicity.
+    selected = {}
+    for token, values in cached.items():
+        group = [row for row in values if row['case'] == case]
+        if group:
+            selected[token] = group
+    require(Counter({key: len(values) for key, values in selected.items()}) == wanted,
+            'P0_CACHE_CASE_INVENTORY')
+    return selected
+
+
+def work_totals(receipts):
+    totals = Counter()
+    for values in receipts.values():
+        for row in values:
+            totals.update(row['totals'])
+    return dict(totals)
+
+
+def comparator_result(before, after):
+    compare(before, after, work_equal=True)
+    return dict(inventory={key: len(values) for key, values in before.items()}, differences=0,
+                baseline_totals=work_totals(before), candidate_totals=work_totals(after))
+
+
+def receipt_cache_self_test(reference, out, started):
+    import copy
+    directory = cache_directory(reference, 'all')
+    metadata = read_json(directory / COMPACT)
+    require(metadata['case'] == 'all', 'P0_CACHE_SELF_TEST_FULL_REFERENCE')
+    environment = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+    environment.setdefault('PYTHONHASHSEED', '0')
+    require('PGWT_P6_EXTERNAL_BUILD' not in environment.get('CFLAGS', ''), 'P0_MACRO_CONFLICT')
+    environment['CFLAGS'] = environment.get('CFLAGS', '') + ' -DPGWT_P6_EXTERNAL_BUILD=0'
+    environment['GIT_DIR'] = subprocess.check_output(['git', 'rev-parse', '--absolute-git-dir'], cwd=ROOT, text=True).strip()
+    with tempfile.TemporaryDirectory(prefix='pgwt-p0-cache-tree-') as name:
+        tree = Path(name) / 'baseline'
+        extract(PIN, tree)
+        environment['GIT_WORK_TREE'] = str(tree)
+        cached, _ = load_cache(directory, PIN, '0', tree, environment, 'all')
+        fresh, candidate = rows(directory), rows(directory.parent / 'HEAD')
+        # HEAD is only read here to replay the fresh comparator. It cannot be
+        # returned by load_cache, and normal cached runs always execute HEAD.
+        validate_receipts(directory.parent / 'HEAD', read_json(directory.parent / 'HEAD' / COMPACT))
+        result = comparator_result(fresh, candidate)
+        require(result['candidate_totals'] == read_json(directory.parent / 'work-totals.json'),
+                'P0_CACHE_FRESH_WORK_TOTALS')
+        require(result == comparator_result(cached, candidate), 'P0_CACHE_FRESH_COMPARATOR')
+        require(len(result['baseline_totals']) == len(result['candidate_totals']) == 12, 'P0_CACHE_COUNTER_POPULATION')
+        (out / 'comparator-result.json').write_text(canonical(result) + '\n')
+        print('P0_CACHE cached-equals-fresh PASS differences=0 requests=' +
+              str(sum(result['inventory'].values())) + ' named_counters=12 inventory_sha256=' +
+              sha(canonical(result['inventory']).encode()) + ' totals_sha256=' +
+              sha(canonical(result['candidate_totals']).encode()), flush=True)
+        historical = rows(H_ARCHIVE)
+        differences = []
+        for token in sorted(fresh.keys() | historical.keys()):
+            left, right = historical.get(token, []), fresh.get(token, [])
+            if len(left) != len(right):
+                differences.append((token, 'multiplicity', len(left), len(right)))
+                continue
+            for index, (old, new) in enumerate(zip(left, right)):
+                for field in ('exit', 'stdout_sha256', 'stderr_sha256', 'files', 'totals'):
+                    if old[field] != new[field]:
+                        differences.append((token, str(index) + ':' + field, old[field], new[field]))
+        for difference in differences:
+            print('P0_CACHE H-archive DIFFERENCE ' + canonical(difference), flush=True)
+        require(not differences, 'P0_CACHE_H_ARCHIVE_DIFFERENCE')
+        print('P0_CACHE H-archive PASS differences=0 requests=' + str(sum(map(len, fresh.values()))) +
+              ' tokens_multiplicity_product_digests_work_counters=identical', flush=True)
+        tests = [('product-field', 'P0_CACHE_PRODUCT_FIELD'),
+                 ('work-total', 'P0_CACHE_WORK_TOTAL'),
+                 ('omitted-request', 'P0_CACHE_OMITTED_REQUEST'),
+                 ('duplicated-request', 'P0_CACHE_DUPLICATED_REQUEST'),
+                 ('source-identity', 'P0_CACHE_SOURCE_IDENTITY'),
+                 ('compiler-identity', 'P0_CACHE_COMPILER_IDENTITY'),
+                 ('fixture-identity', 'P0_CACHE_FIXTURE_IDENTITY'),
+                 ('tampered-receipt', 'P0_CACHE_TAMPERED_RECEIPT'),
+                 ('candidate-as-baseline', 'P0_CACHE_BASELINE_SIDE')]
+        for control, assertion in tests:
+            # Large stdout streams are hard-linked and never written. All
+            # mutable metadata is copied, so a RED cannot corrupt the reference.
+            with tempfile.TemporaryDirectory(prefix=control + '-', dir=out) as name:
+                altered = Path(name) / 'S'
+                source = directory.parent / 'HEAD' if control == 'candidate-as-baseline' else directory
+                def copy_artifact(old, new):
+                    if Path(old).suffix in ('.stdout', '.stderr'):
+                        os.link(old, new)
+                    else:
+                        shutil.copyfile(old, new)
+                    return new
+                shutil.copytree(source, altered, copy_function=copy_artifact)
+                changed = copy.deepcopy(read_json(altered / COMPACT))
+                target = changed['inventory'][0]
+                if control == 'product-field':
+                    target['product']['exit'] += 1
+                elif control == 'work-total':
+                    key = next(iter(target['totals']))
+                    target['totals'][key] += 1
+                elif control == 'omitted-request':
+                    changed['inventory'].pop()
+                elif control == 'duplicated-request':
+                    changed['inventory'].append(copy.deepcopy(target))
+                elif control in ('source-identity', 'fixture-identity'):
+                    kind = control.split('-')[0]
+                    key = next(iter(changed['identities'][kind]))
+                    changed['identities'][kind][key] = '0' * 64
+                elif control == 'compiler-identity':
+                    changed['compiler']['version'] += ' changed'
+                elif control == 'tampered-receipt':
+                    receipt = altered / (target['receipt'] + '.json')
+                    row = read_json(receipt)
+                    row['tampered'] = True
+                    receipt.write_text(canonical(row))
+                (altered / COMPACT).write_text(canonical(changed))
+                try:
+                    load_cache(altered, PIN, '0', tree, environment, 'all')
+                except AssertionError as error:
+                    require(str(error).startswith(assertion), 'P0_CACHE_CONTROL_UNRELATED ' + control + ' ' + str(error))
+                    print('P0_CACHE_CONTROL ' + control + ' RED assertion=' + assertion, flush=True)
+                else:
+                    raise AssertionError('P0_CACHE_CONTROL_SURVIVED ' + control)
+        print(f'P0_CACHE_SELF_TEST PASS elapsed_s={time.monotonic()-started:.3f}', flush=True)
+    return 0
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == '_identity-worker':
+        return identity_worker(*sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == '_proxy':
         return proxy(sys.argv[2], sys.argv[3], sys.argv[4:])
     if len(sys.argv) > 1 and sys.argv[1] == '_suite-worker':
         return suite_worker(*sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--baseline', required=True)
-    parser.add_argument('--macro', required=True, choices=('0',))
+    parser.add_argument('--baseline')
+    parser.add_argument('--baseline-receipts', type=Path)
+    parser.add_argument('--receipt-cache-self-test', action='store_true')
+    parser.add_argument('--reference', type=Path)
+    parser.add_argument('--macro', choices=('0',))
     parser.add_argument('--work-equal', action='store_true')
     parser.add_argument('--controls', action='store_true')
-    selection = parser.add_mutually_exclusive_group(required=True)
+    selection = parser.add_mutually_exclusive_group()
     selection.add_argument('--all', action='store_true')
     selection.add_argument('--cases', nargs='+')
     parser.add_argument('--out', type=Path)
     args = parser.parse_args()
+    if not args.receipt_cache_self_test and not (args.baseline and args.macro and (args.all or args.cases)):
+        parser.error('--baseline, --macro and --all or --cases are required')
+    if args.receipt_cache_self_test and (not args.reference or not args.out):
+        parser.error('--receipt-cache-self-test requires --reference and --out')
     started = time.monotonic()
     out = outside(args.out or tempfile.mkdtemp(prefix='pgwt-p0-receipts-'))
     try:
+        if args.receipt_cache_self_test:
+            return receipt_cache_self_test(args.reference, out, started)
         cases = ['all'] if args.all else [case for group in args.cases for case in group.split(',')]
         source = (ROOT / 'tests/test_pipeline_p6.py').read_text()
         allowed = set(re.findall(r"parser.add_argument\('--([a-z0-9-]+)', action='store_true'", source))
@@ -389,6 +814,15 @@ def main():
             for case in cases:
                 timings = {}
                 for label, tree in (('S', baseline), ('HEAD', ROOT)):
+                    environment['GIT_WORK_TREE'] = str(tree)
+                    if label == 'S' and args.baseline_receipts:
+                        began = time.monotonic()
+                        cached, cached_document = load_cache(args.baseline_receipts, args.baseline, args.macro,
+                                                             baseline, environment, case)
+                        timings[label] = time.monotonic() - began
+                        (out / case).mkdir(parents=True, exist_ok=True)
+                        (out / case / 'S').symlink_to(cache_directory(args.baseline_receipts, case), target_is_directory=True)
+                        continue
                     directory = out / case / label
                     directory.mkdir(parents=True)
                     environment['GIT_WORK_TREE'] = str(tree)
@@ -401,7 +835,14 @@ def main():
                     timings[label] = time.monotonic() - began
                     require(result.returncode == 0, f'P0_SUITE_EXIT case={case} tree={label} '
                             f'exit={result.returncode} log={out / case / (label + ".log")}')
-                old, new = rows(out / case / 'S'), rows(out / case / 'HEAD')
+                    export_receipts(directory, label=label, revision=args.baseline if label == 'S' else
+                                    subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
+                                    baseline=args.baseline, case=case, macro=args.macro, tree=tree, environment=environment)
+                new = rows(out / case / 'HEAD')
+                if args.baseline_receipts:
+                    old = select_cached(cached, cached_document, case)
+                else:
+                    old = rows(out / case / 'S')
                 compare(old, new, work_equal=args.work_equal)
                 totals = Counter()
                 for values in new.values():
@@ -416,7 +857,7 @@ def main():
             print(f'P0 PASS baseline={args.baseline} macro=0 cases={len(cases)} '
                   f'work_equal={int(args.work_equal)} elapsed_s={time.monotonic()-started:.3f} receipts={out}', flush=True)
         return 0
-    except (AssertionError, OSError, subprocess.SubprocessError) as error:
+    except (AssertionError, OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
         print('P0 RED ' + str(error), file=sys.stderr, flush=True)
         return 1
 
