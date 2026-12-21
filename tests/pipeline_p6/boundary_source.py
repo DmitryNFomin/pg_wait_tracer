@@ -79,7 +79,14 @@ def segment_counts(segments):
 def function_coverage(source, counts):
     code = executable_text(source)
     result = {}
-    for name, rows in definitions(source).items():
+    functions = definitions(source)
+    line_owners = {}
+    for rows in functions.values():
+        for row in rows:
+            start_line = source.count('\n', 0, row['start']) + 1
+            for line in range(start_line, row['end_line'] + 1):
+                line_owners.setdefault(line, set()).add(row['start'])
+    for name, rows in functions.items():
         proofs = []
         for row in rows:
             # Clip off the signature and braces; a hit on a wrapper's call or
@@ -88,7 +95,11 @@ def function_coverage(source, counts):
             first = code.count('\n', 0, row['body']+1) + 1
             for offset, line in enumerate(body.splitlines()):
                 number = first + offset
-                if line.strip(' \t{};') and counts.get(number, 0) > 0:
+                # A line counter cannot distinguish two function bodies on
+                # the same physical line. A wrapper's hit must never certify
+                # an uncalled authority placed beside it.
+                if line.strip(' \t{};') and counts.get(number, 0) > 0 and \
+                        line_owners.get(number) == {row['start']}:
                     proofs.append(dict(line=number, count=counts[number]))
         result[name] = dict(definitions=len(rows), executable_body_lines=proofs)
     return result
@@ -142,7 +153,7 @@ A_OWNERS = {
     'A4a': 'masked output_supports',
     'A4b': 'rowcmp prepare_inner output_tail',
 }
-LANDING = ['G1', *W_OWNERS, *A_OWNERS, 'L', 'R', 'D', 'T', 'E1']
+LANDING = ['G1', *W_OWNERS, *A_OWNERS, 'L', 'R', 'D', 'T', 'E1', 'E2']
 SHARED = {
     'W1a': 'lower_stamp match identify_calls less',
     'W1b': 'index_maximum query ineligible eligible',

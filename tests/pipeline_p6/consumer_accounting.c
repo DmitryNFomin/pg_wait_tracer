@@ -8,7 +8,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-static unsigned long long g1_preparations,g1_queries,g1_wakes;
+static unsigned long long g1_preparations,g1_queries,g1_wakes,g1_transport_errors;
+static int g1_transport_result(int rc)
+{
+    if (rc) ++g1_transport_errors;
+    return rc;
+}
 #ifdef PGWT_G1_HEAP_FIXTURE
 /* Two ordered named supports covering the same interval exercise heap
  * ordering directly through the public preparation feed. The S run freezes
@@ -51,12 +56,12 @@ static int g1_prepare(const pgwt_waits_input *in, pgwt_waits_cursor *raw,
         if (memory) m=*memory;
         pgwt_life_config config={m,getenv("PGWT_G1_SCRATCH"),4096,2};
         pgwt_b_env env={&config,NULL,NULL};
-        return pgwt_accounting_prepare_external(&env,in,raw,feed,sink,out);
+        return g1_transport_result(pgwt_accounting_prepare_external(&env,in,raw,feed,sink,out));
 #else
-        return -4;
+        return g1_transport_result(-4);
 #endif
     }
-    return pgwt_accounting_prepare(in,raw,feed,memory,sink,out);
+    return g1_transport_result(pgwt_accounting_prepare(in,raw,feed,memory,sink,out));
 }
 static int g1_query(pgwt_stream_reason reason,const pgwt_a_wake *wake,pgwt_a_cursor *cursor,
                    pgwt_a_window window,const char *scenario,uint64_t index,
@@ -69,7 +74,7 @@ static int g1_query(pgwt_stream_reason reason,const pgwt_a_wake *wake,pgwt_a_cur
 static int g1_wake(pgwt_waits_cursor *raw,const pgwt_accounting_memory *memory,pgwt_a_wake *out)
 {
     ++g1_wakes;
-    return pgwt_accounting_wake(raw,memory,out);
+    return g1_transport_result(pgwt_accounting_wake(raw,memory,out));
 }
 #define pgwt_accounting_prepare g1_prepare
 #define pgwt_accounting_query g1_query
@@ -87,6 +92,6 @@ int main(int argc, char **argv)
     if (!path) return 2;
     FILE *f=fopen(path,"w");
     if (!f) return 2;
-    if (fprintf(f,"%llu %llu %llu\n",g1_preparations,g1_queries,g1_wakes)<0 || fclose(f)) return 2;
+    if (fprintf(f,"%llu %llu %llu %llu\n",g1_preparations,g1_queries,g1_wakes,g1_transport_errors)<0 || fclose(f)) return 2;
     return rc;
 }

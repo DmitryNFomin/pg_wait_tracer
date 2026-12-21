@@ -8,6 +8,7 @@ All builds, profiles and generated source files stay outside the checkout.
 """
 import argparse
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import copy
 import hashlib
@@ -15,6 +16,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -26,14 +28,16 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import ordinary_accounting as OA
+import boundary_policy as POLICY
 from boundary_source import authority, definitions, executable_text, require_shared, DELETED, SHARED, RETIRED, LANDING
 from ordinary_product import extract
 
-FORMAT = 'P6.G1.boundary.v1'
-SNAPSHOT = ('boundary_gate.py', 'boundary_source.py', 'ordinary_product.py',
+FORMAT = 'P6.G1.boundary.v2'
+G1_CORE_PIN = '31b53b4f7737f0ff50ac0f9a3786fa096cf3e62e'
+SNAPSHOT = ('boundary_gate.py', 'boundary_source.py', 'boundary_policy.py', 'boundary_retained.py', 'boundary_work.py', 'ordinary_product.py',
             'ordinary_waits.py', 'ordinary_waits.c', 'w_reach.py', 'w_reach.c',
             'ordinary_accounting.py', 'ordinary_accounting.c', 'a_reach.py', 'a_reach.c',
-            'consumer_accounting.py', 'consumer_accounting.c', 'anchor_inventory.py')
+            'consumer_accounting.py', 'consumer_accounting.c', 'retained_export.c', 'anchor_inventory.py')
 
 
 def require(ok, label):
@@ -60,7 +64,17 @@ def read(path):
 
 
 def write(path, value):
-    Path(path).write_bytes(canonical(value) + b'\n')
+    path = Path(path)
+    pending = path.with_name(path.name + '.writing')
+    pending.write_bytes(canonical(value) + b'\n')
+    pending.replace(path)
+
+
+def toolchain():
+    compiler = shlex.split(os.environ.get('CC') or 'clang')
+    version = subprocess.check_output(compiler + ['--version'], text=True)
+    return dict(compiler=compiler, version=version, cflags=shlex.split(os.environ.get('CFLAGS', '')),
+                python=sys.version, platform=sys.platform)
 
 
 def outside(path):
@@ -68,6 +82,10 @@ def outside(path):
     require(not path.is_relative_to(ROOT), 'OUTPUT_OUTSIDE_REPOSITORY')
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def reference_output(reference, output):
+    require(not output.resolve().is_relative_to(reference.resolve()), 'REFERENCE_OUTPUT_OVERLAP')
 
 
 def seal(directory):
@@ -124,11 +142,11 @@ def replay(row, original, translations=None, *, target):
     Two original identities may share a candidate location only if the frozen
     originals already shared that identity. The caller reconciles across rows.
     """
-    edits = row['edits']
+    edits = row.get('ordered_edits', row['edits'])
     proposed = edits if translations is None else translations
     require(len(edits) == len(proposed), 'PATCH_RECEIPT_COMPLETE ' + row['id'])
     prefix, source = '', original
-    if row.get('scope') == 'external':
+    if row.get('scope') == 'external' and translations is None:
         prefix, separator, source = original.partition('/* Private, call-scoped disk tables.')
         require(separator, 'EXTERNAL_RECIPE_SCOPE ' + row['id'])
         prefix += separator
@@ -166,7 +184,8 @@ def replay(row, original, translations=None, *, target):
 def reconcile_inventory(bundle, wrows, arows):
     """Join original recipes to H's existing ordered nodes before any build."""
     expected = {}
-    for node in read(bundle / 'inventory/patch-receipts.json'):
+    inventory = read(bundle / 'inventory/patch-receipts.json')
+    for node in inventory:
         if node['kind'] != 'patch' or node.get('population') not in ('P2.manifest', 'P3.manifest', 'G1.supplementary'):
             continue
         if node['target'] not in ('src/core/pure_waits.c', 'src/core/pure_accounting.c'):
@@ -193,6 +212,31 @@ def reconcile_inventory(bundle, wrows, arows):
                         'ORDERED_RECEIPT_BYTES ' + repr(key))
             row['inventory_nodes'] = [n['id'] for n in nodes]
             actual[key] = row['inventory_nodes']
+            if source in ('P2', 'P3'):
+                # Reconcile the original extra edits as well as core edits.
+                # M59 includes the original request-module ROOT binding and
+                # its numerical window-encoding fault, in that exact order.
+                extras = [e for e in row.get('ordered_edits', row['edits']) if e['target'] != Path(target).name]
+                extra_nodes = sorted([n for n in inventory if n['kind'] == 'patch' and
+                    n.get('population') == source + '.manifest' and n.get('recipe') == row.get('recipe', row.get('name'))
+                    and n['target'] != target], key=lambda n: n['id'])
+                require(len(extras) == len(extra_nodes), 'ORDERED_ADAPTER_RECEIPT_COMPLETE ' + repr(key))
+                for node, edit in zip(extra_nodes, extras):
+                    before, after = (base64.b64decode(node[field]).decode() for field in ('before', 'after'))
+                    extra_target = ('tests/test_pipeline_p3.py' if edit['target'] == 'request_adapter.py' else
+                                    'src/core/' + edit['target'] if edit['target'].startswith('pure_') else
+                                    'tests/pipeline_p' + source[-1] + '/' + edit['target'])
+                    require(node['target'] == extra_target, 'ORDERED_ADAPTER_RECEIPT_TARGET ' + repr(key))
+                    require(before == edit['anchor'] and node['limit'] == edit.get('replacement_limit', edit.get('limit', -1)),
+                            'ORDERED_ADAPTER_RECEIPT_BYTES ' + repr(key))
+                    root = edit['target'] == 'request_adapter.py' and before == 'ROOT = Path(__file__).resolve().parents[1]'
+                    if root:
+                        require(after.startswith('ROOT = Path(') and
+                                edit['replacement'] == 'ROOT = Path(' + repr(str(ROOT)) + ')',
+                                'ORDERED_ADAPTER_ROOT_BINDING ' + repr(key))
+                    else:
+                        require(after == edit['replacement'], 'ORDERED_ADAPTER_RECEIPT_BYTES ' + repr(key))
+                row['adapter_inventory_nodes'] = [n['id'] for n in extra_nodes]
     require(set(actual) == set(expected), 'ORDERED_RECIPE_POPULATION')
     write(bundle / 'ordered-reconciliation.json', [dict(target=k[0], recipe=k[1], nodes=v)
                                                    for k, v in sorted(actual.items())])
@@ -208,8 +252,97 @@ def reconcile_locations(rows):
             successor = (node['target'], node['function'], node['candidate_anchor'])
             original = (node['target'], node['original_anchor'])
             require(successor not in locations or locations[successor] == original,
-                    'ORIGINAL_ANCHOR_COLLISION ' + row['id'])
+                    'ORIGINAL_ANCHOR_COLLISION ' + row.get('id', repr(successor)))
             locations[successor] = original
+
+
+def inventory_evidence(bundle, candidate, translations, spec):
+    """Preserve every H population, including receipts not executed until E1.
+
+    This extends H's ordered DAG rather than re-declaring its recipes. Matrix
+    translations supply successors for shared original anchors; other ordered
+    nodes can be translated only by their frozen H key and node identity.
+    """
+    nodes = {n['id']: n for n in read(bundle / 'inventory/patch-receipts.json')}
+    owners = read(bundle / 'inventory/key-owners.json')['keys']
+    require(owners == spec['owners'], 'FROZEN_OWNER_MAP')
+    proposed = translations.get('__inventory__', {})
+    require(set(proposed) <= set(owners), 'INVENTORY_TRANSLATION_POPULATION')
+    successors = {}
+    for family, rows in (('W', spec['W']), ('A', spec['A'])):
+        for row in rows:
+            key = family + ':' + row['id']
+            old = row.get('ordered_edits', row['edits'])
+            new = translations.get(key, {}).get('edits', old)
+            require(len(old) == len(new), 'PATCH_RECEIPT_COMPLETE ' + key)
+            for before, after in zip(old, new):
+                if before['target'] not in ('pure_waits.c', 'pure_accounting.c'):
+                    continue
+                identity = ('src/core/' + before['target'], before['anchor'])
+                require(identity not in successors or successors[identity] == after['anchor'],
+                        'INVENTORY_ANCHOR_MAPPING_AMBIGUOUS ' + key)
+                successors[identity] = after['anchor']
+    sources, evidence, lexical, bodies = {}, {}, {}, {}
+    def function(revision, target, text, offset):
+        identity = (revision, target)
+        if identity not in bodies:
+            bodies[identity] = [row for rows in definitions(text).values() for row in rows]
+            lexical[identity] = executable_text(text)
+        found = [row['name'] for row in bodies[identity] if row['body'] <= offset < row['end']]
+        return found[0] if len(found) == 1 else None
+    for key, owner in owners.items():
+        ordered = owner['ordered_nodes']
+        replacements = proposed.get(key)
+        if replacements is not None:
+            require(len(replacements) == len(ordered), 'INVENTORY_ORDERED_RECEIPT_COMPLETE ' + key)
+        receipts = []
+        for index, identifier in enumerate(ordered):
+            require(identifier in nodes, 'INVENTORY_ORDERED_RECEIPT_MISSING ' + key)
+            node = nodes[identifier]
+            replacement = replacements[index] if replacements is not None else None
+            if replacement is not None:
+                require(replacement.get('original_node') == identifier and replacement['target'] == node['target'],
+                        'INVENTORY_ORDERED_RECEIPT_IDENTITY ' + key)
+            before = base64.b64decode(node['before']).decode()
+            anchor = (replacement['anchor'] if replacement is not None else
+                      successors.get((node['target'], before), before))
+            receipt = dict(node=identifier, original_sha256=sha(canonical(node)), kind=node['kind'],
+                           target=node['target'], original_anchor=sha(before.encode()),
+                           candidate_anchor=sha(anchor.encode()))
+            if node['kind'] == 'patch' and node['baseline_occurrences'] == 1:
+                target = node['target']
+                if target not in sources:
+                    sources[target] = OA.show(candidate, target).decode()
+                source = sources[target]
+                require(source.count(anchor) == 1, 'INVENTORY_EXECUTABLE_ANCHOR_UNIQUE ' + key)
+                offset = source.index(anchor)
+                first = next((i for i, c in enumerate(anchor) if not c.isspace()), None)
+                original_source = OA.show(OA.PIN, target).decode()
+                original_offset = original_source.find(before)
+                old_first = next((i for i, c in enumerate(before) if not c.isspace()), 0)
+                # H also owns header/transport/string construction receipts;
+                # retain those predicates rather than treating them as code.
+                original_function = function(OA.PIN, target, original_source, original_offset)
+                candidate_function = function(candidate, target, source, offset)
+                original_code = lexical[(OA.PIN, target)]
+                code = lexical[(candidate, target)]
+                if target.endswith('.c') and original_function is not None and \
+                        not original_code[original_offset+old_first].isspace():
+                    require(first is not None and not code[offset+first].isspace(),
+                            'INVENTORY_EXECUTABLE_ANCHOR ' + key)
+                receipt.update(function=candidate_function, live=True)
+            else:
+                # Derived/normalised nodes and historical whole-file controls
+                # keep their actual original predicate and ordered dependency.
+                receipt['live'] = False
+            receipts.append(receipt)
+        milestone = ('W3b' if owner['population'] == 'P6.retained-WM' else
+                     'A4b' if owner['population'] == 'P6.retained-AM' else owner['owner'])
+        evidence[key] = dict(owner=owner['owner'], ordered_receipts=receipts,
+                             build_stage=milestone, execution_stage='E1' if
+                             owner['population'].startswith('P6.retained-') else owner['owner'])
+    require(len(evidence) == len(owners), 'INVENTORY_OBLIGATION_POPULATION')
+    return evidence
 
 
 def witness_value(cell):
@@ -228,15 +361,18 @@ def witness_value(cell):
     return witnesses
 
 
-def equivalent(reference, candidate, label):
-    require(reference['built'] == candidate['built'], 'BUILD_CLASSIFICATION ' + label)
+def equivalent(reference, candidate, label, *, statuses=True):
+    if statuses:
+        require(reference['built'] == candidate['built'], 'BUILD_CLASSIFICATION ' + label)
     if not reference['built']:
         return
-    require(reference['reached'] == candidate['reached'], 'MUTATION_REACH ' + label)
-    require(reference.get('successful_execution', reference.get('execution_ok')) ==
-            candidate.get('successful_execution', candidate.get('execution_ok')), 'EXECUTION_CLASSIFICATION ' + label)
-    require(reference.get('original_named_difference') == candidate.get('original_named_difference'),
-            'ORIGINAL_NAMED_ASSERTION ' + label)
+    POLICY.witness_population(reference, candidate, label)
+    if statuses:
+        require(reference['reached'] == candidate['reached'], 'MUTATION_REACH ' + label)
+        require(reference.get('successful_execution', reference.get('execution_ok')) ==
+                candidate.get('successful_execution', candidate.get('execution_ok')), 'EXECUTION_CLASSIFICATION ' + label)
+        require(reference.get('original_named_difference') == candidate.get('original_named_difference'),
+                'ORIGINAL_NAMED_ASSERTION ' + label)
     require(reference.get('original_named_assertion') == candidate.get('original_named_assertion'),
             'ORIGINAL_ASSERTION_IDENTITY ' + label)
     for before, after in zip(reference.get('per_witness', []), candidate.get('per_witness', [])):
@@ -253,42 +389,64 @@ def equivalent(reference, candidate, label):
         require(candidate['invocations'] > 0, 'CONSUMER_INVOCATION ' + label)
 
 
-def compare(reference, measured, translations):
+def compare_recipe(key, original, frozen, measured, obligation, through, translation):
+    # Only edit data comes from a translation. Owner/stage/applicability and
+    # shared/pending flags never participate in this per-recipe landing rule.
+    POLICY.owner_row(key, obligation, frozen, original, measured, through, equivalent)
+    before, after = frozen.get('applied_receipts', []), measured.get('applied_receipts', [])
+    require(len(before) == len(after), 'PATCH_RECEIPT_COMPLETE ' + key)
+    for a, b in zip(before, after):
+        require(a['order'] == b['order'] and a['original_identity'] == b['original_identity'],
+                'PATCH_RECEIPT_ORDER ' + key)
+    proposed = translation.get('edits')
+    if proposed is not None:
+        require(len(proposed) == len(after), 'PATCH_RECEIPT_COMPLETE ' + key)
+        for edit, receipt in zip(proposed, after):
+            require(edit['target'] == receipt['target'], 'PATCH_RECEIPT_TARGET ' + key)
+            if not receipt.get('adapter'):
+                require(sha(edit['anchor'].encode()) == receipt['candidate_anchor'],
+                        'PATCH_RECEIPT_LOCATION ' + key)
+    for route, cell in frozen.get('routes', {}).items():
+        if cell['built']:
+            for a, b in zip(before, after):
+                function = a.get('function')
+                if function and cell.get('function_coverage', {}).get(function, {}).get('executable_body_lines'):
+                    require(measured['routes'][route].get('function_coverage', {}).get(b['function'], {}).get('executable_body_lines'),
+                            'EXECUTABLE_PATCH_COVERAGE ' + key + '/' + route)
+
+
+def compare(reference, measured, translations, *, g1=None, policy=None, through=None):
+    POLICY.stage(through)
+    require(g1 is not None and policy is not None, 'FROZEN_OWNER_POLICY_REQUIRED')
     require(set(reference['recipes']) == set(measured['recipes']), 'RECIPE_POPULATION')
+    require(set(policy) == set(measured['recipes']) == set(g1['recipes']), 'IDENTITY_MAPPING_POPULATION')
+    POLICY.pending_set(policy, g1['recipes'])
+    POLICY.build_gaps(g1['recipes'])
+    POLICY.retained_export(measured['retained_export'], through)
+    old_ledger, new_ledger = g1['inventory_obligations'], measured['inventory_obligations']
+    require(set(old_ledger) == set(new_ledger), 'INVENTORY_OBLIGATION_POPULATION')
+    expected_builds = set()
+    for key, old in old_ledger.items():
+        new = new_ledger[key]
+        require(all(old[field] == new.get(field) for field in ('owner', 'build_stage', 'execution_stage')),
+                'FROZEN_INVENTORY_PREDICATE ' + key)
+        before, after = old['ordered_receipts'], new['ordered_receipts']
+        require(len(before) == len(after), 'INVENTORY_ORDERED_RECEIPT_COMPLETE ' + key)
+        for a, b in zip(before, after):
+            require(all(a[field] == b.get(field) for field in
+                        ('node', 'original_sha256', 'kind', 'target', 'original_anchor')),
+                    'INVENTORY_ORDERED_RECEIPT_IDENTITY ' + key)
+        population = json.loads(key)[0]
+        if population in ('P6.retained-WM', 'P6.retained-AM') and POLICY.due(old['build_stage'], through):
+            expected_builds.add(key)
+    builds = measured.get('retained_builds', {})
+    require(set(builds) == expected_builds and all(c.get('built') is True and
+            c.get('original_predicate') == 'build-only' and c.get('execution_stage') == 'E1' for c in builds.values()),
+            'RETAINED_BUILD_POPULATION')
     reconcile_locations(list(measured['recipes'].values()))
     for key, old in reference['recipes'].items():
-        new = measured['recipes'][key]
-        for route, cell in old.get('routes', {}).items():
-            require(route in new['routes'], 'ROUTE_POPULATION ' + key)
-            equivalent(cell, new['routes'][route], key + '/' + route)
-            if cell['built']:
-                old_receipts = old.get('applied_receipts', [])
-                new_receipts = new.get('applied_receipts', [])
-                require(len(old_receipts) == len(new_receipts), 'PATCH_RECEIPT_COMPLETE ' + key)
-                for before, after in zip(old_receipts, new_receipts):
-                    function = before.get('function')
-                    if function and cell.get('function_coverage', {}).get(function, {}).get('executable_body_lines'):
-                        require(new['routes'][route].get('function_coverage', {}).get(after['function'], {}).get('executable_body_lines'),
-                                'EXECUTABLE_PATCH_COVERAGE ' + key + '/' + route)
-        for route, cell in old.get('consumers', {}).items():
-            require(route in new['consumers'], 'CONSUMER_ROUTE_POPULATION ' + key)
-            equivalent(cell, new['consumers'][route], key + '/consumer-' + route)
-        if old.get('consumer_required'):
-            for route in ('batch', 'external'):
-                cell = new['consumers'][route]
-                require(cell['built'] and cell['reached'] and cell['killed'], 'CONSUMER_REQUIRED ' + key)
-        if 'native' in old:
-            require(new.get('native') == old['native'] and all(new['native'][k] for k in ('built', 'reached', 'killed')),
-                    'NATIVE_ORIGINAL_PREDICATE ' + key)
-        if translations.get(key, {}).get('shared'):
-            batch, external = new['routes']['batch'], new['routes']['external']
-            require(batch.get('successful_execution', batch.get('execution_ok')) and
-                    external.get('successful_execution', external.get('execution_ok')), 'SHARED_EXECUTION ' + key)
-            # Full stream schemas match across routes; descriptors stay separate.
-            require([w['comparisons'] for w in witness_value(batch)] ==
-                    [w['comparisons'] for w in witness_value(external)], 'SHARED_MUTATED_OUTPUT ' + key)
-            require(batch.get('original_named_difference') and external.get('original_named_difference'),
-                    'SHARED_NAMED_ASSERTION ' + key)
+        compare_recipe(key, old, g1['recipes'][key], measured['recipes'][key], policy[key],
+                       through, translations.get(key, {}))
 
 
 def packet_inventory(p3):
@@ -302,14 +460,11 @@ def packet_inventory(p3):
 def inspect_shared(work, candidate, translations, wrows, packets, wshared, ashared, through='G1'):
     import w_reach as WR
     import a_reach as AR
-    claims = translations.get('__claims__', {})
     proofs = {}
     for family, filename in (('W', 'pure_waits.c'), ('A', 'pure_accounting.c')):
         source = OA.show(candidate, 'src/core/' + filename).decode()
         present = definitions(source)
-        deleted = set(claims.get(family, {}).get('deleted', []))
-        deleted.update(name for name in DELETED[family] if name not in present)
-        shared = set(claims.get(family, {}).get('shared', []))
+        deleted, shared = set(), set()
         # A later dispatch supplies its slice as trusted CLI input. Candidate
         # translation data cannot omit any function required by that slice.
         for slice_name in SHARED:
@@ -370,6 +525,10 @@ def worker(args):
     spec_path = args.bundle / 'spec.json'
     translations = read(args.translations) if args.translations else {}
     require(not freeze or not translations, 'FREEZE_ORIGINAL_RECIPES_ONLY')
+    candidate_sources = {family: OA.show(args.candidate, 'src/core/pure_' + name + '.c').decode()
+                         for family, name in (('W', 'waits'), ('A', 'accounting'))}
+    if not freeze:
+        POLICY.structure(candidate_sources, args.through)
     with tempfile.TemporaryDirectory(prefix='pgwt-g1-execute-') as name:
         work = Path(name)
         capture = work / 'capture';capture.mkdir()
@@ -392,7 +551,11 @@ def worker(args):
                     if key in row:
                         value[key] = row[key]
                 spec_w.append(value)
-            write(spec_path, dict(W=spec_w, A=arows, original_candidate=args.original_candidate))
+            owners = read(args.bundle / 'inventory/key-owners.json')['keys']
+            obligations = POLICY.bind([('W', r) for r in wrows] + [('A', r) for r in arows], owners)
+            write(spec_path, dict(W=spec_w, A=arows, original_candidate=args.original_candidate,
+                                 owners=owners, obligations=obligations, landing=LANDING,
+                                 retirement=RETIRED, authorities=SHARED))
         else:
             spec = read(spec_path)
             wrows, arows = spec['W'], spec['A']
@@ -400,6 +563,7 @@ def worker(args):
             p3 = OA.module(ROOT / 'tests/test_pipeline_p3.py', 'g1_check_p3')
             shared_dir = work / 'w-shared';shared_dir.mkdir()
             shared = WR.W.build_shared(shared_dir, '1', 'w_reach.c')
+            require(set(translations) <= set(spec['obligations']) | {'__claims__', '__inventory__'}, 'TRANSLATION_UNKNOWN_IDENTITY')
         results = {}
         if not freeze:
             for row in wrows:
@@ -420,9 +584,14 @@ def worker(args):
                 changed = p3.statement_lines(changed)
             path.write_text('void pgwt_p2_mutant_reached(void);\nextern void pgwt_a_mutant_reached(void);\n' + changed)
             row['_path'] = path
-            cells = WR.measure(row, shared, p3, refs, args.out)
-            results[key] = dict(routes=cells, applied_receipts=receipts)
+            cells = WR.measure(row, shared, p3, refs, args.out, clean_source=original_w)
+            results[key] = dict(routes=cells, applied_receipts=receipts,
+                                compiled_source_sha256=sha(path.read_bytes()))
             print('BOUNDARY_EXECUTED ' + key, flush=True)
+        import boundary_work
+        for key, receipt in boundary_work.measure(work / 'work-controls', OA.PIN if freeze else args.candidate,
+                                                  wrows, translations).items():
+            results[key]['work'] = receipt
         fixtures, packets = packet_inventory(p3)
         for row in arows:
             if row['source'].startswith('P3') or row['source'] == 'G1.supplementary':
@@ -435,7 +604,16 @@ def worker(args):
                  reach=True, coverage=True)
         cshared = work / 'consumer-shared'
         C.build(cshared, OA.PIN if freeze else args.candidate, coverage=True, external=not freeze)
+        guard_row = next(r for r in arows if r['recipe'] == 'M71.thread-hits-as-waits')
+        guard_source, _ = replay(guard_row,
+            OA.show(OA.PIN if freeze else args.candidate, 'src/core/pure_accounting.c').decode(),
+            translations.get('A:' + guard_row['id'], {}).get('edits'), target='pure_accounting.c')
+        retained = C.retained_export(work / 'retained-export', OA.PIN if freeze else args.candidate,
+                  guard_row, cshared, mutant_source=AR.statement_lines(guard_source))
+        if not freeze:
+            POLICY.retained_export(retained, args.through)
         heap_baseline = C.build(work / 'heap-original', OA.PIN, heap_fixture=True, external=False)
+        clean_witnesses = set()
         for index, row in enumerate(arows):
             key = 'A:' + row['id']
             directory = work / ('A-' + str(index));directory.mkdir()
@@ -445,12 +623,16 @@ def worker(args):
             revision = (args.original_candidate if u4 else OA.PIN) if freeze else args.candidate
             original = OA.show(revision, 'src/core/pure_accounting.c').decode()
             changed, receipts = replay(row, original, translations.get(key, {}).get('edits'), target='pure_accounting.c')
-            routes = ('external',) if u4 else OA.ROUTES if freeze else AR.ROUTES
+            changed = AR.statement_lines(changed)
+            ready = not freeze and POLICY.due(spec['obligations'][key]['owner'], args.through)
+            routes = (('batch', 'external') if ready else ('external',)) if u4 else OA.ROUTES if freeze else AR.ROUTES
             measured = dict(routes={}, consumers={}, applied_receipts=receipts,
                             consumer_required=row.get('consumer_required', False))
             try:
                 binary = OA.build(directory, candidate=revision, macro='1' if u4 or not freeze else '0',
                                   accounting=changed, reach=True, coverage=True, shared=None if u4 else ashared)
+                measured['build_inventory'] = read(directory / 'build-inventory.json')
+                measured['compiled_source_sha256'] = sha((directory / 'candidate-accounting.c').read_bytes())
             except RuntimeError as error:
                 for route in routes:
                     measured['routes'][route] = dict(built=False, reached=False, killed=False, reason='build failure', diagnostic=str(error))
@@ -458,18 +640,27 @@ def worker(args):
                 continue
             for route in routes:
                 measured['routes'][route] = AR.route_measure(binary, route, packets, directory / route)
+                if u4:
+                    cell = measured['routes'][route]
+                    cell.update(original_named_assertion=row['original_assertion'],
+                                original_named_difference=cell['differences'] > 0 or
+                                not cell['source_token_equal'] or not cell['input_unchanged'])
             if row['source'].startswith('P3') or row['source'] == 'G1.supplementary':
                 fixture = p3.witness(dict(name=row['recipe'], witness=row['witness']), fixtures)
                 consumer = C.build(directory / 'consumer', revision, changed,
                                    shared=None if row.get('heap_fixture') else cshared,
                                    coverage=True, external=not freeze,
-                                   heap_fixture=row.get('heap_fixture', False))
+                                   heap_fixture=row.get('heap_fixture', False), other_edits=row.get('other_edits', ()))
                 for route in ('batch',) if freeze else ('batch', 'external'):
+                    identity = (sha(p3.canonical(fixture).encode()), route)
+                    if not row.get('heap_fixture') and identity not in clean_witnesses:
+                        clean, _ = C.run(cshared / 'consumer', route, fixture, p3)
+                        require(clean['exec'] == 'OK' and clean['result'] == p3.reference(fixture, refs)[2]
+                                and all(clean['checks'].values()), 'CONSUMER_BASELINE ' + row['id'] + '/' + route)
+                        clean_witnesses.add(identity)
                     measured['consumers'][route] = C.measure(consumer, route, fixture, row, p3, refs,
                                                            directory / ('consumer-' + route), oracle=heap_baseline)
                     cell = measured['consumers'][route]
-                    measured['routes'][route].update(original_named_assertion=cell['original_named_assertion'],
-                                                     original_named_difference=cell['original_named_difference'])
                     if row['source'] == 'G1.supplementary' and route == 'batch':
                         require(cell['execution_ok'] and cell['reached'] and cell['killed'],
                                 'SUPPLEMENTARY_NAMED_ASSERTION ' + row['id'])
@@ -480,6 +671,7 @@ def worker(args):
         native_tree = work / 'native-tree'
         extract(native_revision, native_tree, prefixes=('src/core/',))
         shutil.copytree(ROOT / 'tests', native_tree / 'tests')
+        shutil.copytree(ROOT / 'contracts', native_tree / 'contracts')
         native_work = work / 'native';native_work.mkdir()
         previous_root = AR.ROOT
         try:
@@ -496,7 +688,18 @@ def worker(args):
                                 native={k: value[k] for k in ('built', 'reached', 'killed', 'witness', 'original_named_assertion')})
         proofs = {} if freeze else inspect_shared(work, args.candidate, translations, wrows, packets, shared, ashared,
                                                   through=args.through)
-        write(args.out / 'execution.json', dict(recipes=results, function_inspection=proofs))
+        tree_id = subprocess.check_output(['git', 'rev-parse', args.candidate + '^{tree}'], cwd=ROOT, text=True).strip()
+        spec = read(spec_path)
+        ledger = inventory_evidence(args.bundle, args.candidate, translations, spec)
+        import boundary_retained
+        retained_builds = boundary_retained.build_pass(args.bundle, work / 'retained-builds', args.candidate,
+            args.through, spec['owners'], {n['id']: n for n in read(args.bundle / 'inventory/patch-receipts.json')},
+            translations) if not freeze else {}
+        write(args.out / 'execution.json', dict(recipes=results, function_inspection=proofs,
+              candidate=OA.revision(args.candidate), candidate_tree=tree_id, through=args.through,
+              retained_export=retained, inventory_obligations=ledger, retained_builds=retained_builds,
+              shared_builds=dict(W=dict(compiler=shared[0], flags=shared[1]),
+                                A=read(ashared / 'build-inventory.json'))))
 
 
 def execute(bundle, out, candidate, *, role, translations=None, original_candidate=None, through='G1'):
@@ -513,6 +716,9 @@ def execute(bundle, out, candidate, *, role, translations=None, original_candida
 def freeze(args):
     require(args.baseline in ('S', OA.PIN), 'FREEZE_PIN')
     require(args.inventory is not None, 'FREEZE_INVENTORY_REQUIRED')
+    for name in ('pure_waits.c', 'pure_accounting.c'):
+        path = 'src/core/' + name
+        require(OA.show(args.candidate, path) == OA.show(G1_CORE_PIN, path), 'FREEZE_UNCHANGED_M ' + name)
     inventory_receipts(args.inventory)
     require(not list(args.out.iterdir()), 'FREEZE_DESTINATION_MUST_BE_EMPTY')
     tree = args.out / 'tree'
@@ -533,16 +739,44 @@ def freeze(args):
             target.write_bytes(path.read_bytes())
     shutil.copytree(args.inventory, args.out / 'inventory')
     write(args.out / 'source-identities.json', hashes)
+    write(args.out / 'toolchain.json', toolchain())
+    write(args.out / 'assertion-identities.json', {path: digest for path, digest in hashes.items()
+          if path.startswith('contracts/') or path in ('tests/test_pipeline_p2.py', 'tests/test_pipeline_p3.py',
+          'tests/pipeline_p6/mutants.py', 'tests/pipeline_p6/cases.py')})
     reference = args.out / 'reference';reference.mkdir()
-    execute(args.out, reference, OA.PIN, role='freeze', original_candidate=OA.revision(args.candidate))
+    # S references and G1 measurements serve different purposes. The former
+    # pin fault meaning; the latter pin every pre-owner success and gap.
+    g1 = args.out / 'g1';g1.mkdir()
+    # Once the original S inventory is atomically published, both complete
+    # executions are independent. They keep separate processes, work trees,
+    # profiles and outputs. Both consume only the original S inventory.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        original_run = pool.submit(execute, args.out, reference, OA.PIN,
+                                   role='freeze', original_candidate=OA.revision(args.candidate))
+        while not (args.out / 'spec.json').is_file():
+            if original_run.done():
+                original_run.result()
+                raise AssertionError('FREEZE_ORIGINAL_SPEC_REQUIRED')
+            time.sleep(0.05)
+        candidate_run = pool.submit(execute, args.out, g1, OA.revision(args.candidate),
+                                    role='g1', through='G1')
+        original_run.result()
+        candidate_run.result()
+    spec = read(args.out / 'spec.json')
+    original = read(reference / 'execution.json')
+    measured = read(g1 / 'execution.json')
+    compare(original, measured, {}, g1=measured, policy=spec['obligations'], through='G1')
     digest = seal(args.out)
     print(f'BOUNDARY_FREEZE PASS path={args.out} sha256={digest}', flush=True)
 
 
 def check(args):
+    POLICY.stage(args.through)
     require(args.reference is not None and args.all, 'CHECK_REFERENCE_ALL_REQUIRED')
+    reference_output(args.reference, args.out)
     digest = validate_bundle(args.reference)
-    for name in ('boundary_gate.py', 'boundary_source.py'):
+    require(read(args.reference / 'toolchain.json') == toolchain(), 'FROZEN_TOOLCHAIN_IDENTITY')
+    for name in ('boundary_gate.py', 'boundary_source.py', 'boundary_policy.py', 'boundary_retained.py', 'boundary_work.py'):
         require(sha((HERE / name).read_bytes()) ==
                 sha((args.reference / 'tree/tests/pipeline_p6' / name).read_bytes()), 'FROZEN_VERIFIER_IDENTITY ' + name)
     translations = read(args.translations) if args.translations else {}
@@ -550,9 +784,17 @@ def check(args):
             original_candidate=read(args.reference / 'spec.json')['original_candidate'], through=args.through)
     reference = read(args.reference / 'reference/execution.json')
     measured = read(args.out / 'execution.json')
-    compare(reference, measured, translations)
+    spec = read(args.reference / 'spec.json')
+    g1 = read(args.reference / 'g1/execution.json')
+    require(measured['candidate'] == OA.revision(args.candidate) and measured['through'] == args.through,
+            'CANDIDATE_STAGE_BINDING')
+    compare(reference, measured, translations, g1=g1, policy=spec['obligations'], through=args.through)
     if args.controls:
-        controls(reference, measured, translations)
+        started = time.monotonic()
+        controls(reference, measured, translations, g1=g1, policy=spec['obligations'], through=args.through)
+        sources = {family: OA.show(spec['original_candidate'], 'src/core/pure_' + name + '.c').decode()
+                   for family, name in (('W', 'waits'), ('A', 'accounting'))}
+        POLICY.controls(spec['obligations'], g1['recipes'], sources)
         execute(args.reference, args.out, OA.revision(args.candidate), role='controls')
         # A qualification must not silently omit the supplementary A3a
         # population. These receipts are a prerequisite even before any heap
@@ -561,10 +803,12 @@ def check(args):
             key = 'A:G1.supplementary:' + name
             require(key in reference['recipes'] and key in measured['recipes'],
                     'SUPPLEMENTARY_CONTROL_RECEIPT_REQUIRED ' + name)
+        print(f'BOUNDARY_CONTROLS_ELAPSED seconds={time.monotonic()-started:.3f}', flush=True)
+    require(validate_bundle(args.reference) == digest, 'FROZEN_REFERENCE_CHANGED')
     print(f'BOUNDARY_CHECK PASS reference_sha256={digest} recipes={len(measured["recipes"])}', flush=True)
 
 
-def controls(reference, measured, translations):
+def controls(reference, measured, translations, *, g1, policy, through):
     """Corrupt independent receipt copies and exercise the real predicates."""
     def red(name, assertion, action):
         try:
@@ -581,6 +825,10 @@ def controls(reference, measured, translations):
         validate_bundle(directory)
         (directory / 'receipt.json').write_text('{"changed":true}\n')
         red('tampered-frozen-bundle', 'BUNDLE_FILE_DIGEST', lambda: validate_bundle(directory))
+        red('reference-output-overlap', 'REFERENCE_OUTPUT_OVERLAP',
+            lambda: reference_output(directory, directory / 'candidate-output'))
+        reference_output(directory, directory.with_name(directory.name + '-candidate-output'))
+        print('BOUNDARY_CONTROL PASS name=reference-output-isolation-positive', flush=True)
     key = next(k for k in reference['recipes'] if k == 'W:P2:M02')
     for name, field, value, assertion in (
         ('substituted-candidate-output', 'new_sha256', '0'*64, 'MUTATED_OUTPUT_EQUIVALENCE'),
@@ -591,7 +839,50 @@ def controls(reference, measured, translations):
             cell[field] = value
         else:
             cell['per_witness'][0]['comparisons'][0][field] = value
-        red(name, assertion, lambda: compare(reference, changed, translations))
+        red(name, assertion, lambda: compare(reference, changed, translations, g1=g1, policy=policy, through=through))
+    for owner in ('A3a', 'A3b'):
+        target = next(k for k, v in policy.items() if v['owner'] == owner and v['semantic'] and
+                      g1['recipes'][k].get('consumers', {}).get('batch', {}).get('killed') and
+                      not g1['recipes'][k]['consumers']['external'].get('killed'))
+        original, frozen = reference['recipes'][target], g1['recipes'][target]
+        for metadata in ({}, {'shared': False}):
+            red('R7-candidate-shared-bypass-' + owner + '-' + str(bool(metadata)), 'OWNER_EXTERNAL_KILL',
+                lambda metadata=metadata: compare_recipe(target, original, frozen, frozen, policy[target], owner, metadata))
+        repaired = copy.deepcopy(frozen)
+        for group in ('consumers', 'routes'):
+            repaired[group]['external'] = copy.deepcopy(repaired[group]['batch'])
+        compare_recipe(target, original, frozen, repaired, policy[target], owner, {'shared': False})
+        print('BOUNDARY_CONTROL PASS name=R7-' + owner + '-positive', flush=True)
+    transitions = [(key, owner, 'R' + str(index), 'OWNER_EXTERNAL_KILL')
+                   for index, (key, owner) in enumerate(POLICY.PENDING.items(), 1)]
+    transitions += [('A:P3.contract:M48.' + suffix, 'A2a', 'R8-' + suffix, 'OWNER_BUILD')
+                    for suffix in ('first', 'last')]
+    for target, owner, name, assertion in transitions:
+        original, frozen = reference['recipes'][target], g1['recipes'][target]
+        red(name + '-landing-rule', assertion,
+            lambda: compare_recipe(target, original, frozen, frozen, policy[target], owner, {'shared': False}))
+        # A repaired receipt reproduces the actual S mutation, including its
+        # original named kill. Historical G1 failures are not expected output
+        # after their owner. Structure/coverage are independently gated.
+        repaired = copy.deepcopy(original)
+        for group in ('routes', 'consumers'):
+            repaired[group]['external'] = copy.deepcopy(repaired[group]['batch'])
+        compare_recipe(target, original, frozen, repaired, policy[target], owner, {'shared': False})
+        print('BOUNDARY_CONTROL PASS name=' + name + '-landing-rule-positive', flush=True)
+    for name, assertion, mutate in (
+        ('R5-missing-witness', 'WITNESS_POPULATION',
+         lambda r: r['routes']['batch']['per_witness'].pop()),
+        ('R5-missing-ordered-edit', 'PATCH_RECEIPT_COMPLETE',
+         lambda r: r['applied_receipts'].pop()),
+    ):
+        changed = copy.deepcopy(measured)
+        mutate(changed['recipes'][key])
+        red(name, assertion, lambda: compare(reference, changed, translations, g1=g1, policy=policy, through=through))
+    changed = copy.deepcopy(measured)
+    changed['inventory_obligations'].pop(next(iter(changed['inventory_obligations'])))
+    red('missing-additional-inventory-key', 'INVENTORY_OBLIGATION_POPULATION',
+        lambda: compare(reference, changed, translations, g1=g1, policy=policy, through=through))
+    print('BOUNDARY_CONTROL PASS name=R5-witness-and-ordered-edit-positive', flush=True)
     row = dict(id='control', edits=[dict(target='x.c', anchor='return 1;', replacement='return 2;')])
     source = 'int f(void) { return 1; }\n'
     red('anchor-moved-into-comment', 'EXECUTABLE_PATCH_LOCATION', lambda: replay(
@@ -607,7 +898,7 @@ def controls(reference, measured, translations):
     changed = copy.deepcopy(measured)
     del changed['recipes'][accounting_key]['routes']['batch']['per_witness'][0]['comparisons'][0]['input_unchanged']
     red('lost-input-immutability-assertion', 'INPUT_IMMUTABILITY_ASSERTION',
-        lambda: compare(reference, changed, translations))
+        lambda: compare(reference, changed, translations, g1=g1, policy=policy, through=through))
     red('omitted-shared-function-coverage', 'EXTERNAL_AUTHORITY_COVERAGE',
         lambda: require_shared(source, {}, ['f'], [], set()))
     red('duplicate-definition', 'DELETED_SOURCE_DEFINITION',
@@ -622,14 +913,25 @@ def controls(reference, measured, translations):
     duplicated[1]['applied_receipts'][0]['original_anchor'] = 'one'
     reconcile_locations(duplicated)
     print('BOUNDARY_CONTROL PASS name=legitimate-shared-anchor', flush=True)
+    originals = {}
+    for key, row in measured['recipes'].items():
+        for node in row.get('applied_receipts', []):
+            if not node.get('adapter'):
+                originals.setdefault((node['target'], node['original_anchor']), set()).add(key)
+    require(any(len(keys) > 1 for keys in originals.values()), 'LEGITIMATE_SHARED_ANCHOR_FROZEN_INVENTORY')
+    reconcile_locations(list(measured['recipes'].values()))
+    print('BOUNDARY_CONTROL PASS name=actual-frozen-shared-anchor-positive', flush=True)
 
 
 def runtime_controls(args, W, consumer):
     with tempfile.TemporaryDirectory(prefix='pgwt-g1-controls-') as name:
         directory = Path(name)
+        candidate_tree = directory / 'candidate-tree'
+        extract(args.candidate, candidate_tree, prefixes=('src/core/',))
+        W.CORE = candidate_tree / 'src/core'
         W.retained_controls(directory, ['unset', '0', '1'])
-        OA.retained_controls(directory, ['unset', '0', '1'])
-        OA.controls(directory)
+        OA.retained_controls(directory, ['unset', '0', '1'], candidate=args.candidate)
+        OA.controls(directory, candidate=args.candidate)
         import w_reach as WR
         # Compile and execute a real uncalled successor. Raw text occurrence,
         # a definition, or coverage of main/f cannot satisfy body coverage.
@@ -648,6 +950,8 @@ def runtime_controls(args, W, consumer):
         from boundary_source import function_coverage
         bodies = function_coverage(text, counts)
         require(bodies['f']['executable_body_lines'], 'CONTROL_BASELINE_COVERAGE')
+        require_shared(text, bodies, ['f'], [], set())
+        print('BOUNDARY_CONTROL PASS name=external-authority-body-coverage-positive', flush=True)
         try:
             require(bodies['successor']['executable_body_lines'], 'EXECUTABLE_PATCH_COVERAGE')
         except AssertionError as error:
@@ -656,7 +960,73 @@ def runtime_controls(args, W, consumer):
                   'built=1 reached=0 assertion=EXECUTABLE_PATCH_COVERAGE', flush=True)
         else:
             raise AssertionError('BOUNDARY_CONTROL_SURVIVED anchor-in-uncalled-function')
+        same_line = 'int f(void) { return 1; } int successor(void) { return 7; }\n'
+        same_coverage = function_coverage(same_line, {1: 1})
+        try:
+            require_shared(same_line, same_coverage, ['successor'], [], set())
+        except AssertionError as error:
+            require(str(error).startswith('EXTERNAL_AUTHORITY_COVERAGE'), 'CONTROL_UNRELATED same-line-authority')
+            print('BOUNDARY_CONTROL RED name=uncalled-authority-on-wrapper-line '
+                  'assertion=EXTERNAL_AUTHORITY_COVERAGE', flush=True)
+        else:
+            raise AssertionError('BOUNDARY_CONTROL_SURVIVED same-line-authority')
         spec = read(args.bundle / 'spec.json')
+        # Build the actual pending faults in temporary renamed-duplicate
+        # fixtures. Passing old-name absence checks alone cannot discharge
+        # either owner: the external consumer still has to observe the fault.
+        import a_reach as AR
+        p3 = OA.module(ROOT / 'tests/test_pipeline_p3.py', 'g1_owner_controls')
+        fixtures = {p.stem: read(p) for p in (ROOT / 'contracts/pure-accounting-v1/scenarios').glob('*.json')}
+        baseline = OA.show(spec['original_candidate'], 'src/core/pure_accounting.c').decode()
+        frozen = read(args.bundle / 'g1/execution.json')['recipes']
+        guard_row = next(r for r in spec['A'] if r['recipe'] == 'M71.thread-hits-as-waits')
+        guard_shared = directory / 'export-shared'
+        consumer.build(guard_shared, spec['original_candidate'], coverage=True)
+        export = consumer.retained_export(directory / 'unguarded-export', spec['original_candidate'],
+                                          guard_row, guard_shared)
+        try:
+            POLICY.retained_export(export, 'A1c')
+        except AssertionError as error:
+            require(str(error) == 'A1C_RETAINED_EXPORT', 'CONTROL_UNRELATED retained-export')
+            print('BOUNDARY_CONTROL RED name=A1c-real-retained-multi-count assertion=A1C_RETAINED_EXPORT', flush=True)
+        else:
+            raise AssertionError('BOUNDARY_CONTROL_SURVIVED retained-export')
+        anchor = '    int rc=observation(&p,PGWT_WAITS_UPSERT,o);'
+        require(baseline.count(anchor) == 1, 'RETAINED_EXPORT_GUARD_FIXTURE_ANCHOR')
+        guarded = baseline.replace(anchor, anchor + '\n    if (!rc && p.counts.n>1) rc=-4;', 1)
+        export = consumer.retained_export(directory / 'guarded-export', spec['original_candidate'],
+                                          guard_row, guard_shared, source=guarded)
+        POLICY.retained_export(export, 'A1c')
+        print('BOUNDARY_CONTROL PASS name=A1c-real-retained-multi-count-positive', flush=True)
+        for number, (key, owner) in enumerate(POLICY.PENDING.items(), 1):
+            row = next(r for r in spec['A'] if 'A:' + r['id'] == key)
+            changed, _ = replay(row, baseline, target='pure_accounting.c')
+            for name in RETIRED[owner].split():
+                changed = re.sub(r'\b' + name + r'\b', name + '_g1_renamed', changed)
+            changed = AR.statement_lines(changed)
+            root = directory / ('R' + str(number))
+            binary = consumer.build(root, spec['original_candidate'], changed, coverage=True,
+                                    other_edits=row.get('other_edits', ()))
+            names = {line.split()[-1].removeprefix('_') for line in
+                     subprocess.check_output(['nm', str(root / 'accounting.o')], text=True).splitlines() if line.split()}
+            require_shared(changed, {}, [], RETIRED[owner].split(), names)
+            fixture = p3.witness(dict(name=row['recipe'], witness=row['witness']), fixtures)
+            cells = {route: consumer.measure(binary, route, fixture, row, p3, p3.references(), root / route)
+                     for route in ('batch', 'external')}
+            require(cells['batch']['killed'] and all(c['execution_ok'] for c in cells.values()),
+                    'OWNER_CONTROL_BASELINE ' + key)
+            try:
+                POLICY.consumer_gate(key, owner, frozen[key]['consumers'], cells, owner)
+            except AssertionError as error:
+                require(str(error).startswith('OWNER_EXTERNAL_KILL'), 'CONTROL_UNRELATED ' + str(error))
+                print(f'BOUNDARY_CONTROL RED name=R{number}-compiled-renamed-duplicate '
+                      f'built=1 execution_ok=1 reached={int(cells["external"]["reached"])} '
+                      f'assertion={error}', flush=True)
+            else:
+                raise AssertionError('BOUNDARY_CONTROL_SURVIVED compiled-renamed-duplicate ' + key)
+            cells['external'] = copy.deepcopy(cells['batch'])
+            POLICY.consumer_gate(key, owner, frozen[key]['consumers'], cells, owner)
+            print(f'BOUNDARY_CONTROL PASS name=R{number}-compiled-renamed-duplicate-positive', flush=True)
         row = copy.deepcopy(next(r for r in spec['W'] if r['id'] == 'P2:M02'))
         row['_witnesses'] = [(n, base64.b64decode(data)) for n, data in row.pop('witness_packets')]
         source_text = OA.show(OA.PIN, 'src/core/pure_waits.c').decode()
@@ -715,13 +1085,13 @@ def main():
     parser.add_argument('--reference', type=Path)
     parser.add_argument('--translations', type=Path)
     parser.add_argument('--all', action='store_true')
-    parser.add_argument('--through', choices=['G1', *SHARED], default='G1',
+    parser.add_argument('--through',
                         help='trusted dispatch slice; require every authority/deletion through this slice')
     parser.add_argument('--controls', action='store_true')
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--_worker', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--bundle', type=Path, help=argparse.SUPPRESS)
-    parser.add_argument('--role', choices=('freeze', 'check', 'controls'), help=argparse.SUPPRESS)
+    parser.add_argument('--role', choices=('freeze', 'g1', 'check', 'controls'), help=argparse.SUPPRESS)
     parser.add_argument('--original-candidate', help=argparse.SUPPRESS)
     args = parser.parse_args()
     args.out = outside(args.out)

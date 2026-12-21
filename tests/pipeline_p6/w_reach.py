@@ -7,6 +7,7 @@ The JSON table goes to stdout, or --out outside the repository. No retargeting.
 """
 import argparse
 from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
 import difflib
 import hashlib
 import inspect
@@ -364,7 +365,7 @@ def cell(*, built=False, reached=False, killed=False, reason, **kw):
     return dict(built=built, reached=reached, killed=killed, reason=reason, **kw)
 
 
-def measure(row, shared, p3, refs, out):
+def measure(row, shared, p3, refs, out, *, clean_source=None):
     directory = row['_path'].parent
     if row['capture_error']:
         return {route: cell(reason='anchor application refused: ' + row['capture_error']) for route in SUBROUTES}
@@ -377,7 +378,7 @@ def measure(row, shared, p3, refs, out):
     result = {}
     text = source.read_text()
     hit_probe = bool(re.search(r'pgwt_(?:p2|a)_mutant_reached\(\);?', text.replace(PREFIXES[0], '').replace(PREFIXES[1], '')))
-    clean = (W.CORE / 'pure_waits.c').read_text()
+    clean = (W.CORE / 'pure_waits.c').read_text() if clean_source is None else clean_source
     lines = changed_lines(text, clean)
     row['changed_lines'] = lines
     for route in SUBROUTES:
@@ -387,17 +388,23 @@ def measure(row, shared, p3, refs, out):
         profiles = []
         compared, accounting, witnesses = [], [], []
         try:
-            for index, (identity, payload) in enumerate(row['_witnesses']):
+            def isolated_witness(task):
+                index, (identity, payload) = task
                 profile = directory / (route + '-' + str(index) + '.profraw')
-                profiles.append(profile)
                 env = dict(os.environ, LLVM_PROFILE_FILE=str(profile))
                 values, downstream = W.run(binary, payload, route=route,
                                            accounting=row['source'] == 'P3', env=env)
-                compared.extend(values)
-                accounting.extend(downstream)
-                witnesses.append(dict(identity=identity, input_sha256=hashlib.sha256(payload).hexdigest(),
-                                      schema='W.descriptor.v1' if route in ('retained_candidate', 'retained_call') else 'W.full-stream.v1',
-                                      comparisons=values, accounting=downstream))
+                return values, downstream, dict(identity=identity, input_sha256=hashlib.sha256(payload).hexdigest(),
+                    schema='W.descriptor.v1' if route in ('retained_candidate', 'retained_call') else 'W.full-stream.v1',
+                    comparisons=values, accounting=downstream)
+            profiles = [directory / (route + '-' + str(i) + '.profraw') for i in range(len(row['_witnesses']))]
+            # Threads only launch separate witness processes. Preserve input
+            # order in the receipts and all cross-lifetime state in a packet.
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                for values, downstream, witness in pool.map(isolated_witness, enumerate(row['_witnesses'])):
+                    compared.extend(values)
+                    accounting.extend(downstream)
+                    witnesses.append(witness)
         except W.ExecutionError as error:
             partial = [json.loads(line.partition(' ')[2]) for line in error.result.stdout.decode(errors='replace').splitlines()
                        if line.startswith('W_COMPARE ')]

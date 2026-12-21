@@ -301,13 +301,13 @@ def compare_corpus(binary, cases, *, jobs=1, routes=ROUTES, families=True, log=N
     return digest, len(outputs)
 
 
-def controls(work, *, sanitize=False):
+def controls(work, *, sanitize=False, candidate='HEAD'):
     clean = work / 'control-clean'
-    binary = build(clean, candidate='HEAD', macro='0', sanitize=sanitize)
-    source = show('HEAD', 'src/core/pure_accounting.c').decode()
+    binary = build(clean, candidate=candidate, macro='0', sanitize=sanitize)
+    source = show(candidate, 'src/core/pure_accounting.c').decode()
     require(source.count(BYPASS[0]) == 1, 'unique ordinary sweep control anchor')
     changed = work / 'control-mutant'
-    mutant = build(changed, candidate='HEAD', macro='0', accounting=source.replace(*BYPASS), shared=clean, sanitize=sanitize)
+    mutant = build(changed, candidate=candidate, macro='0', accounting=source.replace(*BYPASS), shared=clean, sanitize=sanitize)
     with tempfile.TemporaryDirectory(prefix='pgwt-oa-control-') as scratch:
         args = ['--family', 'batch', scratch, 64, 0, 202612026]
         baseline_rc, _ = run_binary(binary, args)
@@ -319,7 +319,7 @@ def controls(work, *, sanitize=False):
         token_anchor = '    if (!rc) *out=(pgwt_waits_result){in->upstream,in->source_token};'
         require(source.count(token_anchor) == 1, 'unique token-only control anchor')
         token_source = source.replace(token_anchor, '    if (!rc) { pgwt_a_mutant_reached();*out=(pgwt_waits_result){in->upstream,NULL}; }')
-        token_binary = build(work / 'control-token', candidate='HEAD', macro='0', accounting=token_source,
+        token_binary = build(work / 'control-token', candidate=candidate, macro='0', accounting=token_source,
                              shared=clean, sanitize=sanitize)
         rc, lines = run_binary(token_binary, args)
         value = fields(lines[0])
@@ -331,7 +331,7 @@ def controls(work, *, sanitize=False):
     print(f'O_A_CONTROL PASS name=S-for-candidate trivially_equal=1 comparisons={n} sha256={digest} differences=0', flush=True)
     for role, assertion in (('oracle', 'ORACLE_DEPENDENCY_OWNERSHIP'), ('candidate', 'CANDIDATE_DEPENDENCY_OWNERSHIP')):
         try:
-            build(work / ('wrong-dependency-' + role), candidate='HEAD', macro='0',
+            build(work / ('wrong-dependency-' + role), candidate=candidate, macro='0',
                   sanitize=sanitize, _dependency_control=role)
         except RuntimeError as error:
             require(str(error).startswith(assertion), 'unrelated dependency control')
@@ -340,8 +340,8 @@ def controls(work, *, sanitize=False):
             raise RuntimeError('dependency control survived ' + role)
 
 
-def retained_controls(work, macros, *, sanitize=False):
-    source = show('HEAD', 'src/core/pure_accounting.c').decode()
+def retained_controls(work, macros, *, sanitize=False, candidate='HEAD'):
+    source = show(candidate, 'src/core/pure_accounting.c').decode()
     controls = (
         ('retained_region', 'item.value.segment.asleep=segments[i].asleep;rc=emit(&p,&item);',
          'item.value.segment.asleep=segments[i].asleep+1;pgwt_a_mutant_reached();rc=emit(&p,&item);'),
@@ -350,12 +350,12 @@ def retained_controls(work, macros, *, sanitize=False):
     )
     for macro in macros:
         clean = work / ('retained-clean-' + macro)
-        baseline = build(clean, macro=macro, sanitize=sanitize)
+        baseline = build(clean, candidate=candidate, macro=macro, sanitize=sanitize)
         substitute = build(work / ('retained-substitute-' + macro), candidate=PIN,
                            macro=macro, sanitize=sanitize)
         for route, anchor, replacement in controls:
             require(source.count(anchor) == 1, 'unique direct retained control ' + route)
-            mutant = build(work / (route + '-' + macro), macro=macro,
+            mutant = build(work / (route + '-' + macro), candidate=candidate, macro=macro,
                            accounting=source.replace(anchor, replacement, 1), shared=clean,
                            sanitize=sanitize)
             with tempfile.TemporaryDirectory(prefix='pgwt-oa-retained-control-') as name:
@@ -421,8 +421,8 @@ def main():
                     prior = digest
                     print(f'O_A_RESULT PASS candidate={candidate} macro={macro} jobs={args.jobs} generated={args.generated} comparisons={n} sha256={digest} differences=0 source_token=equal', flush=True)
         if args.controls:
-            controls(work, sanitize=args.sanitize)
-            retained_controls(work, macros, sanitize=args.sanitize)
+            controls(work, sanitize=args.sanitize, candidate=candidate)
+            retained_controls(work, macros, sanitize=args.sanitize, candidate=candidate)
     return 0
 
 
