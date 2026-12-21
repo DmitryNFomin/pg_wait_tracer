@@ -776,7 +776,7 @@ def freeze(args):
 
 def check(args):
     POLICY.stage(args.through)
-    require(args.reference is not None and args.all, 'CHECK_REFERENCE_ALL_REQUIRED')
+    require(args.reference is not None, 'CHECK_REFERENCE_ALL_REQUIRED')
     reference_output(args.reference, args.out)
     digest = validate_bundle(args.reference)
     require(read(args.reference / 'toolchain.json') == toolchain(), 'FROZEN_TOOLCHAIN_IDENTITY')
@@ -784,6 +784,8 @@ def check(args):
         require(sha((HERE / name).read_bytes()) ==
                 sha((args.reference / 'tree/tests/pipeline_p6' / name).read_bytes()), 'FROZEN_VERIFIER_IDENTITY ' + name)
     spec = read(args.reference / 'spec.json')
+    frozen_reference_binding(spec, args.reference)
+    require(args.all, 'CHECK_REFERENCE_ALL_REQUIRED')
     g1 = read(args.reference / 'g1/execution.json')
     require(read(args.reference / 'u4-ledger.json') == u4_receipts(spec, g1), 'U4_ORIGINAL_M_RECEIPT')
     translations = read(args.translations) if args.translations else {}
@@ -798,6 +800,7 @@ def check(args):
     compare(reference, measured, translations, g1=g1, policy=spec['obligations'], through=args.through)
     if args.controls:
         started = time.monotonic()
+        relocated_reference_control(args)
         u4_controls(spec, g1)
         controls(reference, measured, translations, g1=g1, policy=spec['obligations'], through=args.through)
         sources = {family: OA.show(spec['original_candidate'], 'src/core/pure_' + name + '.c').decode()
@@ -814,6 +817,59 @@ def check(args):
         print(f'BOUNDARY_CONTROLS_ELAPSED seconds={time.monotonic()-started:.3f}', flush=True)
     require(validate_bundle(args.reference) == digest, 'FROZEN_REFERENCE_CHANGED')
     print(f'BOUNDARY_CHECK PASS reference_sha256={digest} recipes={len(measured["recipes"])}', flush=True)
+
+
+def frozen_reference_binding(spec, reference):
+    """Bind replayed request-module imports to the validated reference tree."""
+    expected = 'ROOT = Path(' + repr(str((reference / 'tree').resolve())) + ')'
+    bindings = 0
+    for family in ('W', 'A'):
+        for row in spec[family]:
+            for field in ('ordered_edits', 'other_edits'):
+                for edit in row.get(field, ()):
+                    if (edit['target'] == 'request_adapter.py' and
+                            edit['anchor'] == 'ROOT = Path(__file__).resolve().parents[1]'):
+                        bindings += 1
+                        require(edit['replacement'] == expected, 'FROZEN_REFERENCE_RELOCATED')
+    require(bindings > 0, 'FROZEN_REFERENCE_RELOCATED')
+
+
+def relocated_reference_control(args):
+    """A byte-identical relocated bundle must fail before worker dispatch."""
+    frozen_reference_binding(read(args.reference / 'spec.json'), args.reference)
+    print('BOUNDARY_CONTROL PASS name=relocated-reference-original-positive', flush=True)
+    with tempfile.TemporaryDirectory(prefix='pgwt-g1-relocated-reference-') as name:
+        directory = Path(name)
+        relocated = directory / 'reference'
+        shutil.copytree(args.reference, relocated)
+        digest = validate_bundle(relocated)
+        require(digest == validate_bundle(args.reference), 'CONTROL_RELOCATED_BUNDLE_DIGEST')
+        print('BOUNDARY_CONTROL PASS name=relocated-reference-copy-valid sha256=' + digest, flush=True)
+        copied = copy.copy(args)
+        copied.reference, copied.out = relocated, directory / 'check'
+        copied.all, copied.controls = True, False
+        executed = []
+        original_execute = globals()['execute']
+        def unexpected_execution(*unused_args, **unused_kwargs):
+            executed.append(True)
+            raise AssertionError('BOUNDARY_CONTROL_SURVIVED relocated-reference-original-present')
+        try:
+            # A dispatch sentinel makes guard removal fail promptly, before
+            # an expensive recipe run, and proves rejection precedes dispatch.
+            globals()['execute'] = unexpected_execution
+            try:
+                check(copied)
+            except AssertionError as error:
+                if executed:
+                    raise
+                require(str(error) == 'FROZEN_REFERENCE_RELOCATED',
+                        'CONTROL_UNRELATED relocated-reference-original-present: ' + str(error))
+                print('BOUNDARY_CONTROL RED name=relocated-reference-original-present '
+                      'assertion=FROZEN_REFERENCE_RELOCATED BOUNDARY_EXECUTED=0', flush=True)
+            else:
+                raise AssertionError('BOUNDARY_CONTROL_SURVIVED relocated-reference-original-present')
+        finally:
+            globals()['execute'] = original_execute
 
 
 def u4_receipts(spec, g1):
