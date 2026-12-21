@@ -25,7 +25,7 @@ import tempfile
 sys.dont_write_bytecode = True
 import ordinary_accounting as OA
 import consumer_accounting as CONSUMER
-from boundary_source import authority, CONSUMERS, segment_counts, function_coverage
+from boundary_source import authority, CONSUMERS, segment_counts, function_coverage, supplementary_faults
 
 ROOT = OA.ROOT
 ROUTES = (*OA.ROUTES, 'external')
@@ -270,9 +270,10 @@ def inventory(work):
     rows, totals = manifest_applications(work, base)
     rows += local_applications(work, base)
     rows += external_applications(work, u4)
+    rows += supplementary_applications(work, base)
     OA.require(len({r['id'] for r in rows}) == len(rows), 'duplicate stable recipe id')
     measured = Counter(r['source'] for r in rows)
-    counts = {source: measured[source] for source in ('P2.contract', 'P3.contract', 'P3.product', 'P6.local', 'U4.external')}
+    counts = dict(sorted(measured.items()))
     paths = ('tests/test_pipeline_p2.py', 'tests/test_pipeline_p3.py',
              'tests/pipeline_p2/mutants.py', 'tests/pipeline_p3/mutants.py',
              'tests/pipeline_p6/catalog_scale.py', 'tests/pipeline_p6/migration.py',
@@ -282,6 +283,30 @@ def inventory(work):
     inputs[OA.U4 + ':' + external_path] = hashlib.sha256(OA.show(OA.U4, external_path)).hexdigest()
     return rows, dict(exercised=totals, accounting_population=counts,
                       recipe_revision=OA.revision('HEAD'), recipe_source_sha256=inputs)
+
+
+def supplementary_applications(work, base):
+    """A3a faults in the algorithms themselves, rather than in sweep callers.
+
+    The priority fault also uses a synthetic overlapping feed through the
+    public API: W's reconstructed feed has at most one active named support.
+    Its S segment stream is migration evidence, not independent trace truth.
+    """
+    rows = []
+    for name, witness, before, after in supplementary_faults():
+        tap = Capture(base)
+        directory = work / ('supplementary-' + name)
+        directory.mkdir()
+        path = directory / TARGET
+        path.write_text(base)
+        source = tap.read_text(path)
+        OA.require(source.count(before) == 1, 'SUPPLEMENTARY_ANCHOR ' + name)
+        tap.write_text(path, tap.replace(source, before, after, 1))
+        row = tap.receipt('G1.supplementary', name, witness,
+                          'segment' if name == 'heap-reverse-priority' else 'classes')
+        row['heap_fixture'] = name == 'heap-reverse-priority'
+        rows.append(row)
+    return rows
 
 
 def apply(row, original):
@@ -409,44 +434,56 @@ def consumer_population(rows):
 
 def measure_consumers(rows, work, candidate):
     required = consumer_population(rows)
+    failures = []
     p3 = OA.module(ROOT / 'tests/test_pipeline_p3.py', 'g1_consumer_p3')
     fixtures = {p.stem: json.loads(p.read_text()) for p in
                 (ROOT / 'contracts/pure-accounting-v1/scenarios').glob('*.json')}
     refs = p3.references()
     shared = work / 'consumer-shared'
     baseline = CONSUMER.build(shared, candidate, coverage=True)
+    heap_baseline = CONSUMER.build(work / 'heap-original', OA.PIN, heap_fixture=True, external=False)
     original = OA.show(candidate, 'src/core/' + TARGET).decode()
     for index, row in enumerate(rows):
-        if not row['source'].startswith('P3'):
+        if not (row['source'].startswith('P3') or row['source'] == 'G1.supplementary'):
             continue
         fixture = p3.witness(dict(name=row['recipe'], witness=row['witness']), fixtures)
         directory = work / ('consumer-' + str(index))
         row['consumer_routes'] = {}
         try:
             binary = CONSUMER.build(directory, candidate, apply(row, original),
-                                    coverage=True, shared=shared)
+                                    coverage=True, shared=None if row.get('heap_fixture') else shared,
+                                    heap_fixture=row.get('heap_fixture', False))
         except RuntimeError as error:
             for route in ('batch', 'external'):
                 row['consumer_routes'][route] = dict(built=False, reached=False, killed=False,
                                                      reason='build failure', diagnostic=str(error))
             continue
         for route in ('batch', 'external'):
-            clean, invocations = CONSUMER.run(baseline, route, fixture, p3)
-            wanted = p3.reference(fixture, refs)[2]
-            OA.require(clean['exec'] == 'OK' and clean['result'] == wanted and
-                       all(clean['checks'].values()), 'CONSUMER_BASELINE ' + row['id'] + '/' + route)
-            cell = CONSUMER.measure(binary, route, fixture, row, p3, refs, directory / route)
+            if not row.get('heap_fixture'):
+                clean, invocations = CONSUMER.run(baseline, route, fixture, p3)
+                wanted = p3.reference(fixture, refs)[2]
+                OA.require(clean['exec'] == 'OK' and clean['result'] == wanted and
+                           all(clean['checks'].values()), 'CONSUMER_BASELINE ' + row['id'] + '/' + route)
+            cell = CONSUMER.measure(binary, route, fixture, row, p3, refs, directory / route,
+                                    oracle=heap_baseline)
             row['consumer_routes'][route] = cell
-            if row['consumer_required']:
-                OA.require(cell['built'] and cell['reached'] and cell['execution_ok'] and cell['killed'],
-                           'CONSUMER_REQUIRED ' + row['id'] + '/' + route + ' ' + json.dumps(cell))
+            if row.get('consumer_required') or row['source'] == 'G1.supplementary' and route == 'batch':
+                if not (cell['built'] and cell['reached'] and cell['execution_ok'] and cell['killed']):
+                    failures.append(row['id'] + '/' + route)
             print(f'A_CONSUMER id={row["id"]} route={route} witness={row["witness"]} '
                   f'built={int(cell["built"])} reached={int(cell["reached"])} '
                   f'killed={int(cell["killed"])} assertion={row["original_assertion"]}', flush=True)
+            if route in row.get('routes', {}):
+                row['routes'][route].update(original_named_assertion=cell['original_named_assertion'],
+                                           original_named_difference=cell['original_named_difference'])
     for route in ('batch', 'external'):
         cells = [r['consumer_routes'][route] for r in required]
-        OA.require(all(c['built'] and c['reached'] and c['killed'] for c in cells), 'CONSUMER_MISSING_REACH')
-        print(f'A_CONSUMER_SUMMARY route={route} keys=42 built=42 reached=42 killed=42', flush=True)
+        print(f'A_CONSUMER_SUMMARY route={route} keys={len(cells)} '
+              f'built={sum(c["built"] for c in cells)} reached={sum(c["reached"] for c in cells)} '
+              f'killed={sum(c["killed"] for c in cells)}', flush=True)
+        failures.extend(r['id'] + '/' + route for r in required
+                        if not all(r['consumer_routes'][route].get(k) for k in ('built', 'reached', 'killed')))
+    OA.require(not failures, 'CONSUMER_MISSING_REACH ' + ','.join(sorted(set(failures))))
 
 
 def measure_native(rows, work, candidate):

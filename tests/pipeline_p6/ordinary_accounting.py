@@ -87,7 +87,7 @@ def require_dependencies(roles, candidate):
 
 
 def build(work, *, candidate='HEAD', macro='unset', sanitize=False, accounting=None,
-          reach=False, coverage=False, shared=None):
+          reach=False, coverage=False, shared=None, _dependency_control=None):
     """Compile independent oracle objects and candidate accounting, in process.
 
     Shared objects are reusable only for the same candidate/macro/compiler
@@ -105,6 +105,7 @@ def build(work, *, candidate='HEAD', macro='unset', sanitize=False, accounting=N
     require(not any('PGWT_P6_EXTERNAL_BUILD' in f for f in cflags), 'select macro only with --macros')
     flags += cflags
     oracle = {}
+    roles = {'oracle': {}, 'candidate': {}}
     inventory = []
     headers = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', candidate, 'src/core'], cwd=ROOT, text=True).splitlines()
     for path in headers:
@@ -124,9 +125,11 @@ def build(work, *, candidate='HEAD', macro='unset', sanitize=False, accounting=N
     # Linking one candidate sort object into both reducers silently makes S
     # depend on the very implementation it is meant to check.
     for name in ('pure_stream.c', 'pure_sort.c'):
-        data = show(PIN, 'src/core/' + name)
+        selected = candidate if _dependency_control == 'oracle' and name == 'pure_sort.c' else PIN
+        data = show(selected, 'src/core/' + name)
         oracle[name] = data.decode()
-        inventory.append([PIN, 'src/core/' + name, hashlib.sha256(data).hexdigest()])
+        roles['oracle'][name] = dict(revision=selected, sha256=hashlib.sha256(data).hexdigest())
+        inventory.append([selected, 'src/core/' + name, hashlib.sha256(data).hexdigest()])
     symbols = sorted(set(re.findall(r'\b(pgwt_(?:accounting|waits|life|stream|sort)_[a-z0-9_]+)\s*\(', ''.join(oracle.values()))))
     prefix = ''.join('#define ' + name + ' oracle_' + name + '\n' for name in symbols)
     objects = []
@@ -140,10 +143,12 @@ def build(work, *, candidate='HEAD', macro='unset', sanitize=False, accounting=N
     for name in ('pure_stream.c', 'pure_sort.c'):
         obj = (shared or work) / (name[:-2] + '.o')
         if shared is None:
-            data = show(candidate, 'src/core/' + name)
+            selected = PIN if _dependency_control == 'candidate' and name == 'pure_sort.c' else candidate
+            data = show(selected, 'src/core/' + name)
             path = work / name
             path.write_bytes(data)
-            inventory.append([candidate, 'src/core/' + name, hashlib.sha256(data).hexdigest()])
+            roles['candidate'][name] = dict(revision=selected, sha256=hashlib.sha256(data).hexdigest())
+            inventory.append([selected, 'src/core/' + name, hashlib.sha256(data).hexdigest()])
             compile_command(compiler + flags + ['-c', str(path), '-o', str(obj)])
         objects.append(obj)
     source = show(candidate, 'src/core/pure_accounting.c').decode() if accounting is None else accounting
@@ -168,9 +173,17 @@ def build(work, *, candidate='HEAD', macro='unset', sanitize=False, accounting=N
     inventory += [[candidate, 'src/core/pure_accounting.c', hashlib.sha256(source.encode()).hexdigest()],
                   ['working-tree', str(driver.relative_to(ROOT)), hashlib.sha256(driver.read_bytes()).hexdigest()],
                   ['working-tree', 'tests/pipeline_p6/ordinary_accounting.c', hashlib.sha256((HERE / 'ordinary_accounting.c').read_bytes()).hexdigest()]]
-    roles = {role: {name: dict(revision=revision, sha256=hashlib.sha256(show(revision, 'src/core/' + name)).hexdigest())
-                    for name in ('pure_stream.c', 'pure_sort.c')}
-             for role, revision in (('oracle', PIN), ('candidate', candidate))}
+    if shared is not None:
+        shared_inventory = json.loads((shared / 'build-inventory.json').read_text())
+        roles = shared_inventory['dependency_roles']
+    for role, prefix in (('oracle', 'oracle-'), ('candidate', '')):
+        for name in ('pure_stream.c', 'pure_sort.c'):
+            obj = (shared or work) / (prefix + name[:-2] + '.o')
+            digest = hashlib.sha256(obj.read_bytes()).hexdigest()
+            if shared is not None:
+                require(digest == roles[role][name]['object_sha256'],
+                        'SHARED_DEPENDENCY_OBJECT ' + role + ':' + name)
+            roles[role][name]['object_sha256'] = digest
     require_dependencies(roles, candidate)
     (work / 'build-inventory.json').write_text(json.dumps(dict(compiler=compiler, flags=flags, coverage=cov_flags,
                                                             dependency_roles=roles,
@@ -316,12 +329,10 @@ def controls(work, *, sanitize=False):
     substitute = build(work / 'control-substitute', candidate=PIN, macro='0', sanitize=sanitize)
     digest, n = compare_corpus(substitute, corpus(generated=0), families=True)
     print(f'O_A_CONTROL PASS name=S-for-candidate trivially_equal=1 comparisons={n} sha256={digest} differences=0', flush=True)
-    roles = json.loads((clean / 'build-inventory.json').read_text())['dependency_roles']
     for role, assertion in (('oracle', 'ORACLE_DEPENDENCY_OWNERSHIP'), ('candidate', 'CANDIDATE_DEPENDENCY_OWNERSHIP')):
-        changed_roles = json.loads(json.dumps(roles))
-        changed_roles[role]['pure_sort.c']['revision'] = 'wrong-side'
         try:
-            require_dependencies(changed_roles, 'HEAD')
+            build(work / ('wrong-dependency-' + role), candidate='HEAD', macro='0',
+                  sanitize=sanitize, _dependency_control=role)
         except RuntimeError as error:
             require(str(error).startswith(assertion), 'unrelated dependency control')
             print(f'O_A_CONTROL RED name=wrong-{role}-dependency assertion={assertion}', flush=True)
@@ -366,6 +377,8 @@ def retained_controls(work, macros, *, sanitize=False):
                     require(str(error) == 'DIRECT_RETAINED_SENSITIVITY ' + route, 'unrelated retained failure')
                     print(f'O_A_CONTROL RED macro={macro} name=S-for-candidate-{route} '
                           'assertion=DIRECT_RETAINED_SENSITIVITY', flush=True)
+                else:
+                    raise RuntimeError('S-for-candidate retained sensitivity control survived ' + route)
 
 
 def main():

@@ -7,6 +7,21 @@ LLVM coverage supplies the execution evidence; this scanner cannot invent it.
 import re
 
 
+def supplementary_faults():
+    """G1's additional algorithm faults; witnesses use existing P3 answers."""
+    return (
+        ('heap-retain-expired', 7,
+         'while (p->heap.n && !s[h[0]].active) {',
+         'while (p->heap.n && !s[h[0]].active && (pgwt_a_mutant_reached(),0)) {'),
+        ('heap-reverse-priority', 7,
+         'if (h[parent]<=value) break;',
+         'if ((pgwt_a_mutant_reached(),h[parent]>=value)) break;'),
+        ('multiplicity-decrement', 33,
+         'if (!*n) return -4;--*n;',
+         'if (!*n) return -4;pgwt_a_mutant_reached();'),
+    )
+
+
 def executable_text(source):
     pattern = r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|^[ \t]*\#(?:[^\n]*\\\n)*[^\n]*'
     return re.sub(pattern, lambda m: ''.join('\n' if c == '\n' else ' ' for c in m[0]),
@@ -96,7 +111,7 @@ def require_shared(source, coverage, shared, deleted, symbols):
 DELETED = {
     'W': dict(x_maximum='index_maximum', x_query='query', x_any='conflict',
               x_ineligible='ineligible', x_relations='relations', x_lower='lower_stamp',
-              x_match_calls='identify_calls', x_anchor='anchor', x_stores='stores source_events',
+              x_match_calls='identify_calls', x_anchor='anchor anchor_sources', x_stores='stores source_events',
               x_ownership='ownership', x_episodes='episodes', x_base_sources='base_sources',
               x_call_sources='call_sources', x_store_sources='store_sources',
               x_store_observation='store_observation', x_emit='emit'),
@@ -128,6 +143,29 @@ A_OWNERS = {
     'A4b': 'rowcmp prepare_inner output_tail',
 }
 LANDING = ['G1', *W_OWNERS, *A_OWNERS, 'L', 'R', 'D', 'T', 'E1']
+SHARED = {
+    'W1a': 'lower_stamp match identify_calls less',
+    'W1b': 'index_maximum query ineligible eligible',
+    'W2a': 'read_stamp anchor anchor_sources stores source_events',
+    'W2b': 'transparent triple episodes',
+    'W3a': 'overlap support_conflicts conflict relations ownership select_source base_sources call_sources store_sources call_observation',
+    'W3b': 'emit store_observation',
+    'A1a': 'lo inside evidence seqcmp union_intervals read_raw',
+    'A1b': 'raw_start_cmp raw_supports', 'A1c': 'observation',
+    'A2a': 'add_snapshot collect_snapshots', 'A2b': 'add_event endpoints collect_events',
+    'A3a': 'heap_add heap_clean multiplicity', 'A3b': 'add arithmetic find_pair sweep',
+    'A4a': 'masked output_supports', 'A4b': 'unique_rows rowcmp prepare_inner output_tail',
+}
+RETIRED = {
+    'W1a': 'x_lower x_match_calls', 'W1b': 'x_maximum x_query x_ineligible',
+    'W2a': 'x_anchor x_stores', 'W2b': 'x_episodes',
+    'W3a': 'x_any x_relations x_ownership x_base_sources x_call_sources x_store_sources',
+    'W3b': 'x_store_observation x_emit',
+    'A1a': 'ae_union ae_inside ae_raw_input', 'A1b': 'ae_raw_supports', 'A1c': 'ae_observation',
+    'A2a': 'ae_snapshot ae_snapshots', 'A2b': 'ae_event_add ae_endpoints ae_events',
+    'A3a': 'ae_heap_push ae_heap_clean', 'A3b': 'ae_sweep',
+    'A4a': 'ae_intersects ae_output_supports', 'A4b': 'ae_tail',
+}
 CONSUMERS = set('pgwt_accounting_wake catalogs contribution accumulate triple scheduler render_life query_inner pgwt_accounting_query'.split())
 
 

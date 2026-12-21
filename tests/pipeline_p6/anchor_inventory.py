@@ -32,7 +32,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ordinary_product import extract, outside, sha
-from boundary_source import authority, final_owner, LANDING
+from boundary_source import authority, final_owner, LANDING, supplementary_faults
 
 SOURCES = tuple(f'tests/test_pipeline_p{n}.py' for n in (2, 3, 6)) + tuple(
     f'tests/pipeline_p{n}/mutants.py' for n in (2, 3, 6)) + tuple(
@@ -736,6 +736,25 @@ def enforce(inventory, candidate=ROOT, overrides=None):
     return anchors
 
 
+def supplementary_inventory(inventory, work):
+    """Append G1's new controls to H's existing ordered application DAG."""
+    target = 'src/core/pure_accounting.c'
+    for name, witness, before, after in supplementary_faults():
+        inventory.context = dict(population='G1.supplementary',
+            recipe_source='tests/pipeline_p6/boundary_source.py', recipe=name,
+            suite='G1.supplementary/' + name, witness=witness,
+            asserted_field='segment' if name == 'heap-reverse-priority' else 'classes')
+        start = len(inventory.nodes)
+        source = inventory.leaf(inventory.baselines[target], target)
+        require(source.count(before) == 1, 'SUPPLEMENTARY_ANCHOR ' + name)
+        site = ('tests/pipeline_p6/anchor_inventory.py', supplementary_inventory.__code__.co_firstlineno, 'replace')
+        changed = replace(source, before, after, 1, _site=site, _context={})
+        directory = work / ('supplementary-' + name);directory.mkdir()
+        write(directory / 'pure_accounting.c', 'write_text', changed, _site=site, _context={})
+        inventory.recipes.append(dict(**inventory.context, status='applied',
+                                      nodes=list(range(start, len(inventory.nodes)))))
+
+
 def controls(inventory, anchors):
     # Select the actual P3 source-token receipt by recipe name. Never embed a
     # second copy of its literal anchor in a new product or harness source.
@@ -852,9 +871,15 @@ def ordered_owners(inventory, out):
             if family and (family, node['recipe']) in inherited:
                 candidates.append(inherited[(family, node['recipe'])])
         population, suite, variant = key
+        require(population in {'P2.manifest', 'P3.manifest', 'P2.runner-controls', 'P3.runner-controls',
+            'P2.runner-local', 'P3.runner-local', 'G1.supplementary', 'P6.product', 'P6.runner-local',
+            'P6.retained-WM', 'P6.retained-AM', 'P6.frontier', 'P6.concurrency', 'P6.catalog_scale',
+            'P6.migration', 'P6.qualification_shapes'}, 'OWNER_UNKNOWN_POPULATION ' + population)
         # Additional populations have explicit continuing E1 ownership in 2c.
         if not candidates:
-            owner = 'E1' if population.startswith('P6.') else 'A4b' if 'migration_evidence' in suite else 'G1'
+            owner = ('A3a' if population == 'G1.supplementary' else
+                     'A4b' if population in ('P6.catalog_scale', 'P6.migration') or 'migration_evidence' in suite else
+                     'E1' if population.startswith('P6.') else 'G1')
             if population == 'P2.runner-local':
                 owner = ('W1a' if 'failure-lower-bound' in suite else
                          'W1b' if 'interval-pruning' in suite else 'W3b')
@@ -1063,6 +1088,7 @@ def main():
                                                             text=True).strip()
             os.environ['GIT_WORK_TREE'] = str(root)
             exercise(inventory, work)
+            supplementary_inventory(inventory, work)
             sites = audit_sites(inventory, out)
             for receipt in inventory.writes:
                 inventory.verify(receipt['node'])
@@ -1080,6 +1106,7 @@ def main():
                                      ('recipes.json', inventory.recipes)):
                 (out / filename).write_text(json.dumps(values, indent=2, sort_keys=True) + '\n')
             stamp = dict(baseline=args.baseline, runner_sha256=runner_sha256, helper_sha256=helper_sha256,
+                boundary_source_sha256=sha(Path(__file__).with_name('boundary_source.py').read_bytes()),
                 sha256={name: sha((out / name).read_bytes()) for name in (
                     'baseline-hashes.json', 'patch-receipts.json', 'write-receipts.json',
                     'copy-receipts.json', 'recipes.json', 'key-owners.json')})
