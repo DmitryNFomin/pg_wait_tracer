@@ -208,7 +208,7 @@ def history_group(task):
     for fixture, frozen in fixtures:
         _, answer = p2.reference(fixture, stream, waits)
         if frozen is not None:
-            require(answer == frozen, 'independent/frozen disagreement ' + fixture['id'])
+            require(answer == frozen, 'independent/frozen disagreement ' + fixture.get('id', '<unnamed witness>'))
         encoded, upstream = fixture_payload(fixture, stream)
         payload.extend(encoded)
         lifetimes += len(upstream.get('lifetimes', [])) or 1
@@ -240,7 +240,10 @@ def histories(binary, total, seed, jobs):
         anchors.append((fixture, frozen[path.stem]))
     require(len(anchors) == 95, 'frozen population')
     fixtures = anchors + fixtures
-    tasks = [(binary, fixtures[i:i+32]) for i in range(0, len(fixtures), 32)]
+    # One process per complete witness. Lifetimes within a witness must stay
+    # together: several original mutations intentionally retain state across
+    # those lifetimes, but never across unrelated fixtures.
+    tasks = [(binary, [fixture]) for fixture in fixtures]
     if jobs == 1:
         results = list(map(history_group, tasks))
     else:
@@ -299,6 +302,64 @@ def controls(work):
     print('O_W_CONTROL PASS macro=0 substitution=S_for_HEAD equal=1 differences=0', flush=True)
 
 
+def retained_controls(work, macros):
+    p2 = module(ROOT / 'tests/test_pipeline_p2.py', 'w0_retained_control')
+    stream, _ = p2.oracle_modules()
+    fixture = json.loads(next((ROOT / 'contracts/pure-waits-v1/scenarios').glob('02-*.json')).read_text())
+    payload, _ = fixture_payload(fixture, stream)
+    source = (CORE / 'pure_waits.c').read_text()
+    anchor = 'o->duration_ns=some(r->end-r->ts);'
+    require(source.count(anchor) == 1, 'retained_call duration anchor')
+    changed = 'void pgwt_p2_mutant_reached(void);\n' + source.replace(
+        anchor, 'pgwt_p2_mutant_reached();o->duration_ns=some(r->end-r->ts+1);', 1)
+
+    def sensitive(rows):
+        require(any(r['hits'] and r['old_execution'] == r['new_execution'] == 0 and
+                    r['token_differences'] == 0 and r['changed_fields'] == ['duration_ns'] and
+                    r['old_sha256'] != r['new_sha256'] for r in rows),
+                'RETAINED_CALL_DURATION_SENSITIVITY')
+
+    for macro in macros:
+        directory = work / ('retained-' + macro)
+        directory.mkdir()
+        shared = build_shared(directory, macro)
+        path = directory / 'retained-duration.c'
+        path.write_text(changed)
+        rows, _ = run(link_head(directory, shared, path), payload, route='retained_call')
+        sensitive(rows)
+        print(f'O_W_CONTROL RED macro={macro} name=retained_call_duration witness=02-epoll '
+              'built=1 reached=1 assertion=duration_ns', flush=True)
+        rows, _ = run(link_head(directory, shared, shared[3] / 'pure_waits.c'),
+                      payload, route='retained_call')
+        try:
+            sensitive(rows)
+        except AssertionError as error:
+            require(str(error) == 'RETAINED_CALL_DURATION_SENSITIVITY', 'unrelated sensitivity failure')
+            print(f'O_W_CONTROL RED macro={macro} name=S-for-candidate '
+                  'assertion=RETAINED_CALL_DURATION_SENSITIVITY', flush=True)
+        else:
+            raise AssertionError('S-for-candidate sensitivity control survived')
+        # A stateful fault is dormant in each independent witness and fires
+        # only if two complete witnesses accidentally share a process.
+        contaminated = source.replace(anchor,
+            'static unsigned g1_seen;'+anchor+
+            'if (++g1_seen>4) { pgwt_p2_mutant_reached();++o->duration_ns.value; }', 1)
+        path.write_text('void pgwt_p2_mutant_reached(void);\n' + contaminated)
+        binary = link_head(directory, shared, path)
+        for _ in range(2):
+            isolated, _ = run(binary, payload, route='retained_call')
+            check_rows(isolated, 'COMPLETE_WITNESS_ISOLATION')
+        joined, _ = run(binary, payload+payload, route='retained_call')
+        try:
+            check_rows(joined, 'COMPLETE_WITNESS_ISOLATION')
+        except AssertionError as error:
+            require(str(error).startswith('COMPLETE_WITNESS_ISOLATION '), 'unrelated contamination failure')
+            print(f'O_W_CONTROL RED macro={macro} name=cross-witness-state-contamination '
+                  'built=1 reached=1 assertion=COMPLETE_WITNESS_ISOLATION', flush=True)
+        else:
+            raise AssertionError('cross-witness state contamination control survived')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--all', action='store_true')
@@ -343,6 +404,7 @@ def main():
     if args.controls:
         with tempfile.TemporaryDirectory(prefix='pgwt-w0-control-') as name:
             controls(Path(name))
+            retained_controls(Path(name), macros)
     return 0
 
 

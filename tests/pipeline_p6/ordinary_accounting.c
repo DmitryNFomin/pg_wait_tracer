@@ -40,6 +40,10 @@ int pgwt_accounting_retained_observation(OBS_ARGS);
 int oracle_pgwt_accounting_retained_region(REGION_ARGS);
 int pgwt_accounting_retained_region(REGION_ARGS);
 static uint64_t mutant_hits;
+static bool input_unchanged = true;
+int oracle_pgwt_stream_validate(const unsigned char *, size_t, pgwt_stream_writer,
+                                pgwt_stream_result *);
+void oracle_pgwt_stream_result_free(pgwt_stream_result *);
 void pgwt_a_mutant_reached(void) {
     ++mutant_hits;
 }
@@ -172,7 +176,11 @@ static int replay_waits(void *ctx, const pgwt_waits_sink *sink, pgwt_waits_resul
                 o.end_upper.value += shift;
             if (o.call_seq.present)
                 o.call_seq.value += episode * t->seq_stride;
+            pgwt_waits_observation original = o;
+            saved_observation saved = *s;
             CHECK(sink->emit(sink->ctx, PGWT_WAITS_UPSERT, &o));
+            if (memcmp(&original, &o, sizeof(o)) || memcmp(&saved, s, sizeof(saved)))
+                input_unchanged = false;
             REQUIRE(
                 !fseeko(t->file, (off_t)(t->source_offset + s->o.source_seqs.count * 4), SEEK_SET));
         }
@@ -647,11 +655,12 @@ static void compare(canonical *old, canonical *current, int old_rc, int new_rc,
     hex_digest(new_sha);
     printf(" old_items=%" PRIu64 " new_items=%" PRIu64
            " old_execution=%d new_execution=%d differences=%" PRIu64
-           " source_token_old=%u source_token_new=%u hits=%" PRIu64 "\n",
+           " source_token_old=%u source_token_new=%u input_unchanged=%u hits=%" PRIu64 "\n",
            old->count, current->count, old_rc, new_rc, differences, old_token, new_token,
-           mutant_hits);
+           input_unchanged, mutant_hits);
     REQUIRE((differences == 0) == (memcmp(old_sha, new_sha, 32) == 0));
     total_differences += differences + (old_token != new_token);
+    total_differences += !input_unchanged;
     if (!old_token || !new_token)
         ++total_differences;
     execution_gap |= old_rc != 0 || new_rc != 0;
@@ -808,6 +817,7 @@ static int measure(const pgwt_waits_input *in, raw_input *raw, const char *direc
     pgwt_waits_result a = {PGWT_STREAM_INTERNAL_ERROR, NULL}, b = a;
     int old_rc = 0, new_rc = 0;
     mutant_hits = 0;
+    input_unchanged = true;
     if (!strcmp(route, "batch")) {
         old_rc = oracle_pgwt_accounting_prepare(in, &cursor, &feed, &memory, &old_sink, &a);
         new_rc = pgwt_accounting_prepare(in, &cursor, &feed, &memory, &new_sink, &b);
@@ -893,7 +903,7 @@ int main(int argc, char **argv) {
             REQUIRE(fread(bytes, 1, (size_t)length, stdin) == length);
             pgwt_stream_result stream;
             pgwt_stream_writer writer = {(pgwt_stream_close)close, errors != UINT64_MAX, errors};
-            REQUIRE(!pgwt_stream_validate(bytes, (size_t)length, writer, &stream));
+            REQUIRE(!oracle_pgwt_stream_validate(bytes, (size_t)length, writer, &stream));
             free(bytes);
             size_t n = stream.reason == PGWT_STREAM_VALID && stream.lifetime_count
                            ? stream.lifetime_count
@@ -916,7 +926,7 @@ int main(int argc, char **argv) {
                 }
                 CHECK(measure(&in, &raw, directory, route));
             }
-            pgwt_stream_result_free(&stream);
+            oracle_pgwt_stream_result_free(&stream);
         }
         REQUIRE(feof(stdin));
     }

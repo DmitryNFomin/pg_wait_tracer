@@ -32,6 +32,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ordinary_product import extract, outside, sha
+from boundary_source import authority, final_owner, LANDING, supplementary_faults
 
 SOURCES = tuple(f'tests/test_pipeline_p{n}.py' for n in (2, 3, 6)) + tuple(
     f'tests/pipeline_p{n}/mutants.py' for n in (2, 3, 6)) + tuple(
@@ -39,6 +40,8 @@ SOURCES = tuple(f'tests/test_pipeline_p{n}.py' for n in (2, 3, 6)) + tuple(
     ('contract_mutants', 'frontier', 'product_edits', 'concurrency', 'catalog_scale', 'migration',
      'qualification_shapes'))
 ACTIVE = None
+U4_OWNERS = {'A.lost_sources': 'A1c', 'A.W_order': 'A1c', 'A.winner': 'A3b',
+             'A.identity': 'A4a', 'A.endpoint': 'A4a'}
 
 
 def require(condition, assertion):
@@ -735,6 +738,25 @@ def enforce(inventory, candidate=ROOT, overrides=None):
     return anchors
 
 
+def supplementary_inventory(inventory, work):
+    """Append G1's new controls to H's existing ordered application DAG."""
+    target = 'src/core/pure_accounting.c'
+    for name, witness, before, after in supplementary_faults():
+        inventory.context = dict(population='G1.supplementary',
+            recipe_source='tests/pipeline_p6/boundary_source.py', recipe=name,
+            suite='G1.supplementary/' + name, witness=witness,
+            asserted_field='segment' if name == 'heap-reverse-priority' else 'classes')
+        start = len(inventory.nodes)
+        source = inventory.leaf(inventory.baselines[target], target)
+        require(source.count(before) == 1, 'SUPPLEMENTARY_ANCHOR ' + name)
+        site = ('tests/pipeline_p6/anchor_inventory.py', supplementary_inventory.__code__.co_firstlineno, 'replace')
+        changed = replace(source, before, after, 1, _site=site, _context={})
+        directory = work / ('supplementary-' + name);directory.mkdir()
+        write(directory / 'pure_accounting.c', 'write_text', changed, _site=site, _context={})
+        inventory.recipes.append(dict(**inventory.context, status='applied',
+                                      nodes=list(range(start, len(inventory.nodes)))))
+
+
 def controls(inventory, anchors):
     # Select the actual P3 source-token receipt by recipe name. Never embed a
     # second copy of its literal anchor in a new product or harness source.
@@ -816,6 +838,115 @@ def recipe_keys(node):
     require(applications, 'PATCH_APPLICATION_MISSING ' + json.dumps({key: node.get(key) for key in
             ('id', 'target', 'site', 'population', 'suite', 'recipe')}, sort_keys=True))
     return {(node['population'], node['suite'], application['build_variant']) for application in applications}
+
+
+def reconcile_u4(owners, policy=None):
+    """U4 has M-only patches; its H keys must still bind the frozen policy."""
+    rows = {key: row for key, row in owners.items() if row['population'] == 'U4.external'}
+    expected = {json.dumps(('U4.external', 'U4.external/' + name, 'M.external'),
+                           separators=(',', ':')): owner for name, owner in U4_OWNERS.items()}
+    require({key: row['owner'] for key, row in rows.items()} == expected, 'U4_LEDGER_POLICY')
+    for key, row in rows.items():
+        population, suite, variant = json.loads(key)
+        require(row.get('suite') == suite and row.get('build_variant') == variant and
+                row.get('matrix_key') == 'A:U4.external:' + suite.split('/', 1)[1], 'U4_LEDGER_POLICY')
+    if policy is not None:
+        bindings = {key: row for key, row in policy.items() if key.startswith('A:U4.external:')}
+        require(set(bindings) == {'A:U4.external:' + name for name in U4_OWNERS}, 'U4_LEDGER_POLICY')
+        for key, row in rows.items():
+            binding = bindings.get(row['matrix_key'], {})
+            require(binding.get('owner') == row['owner'] and binding.get('inventory_keys') == [key],
+                    'U4_LEDGER_POLICY')
+    return rows
+
+
+def u4_owners():
+    # Reuse A's actual U4 recipe application capture. There is no S patch or
+    # synthetic S DAG node: the separately frozen M receipt is authoritative.
+    import a_reach as AR
+    import ordinary_accounting as OA
+    with tempfile.TemporaryDirectory(prefix='pgwt-u4-inventory-') as name:
+        rows = AR.external_applications(Path(name), OA.show(OA.U4, 'src/core/pure_accounting.c').decode())
+    result = {}
+    for row in rows:
+        name = row['recipe']
+        key = json.dumps(('U4.external', 'U4.external/' + name, 'M.external'), separators=(',', ':'))
+        require(name in U4_OWNERS and key not in result, 'U4_LEDGER_POLICY')
+        result[key] = dict(owner=U4_OWNERS[name], population='U4.external',
+            suite='U4.external/' + name, build_variant='M.external', ordered_nodes=[],
+            original_anchor_identities=[], matrix_key='A:' + row['id'],
+            original_external_recipe=row, reference_route='routes/external')
+    reconcile_u4(result)
+    return result
+
+
+def ordered_owners(inventory, out):
+    """Expand the existing application inventory; never re-declare recipes.
+
+    Shared anchor identities are legal. Each ordered application node still
+    has exactly one final owner, selected in the adopted landing order.
+    Normalized retained ports inherit their original manifest's assignment.
+    """
+    groups = defaultdict(list)
+    manifest = {}
+    for node in inventory.nodes.values():
+        if node['kind'] not in ('patch', 'whole-source-substitution'):
+            continue
+        for key in recipe_keys(node):
+            groups[key].append(node)
+        if node.get('population') in ('P2.manifest', 'P3.manifest'):
+            target = node['target']
+            if target not in ('src/core/pure_waits.c', 'src/core/pure_accounting.c'):
+                continue
+            original = inventory.baselines[target]
+            anchor = base64.b64decode(node['before']).decode()
+            function = authority(original, original.find(anchor)) if original.count(anchor) == 1 else None
+            family = 'W' if target.endswith('pure_waits.c') else 'A'
+            manifest.setdefault((family, node['recipe']), set()).add(function)
+    inherited = {key: final_owner(key[0], functions - {None}, key[1]) for key, functions in manifest.items()}
+    result = {}
+    for key, nodes in sorted(groups.items()):
+        candidates = []
+        for node in nodes:
+            family = ('W' if node['target'].endswith('pure_waits.c') else
+                      'A' if node['target'].endswith('pure_accounting.c') else None)
+            if family and (family, node['recipe']) in inherited:
+                candidates.append(inherited[(family, node['recipe'])])
+        population, suite, variant = key
+        require(population in {'P2.manifest', 'P3.manifest', 'P2.runner-controls', 'P3.runner-controls',
+            'P2.runner-local', 'P3.runner-local', 'G1.supplementary', 'P6.product', 'P6.runner-local',
+            'P6.retained-WM', 'P6.retained-AM', 'P6.frontier', 'P6.concurrency', 'P6.catalog_scale',
+            'P6.migration', 'P6.qualification_shapes'}, 'OWNER_UNKNOWN_POPULATION ' + population)
+        # Additional populations have explicit continuing E1 ownership in 2c.
+        if not candidates:
+            owner = ('A3a' if population == 'G1.supplementary' else
+                     'A4b' if population in ('P6.catalog_scale', 'P6.migration') or 'migration_evidence' in suite else
+                     'E1' if population.startswith('P6.') else 'G1')
+            if population == 'P2.runner-local':
+                owner = ('W1a' if 'failure-lower-bound' in suite else
+                         'W1b' if 'interval-pruning' in suite else 'W3b')
+            if population == 'P2.runner-controls':
+                owner = 'W3b' if any(s in suite for s in ('source-token', 'partial-output')) else 'W1a'
+            if population == 'P3.runner-controls':
+                owner = 'A4b' if 'join' in suite else 'A1c' if 'source-token' in suite else 'A1a'
+        else:
+            owner = max(candidates, key=LANDING.index)
+        require(owner in LANDING, 'OWNER_MISSING ' + repr(key))
+        encoded_key = json.dumps(key, separators=(',', ':'))
+        require(encoded_key not in result, 'OWNER_MULTIPLY_ASSIGNED ' + encoded_key)
+        result[encoded_key] = dict(owner=owner, population=population, suite=suite,
+            build_variant=variant, ordered_nodes=[n['id'] for n in sorted(nodes, key=lambda n: n['id'])],
+            original_anchor_identities=[dict(target=n['target'], sha256=sha(base64.b64decode(n['before'])))
+                                        for n in sorted(nodes, key=lambda n: n['id'])])
+    result.update(u4_owners())
+    reconcile_u4(result)
+    counts = dict(keys=len(result), owners=len({r['owner'] for r in result.values()}),
+                  missing=0, multiply_assigned=0)
+    require(result, 'OWNER_EMPTY')
+    path = out / 'key-owners.json'
+    path.write_text(json.dumps(dict(counts=counts, keys=result), sort_keys=True, indent=2) + '\n')
+    print('INVENTORY_OWNERS path=' + str(path) + ' ' + ' '.join(f'{k}={v}' for k, v in counts.items()), flush=True)
+    return result
 
 
 def audit_sites(inventory, out):
@@ -1001,10 +1132,12 @@ def main():
                                                             text=True).strip()
             os.environ['GIT_WORK_TREE'] = str(root)
             exercise(inventory, work)
+            supplementary_inventory(inventory, work)
             sites = audit_sites(inventory, out)
             for receipt in inventory.writes:
                 inventory.verify(receipt['node'])
             rows = populations(inventory, out)
+            ordered_owners(inventory, out)
             anchors = enforce(inventory)
             print(f'ANCHOR_ENFORCEMENT baseline={args.baseline} candidate=HEAD unique={len(anchors)} '
                   'missing=0 duplicated=0 PASS', flush=True)
@@ -1017,7 +1150,12 @@ def main():
                                      ('recipes.json', inventory.recipes)):
                 (out / filename).write_text(json.dumps(values, indent=2, sort_keys=True) + '\n')
             stamp = dict(baseline=args.baseline, runner_sha256=runner_sha256, helper_sha256=helper_sha256,
-                sha256={name: sha((out / name).read_bytes()) for name in ('baseline-hashes.json', 'patch-receipts.json')})
+                boundary_source_sha256=sha(Path(__file__).with_name('boundary_source.py').read_bytes()),
+                u4_runner_sha256=sha(Path(__file__).with_name('a_reach.py').read_bytes()),
+                u4_helper_sha256=sha(Path(__file__).with_name('ordinary_accounting.py').read_bytes()),
+                sha256={name: sha((out / name).read_bytes()) for name in (
+                    'baseline-hashes.json', 'patch-receipts.json', 'write-receipts.json',
+                    'copy-receipts.json', 'recipes.json', 'key-owners.json')})
             (out / 'inventory-complete.json').write_text(json.dumps(stamp, indent=2, sort_keys=True) + '\n')
             keys = {key for node in inventory.nodes.values() if node['kind'] in ('patch', 'whole-source-substitution')
                     for key in recipe_keys(node)}
