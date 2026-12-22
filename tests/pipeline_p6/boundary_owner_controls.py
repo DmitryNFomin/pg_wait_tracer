@@ -314,9 +314,11 @@ def guard_removals(B, cases):
                     continue
                 try:
                     red(B, control, assertion, lambda: action(module))
-                except (AssertionError, TypeError) as error:
-                    B.require(isinstance(error, TypeError) or str(error).startswith(
-                        ('BOUNDARY_CONTROL_SURVIVED', 'CONTROL_UNRELATED')), 'GUARD_REMOVAL_UNRELATED ' + str(error))
+                except AssertionError as error:
+                    expected = 'BOUNDARY_CONTROL_SURVIVED ' + control
+                    if control == 'a1' and label == 'OWNER_MUTATED_OUTPUT':
+                        expected = 'CONTROL_UNRELATED a1: OWNER_RETAINED_OUTPUT W:P2:M88.2'
+                    B.require(str(error) == expected, 'GUARD_REMOVAL_UNRELATED ' + str(error))
                     print('GUARD_REMOVAL RED name=' + control + ' removed=' + label +
                           ' assertion=' + type(error).__name__ + ':' + str(error), flush=True)
                 else:
@@ -338,16 +340,36 @@ def guard_removals(B, cases):
 
 def executed_work(B, args, spec, directory):
     import boundary_work
+    translations = B.read(args.translations) if args.translations else {}
     rows = [r for r in spec['W'] if r['source'] == 'runner-local' and
             r['name'] in ('quadratic', 'interval-pruning', 'failure-lower-bound')]
     positive = directory / 'work-positive';positive.mkdir()
-    boundary_work.measure(positive, args.candidate, rows)
+    boundary_work.measure(positive, args.candidate, rows, translations)
     print('BOUNDARY_CONTROL PASS name=lost-work-kill-positive executed=1', flush=True)
     row = next(r for r in rows if r['name'] == 'failure-lower-bound')
-    edits = copy.deepcopy(row['edits'])
+    key = 'W:' + row['id']
+    edits = copy.deepcopy(translations.get(key, {}).get('edits', row['edits']))
+    if any(old['anchor'] != new['anchor'] for old, new in zip(row['edits'], edits)):
+        stale = directory / 'work-untranslated';stale.mkdir()
+        red(B, 'lost-work-untranslated-anchor', 'WORK_TRANSLATED_ANCHOR ' + key, lambda:
+            boundary_work.measure(stale, args.candidate, [row]))
+        # Removing this diagnostic must expose exactly the original missing
+        # anchor error. An arbitrary exception cannot qualify the proof.
+        source = Path(boundary_work.__file__).read_text()
+        guard = "OA.require(source.count(edit['anchor']) == 1, 'WORK_TRANSLATED_ANCHOR ' + key)"
+        B.require(source.count(guard) == 1, 'GUARD_REMOVAL_TARGET WORK_TRANSLATED_ANCHOR')
+        with tempfile.TemporaryDirectory(prefix='pgwt-g1b-work-guard-') as name:
+            path = Path(name) / 'boundary_work.py'
+            path.write_text(source.replace(guard, 'pass', 1))
+            module = B.OA.module(path, 'g1b_removed_work_anchor')
+            removed = directory / 'work-untranslated-removed';removed.mkdir()
+            red(B, 'guard-removal-work-translated-anchor',
+                'CONTROL_UNRELATED lost-work-untranslated-anchor: BAD_ANCHOR failure-lower-bound', lambda:
+                red(B, 'lost-work-untranslated-anchor', 'WORK_TRANSLATED_ANCHOR ' + key, lambda:
+                    module.measure(removed, args.candidate, [row])))
     for edit in edits:
         if edit['target'] == 'pure_waits.c':
             edit['replacement'] = edit['anchor']
     neutral = directory / 'work-neutral';neutral.mkdir()
     red(B, 'lost-work-kill-executed', 'WORK_CONTROL_SURVIVED', lambda:
-        boundary_work.measure(neutral, args.candidate, [row], {'W:' + row['id']: dict(edits=edits)}))
+        boundary_work.measure(neutral, args.candidate, [row], {key: dict(edits=edits)}))

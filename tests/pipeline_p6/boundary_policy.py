@@ -122,7 +122,9 @@ def full_equivalence(batch, external, key, *, retained=None):
         # E1 compares everything produced by both entry points. E2 binds the
         # complete retained/external result, including verdict and store_zero.
         require(w_observations(batch) == w_observations(external), 'OWNER_MUTATED_OUTPUT ' + key)
-        require(retained is not None, 'OWNER_RETAINED_REQUIRED ' + key)
+        if retained is None:
+            require(False, 'OWNER_RETAINED_REQUIRED ' + key)
+            return
         witness_population(external, retained, key)
         require(w_full_output(external) == w_full_output(retained), 'OWNER_RETAINED_OUTPUT ' + key)
         return

@@ -825,7 +825,8 @@ def check(args):
         sources = {family: OA.show(spec['original_candidate'], 'src/core/pure_' + name + '.c').decode()
                    for family, name in (('W', 'waits'), ('A', 'accounting'))}
         POLICY.controls(spec['obligations'], g1['recipes'], sources)
-        execute(args.reference, args.out, OA.revision(args.candidate), role='controls')
+        execute(args.reference, args.out, OA.revision(args.candidate), role='controls',
+                translations=args.translations, through=args.through)
         # A qualification must not silently omit the supplementary A3a
         # population. These receipts are a prerequisite even before any heap
         # duplicate is retired by a later slice.
