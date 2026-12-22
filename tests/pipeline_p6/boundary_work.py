@@ -32,6 +32,11 @@ def measure(work, candidate, rows, translations=None):
         proposed = translations.get(key, {}).get('edits', original)
         OA.require(len(original) == len(proposed), 'PATCH_RECEIPT_COMPLETE ' + key)
         edits = [(old, new) for old, new in zip(original, proposed) if old['target'] == 'pure_waits.c']
+        source = (tree / 'src/core/pure_waits.c').read_text()
+        for _, edit in edits:
+            OA.require(source.count(edit['anchor']) == 1, 'WORK_TRANSLATED_ANCHOR ' + key)
+            source = source.replace(edit['anchor'], edit['replacement'],
+                                    edit.get('replacement_limit', edit.get('limit', 1)))
         used = set()
         class Source(str):
             def count(self, before, *args):

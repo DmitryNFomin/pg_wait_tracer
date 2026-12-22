@@ -36,6 +36,7 @@ from ordinary_product import extract
 FORMAT = 'P6.G1.boundary.v2'
 G1_CORE_PIN = '31b53b4f7737f0ff50ac0f9a3786fa096cf3e62e'
 SNAPSHOT = ('boundary_gate.py', 'boundary_source.py', 'boundary_policy.py', 'boundary_retained.py', 'boundary_work.py', 'ordinary_product.py',
+            'boundary_owner_controls.py',
             'ordinary_waits.py', 'ordinary_waits.c', 'w_reach.py', 'w_reach.c',
             'ordinary_accounting.py', 'ordinary_accounting.c', 'a_reach.py', 'a_reach.c',
             'consumer_accounting.py', 'consumer_accounting.c', 'retained_export.c', 'anchor_inventory.py')
@@ -734,6 +735,8 @@ def freeze(args):
     for name in SNAPSHOT:
         target = tree / 'tests/pipeline_p6' / name
         target.write_bytes((HERE / name).read_bytes())
+    import boundary_owner_controls as OWNER
+    (tree / 'tests/pipeline_p6' / OWNER.FIXTURE).write_bytes((HERE / OWNER.FIXTURE).read_bytes())
     # Keep the original S runners when present. New auxiliary loaders needed
     # by G1 are frozen with the harness rather than imported from a later tree.
     for path in HERE.iterdir():
@@ -769,6 +772,12 @@ def freeze(args):
     original = read(reference / 'execution.json')
     measured = read(g1 / 'execution.json')
     compare(original, measured, {}, g1=measured, policy=spec['obligations'], through='G1')
+    owner = OWNER.owner_fixture(sys.modules[__name__], tree / 'tests/pipeline_p6')
+    write(args.out / 'owner-stage-provenance.json', owner['provenance'])
+    clean = OWNER.clean_consumers(sys.modules[__name__], spec)
+    write(args.out / 'clean-consumers.json', clean)
+    audit = OWNER.satisfiability(sys.modules[__name__], spec, original, measured, owner['recipes'], clean)
+    write(args.out / 'owner-satisfiability.json', audit)
     write(args.out / 'u4-ledger.json', u4_receipts(spec, measured))
     digest = seal(args.out)
     print(f'BOUNDARY_FREEZE PASS path={args.out} sha256={digest}', flush=True)
@@ -780,7 +789,8 @@ def check(args):
     reference_output(args.reference, args.out)
     digest = validate_bundle(args.reference)
     require(read(args.reference / 'toolchain.json') == toolchain(), 'FROZEN_TOOLCHAIN_IDENTITY')
-    for name in ('boundary_gate.py', 'boundary_source.py', 'boundary_policy.py', 'boundary_retained.py', 'boundary_work.py'):
+    for name in ('boundary_gate.py', 'boundary_source.py', 'boundary_policy.py', 'boundary_retained.py',
+                 'boundary_work.py', 'boundary_owner_controls.py', 'boundary_owner_w1a.json.xz'):
         require(sha((HERE / name).read_bytes()) ==
                 sha((args.reference / 'tree/tests/pipeline_p6' / name).read_bytes()), 'FROZEN_VERIFIER_IDENTITY ' + name)
     spec = read(args.reference / 'spec.json')
@@ -800,13 +810,23 @@ def check(args):
     compare(reference, measured, translations, g1=g1, policy=spec['obligations'], through=args.through)
     if args.controls:
         started = time.monotonic()
+        import boundary_owner_controls as OWNER
+        owner = OWNER.owner_fixture(sys.modules[__name__], args.reference / 'tree/tests/pipeline_p6')
+        require(read(args.reference / 'owner-stage-provenance.json') == owner['provenance'],
+                'OWNER_FIXTURE_PROVENANCE')
+        clean = read(args.reference / 'clean-consumers.json')
+        audit = OWNER.satisfiability(sys.modules[__name__], spec, reference, g1, owner['recipes'], clean)
+        require(audit == read(args.reference / 'owner-satisfiability.json'), 'SATISFIABILITY_REPORT_PARITY')
+        write(args.out / 'owner-satisfiability.json', audit)
+        OWNER.controls(sys.modules[__name__], spec, reference, g1, owner['recipes'], clean, audit)
         relocated_reference_control(args)
         u4_controls(spec, g1)
         controls(reference, measured, translations, g1=g1, policy=spec['obligations'], through=args.through)
         sources = {family: OA.show(spec['original_candidate'], 'src/core/pure_' + name + '.c').decode()
                    for family, name in (('W', 'waits'), ('A', 'accounting'))}
         POLICY.controls(spec['obligations'], g1['recipes'], sources)
-        execute(args.reference, args.out, OA.revision(args.candidate), role='controls')
+        execute(args.reference, args.out, OA.revision(args.candidate), role='controls',
+                translations=args.translations, through=args.through)
         # A qualification must not silently omit the supplementary A3a
         # population. These receipts are a prerequisite even before any heap
         # duplicate is retired by a later slice.
@@ -1100,6 +1120,8 @@ def runtime_controls(args, W, consumer):
         else:
             raise AssertionError('BOUNDARY_CONTROL_SURVIVED same-line-authority')
         spec = read(args.bundle / 'spec.json')
+        import boundary_owner_controls as OWNER
+        OWNER.executed_work(sys.modules[__name__], args, spec, directory)
         # Build the actual pending faults in temporary renamed-duplicate
         # fixtures. Passing old-name absence checks alone cannot discharge
         # either owner: the external consumer still has to observe the fault.

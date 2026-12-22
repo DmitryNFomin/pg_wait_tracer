@@ -90,7 +90,44 @@ def witness_population(old, new, key):
         require(new.get('witness_sha256') == old['witness_sha256'], 'WITNESS_POPULATION ' + key)
 
 
-def full_equivalence(batch, external, key):
+def w_observations(cell, *, old=False):
+    """The common W schema; batch has no verdict/store_zero output."""
+    prefix = 'old_' if old else 'new_'
+    fields = (prefix + 'observation_sha256', prefix + 'execution', prefix + 'items',
+              'source_token_old' if old else 'source_token_new')
+    if not old:
+        fields += ('input_unchanged', 'token_differences')
+    def values(row):
+        return {field: row[field] for field in fields if field in row}
+    if 'schema' in cell:
+        return {**{k: cell[k] for k in
+                ('identity', 'schema', 'witness_sha256', 'input_sha256', 'accounting') if k in cell},
+                'comparison': values(cell)}
+    return [{**{k: w[k] for k in ('identity', 'schema', 'input_sha256') if k in w},
+             'accounting': ([a['answers'][0] for a in w.get('accounting', [])] if old
+                            else w.get('accounting', [])),
+             'comparisons': [values(row) for row in w['comparisons']]}
+            for w in cell.get('per_witness', [])]
+
+
+def w_full_output(cell):
+    if 'schema' in cell:
+        return cell['new_sha256']
+    return [[row['new_sha256'] for row in w['comparisons']]
+            for w in cell.get('per_witness', [])]
+
+
+def full_equivalence(batch, external, key, *, retained=None):
+    if key.startswith('W:'):
+        # E1 compares everything produced by both entry points. E2 binds the
+        # complete retained/external result, including verdict and store_zero.
+        require(w_observations(batch) == w_observations(external), 'OWNER_MUTATED_OUTPUT ' + key)
+        if retained is None:
+            require(False, 'OWNER_RETAINED_REQUIRED ' + key)
+            return
+        witness_population(external, retained, key)
+        require(w_full_output(external) == w_full_output(retained), 'OWNER_RETAINED_OUTPUT ' + key)
+        return
     if 'schema' in batch:
         for field in ('schema', 'witness_sha256', 'input_unchanged', 'source_token_equal'):
             require(batch.get(field) == external.get(field), 'FULL_ROUTE_SCHEMA ' + key)
@@ -100,6 +137,20 @@ def full_equivalence(batch, external, key):
             return [{k: w[k] for k in ('identity', 'input_sha256', 'comparisons', 'accounting') if k in w}
                     for w in payload(cell).get('per_witness', [])]
         require(witnesses(batch) == witnesses(external), 'OWNER_MUTATED_OUTPUT ' + key)
+
+
+def hosts_shared(frozen, through):
+    hosts = [node.get('function') for node in frozen.get('applied_receipts', [])]
+    shared = {name for owner, names in SHARED.items() if due(owner, through) for name in names.split()}
+    return bool(hosts) and all(host and host in shared for host in hosts)
+
+
+def original_external(batch, external, key):
+    fields = ('built', 'successful_execution', 'execution_ok', 'reached', 'killed',
+              'original_named_difference')
+    require({k: batch[k] for k in fields if k in batch} ==
+            {k: external[k] for k in fields if k in external} and
+            w_observations(batch) == w_observations(external), 'ORIGINAL_CONTROL_EXTERNAL ' + key)
 
 
 def descriptor(cell, predicate, original, key):
@@ -197,7 +248,10 @@ def owner_row(key, obligation, frozen, original, measured, through, equivalent):
                 # soon as the owner repairs the candidate build.
                 if cell.get('built'):
                     equivalent(s, cell, key + '/' + group + '/' + route, statuses=not ready)
-            if not ready or obligation['predicate'] == 'original-control':
+            if obligation['predicate'] == 'original-control' and group == 'routes' and \
+                    route == 'external' and hosts_shared(frozen, through):
+                original_external(cells['batch'], cell, key)
+            elif not ready or obligation['predicate'] == 'original-control':
                 preowner(old_cells[route], cell, key + '/' + group + '/' + route)
     if obligation.get('consumer_required'):
         consumer_gate(key, owner, frozen['consumers'], measured['consumers'], through)
@@ -205,7 +259,8 @@ def owner_row(key, obligation, frozen, original, measured, through, equivalent):
         cells = measured[obligation['full_group']]
         for route in ('batch', 'external'):
             kill(cells[route], key, external=route == 'external')
-        full_equivalence(cells['batch'], cells['external'], key)
+        full_equivalence(cells['batch'], cells['external'], key,
+                         retained=measured['routes'].get('retained_evaluate'))
         if obligation['full_group'] == 'consumers':
             full_equivalence(measured['routes']['batch'], measured['routes']['external'], key + '/preparation')
     if 'native' in frozen:
