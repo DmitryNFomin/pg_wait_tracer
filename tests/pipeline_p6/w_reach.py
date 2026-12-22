@@ -507,6 +507,30 @@ def decision_controls(rows):
     print('W_REACH_CONTROL PASS failed_builds_crashes_noops_unreached=not_kills M02_batch=RED original_unrelated_kind=unchanged complete_output=RED', flush=True)
 
 
+def w1a_controls(rows):
+    recipes = {row['id']: row for row in rows}
+    for name, key, assertion in (
+            ('matching-ambiguity', 'P2:M33.1', 'syscall'),
+            ('barrier-order', 'P2:M88.2', 'source_seqs')):
+        for route in ('batch', 'external'):
+            cell = recipes[key]['cells'][route]
+            W.require(cell['built'] and cell.get('successful_execution') and
+                      cell['reached'] and cell['original_named_killed'] and
+                      cell['original_named_assertion'] == assertion,
+                      'W1A_' + name.upper().replace('-', '_') + '_' + route)
+            print(f'W_REACH_CONTROL RED name={name} route={route} '
+                  f'built=1 reached=1 assertion={assertion}', flush=True)
+    # This fault changes indexed work, not observations. Exercise its existing
+    # scale assertion rather than crediting a complete-output difference.
+    result = subprocess.run([sys.executable, '-B', str(W.ROOT / 'tests/test_pipeline_p2.py'),
+                             '--control', 'failure-lower-bound'],
+                            capture_output=True, text=True, cwd=W.ROOT, timeout=1800)
+    W.require(result.returncode == 1 and 'FAIL WORK constant indexed_conflicts' in result.stdout,
+              'W1A_FAILURE_LOWER_BOUND ' + result.stdout + result.stderr)
+    print('W_REACH_CONTROL RED name=failure-lower-bound built=1 reached=1 '
+          'assertion=WORK_constant_indexed_conflicts', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline', required=True)
@@ -542,6 +566,7 @@ def main():
                 f'{route}={int(c["built"])}/{int(c["reached"])}/{int(c["killed"])}' for route, c in row['cells'].items()), flush=True)
         if args.controls:
             decision_controls(rows)
+            w1a_controls(rows)
         counts = {source: sum(r['source'] == source for r in rows) for source in ('P2', 'P3', 'runner-local')}
         reconciliation = dict(P2_expected=127, P3_expected=5,
             P2_named=[r['id'] for r in rows if r['source'] == 'P2' and not r['name'].startswith('X')],

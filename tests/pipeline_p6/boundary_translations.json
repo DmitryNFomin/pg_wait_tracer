@@ -1,0 +1,60 @@
+{
+  "W:P2:M34.1": {
+    "edits": [
+      {
+        "anchor": "    return users==1 ? found : NONE;",
+        "original_node": 0,
+        "replacement": "    if (failure.r.seq+1!=outcome.r.seq) { pgwt_p2_mutant_reached();return NONE; }\n    return users==1 ? found : NONE;",
+        "target": "pure_waits.c"
+      }
+    ]
+  },
+  "W:P2:M35": {
+    "edits": [
+      {
+        "anchor": "f->ts!=o->ts || f->seq>=o->seq",
+        "original_node": 0,
+        "replacement": "(f->ts!=o->ts && !(f->ts<o->ts && (pgwt_p2_mutant_reached(),true))) || f->seq>=o->seq",
+        "target": "pure_waits.c"
+      },
+      {
+        "anchor": "size_t begin=lower_stamp(a,WAIT_FAILURES,stamp);",
+        "original_node": 1,
+        "replacement": "size_t begin=0;",
+        "target": "pure_waits.c"
+      },
+      {
+        "anchor": "begin=lower_stamp(a,WAIT_SUPPORTS,stamp);",
+        "original_node": 2,
+        "replacement": "begin=0;",
+        "target": "pure_waits.c"
+      },
+      {
+        "anchor": "if (other.r.ts>stamp) break;\n        if (candidate(&failure.r,&other.r)) ++users;",
+        "original_node": 3,
+        "replacement": "if (candidate(&failure.r,&other.r)) ++users;",
+        "target": "pure_waits.c"
+      }
+    ]
+  },
+  "W:P2:X01": {
+    "edits": [
+      {
+        "anchor": "        if (candidate(&failure.r,&other.r)) ++users;",
+        "original_node": 0,
+        "replacement": "        if (other.r.kind==62 || other.r.kind==63) { if (candidate(&failure.r,&other.r)) pgwt_p2_mutant_reached(); }\n        else if (candidate(&failure.r,&other.r)) ++users;",
+        "target": "pure_waits.c"
+      }
+    ]
+  },
+  "W:runner-local:failure-lower-bound": {
+    "edits": [
+      {
+        "anchor": "size_t begin=lower_stamp(a,WAIT_FAILURES,stamp);",
+        "original_node": 0,
+        "replacement": "size_t begin=0;",
+        "target": "pure_waits.c"
+      }
+    ]
+  }
+}
