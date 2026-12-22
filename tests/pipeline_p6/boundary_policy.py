@@ -100,7 +100,8 @@ def w_observations(cell, *, old=False):
     def values(row):
         return {field: row[field] for field in fields if field in row}
     if 'schema' in cell:
-        return {**{k: cell[k] for k in ('schema', 'witness_sha256') if k in cell},
+        return {**{k: cell[k] for k in
+                ('identity', 'schema', 'witness_sha256', 'input_sha256', 'accounting') if k in cell},
                 'comparison': values(cell)}
     return [{**{k: w[k] for k in ('identity', 'schema', 'input_sha256') if k in w},
              'accounting': ([a['answers'][0] for a in w.get('accounting', [])] if old
