@@ -163,7 +163,7 @@ outgoing('M41', 41, 'end', 'e->fragment==FR_CLOSED && e->closing!=NONE',
 patch('M42', 42, 'word', '            if (a->r.val==r->val) continue; /* same-word provenance, no restart */',
       '            if (r->val) { if (a->r.val!=r->val) pgwt_p2_mutant_reached();continue; }')
 patch('M43', 43, 'id', '            if (a->r.val==r->val) continue; /* same-word provenance, no restart */',
-      '            if (a->r.val==r->val) { active=i;w->entries[i].start_known=true;'
+      '            if (a->r.val==r->val) { active=i;e->start_known=true;entry_write(access,i,e);'
       'pgwt_p2_mutant_reached();continue; }')
 patch('M44', 44, 'start', '        e->start_known=zero;',
       '        e->start_known=true;if (!zero) pgwt_p2_mutant_reached();')
@@ -176,8 +176,8 @@ MUTANTS[-1]['after'] = [MUTANTS[-1]['after'],
                        'o.kind="store_wait";o.word=1;o.word_status="store";o.timing_source="store_probe";'
                        'o.start=some(0);o.end=some(e->r.ts);o.duration_ns=some(e->r.ts);'
                        'o.ownership="store";o.no_kernel_wait=false; }\n' + EMIT]
-patch('M46', 46, 'kind', '        if (!eligible(resident_access(w),r)) continue;',
-      '        if (r->flags&64) { pgwt_p2_mutant_reached();continue; }\n        if (!eligible(resident_access(w),r)) continue;')
+patch('M46', 46, 'kind', '        if (!eligible(access,r)) continue;',
+      '        if (r->flags&64) { pgwt_p2_mutant_reached();continue; }\n        if (!eligible(access,r)) continue;')
 outgoing('M47.1', 47, 'end_upper', 'e->fragment==FR_EXIT', 'o.end_upper.present=false;')
 outgoing('M47.2', 47, 'end', 'e->fragment==FR_EXIT',
          'o.end=some(e->boundary);o.end_status="observed";o.kind="store_wait";')
@@ -358,8 +358,8 @@ outgoing('M75.1', 75, 'ownership', 'e->fragment==FR_BEFORE && !e->conflict', 'o.
 outgoing('M75.2', 75, 'end', 'e->fragment==FR_BEFORE', 'o.end=some(e->boundary);')
 outgoing('M76.1', 76, 'no_kernel_wait', 'e->point && e->predecessor!=NONE', 'o.no_kernel_wait=true;')
 drop_source('M76.2', 76, 'e->point && e->predecessor!=NONE', 0)
-patch('M76.3', 76, 'start', '        if (i==first && anchor(w,i,&e->anchor)) { e->anchored=true;e->start_known=true; }',
-      '        if (i==first && anchor(w,i,&e->anchor)) { pgwt_p2_mutant_reached(); }')
+patch('M76.3', 76, 'start', '        if (i==first && anchor(access,i,&e->anchor)) { e->anchored=true;e->start_known=true; }',
+      '        if (i==first && anchor(access,i,&e->anchor)) { pgwt_p2_mutant_reached(); }')
 patch('M77.1', 77, 'kind', '            e->point=e->owner==NONE && r->val!=0;',
       '            if (e->owner!=NONE && (w->entries[e->owner].r.flags&256)) { '
       'pgwt_p2_mutant_reached();e->owner=NONE; }\n'
@@ -463,7 +463,7 @@ outgoing('M92.2', 92, 'call_family', 'e->r.kind==66 && e->r.val>>24!=10 && !(e->
 outgoing('M92.3', 92, 'syscall', 'e->r.kind==53 && o.syscall.present', 'o.syscall.present=false;')
 patch('M93.1', 93, 'start', '        e->store_eligible=true;',
       '        e->store_eligible=true;\n'
-      '        if ((r->flags&64) && w->extents.count) { pgwt_p2_mutant_reached();active=NONE;zero=false; }')
+      '        if ((r->flags&64) && ordered_count(access,WAIT_EXTENTS)) { pgwt_p2_mutant_reached();active=NONE;zero=false; }')
 patch('M93.2', 93, 'start', '        if (!r->val) { zero=true;continue; }',
       '        if (!r->val) { if (r->flags&64) { pgwt_p2_mutant_reached();zero=false; }else zero=true;continue; }')
 drop_source('M94.1', 94, 'call(&e->r) && o.source_seqs.count>3', 2)

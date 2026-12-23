@@ -85,6 +85,9 @@ static void external_entry_write(x_work *, size_t, const entry *);
 static size_t external_count(x_work *);
 static size_t external_index_count(x_work *, wait_index);
 static size_t external_index_id(x_work *, wait_index, size_t);
+static void external_event_write(x_work *, size_t, size_t);
+static void external_event_resize(x_work *, size_t);
+static void external_anchor_write(x_work *, size_t, size_t);
 static uint64_t external_maximum_read(x_work *, wait_index, size_t);
 static void external_maximum_write(x_work *, wait_index, size_t, uint64_t);
 static bool external_ok(x_work *);
@@ -149,6 +152,27 @@ static inline size_t ordered_id(wait_access a, wait_index index, size_t position
     case WAIT_FRAGMENTS: return a.resident->fragments.items[position];
     }
     return NONE;
+}
+static inline void event_write(wait_access a, size_t position, size_t id)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==WAIT_EXTERNAL) { external_event_write(a.external,position,id);return; }
+#endif
+    a.resident->events[position]=id;
+}
+static inline void event_resize(wait_access a, size_t count)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==WAIT_EXTERNAL) { external_event_resize(a.external,count);return; }
+#endif
+    a.resident->event_count=count;
+}
+static inline void anchor_write(wait_access a, size_t position, size_t id)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==WAIT_EXTERNAL) { external_anchor_write(a.external,position,id);return; }
+#endif
+    a.resident->anchor_sources[position]=id;
 }
 static inline void matching_event(wait_access a)
 {
@@ -482,109 +506,136 @@ static bool read_stamp(const pgwt_stream_record *r, uint64_t *stamp)
     else return false;
     return true;
 }
-static bool anchor(work *w, size_t index, uint64_t *stamp)
+static bool anchor(wait_access access, size_t index, uint64_t *stamp)
 {
-    const pgwt_stream_record *s=&w->entries[index].r;
+    entry opening=entry_read(access,index);
+    const pgwt_stream_record *s=&opening.r;
     bool found=false,agree=true; uint32_t word=0;
-    for (size_t i=0;i<w->count;++i) {
-        PGWT_WAITS_WORK(1);
-        const pgwt_stream_record *r=&w->entries[i].r; uint64_t t;
+    for (size_t i=0;access_ok(access) && i<entry_count(access);++i) {
+        if (access.backend==WAIT_RESIDENT) { PGWT_WAITS_WORK(1); }
+        entry stored=entry_read(access,i);
+        const pgwt_stream_record *r=&stored.r; uint64_t t;
         if (!read_stamp(r,&t) || t>=s->ts || (r->seq && r->seq>=s->seq)) continue;
         if (!found || t>*stamp) { found=true;*stamp=t;word=r->val;agree=true; }
         else if (t==*stamp && r->val!=word) agree=false;
     }
     if (!found || !agree || word==s->val || !s->val) return false;
-    for (size_t i=0;i<w->count;++i) {
-        PGWT_WAITS_WORK(1);
-        const pgwt_stream_record *r=&w->entries[i].r;
+    for (size_t i=0;access_ok(access) && i<entry_count(access);++i) {
+        if (access.backend==WAIT_RESIDENT) { PGWT_WAITS_WORK(1); }
+        entry stored=entry_read(access,i);
+        const pgwt_stream_record *r=&stored.r;
         if (extent(r) && r->ts<=s->ts && r->end>=*stamp) return false;
         if (r->ts<*stamp || r->ts>s->ts) continue;
         if ((r->kind==60 && hook(r)>=1 && hook(r)<=5) ||
             (call(r) && (r->flags&(128|256|512))) || r->kind==67 || r->kind==65) return false;
     }
-    return true;
+    return access_ok(access);
+}
+/* Resident anchor storage needs an exact allocation; external indexes append
+ * bounded links to their existing tape. Neither adapter selects the reads. */
+static inline int anchor_reserve(wait_access access, size_t count)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (access.backend==WAIT_EXTERNAL) return 0;
+#endif
+    work *w=access.resident;
+    w->anchor_count=count;
+    return allocate(w,count,sizeof(*w->anchor_sources),(void **)&w->anchor_sources);
 }
 /* Only the first store can be anchored. Cache that read set once: a long
  * fragment may overlap many disjoint calls, each needing its base sources. */
-static int anchor_sources(work *w)
+static int anchor_sources(wait_access access)
 {
     size_t first=NONE;
-    for (size_t i=0;i<w->count;++i) {
-        PGWT_WAITS_WORK(1);
-        if (w->entries[i].anchored) { first=i;break; }
+    for (size_t i=0;access_ok(access) && i<entry_count(access);++i) {
+        if (access.backend==WAIT_RESIDENT) { PGWT_WAITS_WORK(1); }
+        entry stored=entry_read(access,i);
+        if (stored.anchored) { first=i;break; }
     }
     if (first==NONE) return 0;
-    const entry *f=&w->entries[first];
-    for (size_t i=0;i<w->count;++i) {
-        PGWT_WAITS_WORK(1);
-        const pgwt_stream_record *r=&w->entries[i].r;uint64_t t;
-        if (read_stamp(r,&t) && t==f->anchor && r->seq && r->seq<f->r.seq) ++w->anchor_count;
+    entry opening=entry_read(access,first);const entry *f=&opening;
+    size_t count=0;
+    for (size_t i=0;access_ok(access) && i<entry_count(access);++i) {
+        if (access.backend==WAIT_RESIDENT) { PGWT_WAITS_WORK(1); }
+        entry stored=entry_read(access,i);
+        const pgwt_stream_record *r=&stored.r;uint64_t t;
+        if (read_stamp(r,&t) && t==f->anchor && r->seq && r->seq<f->r.seq) ++count;
     }
-    int rc=allocate(w,w->anchor_count,sizeof(*w->anchor_sources),(void **)&w->anchor_sources);
+    int rc=anchor_reserve(access,count);
     if (rc) return rc;
     size_t n=0;
-    for (size_t i=0;i<w->count;++i) {
-        PGWT_WAITS_WORK(1);
-        const pgwt_stream_record *r=&w->entries[i].r;uint64_t t;
-        if (read_stamp(r,&t) && t==f->anchor && r->seq && r->seq<f->r.seq) w->anchor_sources[n++]=i;
+    for (size_t i=0;access_ok(access) && i<entry_count(access);++i) {
+        if (access.backend==WAIT_RESIDENT) { PGWT_WAITS_WORK(1); }
+        entry stored=entry_read(access,i);
+        const pgwt_stream_record *r=&stored.r;uint64_t t;
+        if (read_stamp(r,&t) && t==f->anchor && r->seq && r->seq<f->r.seq)
+            anchor_write(access,n++,i);
     }
     return 0;
 }
 /* R15-R18: only event metadata is retained, not output objects/source arrays. */
-static void stores(work *w, const pgwt_waits_input *in)
+static void stores(wait_access access, const pgwt_waits_input *in)
 {
     size_t active=NONE,first=NONE; bool zero=false;
-    for (size_t k=0;k<w->event_count;++k) {
-        PGWT_WAITS_WORK(1);
-        size_t i=w->events[k]; entry *e=&w->entries[i]; pgwt_stream_record *r=&e->r;
+    for (size_t k=0;access_ok(access) && k<ordered_count(access,WAIT_EVENTS);++k) {
+        if (access.backend==WAIT_RESIDENT) { PGWT_WAITS_WORK(1); }
+        size_t i=ordered_id(access,WAIT_EVENTS,k);
+        entry stored=entry_read(access,i);entry *e=&stored;pgwt_stream_record *r=&e->r;
         if (barrier(r)) {
             if (active!=NONE) {
-                entry *a=&w->entries[active];a->fragment=FR_LOSS;a->boundary=r->ts;a->closing=i;
+                entry previous=entry_read(access,active);entry *a=&previous;
+                a->fragment=FR_LOSS;a->boundary=r->ts;a->closing=i;
+                entry_write(access,active,a);
             }
             active=NONE;zero=false;continue;
         }
         if (first==NONE) first=i; /* First kind 1 BEFORE eligibility filtering. */
-        if (!eligible(resident_access(w),r)) continue;
+        if (!eligible(access,r)) continue;
         e->store_eligible=true;
+        entry_write(access,i,e);
         if (active!=NONE) {
-            entry *a=&w->entries[active];
+            entry previous=entry_read(access,active);entry *a=&previous;
             if (a->r.val==r->val) continue; /* same-word provenance, no restart */
             a->fragment=FR_CLOSED;a->boundary=r->ts;a->closing=i;
+            entry_write(access,active,a);
             active=NONE;zero=true;
         }
         if (!r->val) { zero=true;continue; }
         e->start_known=zero;
-        if (i==first && anchor(w,i,&e->anchor)) { e->anchored=true;e->start_known=true; }
+        if (i==first && anchor(access,i,&e->anchor)) { e->anchored=true;e->start_known=true; }
+        entry_write(access,i,e);
         active=i;zero=false;
     }
-    if (active!=NONE) {
-        entry *a=&w->entries[active];
+    if (active!=NONE && access_ok(access)) {
+        entry previous=entry_read(access,active);entry *a=&previous;
         if (in->exit_stamp.present) {
             a->fragment=FR_EXIT;a->boundary=in->exit_stamp.value;
-            for (size_t i=0;i<w->count;++i) {
-                PGWT_WAITS_WORK(1);
-                if (w->entries[i].r.kind==50) a->closing=i;
+            for (size_t i=0;access_ok(access) && i<entry_count(access);++i) {
+                if (access.backend==WAIT_RESIDENT) { PGWT_WAITS_WORK(1); }
+                entry stored=entry_read(access,i);
+                if (stored.r.kind==50) a->closing=i;
             }
         } else {
             a->fragment=in->stop>=a->r.ts ? FR_STOP : FR_BEFORE;
             a->boundary=in->stop;
         }
+        entry_write(access,active,a);
     }
 }
 /* Provenance queries must not revisit ineligible stores for every conflicting
  * call. After the store state machine, compact its event index once, keeping
  * exactly eligible stores and barriers. Openings/closures always survive. */
-static void source_events(work *w)
+static void source_events(wait_access access)
 {
     size_t n=0;
-    for (size_t k=0;k<w->event_count;++k) {
-        PGWT_WAITS_WORK(1);
-        size_t i=w->events[k];entry *e=&w->entries[i];
+    for (size_t k=0;access_ok(access) && k<ordered_count(access,WAIT_EVENTS);++k) {
+        if (access.backend==WAIT_RESIDENT) { PGWT_WAITS_WORK(1); }
+        size_t i=ordered_id(access,WAIT_EVENTS,k);entry stored=entry_read(access,i);entry *e=&stored;
         if (barrier(&e->r) || e->store_eligible) {
-            e->event_position=n;w->events[n++]=i;
+            e->event_position=n;entry_write(access,i,e);event_write(access,n++,i);
         }
     }
-    w->event_count=n;
+    event_resize(access,n);
 }
 /* R19/R20: classify ownership before the retry/episode scan. */
 static void support_conflicts(work *w)
@@ -949,7 +1000,8 @@ static int evaluate_control(const pgwt_waits_input *in, pgwt_waits_cursor *curso
         PGWT_REBUILD_SORT("W.failures", w->failure_count, sizeof(*w->failures), w->failure_count ? 1 : 0, 0);sort(w,w->failures,w->failure_count,2);
         build_interval(w,&w->supports);build_interval(w,&w->extents);
         for (size_t k=0;k<w->event_count;++k) w->entries[w->events[k]].event_position=k;
-        identify_calls(resident_access(w));stores(w,in);source_events(w);rc=anchor_sources(w);
+        identify_calls(resident_access(w));stores(resident_access(w),in);
+        source_events(resident_access(w));rc=anchor_sources(resident_access(w));
         for (size_t i=0;i<w->count;++i) if (index_member(WAIT_FRAGMENTS,&w->entries[i])) ++w->fragments.count;
         if (!rc) rc=allocate_interval(w,&w->fragments);
     }
@@ -1050,7 +1102,6 @@ struct x_work {
     pgwt_sort *sorter;
     size_t count, selected, single_rank;
     bool source_tree_active;
-    size_t anchor_id;
     int rc;
     work reducer;
     entry local[2];
@@ -1167,6 +1218,17 @@ static size_t external_index_count(x_work *x, wait_index index)
 { return x->files[external_file(index)].count; }
 static size_t external_index_id(x_work *x, wait_index index, size_t position)
 { return x_id(x,external_file(index),position); }
+static void external_event_write(x_work *x, size_t position, size_t id)
+{
+    x_link link=x_index(x,X_EVENTS,position);link.id=id;
+    x_put(x,X_EVENTS,position,&link);
+}
+static void external_event_resize(x_work *x, size_t count)
+{ if (!x->rc) x->files[X_EVENTS].count=count; }
+static void external_anchor_write(x_work *x, size_t position, size_t id)
+{
+    x_link link={id,0};x_put(x,X_ANCHORS,position,&link);
+}
 static uint64_t external_maximum_read(x_work *x, wait_index index, size_t position)
 { return x_index(x,external_file(index),position).maximum; }
 static void external_maximum_write(x_work *x, wait_index index, size_t position, uint64_t maximum)
@@ -1272,79 +1334,6 @@ static bool x_relations(x_work *x, unsigned which, const entry *e, size_t id, x_
 { return query(external_interval(x,(wait_index)(WAIT_SUPPORTS+which-X_SUPPORTS)),
                0,x->files[which].count,e->r.ts,endpoint(e),false,id,
                (relation_callback){.external=fn},STOP_ON_FIRST_MATCH); }
-static bool x_anchor(x_work *x, const pgwt_stream_record *s, uint64_t *stamp)
-{
-    bool found=false,agree=true;uint32_t word=0;
-    for (size_t i=0;!x->rc && i<x->count;++i) {
-        x_entry e=x_record(x,i);const pgwt_stream_record *read=&e.e.r;uint64_t t;
-        if (!read_stamp(read,&t) || t>=s->ts || (read->seq && read->seq>=s->seq)) continue;
-        if (!found || t>*stamp) { found=true;*stamp=t;word=read->val;agree=true; }
-        else if (t==*stamp && read->val!=word) agree=false;
-    }
-    if (!found || !agree || word == s->val || !s->val) return false;
-    for (size_t i=0;!x->rc && i<x->count;++i) {
-        x_entry e=x_record(x,i);const pgwt_stream_record *read=&e.e.r;
-        if (extent(read) && read->ts<=s->ts && read->end>=*stamp) return false;
-        if (read->ts<*stamp || read->ts>s->ts) continue;
-        if ((read->kind==60 && hook(read)>=1 && hook(read)<=5) ||
-            (call(read) && (read->flags&(128|256|512))) || read->kind==67 || read->kind==65) return false;
-    }
-    return !x->rc;
-}
-static void x_stores(x_work *x, const pgwt_waits_input *in)
-{
-    size_t active=NONE,first=NONE;bool zero=false;
-    for (size_t k=0;!x->rc && k<x->files[X_EVENTS].count;++k) {
-        size_t id=x_id(x,X_EVENTS,k);x_entry e=x_record(x,id);
-        const pgwt_stream_record *r=&e.e.r;
-        if (barrier(r) != false) {
-            if (active!=NONE) {
-                x_entry a=x_record(x,active);a.e.fragment=FR_LOSS;a.e.boundary=r->ts;a.e.closing=id;
-                x_put(x,X_RAW,active,&a);
-            }
-            active=NONE;zero=false;continue;
-        }
-        if (first==NONE) first=id;
-        if (!eligible(external_access(x),r)) continue;
-        e.e.store_eligible=true;
-        if (active!=NONE) {
-            x_entry a=x_record(x,active);
-            if (a.e.r.val==r->val) { x_put(x,X_RAW,id,&e);continue; }
-            a.e.fragment=FR_CLOSED;a.e.boundary=r->ts;a.e.closing=id;x_put(x,X_RAW,active,&a);
-            active=NONE;zero=true;
-        }
-        if (!r->val) zero=true;
-        else {
-            e.e.start_known=zero;
-            if (id==first && x_anchor(x,r,&e.e.anchor)) {
-                e.e.anchored=true;e.e.start_known=true;x->anchor_id=id;
-            }
-            active=id;zero=false;
-        }
-        x_put(x,X_RAW,id,&e);
-    }
-    if (active!=NONE && !x->rc) {
-        x_entry a=x_record(x,active);
-        if (in->exit_stamp.present) {
-            a.e.fragment=FR_EXIT;a.e.boundary=in->exit_stamp.value;
-            for (size_t i=0;!x->rc && i<x->count;++i) {
-                x_entry e=x_record(x,i);if (e.e.r.kind==50) a.e.closing=i;
-            }
-        } else {
-            a.e.fragment=in->stop>=a.e.r.ts ? FR_STOP:FR_BEFORE;a.e.boundary=in->stop;
-        }
-        x_put(x,X_RAW,active,&a);
-    }
-    /* Compact in place. All future writes are at or behind the read cursor. */
-    size_t n=0;
-    for (size_t k=0;!x->rc && k<x->files[X_EVENTS].count;++k) {
-        x_link link=x_index(x,X_EVENTS,k);x_entry e=x_record(x,link.id);
-        if (barrier(&e.e.r) || e.e.store_eligible) {
-            e.e.event_position=n;x_put(x,X_RAW,link.id,&e);x_put(x,X_EVENTS,n++,&link);
-        }
-    }
-    x->files[X_EVENTS].count=n;
-}
 static void x_ownership(x_work *x)
 {
     for (size_t i=0;!x->rc && i<x->count;++i) {
@@ -1600,7 +1589,7 @@ int pgwt_waits_evaluate_external(const pgwt_b_env *env, const pgwt_waits_input *
     int rc=memory->alloc(memory->ctx,charge,(void **)&x);
     if (!rc && !x) rc=-2;
     if (rc) { PGWT_REBUILD_PHASE("W_evaluate",0,0);return rc; }
-    memset(x,0,sizeof(*x));x->env=env;x->memory=memory;x->anchor_id=NONE;
+    memset(x,0,sizeof(*x));x->env=env;x->memory=memory;
     x->reducer.entries=x->local;x->reducer.selected=x->local_selected;x->reducer.touched=x->local_touched;
     void *previous=NULL;pgwt_b_disk_report reporter=NULL;
     if (env->disk_error) pgwt_sort_build_disk_scope(env->diagnostic_ctx,env->disk_error,&previous,&reporter);
@@ -1617,19 +1606,11 @@ int pgwt_waits_evaluate_external(const pgwt_b_env *env, const pgwt_waits_input *
     }
     for (unsigned i=X_SEQUENCE;!x->rc && i<=X_EXTENTS;++i) x_build_index(x,i);
     for (unsigned i=X_SUPPORTS;!x->rc && i<=X_EXTENTS;++i) index_maximum(external_interval(x,(wait_index)(WAIT_SUPPORTS+i-X_SUPPORTS)),0,x->files[i].count);
-    if (!x->rc) { identify_calls(external_access(x));x_stores(x,in); }
+    if (!x->rc) { identify_calls(external_access(x));stores(external_access(x),in);source_events(external_access(x)); }
     x_build_index(x,X_FRAGMENTS);
     if (!x->rc) index_maximum(external_interval(x,WAIT_FRAGMENTS),0,x->files[X_FRAGMENTS].count);
     if (!x->rc) { x_ownership(x);x_episodes(x); }
-    if (x->anchor_id!=NONE && !x->rc) {
-        x_entry f=x_record(x,x->anchor_id);
-        for (size_t i=0;!x->rc && i<x->count;++i) {
-            x_entry e=x_record(x,i);uint64_t stamp;
-            if (read_stamp(&e.e.r,&stamp) && stamp==f.e.anchor && e.e.r.seq && e.e.r.seq<f.e.r.seq) {
-                x_link link={i,0};x_put(x,X_ANCHORS,x->files[X_ANCHORS].count,&link);
-            }
-        }
-    }
+    if (!x->rc) x_error(x,anchor_sources(external_access(x)));
     for (size_t i=0;!x->rc && i<x->files[X_SEQUENCE].count;++i) {
         x_member m={0};x_put(x,X_MEMBERSHIP,i,&m);
     }

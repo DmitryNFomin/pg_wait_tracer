@@ -544,6 +544,71 @@ def w1b_controls():
           'assertion=WORK_constant_indexed_conflicts ' + failure, flush=True)
 
 
+def w2a_controls(work, rows, shared, p2):
+    recipes = {row['id']: row for row in rows}
+    for name, key, assertion in (
+            ('same-word-continuation', 'P2:M43', 'id'),
+            ('reconstruct-in-loss-counts', 'P3:M36.reconstruct-in-loss', 'counts'),
+            ('carry-zero-store-counts', 'P3:M62.carry-zero-store', 'counts')):
+        for route in ('batch', 'external'):
+            cell = recipes[key]['cells'][route]
+            W.require(cell['built'] and cell.get('successful_execution') and
+                      cell['reached'] and cell['original_named_killed'] and
+                      cell['original_named_assertion'] == assertion,
+                      'W2A_' + name.upper().replace('-', '_') + '_' + route)
+            print(f'W_REACH_CONTROL RED name={name} route={route} '
+                  f'built=1 reached=1 assertion={assertion}', flush=True)
+
+    # A lost first store must still occupy the first-store slot. A later
+    # successful read cannot turn the next eligible store into the first.
+    first = dict(id='W2a-first-ineligible-store',
+        description='A lost first store precedes a successful read and an eligible store.',
+        inputs=dict(writer_close_status='OK', writer_write_errors=0), records=[
+            dict(kind=1, pid=7, seq=1, ts=5, end=4096, val=50331649, flags=24),
+            dict(kind=61, pid=7, seq=2, ts=4, end=8, pre0=1, slp0=1, val=1, flags=16),
+            dict(kind=32, pid=7, seq=3, ts=10, end=10, flags=16),
+            dict(kind=1, pid=7, seq=4, ts=20, end=4096, val=50331649, flags=16),
+            dict(kind=1, pid=7, seq=5, ts=30, end=4096, flags=16),
+            dict(kind=78, ts=100, end=100, pre1=110, flags=16)])
+    fixtures = fixture_map('pure-waits-v1')
+    source = (W.CORE / 'pure_waits.c').read_text()
+    stream, _ = p2.oracle_modules()
+    first_anchor = ('        if (first==NONE) first=i; /* First kind 1 BEFORE eligibility filtering. */\n'
+                    '        if (!eligible(access,r)) continue;')
+    faults = (
+        ('first-ineligible-store', first, 'start', first_anchor,
+         '        if (!eligible(access,r)) continue;\n'
+         '        if (first==NONE) { pgwt_p2_mutant_reached();first=i; }'),
+        ('store-loss', fixture_for(dict(witness=51), fixtures, p2), 'end',
+         'a->fragment=FR_LOSS;a->boundary=r->ts;a->closing=i;',
+         'pgwt_p2_mutant_reached();a->fragment=FR_CLOSED;a->boundary=r->ts;a->closing=i;'),
+        ('store-exit', fixture_for(dict(witness=47), fixtures, p2), 'end_upper',
+         'a->fragment=FR_EXIT;a->boundary=in->exit_stamp.value;',
+         'pgwt_p2_mutant_reached();a->fragment=FR_EXIT;a->boundary=in->exit_stamp.value+1;'),
+        ('store-stop', fixture_for(dict(witness=48), fixtures, p2), 'kind',
+         'a->fragment=in->stop>=a->r.ts ? FR_STOP : FR_BEFORE;',
+         'pgwt_p2_mutant_reached();a->fragment=FR_BEFORE;'))
+    directory = work / 'W2a-controls';directory.mkdir()
+    clean_dir = directory / 'clean';clean_dir.mkdir()
+    clean = W.link_head(clean_dir, shared)
+    for name, fixture, assertion, before, after in faults:
+        payload, upstream = W.fixture_payload(fixture, stream)
+        W.require(upstream['status'] == 'VALID', 'W2A_CONTROL_ADMISSION ' + name)
+        W.require(source.count(before) == 1, 'W2A_CONTROL_ANCHOR ' + name)
+        path = directory / (name + '.c')
+        path.write_text(PREFIXES[0] + source.replace(before, after, 1))
+        binary = W.link_head(directory, shared, path)
+        for route in ('batch', 'external'):
+            values, _ = W.run(clean, payload, route=route)
+            W.check_rows(values, 'W2A_CONTROL_CLEAN ' + name)
+            values, _ = W.run(binary, payload, route=route)
+            W.require(any(v['hits'] and v['old_execution'] == v['new_execution'] == 0 and
+                          v['token_differences'] == 0 and assertion in v['changed_fields']
+                          for v in values), 'W2A_CONTROL_SENSITIVITY ' + name + '/' + route)
+            print(f'W_REACH_CONTROL RED name={name} route={route} '
+                  f'built=1 reached=1 assertion={assertion}', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline', required=True)
@@ -581,6 +646,7 @@ def main():
             decision_controls(rows)
             w1a_controls(rows)
             w1b_controls()
+            w2a_controls(work, rows, shared, p2)
         counts = {source: sum(r['source'] == source for r in rows) for source in ('P2', 'P3', 'runner-local')}
         reconciliation = dict(P2_expected=127, P3_expected=5,
             P2_named=[r['id'] for r in rows if r['source'] == 'P2' and not r['name'].startswith('X')],
