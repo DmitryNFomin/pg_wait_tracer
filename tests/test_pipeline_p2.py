@@ -515,8 +515,8 @@ def scale_test(work, stream, waits, *, timing=False, quadratic=False, regression
             '        for (size_t q=0;q<w->count;++q) { PGWT_WAITS_WORK(1);w->selected[q]=0; }\n' + anchor))
     if regression:
         edits = {
-            'interval-pruning': ('    if (v->maximum[mid]<=a) return false;',
-                                 '    /* deliberately visit expired subtrees */'),
+            'interval-pruning': ('    if (interval_maximum(v,mid)<=a) return false;',
+                                 '    (void)interval_maximum(v,mid); /* deliberately visit expired subtrees */'),
             'failure-lower-bound': ('size_t begin=lower_stamp(a,WAIT_FAILURES,stamp);',
                                     'size_t begin=0;'),
         }
