@@ -56,5 +56,69 @@
         "target": "pure_waits.c"
       }
     ]
+  },
+  "W:P2:M81": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "return (a>c?a:c) < (b<d?b:d);",
+        "replacement": "return (a>c?a:c) <= (b<d?b:d) ? (pgwt_p2_mutant_reached(),true) : false;",
+        "original_node": 0
+      },
+      {
+        "target": "pure_waits.c",
+        "anchor": "if (interval_maximum(v,mid)<=a) return false;",
+        "replacement": "if (v.entries.backend==WAIT_EXTERNAL ? interval_maximum(v,mid)<=a : interval_maximum(v,mid)<a) return false;",
+        "original_node": 1
+      },
+      {
+        "target": "pure_waits.c",
+        "anchor": "point ? e->r.ts>b : e->r.ts>=b",
+        "replacement": "point ? e->r.ts>b : (v.entries.backend==WAIT_EXTERNAL ? e->r.ts>=b : e->r.ts>b)",
+        "original_node": 2
+      },
+      {
+        "target": "pure_waits.c",
+        "anchor": "previous_end>e->r.ts ||",
+        "replacement": "(previous_end>=e->r.ts && (pgwt_p2_mutant_reached(),true)) ||",
+        "original_node": 3
+      },
+      {
+        "target": "pure_waits.c",
+        "anchor": "w->entries[w->supports.items[next]].r.ts<e->r.end)",
+        "replacement": "(w->entries[w->supports.items[next]].r.ts<=e->r.end && (pgwt_p2_mutant_reached(),true)))",
+        "original_node": 4
+      }
+    ]
+  },
+  "W:runner-local:interval-pruning": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "    if (interval_maximum(v,mid)<=a) return false;",
+        "replacement": "    (void)interval_maximum(v,mid); /* deliberately visit expired subtrees */",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M46": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "        if (!eligible(resident_access(w),r)) continue;",
+        "replacement": "        if (r->flags&64) { pgwt_p2_mutant_reached();continue; }\n        if (!eligible(resident_access(w),r)) continue;",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P3:M36.reconstruct-in-loss": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "        if (!eligible(resident_access(w),r)) continue;",
+        "replacement": "        if (!eligible(resident_access(w),r)) pgwt_a_mutant_reached();",
+        "original_node": 0
+      }
+    ]
   }
 }

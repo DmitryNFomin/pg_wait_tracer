@@ -531,6 +531,19 @@ def w1a_controls(rows):
           'assertion=WORK_constant_indexed_conflicts', flush=True)
 
 
+def w1b_controls():
+    # Remove the live subtree guard and require the original scale assertion.
+    result = subprocess.run([sys.executable, '-B', str(W.ROOT / 'tests/test_pipeline_p2.py'),
+                             '--control', 'interval-pruning'],
+                            capture_output=True, text=True, cwd=W.ROOT, timeout=1800)
+    W.require(result.returncode == 1 and 'FAIL WORK constant indexed_conflicts' in result.stdout,
+              'W1B_INTERVAL_PRUNING ' + result.stdout + result.stderr)
+    failure = next(line for line in result.stdout.splitlines()
+                   if line.startswith('FAIL WORK constant indexed_conflicts'))
+    print('W_REACH_CONTROL RED name=interval-pruning built=1 reached=1 '
+          'assertion=WORK_constant_indexed_conflicts ' + failure, flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline', required=True)
@@ -567,6 +580,7 @@ def main():
         if args.controls:
             decision_controls(rows)
             w1a_controls(rows)
+            w1b_controls()
         counts = {source: sum(r['source'] == source for r in rows) for source in ('P2', 'P3', 'runner-local')}
         reconciliation = dict(P2_expected=127, P3_expected=5,
             P2_named=[r['id'] for r in rows if r['source'] == 'P2' and not r['name'].startswith('X')],

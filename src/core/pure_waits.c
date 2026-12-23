@@ -85,6 +85,8 @@ static void external_entry_write(x_work *, size_t, const entry *);
 static size_t external_count(x_work *);
 static size_t external_index_count(x_work *, wait_index);
 static size_t external_index_id(x_work *, wait_index, size_t);
+static uint64_t external_maximum_read(x_work *, wait_index, size_t);
+static void external_maximum_write(x_work *, wait_index, size_t, uint64_t);
 static bool external_ok(x_work *);
 static void external_matching_event(x_work *);
 #endif
@@ -331,13 +333,49 @@ static void sort(work *w, size_t *v, size_t n, unsigned mode)
 }
 static uint64_t endpoint(const entry *e)
 { return e->fragment ? e->boundary : e->r.end; }
-static uint64_t index_maximum(work *w, intervals *v, size_t lo, size_t hi)
+/* Interval access transports index positions and maximum endpoints only. */
+typedef struct {
+    wait_access entries;
+    intervals *resident;
+    wait_index index;
+} interval_access;
+static inline interval_access resident_interval(work *w, intervals *v)
+{ return (interval_access){.entries=resident_access(w),.resident=v}; }
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+static inline interval_access external_interval(x_work *x, wait_index index)
+{ return (interval_access){.entries=external_access(x),.index=index}; }
+#endif
+static inline size_t interval_id(interval_access v, size_t position)
 {
-    if (lo==hi) return 0;
-    PGWT_WAITS_WORK(1);
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (v.entries.backend==WAIT_EXTERNAL) return ordered_id(v.entries,v.index,position);
+#endif
+    return v.resident->items[position];
+}
+static inline uint64_t interval_maximum(interval_access v, size_t position)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (v.entries.backend==WAIT_EXTERNAL) return external_maximum_read(v.entries.external,v.index,position);
+#endif
+    return v.resident->maximum[position];
+}
+static inline void interval_maximum_write(interval_access v, size_t position, uint64_t maximum)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (v.entries.backend==WAIT_EXTERNAL) {
+        external_maximum_write(v.entries.external,v.index,position,maximum);return;
+    }
+#endif
+    v.resident->maximum[position]=maximum;
+}
+static uint64_t index_maximum(interval_access v, size_t lo, size_t hi)
+{
+    if (lo==hi || !access_ok(v.entries)) return 0;
+    if (v.entries.backend==WAIT_RESIDENT) { PGWT_WAITS_WORK(1); }
     size_t mid=lo+(hi-lo)/2;
-    uint64_t a=index_maximum(w,v,lo,mid),b=index_maximum(w,v,mid+1,hi);
-    const entry *e=&w->entries[v->items[mid]];
+    uint64_t a=index_maximum(v,lo,mid),b=index_maximum(v,mid+1,hi);
+    entry stored=entry_read(v.entries,interval_id(v,mid));
+    const entry *e=&stored;
     uint64_t end=endpoint(e);
     /* Empty supports cannot match an overlap/eligibility query. Keep their
      * entries for stamp matching, but do not let them defeat subtree pruning.
@@ -345,41 +383,68 @@ static uint64_t index_maximum(work *w, intervals *v, size_t lo, size_t hi)
     if (e->r.ts>=end) end=0;
     if (a>end) end=a;
     if (b>end) end=b;
-    return v->maximum[mid]=end;
+    interval_maximum_write(v,mid,end);
+    return end;
 }
-/* A callback returning true ends a query early. Point queries implement
- * ts<=stamp<end; interval queries implement strict nonempty intersection.
- * Recursion is bounded by size_t bits, charged in FIXED_WORKSPACE. */
+/* Relation callbacks keep the later slices' resident/external state updates.
+ * Their dispatch transports IDs; eligibility is the shared predicate below. */
 typedef bool (*relation_fn)(work *, size_t, size_t);
-static bool query(work *w, const intervals *v, size_t lo, size_t hi,
-                  uint64_t a, uint64_t b, bool point, size_t context, relation_fn fn)
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+typedef bool (*x_relation)(x_work *, size_t, size_t);
+#endif
+typedef struct {
+    relation_fn resident;
+    bool (*shared)(wait_access, size_t, size_t);
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    x_relation external;
+#endif
+} relation_callback;
+static inline bool relation_visit(wait_access a, relation_callback fn, size_t context, size_t id)
 {
-    if (lo==hi || (!point && a>=b)) return false;
-    PGWT_WAITS_WORK(1);
+    if (fn.shared) return fn.shared(a,context,id);
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==WAIT_EXTERNAL) return fn.external(a.external,context,id);
+#endif
+    return fn.resident(a.resident,context,id);
+}
+typedef enum { VISIT_ALL, STOP_ON_FIRST_MATCH } traversal_policy;
+/* Point queries implement ts<=stamp<end; interval queries implement strict
+ * nonempty intersection. The policy controls early termination, never the
+ * predicate. Recursion is bounded by size_t bits, charged in FIXED_WORKSPACE. */
+static bool query(interval_access v, size_t lo, size_t hi,
+                  uint64_t a, uint64_t b, bool point, size_t context,
+                  relation_callback fn, traversal_policy policy)
+{
+    if (lo==hi || !access_ok(v.entries) || (!point && a>=b)) return false;
+    if (v.entries.backend==WAIT_RESIDENT) { PGWT_WAITS_WORK(1); }
     size_t mid=lo+(hi-lo)/2;
-    if (v->maximum[mid]<=a) return false;
-    if (query(w,v,lo,mid,a,b,point,context,fn)) return true;
-    size_t i=v->items[mid];entry *e=&w->entries[i];
+    if (interval_maximum(v,mid)<=a) return false;
+    if (query(v,lo,mid,a,b,point,context,fn,policy)) return true;
+    size_t i=interval_id(v,mid);entry stored=entry_read(v.entries,i);const entry *e=&stored;
     if (point ? e->r.ts>b : e->r.ts>=b) return false;
     if ((point ? e->r.ts<=a && a<endpoint(e) : overlap(a,b,e->r.ts,endpoint(e))) &&
-        fn(w,context,i)) return true;
-    return query(w,v,mid+1,hi,a,b,point,context,fn);
+        relation_visit(v.entries,fn,context,i) && policy==STOP_ON_FIRST_MATCH) return true;
+    return query(v,mid+1,hi,a,b,point,context,fn,policy);
 }
-static bool ineligible(work *w, size_t flags, size_t i)
+static bool ineligible(wait_access a, size_t flags, size_t i)
 {
-    const pgwt_stream_record *e=&w->entries[i].r;
+    entry stored=entry_read(a,i);
+    const pgwt_stream_record *e=&stored.r;
     return e->kind==61 || !(flags&64);
 }
-static bool eligible(work *w, const pgwt_stream_record *r)
+static bool eligible(wait_access a, const pgwt_stream_record *r)
 {
-    return !query(w,&w->extents,0,w->extents.count,r->ts,r->ts,true,r->flags,ineligible);
+    interval_access v={.entries=a,.index=WAIT_EXTENTS};
+    if (a.backend==WAIT_RESIDENT) v.resident=&a.resident->extents;
+    return !query(v,0,ordered_count(a,WAIT_EXTENTS),r->ts,r->ts,true,r->flags,
+                  (relation_callback){.shared=ineligible},STOP_ON_FIRST_MATCH);
 }
 static void build_interval(work *w, intervals *v)
 {
     PGWT_REBUILD_SORT(v == &w->supports ? "W.supports" : v == &w->extents ? "W.extents" : "W.fragments",
                       v->count, sizeof(*v->items), v->count ? 1 : 0, 0);
     sort(w,v->items,v->count,2);
-    index_maximum(w,v,0,v->count);
+    index_maximum(resident_interval(w,v),0,v->count);
 }
 static int allocate_interval(work *w, intervals *v)
 {
@@ -400,10 +465,10 @@ static bool conflict(work *w, size_t i, size_t j)
 static void relations(work *w, size_t i, relation_fn fn)
 {
     entry *e=&w->entries[i];uint64_t end=endpoint(e);
-    query(w,&w->supports,0,w->supports.count,e->r.ts,end,false,i,fn);
+    query(resident_interval(w,&w->supports),0,w->supports.count,e->r.ts,end,false,i,(relation_callback){.resident=fn},VISIT_ALL);
     if (call(&e->r)) {
-        query(w,&w->fragments,0,w->fragments.count,e->r.ts,end,false,i,fn);
-        query(w,&w->extents,0,w->extents.count,e->r.ts,end,false,i,fn);
+        query(resident_interval(w,&w->fragments),0,w->fragments.count,e->r.ts,end,false,i,(relation_callback){.resident=fn},VISIT_ALL);
+        query(resident_interval(w,&w->extents),0,w->extents.count,e->r.ts,end,false,i,(relation_callback){.resident=fn},VISIT_ALL);
     }
 }
 /* R15: successful memory reads, with the actual read stamp. */
@@ -479,7 +544,7 @@ static void stores(work *w, const pgwt_waits_input *in)
             active=NONE;zero=false;continue;
         }
         if (first==NONE) first=i; /* First kind 1 BEFORE eligibility filtering. */
-        if (!eligible(w,r)) continue;
+        if (!eligible(resident_access(w),r)) continue;
         e->store_eligible=true;
         if (active!=NONE) {
             entry *a=&w->entries[active];
@@ -555,8 +620,8 @@ static void ownership(work *w)
         if (!call(r) && !e->fragment) continue;
         if (call(r) && (r->flags&512)) e->conflict=true;
         if (call(r)) {
-            query(w,&w->fragments,0,w->fragments.count,r->ts,r->end,false,i,conflict);
-            query(w,&w->extents,0,w->extents.count,r->ts,r->end,false,i,conflict);
+            query(resident_interval(w,&w->fragments),0,w->fragments.count,r->ts,r->end,false,i,(relation_callback){.resident=conflict},VISIT_ALL);
+            query(resident_interval(w,&w->extents),0,w->extents.count,r->ts,r->end,false,i,(relation_callback){.resident=conflict},VISIT_ALL);
         } else relations(w,i,conflict);
     }
 }
@@ -1102,6 +1167,13 @@ static size_t external_index_count(x_work *x, wait_index index)
 { return x->files[external_file(index)].count; }
 static size_t external_index_id(x_work *x, wait_index index, size_t position)
 { return x_id(x,external_file(index),position); }
+static uint64_t external_maximum_read(x_work *x, wait_index index, size_t position)
+{ return x_index(x,external_file(index),position).maximum; }
+static void external_maximum_write(x_work *x, wait_index index, size_t position, uint64_t maximum)
+{
+    x_link link=x_index(x,external_file(index),position);
+    link.maximum=maximum;x_put(x,external_file(index),position,&link);
+}
 static bool external_ok(x_work *x) { return !x->rc; }
 static void external_matching_event(x_work *x)
 { (void)x;PGWT_P6_W_FAMILY("matching",1); }
@@ -1194,39 +1266,12 @@ static void x_build_index(x_work *x, unsigned which)
         x_error(x,pgwt_sort_close(x->sorter));x->sorter=NULL;
     }
 }
-static uint64_t x_maximum(x_work *x, unsigned which, size_t lo, size_t hi)
-{
-    if (lo==hi || x->rc) return 0;
-    size_t mid=lo+(hi-lo)/2;
-    uint64_t a=x_maximum(x,which,lo,mid),b=x_maximum(x,which,mid+1,hi);
-    x_link link=x_index(x,which,mid);x_entry e=x_record(x,link.id);
-    uint64_t end=endpoint(&e.e);
-    if (e.e.r.ts>=end) end=0;
-    if (a>end) end=a;
-    if (b>end) end=b;
-    link.maximum=end;x_put(x,which,mid,&link);return end;
-}
-typedef bool (*x_relation)(x_work *, size_t, size_t);
-static bool x_query(x_work *x, unsigned which, size_t lo, size_t hi,
-                    uint64_t a, uint64_t b, bool point, size_t context, x_relation fn)
-{
-    if (lo==hi || x->rc || (!point && a>=b)) return false;
-    size_t mid=lo+(hi-lo)/2;
-    x_link link=x_index(x,which,mid);
-    if (link.maximum<=a) return false;
-    if (x_query(x,which,lo,mid,a,b,point,context,fn)) return true;
-    x_entry e=x_record(x,link.id);
-    if (point ? e.e.r.ts>b : e.e.r.ts>=b) return false;
-    if ((point ? e.e.r.ts<=a && a<endpoint(&e.e) : overlap(a,b,e.e.r.ts,endpoint(&e.e))) &&
-        fn(x,context,link.id)) return true;
-    return x_query(x,which,mid+1,hi,a,b,point,context,fn);
-}
 static bool x_any(x_work *x, size_t context, size_t id)
 { (void)x;return context!=id; }
-static bool x_ineligible(x_work *x, size_t flags, size_t id)
-{ x_entry e=x_record(x,id);return e.e.r.kind==61 || !(flags&64); }
 static bool x_relations(x_work *x, unsigned which, const entry *e, size_t id, x_relation fn)
-{ return x_query(x,which,0,x->files[which].count,e->r.ts,endpoint(e),false,id,fn); }
+{ return query(external_interval(x,(wait_index)(WAIT_SUPPORTS+which-X_SUPPORTS)),
+               0,x->files[which].count,e->r.ts,endpoint(e),false,id,
+               (relation_callback){.external=fn},STOP_ON_FIRST_MATCH); }
 static bool x_anchor(x_work *x, const pgwt_stream_record *s, uint64_t *stamp)
 {
     bool found=false,agree=true;uint32_t word=0;
@@ -1260,7 +1305,7 @@ static void x_stores(x_work *x, const pgwt_waits_input *in)
             active=NONE;zero=false;continue;
         }
         if (first==NONE) first=id;
-        if (x_query(x,X_EXTENTS,0,x->files[X_EXTENTS].count,r->ts,r->ts,true,r->flags,x_ineligible)) continue;
+        if (!eligible(external_access(x),r)) continue;
         e.e.store_eligible=true;
         if (active!=NONE) {
             x_entry a=x_record(x,active);
@@ -1571,10 +1616,10 @@ int pgwt_waits_evaluate_external(const pgwt_b_env *env, const pgwt_waits_input *
         if (!x->rc) { ++x->count;PGWT_P6_W_FAMILY("raw",1); }
     }
     for (unsigned i=X_SEQUENCE;!x->rc && i<=X_EXTENTS;++i) x_build_index(x,i);
-    for (unsigned i=X_SUPPORTS;!x->rc && i<=X_EXTENTS;++i) x_maximum(x,i,0,x->files[i].count);
+    for (unsigned i=X_SUPPORTS;!x->rc && i<=X_EXTENTS;++i) index_maximum(external_interval(x,(wait_index)(WAIT_SUPPORTS+i-X_SUPPORTS)),0,x->files[i].count);
     if (!x->rc) { identify_calls(external_access(x));x_stores(x,in); }
     x_build_index(x,X_FRAGMENTS);
-    if (!x->rc) x_maximum(x,X_FRAGMENTS,0,x->files[X_FRAGMENTS].count);
+    if (!x->rc) index_maximum(external_interval(x,WAIT_FRAGMENTS),0,x->files[X_FRAGMENTS].count);
     if (!x->rc) { x_ownership(x);x_episodes(x); }
     if (x->anchor_id!=NONE && !x->rc) {
         x_entry f=x_record(x,x->anchor_id);

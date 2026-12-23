@@ -176,8 +176,8 @@ MUTANTS[-1]['after'] = [MUTANTS[-1]['after'],
                        'o.kind="store_wait";o.word=1;o.word_status="store";o.timing_source="store_probe";'
                        'o.start=some(0);o.end=some(e->r.ts);o.duration_ns=some(e->r.ts);'
                        'o.ownership="store";o.no_kernel_wait=false; }\n' + EMIT]
-patch('M46', 46, 'kind', '        if (!eligible(w,r)) continue;',
-      '        if (r->flags&64) { pgwt_p2_mutant_reached();continue; }\n        if (!eligible(w,r)) continue;')
+patch('M46', 46, 'kind', '        if (!eligible(resident_access(w),r)) continue;',
+      '        if (r->flags&64) { pgwt_p2_mutant_reached();continue; }\n        if (!eligible(resident_access(w),r)) continue;')
 outgoing('M47.1', 47, 'end_upper', 'e->fragment==FR_EXIT', 'o.end_upper.present=false;')
 outgoing('M47.2', 47, 'end', 'e->fragment==FR_EXIT',
          'o.end=some(e->boundary);o.end_status="observed";o.kind="store_wait";')
@@ -390,11 +390,14 @@ patch('M81', 81, 'ownership', 'return (a>c?a:c) < (b<d?b:d);',
       'return (a>c?a:c) <= (b<d?b:d) ? (pgwt_p2_mutant_reached(),true) : false;')
 # Widen the index pruning and sweep too: a predicate-only edit cannot reach
 # the touching endpoints intentionally pruned by these paths.
-MUTANTS[-1]['before'] = [MUTANTS[-1]['before'], 'if (v->maximum[mid]<=a) return false;',
+MUTANTS[-1]['before'] = [MUTANTS[-1]['before'], 'if (interval_maximum(v,mid)<=a) return false;',
                         'point ? e->r.ts>b : e->r.ts>=b', 'previous_end>e->r.ts ||',
                         'w->entries[w->supports.items[next]].r.ts<e->r.end)']
-MUTANTS[-1]['after'] = [MUTANTS[-1]['after'], 'if (v->maximum[mid]<a) return false;',
-                       'point ? e->r.ts>b : e->r.ts>b', '(previous_end>=e->r.ts && (pgwt_p2_mutant_reached(),true)) ||',
+# These two query faults originally affected resident query only. Preserve
+# that injection scope when their anchors move into the shared authority.
+MUTANTS[-1]['after'] = [MUTANTS[-1]['after'],
+                       'if (v.entries.backend==WAIT_EXTERNAL ? interval_maximum(v,mid)<=a : interval_maximum(v,mid)<a) return false;',
+                       'point ? e->r.ts>b : (v.entries.backend==WAIT_EXTERNAL ? e->r.ts>=b : e->r.ts>b)', '(previous_end>=e->r.ts && (pgwt_p2_mutant_reached(),true)) ||',
                        '(w->entries[w->supports.items[next]].r.ts<=e->r.end && (pgwt_p2_mutant_reached(),true)))']
 patch('M82', 82, 'start', '    size_t active=NONE,first=NONE; bool zero=false;',
       '    size_t active=NONE,first=NONE; bool zero=in->lifetime_index>0;\n'
