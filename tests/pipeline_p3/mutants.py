@@ -217,8 +217,8 @@ patch('M35.query-clipped-mask', 35, 'counts',
 # mutants change temporary copies of the real dependency, and exercise the
 # real chain. Their baseline dependency files remain byte-identical.
 patch('M36.reconstruct-in-loss', 36, 'counts',
-      '        if (!eligible(resident_access(w),r)) continue;',
-      '        if (!eligible(resident_access(w),r)) pgwt_a_mutant_reached();', filename='pure_waits.c')
+      '        if (!eligible(access,r)) continue;',
+      '        if (!eligible(access,r)) pgwt_a_mutant_reached();', filename='pure_waits.c')
 patch('M36.omit-qualification', 36, 'qualifications',
       '            if (address && !(r->flags&64)) p->quals|=1u<<0;',
       '            if (address && !(r->flags&64)) pgwt_a_mutant_reached();')

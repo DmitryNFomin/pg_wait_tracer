@@ -105,8 +105,8 @@
     "edits": [
       {
         "target": "pure_waits.c",
-        "anchor": "        if (!eligible(resident_access(w),r)) continue;",
-        "replacement": "        if (r->flags&64) { pgwt_p2_mutant_reached();continue; }\n        if (!eligible(resident_access(w),r)) continue;",
+        "anchor": "        if (!eligible(access,r)) continue;",
+        "replacement": "        if (r->flags&64) { pgwt_p2_mutant_reached();continue; }\n        if (!eligible(access,r)) continue;",
         "original_node": 0
       }
     ]
@@ -115,9 +115,215 @@
     "edits": [
       {
         "target": "pure_waits.c",
-        "anchor": "        if (!eligible(resident_access(w),r)) continue;",
-        "replacement": "        if (!eligible(resident_access(w),r)) pgwt_a_mutant_reached();",
+        "anchor": "        if (!eligible(access,r)) continue;",
+        "replacement": "        if (!eligible(access,r)) pgwt_a_mutant_reached();",
         "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M42": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "            if (a->r.val==r->val) continue; /* same-word provenance, no restart */",
+        "replacement": "            if (r->val) { if (a->r.val!=r->val) pgwt_p2_mutant_reached();continue; }",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M43": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "            if (a->r.val==r->val) continue; /* same-word provenance, no restart */",
+        "replacement": "            if (a->r.val==r->val) { active=i;e->start_known=true;entry_write(access,i,e);pgwt_p2_mutant_reached();continue; }",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M44": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "        e->start_known=zero;",
+        "replacement": "        e->start_known=true;if (!zero) pgwt_p2_mutant_reached();",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M51.1": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "        if (barrier(r)) {",
+        "replacement": "        if (barrier(r)) { pgwt_p2_mutant_reached();continue; }\n        if (barrier(r)) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M71.1": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "        if (barrier(r)) {",
+        "replacement": "        if (extent(r) && r->ts==r->end) { pgwt_p2_mutant_reached();continue; }\n        if (barrier(r)) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M76.3": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "        if (i==first && anchor(access,i,&e->anchor)) { e->anchored=true;e->start_known=true; }",
+        "replacement": "        if (i==first && anchor(access,i,&e->anchor)) { pgwt_p2_mutant_reached(); }",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M82": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "    size_t active=NONE,first=NONE; bool zero=false;",
+        "replacement": "    size_t active=NONE,first=NONE; bool zero=in->lifetime_index>0;\n    if (zero) pgwt_p2_mutant_reached();",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M89.1": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "    if (!found || !agree || word==s->val || !s->val) return false;",
+        "replacement": "    if (found && (pgwt_p2_mutant_reached(),true)) return false;\n    if (!found || !agree || word==s->val || !s->val) return false;",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M89.2": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "    if (!found || !agree || word==s->val || !s->val) return false;",
+        "replacement": "    if (found && !word) { pgwt_p2_mutant_reached();return false; }\n    if (!found || !agree || word==s->val || !s->val) return false;",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M89.3": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "*stamp=(r->flags&128) ? r->end : r->ts;",
+        "replacement": "*stamp=(r->flags&128) ? (pgwt_p2_mutant_reached(),r->ts) : r->ts;",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M90.1": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "(call(r) && (r->flags&(128|256|512)))",
+        "replacement": "(call(r) && (r->flags&256 ? (pgwt_p2_mutant_reached(),false) : (r->flags&(128|512))))",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M90.2": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "if (extent(r) && r->ts<=s->ts && r->end>=*stamp) return false;",
+        "replacement": "if (extent(r) && r->ts<=s->ts && r->end>=*stamp) { if (r->kind==61) pgwt_p2_mutant_reached();else return false; }",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M90.4": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "if (extent(r) && r->ts<=s->ts && r->end>=*stamp) return false;",
+        "replacement": "if (extent(r) && r->ts<=s->ts && r->end>=*stamp) { if (r->kind==68) pgwt_p2_mutant_reached();else return false; }",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M90.3": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "(r->kind==60 && hook(r)>=1 && hook(r)<=5)",
+        "replacement": "(r->kind==60 && hook(r)>=1 && hook(r)<=5 && (pgwt_p2_mutant_reached(),false))",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M91": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "        if (!found || t>*stamp) { found=true;*stamp=t;word=r->val;agree=true; }",
+        "replacement": "        if (r->val==s->val) { pgwt_p2_mutant_reached();continue; }\n        if (!found || t>*stamp) { found=true;*stamp=t;word=r->val;agree=true; }",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M93.1": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "        e->store_eligible=true;",
+        "replacement": "        e->store_eligible=true;\n        if ((r->flags&64) && ordered_count(access,WAIT_EXTENTS)) { pgwt_p2_mutant_reached();active=NONE;zero=false; }",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M93.2": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "        if (!r->val) { zero=true;continue; }",
+        "replacement": "        if (!r->val) { if (r->flags&64) { pgwt_p2_mutant_reached();zero=false; }else zero=true;continue; }",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:X02": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "r->end>=*stamp",
+        "replacement": "(r->end>*stamp || (r->end==*stamp && (pgwt_p2_mutant_reached(),false)))",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:X03": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "(call(r) && (r->flags&(128|256|512)))",
+        "replacement": "(call(r) && ((r->flags&128 ? (pgwt_p2_mutant_reached(),0) : 0) | (r->flags&(256|512))))",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P3:M62.carry-zero-store": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "    size_t active=NONE,first=NONE; bool zero=false;",
+        "replacement": "    static uint32_t wrong_pid;static bool wrong_zero;\n    size_t active=NONE,first=NONE; bool zero=wrong_pid==in->pid && wrong_zero;if (zero) pgwt_a_mutant_reached();wrong_pid=in->pid;",
+        "original_node": 0
+      },
+      {
+        "target": "pure_waits.c",
+        "anchor": "    }\n}\n/* Provenance queries must not revisit ineligible stores",
+        "replacement": "    }\n    wrong_zero=zero;\n}\n/* Provenance queries must not revisit ineligible stores",
+        "original_node": 1
       }
     ]
   }
