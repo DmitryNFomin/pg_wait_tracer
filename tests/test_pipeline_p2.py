@@ -517,7 +517,7 @@ def scale_test(work, stream, waits, *, timing=False, quadratic=False, regression
         edits = {
             'interval-pruning': ('    if (v->maximum[mid]<=a) return false;',
                                  '    /* deliberately visit expired subtrees */'),
-            'failure-lower-bound': ('size_t begin=lower_stamp(w,w->failures,w->failure_count,stamp);',
+            'failure-lower-bound': ('size_t begin=lower_stamp(a,WAIT_FAILURES,stamp);',
                                     'size_t begin=0;'),
         }
         before, after = edits[regression]

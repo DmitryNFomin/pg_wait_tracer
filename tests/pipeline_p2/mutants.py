@@ -135,7 +135,7 @@ patch('M33.2', 33, 'source_seqs',
       '        if (degree>1) { pgwt_p2_mutant_reached();for (size_t z=0;z<w->count;++z) '
       'if (candidate(&w->entries[z].r,r)) select_source(w,z); }')
 patch('M34.1', 34, 'syscall', '    return users==1 ? found : NONE;',
-      '    if (w->entries[found].r.seq+1!=w->entries[index].r.seq) { pgwt_p2_mutant_reached();return NONE; }\n'
+      '    if (failure.r.seq+1!=outcome.r.seq) { pgwt_p2_mutant_reached();return NONE; }\n'
       '    return users==1 ? found : NONE;')
 patch('M34.2', 34, 'source_seqs',
       'if (o->kind==22 || o->kind==54 || o->kind==63 || (o->flags&4)) return hook(f)==2;',
@@ -202,10 +202,10 @@ def extra(name, field, before, after):
 
 
 extra('X01', 'source_seqs',
-      '        if (candidate(&w->entries[found].r,&w->entries[j].r)) ++users;',
-      '        if (w->entries[j].r.kind==62 || w->entries[j].r.kind==63) { '
-      'if (candidate(&w->entries[found].r,&w->entries[j].r)) pgwt_p2_mutant_reached(); }\n'
-      '        else if (candidate(&w->entries[found].r,&w->entries[j].r)) ++users;')
+      '        if (candidate(&failure.r,&other.r)) ++users;',
+      '        if (other.r.kind==62 || other.r.kind==63) { '
+      'if (candidate(&failure.r,&other.r)) pgwt_p2_mutant_reached(); }\n'
+      '        else if (candidate(&failure.r,&other.r)) ++users;')
 extra('X02', 'start', 'r->end>=*stamp',
       '(r->end>*stamp || (r->end==*stamp && (pgwt_p2_mutant_reached(),false)))')
 extra('X03', 'start', '(call(r) && (r->flags&(128|256|512)))',
@@ -219,7 +219,7 @@ extra('X05', 'episode', '!p->conflict && !e->conflict',
 # M35 must widen the timestamp index as well as the candidate predicate: the
 # intended fault is accepting an earlier-stamped failure, not a dead predicate.
 m35 = next(m for m in MUTANTS if m['name'] == 'M35')
-m35['before'] = [m35['before'], 'size_t begin=lower_stamp(w,w->failures,w->failure_count,stamp);']
+m35['before'] = [m35['before'], 'size_t begin=lower_stamp(a,WAIT_FAILURES,stamp);']
 m35['after'] = [m35['after'], 'size_t begin=0;']
 
 # Round 2: decisions absent from this unit are explicitly recorded, rather
@@ -484,7 +484,7 @@ patch('M96.2', 56, 'nonmutation', '            rc=evaluate_stream(a,&stream);ide
 
 # M35's earlier-stamp fault must widen BOTH sides of the relation, including
 # all competing later-stamped outcomes for the selected earlier failure.
-m35['before'].append('begin=lower_stamp(w,w->supports.items,w->supports.count,stamp);')
+m35['before'].append('begin=lower_stamp(a,WAIT_SUPPORTS,stamp);')
 m35['after'].append('begin=0;')
-m35['before'].append('if (w->entries[j].r.ts>stamp) break;\n        if (candidate(&w->entries[found].r,&w->entries[j].r)) ++users;')
-m35['after'].append('if (candidate(&w->entries[found].r,&w->entries[j].r)) ++users;')
+m35['before'].append('if (other.r.ts>stamp) break;\n        if (candidate(&failure.r,&other.r)) ++users;')
+m35['after'].append('if (candidate(&failure.r,&other.r)) ++users;')
