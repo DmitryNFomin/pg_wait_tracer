@@ -124,8 +124,8 @@ patch('M12.double-disposition', 12, 'counts', COUNT,
       COUNT + '\n    if (eq(o->kind,"end_not_observed") && note(o,"terminated")) { ' + HIT +
       ' count extra=c;extra.category=0;TRY(push(p->m,&p->counts,&extra)); }')
 patch('M13.require-predecessor', 13, 'coverage',
-      '    TRY(read_raw(p,cursor));',
-      '    TRY(read_raw(p,cursor));if (p->raws.n==1 && ((raw *)p->raws.p)[0].r.kind==53) { '
+      '    TRY(read_raw(resident_raw_access(p),cursor));',
+      '    TRY(read_raw(resident_raw_access(p),cursor));if (p->raws.n==1 && ((raw *)p->raws.p)[0].r.kind==53) { '
       + HIT + ' p->a.present=false; }')
 reinterpret('M13.erase-known-word', 13, 'classes', 'eq(o->kind,"open_at_stop") && eq(o->timing_source,"kernel_call")',
             'wrong.word_unknown=true;wrong.word_status="unknown";')
@@ -470,9 +470,9 @@ patch('M62.carry-zero-store', 62, 'counts',
        '    }\n    wrong_zero=zero;\n}\n/* Provenance queries must not revisit ineligible stores'], filename='pure_waits.c')
 patch('M62.allocate-reuse-gap', 62, 'coverage',
       ['static const char *const classes[]={"named_wait","unclassified_kernel_call",',
-       '    TRY(read_raw(p,cursor));'],
+       '    TRY(read_raw(resident_raw_access(p),cursor));'],
       ['static uint64_t wrong_previous_b;\nstatic const char *const classes[]={"named_wait","unclassified_kernel_call",',
-       '    TRY(read_raw(p,cursor));if (p->in->lifetime_index && p->a.present && wrong_previous_b<p->a.value) { '
+       '    TRY(read_raw(resident_raw_access(p),cursor));if (p->in->lifetime_index && p->a.present && wrong_previous_b<p->a.value) { '
        +HIT+' p->a=opt(wrong_previous_b); }wrong_previous_b=p->b;'])
 patch('M63.binary64-totals', 63, 'scheduler', DELTAS,
       '    pgwt_a_mutant_reached();uint64_t dp=(uint64_t)((double)b->p-(double)a->p),ds=(uint64_t)((double)b->s-(double)a->s);')
@@ -484,8 +484,8 @@ patch('M64.binary64-stamps', 64, 'classes',
        '            pgwt_a_mutant_reached();uint64_t left=hi(wrong_round_stamp(s),wrong_round_stamp(q->window.l)),right=lo(wrong_round_stamp(e),wrong_round_stamp(q->window.r));if (left>=right) continue;'])
 patch('M64.boundary-overflow', 64, 'classes', CLIP,
       '            pgwt_a_mutant_reached();uint64_t left=hi(s,q->window.l),right=lo(e+1,q->window.r+1)-1;if (left>=right) continue;')
-patch('M65.exit-from-zero', 65, 'coverage', '    TRY(read_raw(p,cursor));',
-      '    TRY(read_raw(p,cursor));if (p->raws.n==1 && ((raw *)p->raws.p)[0].r.kind==50) { '+HIT+' p->a=opt(0); }')
+patch('M65.exit-from-zero', 65, 'coverage', '    TRY(read_raw(resident_raw_access(p),cursor));',
+      '    TRY(read_raw(resident_raw_access(p),cursor));if (p->raws.n==1 && ((raw *)p->raws.p)[0].r.kind==50) { '+HIT+' p->a=opt(0); }')
 patch('M66.extend-boundary', 66, 'coverage',
       '        if (evidence(v.r.kind)) {',
       '        if (evidence(v.r.kind)) { if (v.r.ts>p->b) { '+HIT+' p->b=v.r.ts; }')
@@ -553,8 +553,8 @@ patch('M73.barrier-end-for-disposition', 73, 'counts',
       'for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r;'
       'if (barrier(r) && r->ts==s.e) { '+HIT+' c.t=r->end;break; } } }')
 patch('M74.closed-address-edge', 74, 'qualifications',
-      'while (l<r) { size_t mid=l+(r-l)/2;VISIT(0);if (p[mid].e<=t) l=mid+1;else r=mid; }',
-      'while (l<r) { size_t mid=l+(r-l)/2;VISIT(0);pgwt_a_mutant_reached();if (p[mid].e<t) l=mid+1;else r=mid; }')
+      'if (current.e<=t) l=mid+1;else r=mid;',
+      'pgwt_a_mutant_reached();if (current.e<t) l=mid+1;else r=mid;')
 # Skip conflicted entries in an adjacency iterator. X05 instead bridges with
 # a backward index scan; keep the two computational recipes distinct.
 patch('M75.skip-conflicted-adjacency', 75, 'qualifications',

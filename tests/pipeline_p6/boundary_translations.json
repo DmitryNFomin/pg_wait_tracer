@@ -2535,5 +2535,121 @@
         "replacement_limit": -1
       }
     ]
+  },
+  "A:P3.contract:M13.require-predecessor": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(read_raw(resident_raw_access(p),cursor));",
+        "replacement": "    TRY(read_raw(resident_raw_access(p),cursor));if (p->raws.n==1 && ((raw *)p->raws.p)[0].r.kind==53) { pgwt_a_mutant_reached(); p->a.present=false; }",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M36.omit-qualification": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "            if (address && !(r->flags&64)) p->quals|=1u<<0;",
+        "replacement": "            if (address && !(r->flags&64)) pgwt_a_mutant_reached();",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M37.positive-empty-mask": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "            interval m={v.r.ts,v.r.end,v.ordinal};",
+        "replacement": "            interval m={v.r.ts,v.r.end,v.ordinal};if (m.s==m.e) { pgwt_a_mutant_reached(); ++m.e; }",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M38.ignore-hook4-mask": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "        if (r->kind!=60 || (r->val&255)!=4) continue;",
+        "replacement": "        if (r->kind!=60 || (r->val&255)!=4) continue;pgwt_a_mutant_reached();continue;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M40.witness-envelope": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    switch(k) { case 1:case 20:case 22:case 30:case 31:case 32:case 50:case 53:",
+        "replacement": "    if (k==2) { pgwt_a_mutant_reached(); return true; }\n    switch(k) { case 1:case 20:case 22:case 30:case 31:case 32:case 50:case 53:",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M40.scheduler-envelope": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    switch(k) { case 1:case 20:case 22:case 30:case 31:case 32:case 50:case 53:",
+        "replacement": "    if (k==40 || k==41 || k==42) { pgwt_a_mutant_reached(); return true; }\n    switch(k) { case 1:case 20:case 22:case 30:case 31:case 32:case 50:case 53:",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M62.allocate-reuse-gap": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "static const char *const classes[]={\"named_wait\",\"unclassified_kernel_call\",",
+        "replacement": "static uint64_t wrong_previous_b;\nstatic const char *const classes[]={\"named_wait\",\"unclassified_kernel_call\",",
+        "original_node": 0
+      },
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(read_raw(resident_raw_access(p),cursor));",
+        "replacement": "    TRY(read_raw(resident_raw_access(p),cursor));if (p->in->lifetime_index && p->a.present && wrong_previous_b<p->a.value) { pgwt_a_mutant_reached(); p->a=opt(wrong_previous_b); }wrong_previous_b=p->b;",
+        "original_node": 1
+      }
+    ]
+  },
+  "A:P3.contract:M65.exit-from-zero": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(read_raw(resident_raw_access(p),cursor));",
+        "replacement": "    TRY(read_raw(resident_raw_access(p),cursor));if (p->raws.n==1 && ((raw *)p->raws.p)[0].r.kind==50) { pgwt_a_mutant_reached(); p->a=opt(0); }",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M66.extend-boundary": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "        if (evidence(v.r.kind)) {",
+        "replacement": "        if (evidence(v.r.kind)) { if (v.r.ts>p->b) { pgwt_a_mutant_reached(); p->b=v.r.ts; }",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M71.post-stop-diagnostic-evidence": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    switch(k) { case 1:case 20:case 22:case 30:case 31:case 32:case 50:case 53:",
+        "replacement": "    if (k==41) { pgwt_a_mutant_reached(); return true; }\n    switch(k) { case 1:case 20:case 22:case 30:case 31:case 32:case 50:case 53:",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M74.closed-address-edge": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "if (current.e<=t) l=mid+1;else r=mid;",
+        "replacement": "pgwt_a_mutant_reached();if (current.e<t) l=mid+1;else r=mid;",
+        "original_node": 0
+      }
+    ]
   }
 }
