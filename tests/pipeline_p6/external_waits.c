@@ -421,6 +421,9 @@ static void batch(const char *scratch,size_t buffer,unsigned fan)
         pgwt_waits_cursor cursor={&t,tape_rewind,tape_next};p6_account account={0,0,UINT64_C(1)<<30};
         pgwt_life_config config={{&account,charged_alloc,p6_memory_release},scratch,buffer,fan};pgwt_b_env env={&config,calls,report};
         reset_faults();p6_external_identity id;p6_external_waits_identity(&env,&in,&cursor,&id);identity_line(&id,serial++);
+        printf("W_WORK records=%" PRIu64 " work=%" PRIu64 "\n",t.n,waits_work);
+        printf("W_IO records=%" PRIu64 " seek=%" PRIu64 " read=%" PRIu64 " write=%" PRIu64 "\n",
+            t.n,calls[F_SEEK],calls[F_READ],calls[F_WRITE]);
         require(!id.differences && !memcmp(id.old_sha256,id.new_sha256,32) && id.old_items==id.new_items,"W_IDENTITY");
         require(!account.used,"batch charge balance");require(!p6_disk_current() && !p6_disk_verify(scratch),"batch scratch");require(!fclose(t.file),"batch close");
     }

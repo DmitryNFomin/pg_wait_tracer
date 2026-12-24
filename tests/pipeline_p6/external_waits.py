@@ -239,7 +239,7 @@ def canonical_observations(observations):
     return bytes(output)
 
 
-def independent_group(task):
+def independent_group(task, *, measurements=False):
     binary, fixtures = task
     p2 = module(ROOT / 'tests/test_pipeline_p2.py', 'u3_p2_worker')
     stream, waits = p2.oracle_modules()
@@ -275,7 +275,8 @@ def independent_group(task):
                 row['old_items'] == row['new_items'] and row['old_execution'] == row['new_execution'] == '0',
                 'pinned identity ' + name)
         digest.update(bytes.fromhex(row['new_sha256']))
-    return len(lines), digest.digest()
+    result = len(lines), digest.digest()
+    return (*result, text) if measurements else result
 
 
 def histories(binary, seed, total, jobs):
@@ -368,30 +369,47 @@ def scale(binary, scratch, *, controls=False, identity=False):
     print('W_SCALE GREEN shapes=7 families=16 sizes=100000,1000000 buffers=8388608,4096 phase_and_total=flat libc=0', flush=True)
 
 def work_control(work, clean):
-    # Use the original P2 scale predicate on actual external reducer work.
-    # Ordered-output equality is deliberately not the regression assertion.
-    p2 = module(ROOT / 'tests/test_pipeline_p2.py', 'w3b_external_work')
+    cases = module(ROOT / 'tests/pipeline_p2/cases.py', 'w3b_external_work_cases')
+    fixtures = [(n, cases.scale_fixture('calls', n)) for n in (1000, 2000, 4000)]
+
+    def growth(samples):
+        require(all(n > 0 and w > 0 for n, w in samples), 'WORK missing instrumentation')
+        # Growth half of tests/test_pipeline_p2.py:500-501; its absolute
+        # constants calibrate resident work and do not apply externally.
+        for (n, a), (m, b) in zip(samples, samples[1:3]):
+            require(m == 2*n and 10*b <= 22*a, f'WORK growth calls {n}->{m}: {a}->{b}')
+
     anchor = '        w->note_count=0;source_insert(access,i);'
-    replacement = ('        for (size_t q=0;q<entry_count(access);++q) { '
+    replacement = ('        if (!i) u3_mutant_reached();\n'
+                   '        for (size_t q=0;q<entry_count(access);++q) { '
                    'PGWT_WAITS_WORK(1);entry current=entry_read(access,q);'
                    'entry_write(access,q,&current); }\n' + anchor)
-    directory = work / 'quadratic';directory.mkdir()
-    changed = build(directory, mutant=(anchor, replacement))
-    for name, binary in (('clean', clean), ('quadratic', changed)):
-        scratch = work / ('work-' + name);scratch.mkdir()
+    for name in ('clean', 'quadratic', 'quadratic-uncharged'):
+        if name == 'clean':
+            binary = clean
+        else:
+            directory = work / name;directory.mkdir()
+            fault = replacement if name == 'quadratic' else replacement.replace('PGWT_WAITS_WORK(1);', '')
+            binary = build(directory, mutant=(anchor, fault))
         samples = []
-        for n in (1000, 2000, 4000):
-            text = run(binary, scratch, '--measure', n, 0, 4096, 2)
+        for n, fixture in fixtures:
+            _, _, text = independent_group((binary, [(fixture, None)]), measurements=True)
+            if name != 'clean':
+                require('W_MUTANT_REACHED' in text, 'quadratic external mutant not reached')
             line, = [line for line in text.splitlines() if line.startswith('W_WORK ')]
             sample = fields(line)
+            require(int(sample['records']) == n, 'external work input count')
             samples.append((n, int(sample['work'])))
             print(f'W_WORK_SAMPLE route=external name={name} ' + line, flush=True)
+            io, = [fields(line) for line in text.splitlines() if line.startswith('W_IO ')]
+            print(f'W_IO_SAMPLE route=external name={name} records={n} '
+                  f'seek={io["seek"]} read={io["read"]} write={io["write"]}', flush=True)
         if name == 'clean':
-            p2.work_bounds('calls', samples)
-            print('W_WORK_CONTROL PASS route=external name=clean assertion=WORK_growth+constant', flush=True)
-        else:
+            growth(samples)
+            print('W_WORK_CONTROL PASS route=external name=clean assertion=WORK_growth', flush=True)
+        elif name == 'quadratic':
             try:
-                p2.work_bounds('calls', samples)
+                growth(samples)
             except AssertionError as error:
                 require(str(error).startswith('WORK growth calls'),
                         'quadratic external unrelated assertion ' + str(error))
