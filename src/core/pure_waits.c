@@ -91,6 +91,11 @@ static void external_anchor_write(x_work *, size_t, size_t);
 static uint64_t external_maximum_read(x_work *, wait_index, size_t);
 static void external_maximum_write(x_work *, wait_index, size_t, uint64_t);
 static bool external_ok(x_work *);
+static work *external_notes(x_work *);
+static size_t external_anchor_count(x_work *);
+static size_t external_anchor_id(x_work *, size_t);
+static void external_ownership_event(x_work *);
+static void x_select(x_work *, size_t);
 static void external_matching_event(x_work *);
 #endif
 static inline bool access_ok(wait_access a)
@@ -178,6 +183,37 @@ static inline void matching_event(wait_access a)
 {
 #if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
     if (a.backend==WAIT_EXTERNAL) external_matching_event(a.external);
+#else
+    (void)a;
+#endif
+}
+/* Notes stay in the bounded reducer workspace; provenance membership stays
+ * in the actual backend, including on the external call-observation route. */
+static inline work *notes_work(wait_access a)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==WAIT_EXTERNAL) return external_notes(a.external);
+#endif
+    return a.resident;
+}
+static inline size_t anchor_count(wait_access a)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==WAIT_EXTERNAL) return external_anchor_count(a.external);
+#endif
+    return a.resident->anchor_count;
+}
+static inline size_t anchor_id(wait_access a, size_t position)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==WAIT_EXTERNAL) return external_anchor_id(a.external,position);
+#endif
+    return a.resident->anchor_sources[position];
+}
+static inline void ownership_event(wait_access a)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==WAIT_EXTERNAL) external_ownership_event(a.external);
 #else
     (void)a;
 #endif
@@ -481,18 +517,38 @@ static void release_interval(work *w, intervals *v)
     release(w,v->maximum,v->count*sizeof(*v->maximum));
     release(w,v->items,v->count*sizeof(*v->items));
 }
-static bool conflict(work *w, size_t i, size_t j)
+/* The same predicate/update serves both traversals. Ordinary queries visit
+ * every match; external ownership may stop at the first distinct identity. */
+static bool conflict(wait_access access, size_t i, size_t j)
 {
-    if (i!=j) w->entries[i].conflict=true;
-    return false;
+    if (i!=j) {
+        entry e=entry_read(access,i);e.conflict=true;entry_write(access,i,&e);
+    }
+    return i!=j;
 }
-static void relations(work *w, size_t i, relation_fn fn)
+static inline interval_access access_interval(wait_access access, wait_index index)
 {
-    entry *e=&w->entries[i];uint64_t end=endpoint(e);
-    query(resident_interval(w,&w->supports),0,w->supports.count,e->r.ts,end,false,i,(relation_callback){.resident=fn},VISIT_ALL);
-    if (call(&e->r)) {
-        query(resident_interval(w,&w->fragments),0,w->fragments.count,e->r.ts,end,false,i,(relation_callback){.resident=fn},VISIT_ALL);
-        query(resident_interval(w,&w->extents),0,w->extents.count,e->r.ts,end,false,i,(relation_callback){.resident=fn},VISIT_ALL);
+    interval_access v={.entries=access,.index=index};
+    if (access.backend==WAIT_RESIDENT) {
+        work *w=access.resident;
+        v.resident=index==WAIT_SUPPORTS ? &w->supports:
+                   index==WAIT_FRAGMENTS ? &w->fragments:&w->extents;
+    }
+    return v;
+}
+static void relations(wait_access access, size_t i,
+                      bool (*fn)(wait_access, size_t, size_t))
+{
+    entry stored=entry_read(access,i);uint64_t start=stored.r.ts,end=endpoint(&stored);
+    bool is_call=call(&stored.r);
+    traversal_policy policy=access.backend==WAIT_EXTERNAL ? STOP_ON_FIRST_MATCH:VISIT_ALL;
+    if (query(access_interval(access,WAIT_SUPPORTS),0,ordered_count(access,WAIT_SUPPORTS),
+              start,end,false,i,(relation_callback){.shared=fn},policy)) return;
+    if (is_call) {
+        if (query(access_interval(access,WAIT_FRAGMENTS),0,ordered_count(access,WAIT_FRAGMENTS),
+                  start,end,false,i,(relation_callback){.shared=fn},policy)) return;
+        query(access_interval(access,WAIT_EXTENTS),0,ordered_count(access,WAIT_EXTENTS),
+              start,end,false,i,(relation_callback){.shared=fn},policy);
     }
 }
 /* R15: successful memory reads, with the actual read stamp. */
@@ -638,42 +694,53 @@ static void source_events(wait_access access)
     event_resize(access,n);
 }
 /* R19/R20: classify ownership before the retry/episode scan. */
-static void support_conflicts(work *w)
+static void support_conflicts(wait_access access)
 {
     /* With starts sorted, a nonempty support intersects another iff an
      * earlier nonempty support ends after its start, or the next nonempty
      * support starts before its end. Both cursors advance only once. Raw-only
      * outcomes contribute endpoints but never acquire call observations. */
     uint64_t previous_end=0;size_t next=0;
-    for (size_t k=0;k<w->supports.count;++k) {
+    for (size_t k=0;access_ok(access) && k<ordered_count(access,WAIT_SUPPORTS);++k) {
         PGWT_WAITS_WORK(1);
-        entry *e=&w->entries[w->supports.items[k]];
+        size_t id=ordered_id(access,WAIT_SUPPORTS,k);
+        entry stored=entry_read(access,id);entry *e=&stored;
         if (e->r.ts>=e->r.end) continue;
         while (next<=k) { PGWT_WAITS_WORK(1);++next; }
-        while (next<w->supports.count) {
+        while (access_ok(access) && next<ordered_count(access,WAIT_SUPPORTS)) {
             PGWT_WAITS_WORK(1);
-            const pgwt_stream_record *r=&w->entries[w->supports.items[next]].r;
+            entry following=entry_read(access,ordered_id(access,WAIT_SUPPORTS,next));
+            const pgwt_stream_record *r=&following.r;
             if (r->ts<r->end) break;
             ++next;
         }
         if (call(&e->r) && (previous_end>e->r.ts ||
-            (next<w->supports.count && w->entries[w->supports.items[next]].r.ts<e->r.end)))
+            (next<ordered_count(access,WAIT_SUPPORTS) && entry_read(access,ordered_id(access,WAIT_SUPPORTS,next)).r.ts<e->r.end)))
             e->conflict=true;
         if (e->r.end>previous_end) previous_end=e->r.end;
+        entry_write(access,id,e);
     }
 }
-static void ownership(work *w)
+static void ownership(wait_access access)
 {
-    support_conflicts(w);
-    for (size_t i=0;i<w->count;++i) {
+    support_conflicts(access);
+    for (size_t i=0;access_ok(access) && i<entry_count(access);++i) {
         PGWT_WAITS_WORK(1);
-        entry *e=&w->entries[i]; const pgwt_stream_record *r=&e->r;
+        entry stored=entry_read(access,i);entry *e=&stored;const pgwt_stream_record *r=&e->r;
         if (!call(r) && !e->fragment) continue;
         if (call(r) && (r->flags&512)) e->conflict=true;
+        /* Publish before callbacks; they can update this same entry. Never
+         * write this descriptor after a nested relation traversal. */
+        entry_write(access,i,e);
+        uint64_t start=r->ts,end=r->end;
         if (call(r)) {
-            query(resident_interval(w,&w->fragments),0,w->fragments.count,r->ts,r->end,false,i,(relation_callback){.resident=conflict},VISIT_ALL);
-            query(resident_interval(w,&w->extents),0,w->extents.count,r->ts,r->end,false,i,(relation_callback){.resident=conflict},VISIT_ALL);
-        } else relations(w,i,conflict);
+            traversal_policy policy=access.backend==WAIT_EXTERNAL ? STOP_ON_FIRST_MATCH:VISIT_ALL;
+            bool found=query(access_interval(access,WAIT_FRAGMENTS),0,ordered_count(access,WAIT_FRAGMENTS),
+                             start,end,false,i,(relation_callback){.shared=conflict},policy);
+            if (!found) query(access_interval(access,WAIT_EXTENTS),0,ordered_count(access,WAIT_EXTENTS),
+                              start,end,false,i,(relation_callback){.shared=conflict},policy);
+        } else relations(access,i,conflict);
+        ownership_event(access);
     }
 }
 static bool transparent(const pgwt_stream_record *r)
@@ -745,35 +812,39 @@ static void episodes(wait_access access)
         }
     }
 }
-static void select_source(work *w, size_t i)
+static void select_source(wait_access access, size_t i)
 {
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (access.backend==WAIT_EXTERNAL) { x_select(access.external,i);return; }
+#endif
+    work *w=access.resident;
     if (!w->selected[i]) { w->selected[i]=1;w->touched[w->touched_count++]=i; }
 }
 /* Fragment base sources are defined solely by its events/anchors/closure.
  * Call conflict additions never enter this function (R19, no recursion). */
-static void base_sources(work *w, size_t opening)
+static void base_sources(wait_access access, size_t opening)
 {
-    entry *f=&w->entries[opening];
-    for (size_t k=f->event_position;k<w->event_count;++k) {
+    entry stored=entry_read(access,opening);const entry *f=&stored;
+    for (size_t k=f->event_position;access_ok(access) && k<ordered_count(access,WAIT_EVENTS);++k) {
         PGWT_WAITS_WORK(1);
-        size_t i=w->events[k];const pgwt_stream_record *r=&w->entries[i].r;
+        size_t i=ordered_id(access,WAIT_EVENTS,k);entry event=entry_read(access,i);const pgwt_stream_record *r=&event.r;
         if (barrier(r)) break;
-        if (r->kind==1) select_source(w,i);
+        if (r->kind==1) select_source(access,i);
         if (i==f->closing) break;
     }
-    if (f->anchored) for (size_t k=0;k<w->anchor_count;++k) {
+    if (f->anchored) for (size_t k=0;access_ok(access) && k<anchor_count(access);++k) {
         PGWT_WAITS_WORK(1);
-        select_source(w,w->anchor_sources[k]);
+        select_source(access,anchor_id(access,k));
     }
     if (f->fragment==FR_LOSS) {
-        size_t k=lower_stamp(resident_access(w),WAIT_EVENTS,f->boundary);
-        for (;k<w->event_count;++k) {
+        size_t k=lower_stamp(access,WAIT_EVENTS,f->boundary);
+        for (;access_ok(access) && k<ordered_count(access,WAIT_EVENTS);++k) {
             PGWT_WAITS_WORK(1);
-            size_t i=w->events[k];
-            if (w->entries[i].r.ts!=f->boundary || !barrier(&w->entries[i].r)) break;
-            select_source(w,i);
+            size_t i=ordered_id(access,WAIT_EVENTS,k);entry event=entry_read(access,i);
+            if (event.r.ts!=f->boundary || !barrier(&event.r)) break;
+            select_source(access,i);
         }
-    } else if (f->closing!=NONE) select_source(w,f->closing);
+    } else if (f->closing!=NONE) select_source(access,f->closing);
 }
 static void note(work *w, const char *s)
 {
@@ -801,23 +872,25 @@ static pgwt_waits_observation initial(const entry *e)
     o.start=some(e->r.ts);o.start_status="observed";o.call_family="none";o.ownership="none";
     return o;
 }
-static bool call_sources(work *w, size_t i, size_t j)
+static bool call_sources(wait_access access, size_t i, size_t j)
 {
-    entry *other=&w->entries[j];const pgwt_stream_record *s=&other->r;
+    work *w=notes_work(access);
+    entry related=entry_read(access,j);const entry *other=&related;const pgwt_stream_record *s=&other->r;
     if (other->fragment) {
-        note(w,"store_call_overlap");base_sources(w,j);
+        note(w,"store_call_overlap");base_sources(access,j);
     }
     if (extent(s)) {
-        note(w,s->kind==61 ? "store_coverage_lost" : "address_coverage_lost");select_source(w,j);
+        note(w,s->kind==61 ? "store_coverage_lost" : "address_coverage_lost");select_source(access,j);
     }
-    if (support(s) && j!=i) { note(w,"call_overlap");select_source(w,j); }
+    if (support(s) && j!=i) { note(w,"call_overlap");select_source(access,j); }
     return false;
 }
-static bool store_sources(work *w, size_t i, size_t j)
-{ (void)i;select_source(w,j);return false; }
-static void call_observation(work *w, size_t i, pgwt_waits_observation *o)
+static bool store_sources(wait_access access, size_t i, size_t j)
+{ (void)i;select_source(access,j);return false; }
+static void call_observation(wait_access access, size_t i, pgwt_waits_observation *o)
 {
-    entry *e=&w->entries[i];const pgwt_stream_record *r=&e->r;
+    work *w=notes_work(access);
+    entry stored=entry_read(access,i);const entry *e=&stored;const pgwt_stream_record *r=&e->r;
     o->timing_source="kernel_call";o->call_seq=some(r->seq);
     o->ownership=e->conflict ? "unknown" : "kernel";
     o->word_unknown=(r->flags&256)!=0;
@@ -835,9 +908,9 @@ static void call_observation(work *w, size_t i, pgwt_waits_observation *o)
     }
     size_t degree=e->candidate_count,m=e->failure;
     if (m!=NONE) {
-        const pgwt_stream_record *f=&w->entries[m].r;
+        entry failure=entry_read(access,m);const pgwt_stream_record *f=&failure.r;
         o->call_family=hook(f)==1 ? "epoll" : "file";
-        o->syscall=some((f->slp0>>8)&4095);select_source(w,m);
+        o->syscall=some((f->slp0>>8)&4095);select_source(access,m);
     } else {
         if (exceptional(r)) note(w,degree ? "ambiguous_entry_failure" : "missing_entry_failure");
         if (r->kind==20 || r->kind==53) { o->call_family="epoll";o->syscall=some(232); }
@@ -846,12 +919,12 @@ static void call_observation(work *w, size_t i, pgwt_waits_observation *o)
         else o->call_family="unknown";
     }
     if (r->flags&512) note(w,"ownership_unknown");
-    if (e->conflict) relations(w,i,call_sources);
-    for (size_t j=e->first_owned;j!=NONE;j=w->entries[j].next_owned) {
+    if (e->conflict) relations(access,i,call_sources);
+    for (size_t j=e->first_owned;access_ok(access) && j!=NONE;j=entry_read(access,j).next_owned) {
         PGWT_WAITS_WORK(1);
-        entry *other=&w->entries[j];const pgwt_stream_record *s=&other->r;
+        entry related=entry_read(access,j);const entry *other=&related;const pgwt_stream_record *s=&other->r;
         if (other->owner==i) {
-            select_source(w,j);
+            select_source(access,j);
             if (s->kind==30) note(w,"retry");
             if (s->kind==31) note(w,"timeout_completion");
             if (s->kind==32) note(w,"latch_completion");
@@ -864,10 +937,10 @@ static void store_observation(work *w, size_t i, pgwt_waits_observation *o)
     o->word_status="store";o->timing_source="store_probe";
     o->start.present=e->start_known;o->start_status=e->start_known ? "observed" : "unobserved";
     if (!e->start_known) note(w,"first_store_start_unknown");
-    base_sources(w,i);
+    base_sources(resident_access(w),i);
     if (e->conflict) {
         note(w,"store_call_overlap");
-        relations(w,i,store_sources);
+        relations(resident_access(w),i,store_sources);
     }
     switch (e->fragment) {
     case FR_CLOSED:
@@ -913,7 +986,7 @@ int pgwt_waits_retained_call(const pgwt_stream_record *r, const pgwt_stream_reco
     /* flags 512 is a word/ownership qualifier, not a relation traversal. */
     entries[0].conflict=(r->flags&512)!=0;
     if (failure) entries[1].r=*failure;
-    *out=initial(&entries[0]);call_observation(&w,0,out);
+    *out=initial(&entries[0]);call_observation(resident_access(&w),0,out);
     memcpy(notes,w.notes,w.note_count*sizeof(*notes));out->notes=notes;out->note_count=w.note_count;
     return 0;
 }
@@ -924,15 +997,15 @@ static int emit(work *w, const pgwt_waits_sink *sink)
         PGWT_WAITS_WORK(1);
         size_t i=w->sequence[k];entry *e=&w->entries[i];
         if (!call(&e->r) && !e->fragment && !e->point) continue;
-        w->note_count=0;select_source(w,i);
+        w->note_count=0;select_source(resident_access(w),i);
         pgwt_waits_observation o=initial(e);
-        if (call(&e->r)) call_observation(w,i,&o);
+        if (call(&e->r)) call_observation(resident_access(w),i,&o);
         else if (e->fragment) store_observation(w,i,&o);
         else {
             o.kind="point";o.word_status="latch";o.timing_source="point";
             o.end=some(e->r.ts);o.end_status="observed";
             o.no_kernel_wait=e->predecessor==NONE;
-            if (e->predecessor!=NONE) { select_source(w,e->predecessor);note(w,"retry_without_observed_call"); }
+            if (e->predecessor!=NONE) { select_source(resident_access(w),e->predecessor);note(w,"retry_without_observed_call"); }
         }
         w->source_count=0;
         PGWT_REBUILD_SORT("W.touched", w->touched_count, sizeof(*w->touched), w->touched_count ? 1 : 0, 0);sort(w,w->touched,w->touched_count,0);
@@ -1027,7 +1100,7 @@ static int evaluate_control(const pgwt_waits_input *in, pgwt_waits_cursor *curso
         size_t nf=0;
         for (size_t i=0;i<w->count;++i) if (index_member(WAIT_FRAGMENTS,&w->entries[i])) w->fragments.items[nf++]=i;
         build_interval(w,&w->fragments);
-        ownership(w);episodes(resident_access(w));
+        ownership(resident_access(w));episodes(resident_access(w));
         rc=emit(w,sink);
         if (!rc && store_zero && w->event_count) {
             const pgwt_stream_record *last=&w->entries[w->events[w->event_count-1]].r;
@@ -1114,10 +1187,7 @@ struct x_work {
     bool source_tree_active;
     int rc;
     work reducer;
-    entry local[2];
     unsigned sort_mode;
-    unsigned char local_selected[2];
-    size_t local_touched[2];
 };
 typedef struct { pgwt_stream_record r; uint64_t ordinal; size_t id; } x_key;
 
@@ -1247,6 +1317,11 @@ static void external_maximum_write(x_work *x, wait_index index, size_t position,
     link.maximum=maximum;x_put(x,external_file(index),position,&link);
 }
 static bool external_ok(x_work *x) { return !x->rc; }
+static work *external_notes(x_work *x) { return &x->reducer; }
+static size_t external_anchor_count(x_work *x) { return x->files[X_ANCHORS].count; }
+static size_t external_anchor_id(x_work *x, size_t position) { return x_id(x,X_ANCHORS,position); }
+static void external_ownership_event(x_work *x)
+{ (void)x;PGWT_P6_W_FAMILY("ownership",1); }
 static void external_matching_event(x_work *x)
 { (void)x;PGWT_P6_W_FAMILY("matching",1); }
 static void x_open(x_work *x, unsigned which, size_t width)
@@ -1338,24 +1413,6 @@ static void x_build_index(x_work *x, unsigned which)
         x_error(x,pgwt_sort_close(x->sorter));x->sorter=NULL;
     }
 }
-static bool x_any(x_work *x, size_t context, size_t id)
-{ (void)x;return context!=id; }
-static bool x_relations(x_work *x, unsigned which, const entry *e, size_t id, x_relation fn)
-{ return query(external_interval(x,(wait_index)(WAIT_SUPPORTS+which-X_SUPPORTS)),
-               0,x->files[which].count,e->r.ts,endpoint(e),false,id,
-               (relation_callback){.external=fn},STOP_ON_FIRST_MATCH); }
-static void x_ownership(x_work *x)
-{
-    for (size_t i=0;!x->rc && i<x->count;++i) {
-        x_entry e=x_record(x,i);
-        if (!call(&e.e.r) && !e.e.fragment) continue;
-        e.e.conflict=(call(&e.e.r) && (e.e.r.flags&512)) ||
-            x_relations(x,X_SUPPORTS,&e.e,i,x_any) ||
-            (call(&e.e.r) && (x_relations(x,X_FRAGMENTS,&e.e,i,x_any) ||
-                             x_relations(x,X_EXTENTS,&e.e,i,x_any)));
-        x_put(x,X_RAW,i,&e);PGWT_P6_W_FAMILY("ownership",1);
-    }
-}
 /* Update one membership leaf and its balanced-tree ancestors. No n-sized
  * active set exists; totals permit ranked callback paging and sparse reset. */
 static void x_mark(x_work *x, size_t rank, bool selected)
@@ -1423,46 +1480,14 @@ static void x_clear_sources(x_work *x)
     }
     x->source_tree_active=false;
 }
-static void x_base_sources(x_work *x, size_t opening)
-{
-    x_entry f=x_record(x,opening);
-    for (size_t k=f.e.event_position;!x->rc && k<x->files[X_EVENTS].count;++k) {
-        size_t id=x_id(x,X_EVENTS,k);x_entry e=x_record(x,id);
-        if (barrier(&e.e.r)) break;
-        if (e.e.r.kind==1) x_select(x,id);
-        if (id==f.e.closing) break;
-    }
-    if (f.e.anchored) {
-        for (size_t k=0;!x->rc && k<x->files[X_ANCHORS].count;++k)
-            x_select(x,x_id(x,X_ANCHORS,k));
-    }
-    if (f.e.fragment==FR_LOSS) {
-        for (size_t k=lower_stamp(external_access(x),WAIT_EVENTS,f.e.boundary);!x->rc && k<x->files[X_EVENTS].count;++k) {
-            size_t id=x_id(x,X_EVENTS,k);x_entry e=x_record(x,id);
-            if (e.e.r.ts!=f.e.boundary || !barrier(&e.e.r)) break;
-            x_select(x,id);
-        }
-    } else if (f.e.closing!=NONE) x_select(x,f.e.closing);
-}
-static bool x_call_sources(x_work *x, size_t self, size_t id)
-{
-    x_entry e=x_record(x,id);
-    if (e.e.fragment) { note(&x->reducer,"store_call_overlap");x_base_sources(x,id); }
-    if (extent(&e.e.r)) note(&x->reducer,e.e.r.kind==61 ? "store_coverage_lost":"address_coverage_lost");
-    if (extent(&e.e.r) || (support(&e.e.r) && id!=self)) x_select(x,id);
-    if (support(&e.e.r) && id!=self) note(&x->reducer,"call_overlap");
-    return false;
-}
-static bool x_store_sources(x_work *x, size_t self, size_t id)
-{ (void)self;x_select(x,id);return false; }
 static void x_store_observation(x_work *x, const entry *e, size_t id, pgwt_waits_observation *o)
 {
     work *w=&x->reducer;
     o->word_status="store";o->timing_source="store_probe";
     o->start.present=e->start_known;o->start_status=e->start_known ? "observed":"unobserved";
     if (!e->start_known) note(w,"first_store_start_unknown");
-    x_base_sources(x,id);
-    if (e->conflict) { note(w,"store_call_overlap");x_relations(x,X_SUPPORTS,e,id,x_store_sources); }
+    base_sources(external_access(x),id);
+    if (e->conflict) { note(w,"store_call_overlap");relations(external_access(x),id,store_sources); }
     switch (e->fragment) {
     case FR_CLOSED:
         o->kind="store_wait";o->end=some(e->boundary);o->end_status="observed";
@@ -1498,31 +1523,7 @@ static void x_emit(x_work *x, const pgwt_waits_sink *sink)
         w->note_count=0;x_select(x,id);
         pgwt_waits_observation o=initial(&e.e);
         if (call(&e.e.r)) {
-            /* Reuse the unchanged closed-schema call reducer on two local
-             * descriptors; disk relations and ownership links are separate. */
-            x->local[0]=e.e;x->local[0].conflict=false;x->local[0].first_owned=NONE;
-            x->local[0].failure=NONE;
-            if (e.e.failure!=NONE) {
-                x_entry f=x_record(x,e.e.failure);x->local[1]=f.e;x->local[0].failure=1;
-                x_select(x,e.e.failure);
-            }
-            memset(x->local_selected,0,sizeof(x->local_selected));w->touched_count=0;
-            call_observation(w,0,&o);o.ownership=e.e.conflict ? "unknown":"kernel";
-            if (e.e.conflict) {
-                x_relations(x,X_SUPPORTS,&e.e,id,x_call_sources);
-                x_relations(x,X_FRAGMENTS,&e.e,id,x_call_sources);
-                x_relations(x,X_EXTENTS,&e.e,id,x_call_sources);
-            }
-            for (size_t j=e.e.first_owned;!x->rc && j!=NONE;) {
-                x_entry other=x_record(x,j);
-                if (other.e.owner==id) {
-                    x_select(x,j);
-                    if (other.e.r.kind==30) note(w,"retry");
-                    if (other.e.r.kind==31) note(w,"timeout_completion");
-                    if (other.e.r.kind==32) note(w,"latch_completion");
-                }
-                j=other.e.next_owned;
-            }
+            call_observation(external_access(x),id,&o);
         } else if (e.e.fragment) x_store_observation(x,&e.e,id,&o);
         else {
             o.kind="point";o.word_status="latch";o.timing_source="point";
@@ -1552,7 +1553,6 @@ int pgwt_waits_evaluate_external(const pgwt_b_env *env, const pgwt_waits_input *
     if (!rc && !x) rc=-2;
     if (rc) { PGWT_REBUILD_PHASE("W_evaluate",0,0);return rc; }
     memset(x,0,sizeof(*x));x->env=env;x->memory=memory;
-    x->reducer.entries=x->local;x->reducer.selected=x->local_selected;x->reducer.touched=x->local_touched;
     void *previous=NULL;pgwt_b_disk_report reporter=NULL;
     if (env->disk_error) pgwt_sort_build_disk_scope(env->diagnostic_ctx,env->disk_error,&previous,&reporter);
     for (unsigned i=0;!x->rc && i<X_FILES;++i) x_open(x,i,i==X_RAW ? sizeof(x_entry):i==X_MEMBERSHIP ? sizeof(x_member):sizeof(x_link));
@@ -1571,7 +1571,7 @@ int pgwt_waits_evaluate_external(const pgwt_b_env *env, const pgwt_waits_input *
     if (!x->rc) { identify_calls(external_access(x));stores(external_access(x),in);source_events(external_access(x)); }
     x_build_index(x,X_FRAGMENTS);
     if (!x->rc) index_maximum(external_interval(x,WAIT_FRAGMENTS),0,x->files[X_FRAGMENTS].count);
-    if (!x->rc) { x_ownership(x);episodes(external_access(x)); }
+    if (!x->rc) { ownership(external_access(x));episodes(external_access(x)); }
     if (!x->rc) x_error(x,anchor_sources(external_access(x)));
     for (size_t i=0;!x->rc && i<x->files[X_SEQUENCE].count;++i) {
         x_member m={0};x_put(x,X_MEMBERSHIP,i,&m);
