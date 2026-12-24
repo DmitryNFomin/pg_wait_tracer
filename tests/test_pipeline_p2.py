@@ -509,7 +509,7 @@ def scale_test(work, stream, waits, *, timing=False, quadratic=False, regression
     if quadratic:
         path = directory / 'pure_waits.c'
         text = path.read_text()
-        anchor = '        w->note_count=0;select_source(w,i);'
+        anchor = '        w->note_count=0;select_source(resident_access(w),i);'
         require(text.count(anchor) == 1, 'quadratic control anchor')
         path.write_text(text.replace(anchor,
             '        for (size_t q=0;q<w->count;++q) { PGWT_WAITS_WORK(1);w->selected[q]=0; }\n' + anchor))

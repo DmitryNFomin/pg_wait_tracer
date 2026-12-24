@@ -653,6 +653,53 @@ def w2b_controls(work, rows, shared, p2):
               f'built=1 reached=1 assertion=source_seqs', flush=True)
 
 
+def w3a_controls(work, rows, shared, p2):
+    recipes = {row['id']: row for row in rows}
+    for key, assertion in (('M81', 'ownership'), ('M22.2', 'source_seqs'),
+                           ('M28', 'source_seqs'), ('M33.2', 'source_seqs')):
+        for route in ('batch', 'external'):
+            cell = recipes['P2:' + key]['cells'][route]
+            W.require(cell['built'] and cell.get('successful_execution') and
+                      cell['reached'] and cell['original_named_killed'] and
+                      cell['original_named_assertion'] == assertion,
+                      'W3A_' + key + '/' + route)
+            print(f'W_REACH_CONTROL RED name={key} route={route} '
+                  f'built=1 reached=1 killed=1 assertion={assertion}', flush=True)
+
+    # The existing ownership comparison must detect losing both call/call and
+    # call/raw-only overlaps. Raw outcomes never become call observations.
+    fixtures = fixture_map('pure-waits-v1')
+    raw = p2.CASES.fixture([p2.CASES.record(20, 10, 30, 0x05000001),
+                           p2.CASES.record(62, 20, 40)])
+    raw['records'][-1]['pre1'] = 1010
+    raw['id'] = 'W3a-raw-only-support'
+    cases = (('overlapping-supports', fixture_for(dict(witness=67), fixtures, p2)),
+             ('raw-only-supports', raw))
+    source = (W.CORE / 'pure_waits.c').read_text()
+    before = '    support_conflicts(access);'
+    W.require(source.count(before) == 1, 'W3A_SUPPORT_ANCHOR')
+    directory = work / 'W3a-controls';directory.mkdir()
+    clean_dir = directory / 'clean';clean_dir.mkdir()
+    clean = W.link_head(clean_dir, shared)
+    path = directory / 'missing-support-conflicts.c'
+    path.write_text(PREFIXES[0] + source.replace(before,
+        '    if ((pgwt_p2_mutant_reached(),false)) support_conflicts(access);', 1))
+    binary = W.link_head(directory, shared, path)
+    stream, _ = p2.oracle_modules()
+    for name, fixture in cases:
+        payload, upstream = W.fixture_payload(fixture, stream)
+        W.require(upstream['status'] == 'VALID', 'W3A_SUPPORT_ADMISSION ' + name)
+        for route in ('batch', 'external'):
+            values, _ = W.run(clean, payload, route=route)
+            W.check_rows(values, 'W3A_SUPPORT_CLEAN ' + name)
+            values, _ = W.run(binary, payload, route=route)
+            W.require(any(v['hits'] and v['old_execution'] == v['new_execution'] == 0 and
+                          v['token_differences'] == 0 and 'ownership' in v['changed_fields']
+                          for v in values), 'W3A_SUPPORT_SENSITIVITY ' + name + '/' + route)
+            print(f'W_REACH_CONTROL RED name={name} route={route} '
+                  'built=1 reached=1 assertion=ownership', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline', required=True)
@@ -692,6 +739,7 @@ def main():
             w1b_controls()
             w2a_controls(work, rows, shared, p2)
             w2b_controls(work, rows, shared, p2)
+            w3a_controls(work, rows, shared, p2)
         counts = {source: sum(r['source'] == source for r in rows) for source in ('P2', 'P3', 'runner-local')}
         reconciliation = dict(P2_expected=127, P3_expected=5,
             P2_named=[r['id'] for r in rows if r['source'] == 'P2' and not r['name'].startswith('X')],

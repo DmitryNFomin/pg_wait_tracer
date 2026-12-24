@@ -68,13 +68,13 @@
       {
         "target": "pure_waits.c",
         "anchor": "if (interval_maximum(v,mid)<=a) return false;",
-        "replacement": "if (v.entries.backend==WAIT_EXTERNAL ? interval_maximum(v,mid)<=a : interval_maximum(v,mid)<a) return false;",
+        "replacement": "if (interval_maximum(v,mid)<a) return false;",
         "original_node": 1
       },
       {
         "target": "pure_waits.c",
         "anchor": "point ? e->r.ts>b : e->r.ts>=b",
-        "replacement": "point ? e->r.ts>b : (v.entries.backend==WAIT_EXTERNAL ? e->r.ts>=b : e->r.ts>b)",
+        "replacement": "point ? e->r.ts>b : e->r.ts>b",
         "original_node": 2
       },
       {
@@ -85,8 +85,8 @@
       },
       {
         "target": "pure_waits.c",
-        "anchor": "w->entries[w->supports.items[next]].r.ts<e->r.end)",
-        "replacement": "(w->entries[w->supports.items[next]].r.ts<=e->r.end && (pgwt_p2_mutant_reached(),true)))",
+        "anchor": "entry_read(access,ordered_id(access,WAIT_SUPPORTS,next)).r.ts<e->r.end)",
+        "replacement": "(entry_read(access,ordered_id(access,WAIT_SUPPORTS,next)).r.ts<=e->r.end && (pgwt_p2_mutant_reached(),true)))",
         "original_node": 4
       }
     ]
@@ -549,6 +549,128 @@
         "target": "pure_waits.c",
         "anchor": "!p->conflict && !e->conflict",
         "replacement": "(!p->conflict || (pgwt_p2_mutant_reached(),true)) && !e->conflict",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M39": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "        if (call(r) && (r->flags&512)) e->conflict=true;",
+        "replacement": "        if (call(r) && (r->flags&512)) pgwt_p2_mutant_reached();",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M40": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "        if (call(r) && (r->flags&512)) e->conflict=true;",
+        "replacement": "        if (call(r) && (r->flags&512)) { if (r->flags&256) pgwt_p2_mutant_reached();else e->conflict=true; }",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M51.3": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "    } else if (f->closing!=NONE) select_source(access,f->closing);",
+        "replacement": "    } else if (f->closing!=NONE) select_source(access,f->closing);\n    for (size_t z=0;access_ok(access) && z<entry_count(access);++z) { entry source=entry_read(access,z);if (barrier(&source.r) && source.r.ts<f->r.ts) { pgwt_p2_mutant_reached();select_source(access,z); } }",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M71.2": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "    } else if (f->closing!=NONE) select_source(access,f->closing);",
+        "replacement": "    } else if (f->closing!=NONE) select_source(access,f->closing);\n    for (size_t z=0;access_ok(access) && z<entry_count(access);++z) { entry source=entry_read(access,z);if (extent(&source.r) && source.r.ts==f->r.ts && source.r.ts==source.r.end) { pgwt_p2_mutant_reached();select_source(access,z); } }",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M07.2": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "            if (s->kind==31) note(w,\"timeout_completion\");",
+        "replacement": "            if (s->kind==31) { note(w,\"timeout_completion\"); pgwt_p2_mutant_reached(); o->end=some(s->ts);o->duration_ns=some(s->ts-r->ts); }",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M22.2": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "o->syscall=some((f->slp0>>8)&4095);select_source(access,m);",
+        "replacement": "o->syscall=some((f->slp0>>8)&4095);pgwt_p2_mutant_reached();",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M28": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "o->syscall=some((f->slp0>>8)&4095);select_source(access,m);",
+        "replacement": "o->syscall=some((f->slp0>>8)&4095);if (r->flags&128) pgwt_p2_mutant_reached();else select_source(access,m);",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M33.2": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "        if (exceptional(r)) note(w,degree ? \"ambiguous_entry_failure\" : \"missing_entry_failure\");",
+        "replacement": "        if (exceptional(r)) note(w,degree ? \"ambiguous_entry_failure\" : \"missing_entry_failure\");\n        if (degree>1) { pgwt_p2_mutant_reached();for (size_t z=0;access_ok(access) && z<entry_count(access);++z)  { entry source=entry_read(access,z);if (candidate(&source.r,r)) select_source(access,z); } }",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M95.2": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "        if (exceptional(r)) note(w,degree ? \"ambiguous_entry_failure\" : \"missing_entry_failure\");",
+        "replacement": "        if (exceptional(r)) note(w,degree ? \"ambiguous_entry_failure\" : \"missing_entry_failure\");\n        if (degree==1) for (size_t z=0;access_ok(access) && z<entry_count(access);++z) { entry source=entry_read(access,z);if (candidate(&source.r,r)) { pgwt_p2_mutant_reached();select_source(access,z); } }",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M89.4": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "    } else if (f->closing!=NONE) select_source(access,f->closing);",
+        "replacement": "    } else if (f->closing!=NONE) select_source(access,f->closing);\n    if (access.backend==WAIT_RESIDENT && f->anchored && !anchor_count(access)) for (size_t z=0;access_ok(access) && z<entry_count(access);++z) { entry source=entry_read(access,z); if (source.r.kind==2 && source.r.ts==f->anchor) { pgwt_p2_mutant_reached();select_source(access,z); } }",
+        "original_node": 0
+      },
+      {
+        "target": "pure_waits.c",
+        "anchor": "            if (w->entries[p].r.seq) w->sources[w->source_count++]=w->entries[p].r.seq;",
+        "replacement": "            w->sources[w->source_count++]=w->entries[p].r.seq;",
+        "original_node": 1
+      },
+      {
+        "target": "adapter.c",
+        "anchor": "if (a->chunk[j]<=last) return -4;",
+        "replacement": "if ((i+j || a->chunk[j]) && a->chunk[j]<=last) return -4;",
+        "original_node": 2
+      }
+    ]
+  },
+  "W:runner-local:quadratic": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "        w->note_count=0;select_source(resident_access(w),i);",
+        "replacement": "        for (size_t q=0;q<w->count;++q) { PGWT_WAITS_WORK(1);w->selected[q]=0; }\n        w->note_count=0;select_source(resident_access(w),i);",
         "original_node": 0
       }
     ]

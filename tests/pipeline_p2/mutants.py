@@ -104,15 +104,15 @@ patch('M21.1', 21, 'source_seqs', '(r->flags&32) && !(r->flags&~(8|16|32)) &&',
       '(r->flags&32) && !(r->flags&~(8|16|32|512)) && (pgwt_p2_mutant_reached(),true) &&')
 outgoing('M21.2', 21, 'no_kernel_wait', 'e->point && e->predecessor!=NONE', 'o.no_kernel_wait=true;')
 outgoing('M22.1', 22, 'word', 'o.word_unknown', 'o.word_unknown=false;o.word=0;')
-patch('M22.2', 22, 'source_seqs', 'o->syscall=some((f->slp0>>8)&4095);select_source(w,m);',
+patch('M22.2', 22, 'source_seqs', 'o->syscall=some((f->slp0>>8)&4095);select_source(access,m);',
       'o->syscall=some((f->slp0>>8)&4095);pgwt_p2_mutant_reached();')
 outgoing('M23', 23, 'syscall', 'o.syscall.present && o.syscall.value==17', 'o.syscall.present=false;')
 outgoing('M24', 24, 'syscall', 'o.syscall.present && o.syscall.value==295', 'o.syscall=some(17);')
 outgoing('M25', 25, 'syscall', 'o.syscall.present && o.syscall.value==18', 'o.syscall=some(17);')
 outgoing('M26', 26, 'syscall', 'o.syscall.present && o.syscall.value==296', 'o.syscall=some(295);')
 outgoing('M27', 27, 'syscall', 'o.syscall.present && o.syscall.value==426', 'o.syscall=some(17);')
-patch('M28', 28, 'source_seqs', 'o->syscall=some((f->slp0>>8)&4095);select_source(w,m);',
-      'o->syscall=some((f->slp0>>8)&4095);if (r->flags&128) pgwt_p2_mutant_reached();else select_source(w,m);')
+patch('M28', 28, 'source_seqs', 'o->syscall=some((f->slp0>>8)&4095);select_source(access,m);',
+      'o->syscall=some((f->slp0>>8)&4095);if (r->flags&128) pgwt_p2_mutant_reached();else select_source(access,m);')
 outgoing('M29', 29, 'word_status', '(e->r.flags&128)!=0', 'o.word_status="entry";')
 # Raw-only outcomes wrongly admitted to the call constructor.
 patch('M30', 30, 'kind',
@@ -130,8 +130,8 @@ patch('M33.1', 33, 'syscall', '    if (*degree!=1) return NONE;',
 patch('M33.2', 33, 'source_seqs',
       '        if (exceptional(r)) note(w,degree ? "ambiguous_entry_failure" : "missing_entry_failure");',
       '        if (exceptional(r)) note(w,degree ? "ambiguous_entry_failure" : "missing_entry_failure");\n'
-      '        if (degree>1) { pgwt_p2_mutant_reached();for (size_t z=0;z<w->count;++z) '
-      'if (candidate(&w->entries[z].r,r)) select_source(w,z); }')
+      '        if (degree>1) { pgwt_p2_mutant_reached();for (size_t z=0;access_ok(access) && z<entry_count(access);++z) '
+      ' { entry source=entry_read(access,z);if (candidate(&source.r,r)) select_source(access,z); } }')
 patch('M34.1', 34, 'syscall', '    return users==1 ? found : NONE;',
       '    if (failure.r.seq+1!=outcome.r.seq) { pgwt_p2_mutant_reached();return NONE; }\n'
       '    return users==1 ? found : NONE;')
@@ -254,10 +254,10 @@ outgoing('M50.2', 50, 'ownership', 'e->fragment==FR_EXIT && e->conflict', 'o.own
 patch('M51.1', 51, 'end', '        if (barrier(r)) {',
       '        if (barrier(r)) { pgwt_p2_mutant_reached();continue; }\n        if (barrier(r)) {')
 drop_source('M51.2', 51, 'e->fragment==FR_LOSS && o.source_seqs.count>2', 1)
-patch('M51.3', 51, 'source_seqs', '    } else if (f->closing!=NONE) select_source(w,f->closing);',
-      '    } else if (f->closing!=NONE) select_source(w,f->closing);\n'
-      '    for (size_t z=0;z<w->count;++z) if (barrier(&w->entries[z].r) && '
-      'w->entries[z].r.ts<f->r.ts) { pgwt_p2_mutant_reached();select_source(w,z); }')
+patch('M51.3', 51, 'source_seqs', '    } else if (f->closing!=NONE) select_source(access,f->closing);',
+      '    } else if (f->closing!=NONE) select_source(access,f->closing);\n'
+      '    for (size_t z=0;access_ok(access) && z<entry_count(access);++z) { entry source=entry_read(access,z);if (barrier(&source.r) && '
+      'source.r.ts<f->r.ts) { pgwt_p2_mutant_reached();select_source(access,z); } }')
 patch('M52', 52, 'id', '    return e->kind==61 || !(flags&64);',
       '    if (e->kind==68 && !(flags&64)) { pgwt_p2_mutant_reached();return false; }\n'
       '    return e->kind==61 || !(flags&64);')
@@ -345,11 +345,11 @@ outgoing('M70.2', 70, 'episode', 'e->r.kind==53 && e->episode!=e->r.seq', 'o.epi
 patch('M71.1', 71, 'id', '        if (barrier(r)) {',
       '        if (extent(r) && r->ts==r->end) { pgwt_p2_mutant_reached();continue; }\n'
       '        if (barrier(r)) {')
-patch('M71.2', 71, 'source_seqs', '    } else if (f->closing!=NONE) select_source(w,f->closing);',
-      '    } else if (f->closing!=NONE) select_source(w,f->closing);\n'
-      '    for (size_t z=0;z<w->count;++z) if (extent(&w->entries[z].r) && '
-      'w->entries[z].r.ts==f->r.ts && w->entries[z].r.ts==w->entries[z].r.end) '
-      '{ pgwt_p2_mutant_reached();select_source(w,z); }')
+patch('M71.2', 71, 'source_seqs', '    } else if (f->closing!=NONE) select_source(access,f->closing);',
+      '    } else if (f->closing!=NONE) select_source(access,f->closing);\n'
+      '    for (size_t z=0;access_ok(access) && z<entry_count(access);++z) { entry source=entry_read(access,z);if (extent(&source.r) && '
+      'source.r.ts==f->r.ts && source.r.ts==source.r.end) '
+      '{ pgwt_p2_mutant_reached();select_source(access,z); } }')
 patch('M72', 72, 'episode', 'p->r.val==r->val &&', '(p->r.val==r->val || (pgwt_p2_mutant_reached(),true)) &&')
 outgoing('M73', 73, 'ownership', '(e->r.flags&128) && e->conflict', 'o.ownership="kernel";')
 outgoing('M75.1', 75, 'ownership', 'e->fragment==FR_BEFORE && !e->conflict', 'o.ownership="unknown";')
@@ -393,13 +393,12 @@ patch('M81', 81, 'ownership', 'return (a>c?a:c) < (b<d?b:d);',
 # the touching endpoints intentionally pruned by these paths.
 MUTANTS[-1]['before'] = [MUTANTS[-1]['before'], 'if (interval_maximum(v,mid)<=a) return false;',
                         'point ? e->r.ts>b : e->r.ts>=b', 'previous_end>e->r.ts ||',
-                        'w->entries[w->supports.items[next]].r.ts<e->r.end)']
-# These two query faults originally affected resident query only. Preserve
-# that injection scope when their anchors move into the shared authority.
+                        'entry_read(access,ordered_id(access,WAIT_SUPPORTS,next)).r.ts<e->r.end)']
+# W3a owns the complete fault: both backends now use the same sweep and query.
 MUTANTS[-1]['after'] = [MUTANTS[-1]['after'],
-                       'if (v.entries.backend==WAIT_EXTERNAL ? interval_maximum(v,mid)<=a : interval_maximum(v,mid)<a) return false;',
-                       'point ? e->r.ts>b : (v.entries.backend==WAIT_EXTERNAL ? e->r.ts>=b : e->r.ts>b)', '(previous_end>=e->r.ts && (pgwt_p2_mutant_reached(),true)) ||',
-                       '(w->entries[w->supports.items[next]].r.ts<=e->r.end && (pgwt_p2_mutant_reached(),true)))']
+                       'if (interval_maximum(v,mid)<a) return false;',
+                       'point ? e->r.ts>b : e->r.ts>b', '(previous_end>=e->r.ts && (pgwt_p2_mutant_reached(),true)) ||',
+                       '(entry_read(access,ordered_id(access,WAIT_SUPPORTS,next)).r.ts<=e->r.end && (pgwt_p2_mutant_reached(),true)))']
 patch('M82', 82, 'start', '    size_t active=NONE,first=NONE; bool zero=false;',
       '    size_t active=NONE,first=NONE; bool zero=in->lifetime_index>0;\n'
       '    if (zero) pgwt_p2_mutant_reached();')
@@ -437,12 +436,12 @@ patch('M89.3', 'exit-stamp', 'start', '*stamp=(r->flags&128) ? r->end : r->ts;',
 # sequence, and let the serializer report that deliberately wrong set. Without
 # the serializer allowance this would be a protocol failure, never a kill.
 patch('M89.4', 89, 'source_seqs',
-      ['    } else if (f->closing!=NONE) select_source(w,f->closing);',
+      ['    } else if (f->closing!=NONE) select_source(access,f->closing);',
        '            if (w->entries[p].r.seq) w->sources[w->source_count++]=w->entries[p].r.seq;'],
-      ['    } else if (f->closing!=NONE) select_source(w,f->closing);\n'
-       '    if (f->anchored && !w->anchor_count) for (size_t z=0;z<w->count;++z) '
-       'if (w->entries[z].r.kind==2 && w->entries[z].r.ts==f->anchor) '
-       '{ pgwt_p2_mutant_reached();select_source(w,z); }',
+      ['    } else if (f->closing!=NONE) select_source(access,f->closing);\n'
+       '    if (access.backend==WAIT_RESIDENT && f->anchored && !anchor_count(access)) for (size_t z=0;access_ok(access) && z<entry_count(access);++z) { entry source=entry_read(access,z); '
+       'if (source.r.kind==2 && source.r.ts==f->anchor) '
+       '{ pgwt_p2_mutant_reached();select_source(access,z); } }',
        '            w->sources[w->source_count++]=w->entries[p].r.seq;'])
 MUTANTS[-1]['patches'] = [('adapter.c', 'if (a->chunk[j]<=last) return -4;',
                          'if ((i+j || a->chunk[j]) && a->chunk[j]<=last) return -4;')]
@@ -476,8 +475,8 @@ patch('M95.1', 95, 'source_seqs', '    return users==1 ? found : NONE;',
 patch('M95.2', 95, 'source_seqs',
       '        if (exceptional(r)) note(w,degree ? "ambiguous_entry_failure" : "missing_entry_failure");',
       '        if (exceptional(r)) note(w,degree ? "ambiguous_entry_failure" : "missing_entry_failure");\n'
-      '        if (degree==1) for (size_t z=0;z<w->count;++z) if (candidate(&w->entries[z].r,r)) '
-      '{ pgwt_p2_mutant_reached();select_source(w,z); }')
+      '        if (degree==1) for (size_t z=0;access_ok(access) && z<entry_count(access);++z) { entry source=entry_read(access,z);if (candidate(&source.r,r)) '
+      '{ pgwt_p2_mutant_reached();select_source(access,z); } }')
 patch('M96.1', 54, 'identity', '    pgwt_waits_input original=in;',
       '    pgwt_stream_result clone=*stream;pgwt_p2_mutant_reached();in.source_token=&clone;\n'
       '    pgwt_waits_input original=in;', 'adapter.c')

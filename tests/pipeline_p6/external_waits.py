@@ -435,13 +435,16 @@ def semantic_kills(work, baseline):
             'o.source_seqs=(pgwt_waits_sources){x->selected,x,x_sources_read};',
             'if (x->selected>1) { --x->selected;u3_mutant_reached(); }\n'
             '        o.source_seqs=(pgwt_waits_sources){x->selected,x,x_sources_read};'),
+        'W_SOURCE_PAGING': (
+            'x->source_tree_active ? x_selected_rank(x,index):x->single_rank',
+            'x->source_tree_active ? x_selected_rank(x,(u3_mutant_reached(),0)):x->single_rank'),
     }
     for name, change in changes.items():
         directory = work / name
         directory.mkdir()
         scratch = directory / 'scratch'
         scratch.mkdir()
-        shape = 6 if name == 'W_LOST_SOURCES' else 0
+        shape = 6 if name in ('W_LOST_SOURCES', 'W_SOURCE_PAGING') else 0
         text = run(baseline, scratch, '--identity', 128, shape, 4096, 2)
         baseline_row, = [fields(line) for line in text.splitlines() if line.startswith('p6_external_waits_identity ')]
         require(baseline_row['differences'] == '0' and baseline_row['old_sha256'] == baseline_row['new_sha256'], 'semantic witness baseline')
