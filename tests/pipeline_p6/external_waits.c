@@ -84,7 +84,9 @@ static const char *const operations[F_COUNT]={"alloc","rewind","next","emit","mk
 int p6_disk_mkstemp(char *);
 size_t p6_disk_fwrite(const void *,size_t,size_t,FILE *);
 int p6_disk_remove(const char *);
-static uint64_t calls[F_COUNT];
+static uint64_t calls[F_COUNT], waits_work;
+void u3_waits_work(uint64_t n)
+{ require(n<=UINT64_MAX-waits_work,"wait work overflow");waits_work+=n; }
 static int fail_op=-1,secondary_op=-1,fail_code=-5;
 static uint64_t fail_at=0,emits_at_failure=0;
 static bool active,persistent,hit,emit_failed,late_emit,reading_source,provenance_fault;
@@ -357,7 +359,7 @@ static tape generate_tape(uint64_t n,unsigned shape)
     require(!fflush(t.file),"input tape flush");return t;
 }
 static void reset_faults(void)
-{ memset(calls,0,sizeof(calls));memset(counts,0,sizeof(counts));hit=false;reading_source=false;provenance_fault=false;emits_at_failure=0;emit_failed=false;late_emit=false;reports=0;residual_count=0;first_operation[0]=0; }
+{ waits_work=0;memset(calls,0,sizeof(calls));memset(counts,0,sizeof(counts));hit=false;reading_source=false;provenance_fault=false;emits_at_failure=0;emit_failed=false;late_emit=false;reports=0;residual_count=0;first_operation[0]=0; }
 static void inventory(void)
 { for (unsigned i=0;i<sizeof(counts)/sizeof(*counts);++i) printf("W_FAMILY name=%s records=%" PRIu64 "\n",families[i],counts[i]); }
 static void cleanup_residuals(const char *scratch)
@@ -395,7 +397,8 @@ static int measure(const char *scratch,uint64_t n,unsigned shape,size_t buffer,u
         printf("W_MEASURE_OUTPUT count=%" PRIu64 " sha256=",s.items);hex(digest);putchar('\n');
         p6_memory_release(&account,adapter,8192);require(!fclose(s.file),"sink close");
     }
-    inventory();require(!account.used && !late_emit,"stage cleanup");
+    inventory();printf("W_WORK records=%" PRIu64 " work=%" PRIu64 "\n",n,waits_work);
+    require(!account.used && !late_emit,"stage cleanup");
     cleanup_residuals(scratch);require(!p6_disk_current() && !p6_disk_verify(scratch),"scratch accountant");
     require(!fclose(t.file),"input close");printf("W_DONE execution=0 residual_charged=0 residual_scratch=0\n");return 0;
 }

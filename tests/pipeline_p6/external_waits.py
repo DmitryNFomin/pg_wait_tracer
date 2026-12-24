@@ -132,6 +132,8 @@ int u3_boundaries(void)
 #include ''' + json.dumps(str(CORE / 'pure_sort.c')) + '\n')
     hooks = work / 'family-hooks.h'
     hooks.write_text('void u3_family(const char *, __UINT64_TYPE__);\n'
+                     'void u3_waits_work(__UINT64_TYPE__);\n'
+                     '#define PGWT_WAITS_WORK(n) u3_waits_work(n)\n'
                      '''#define PGWT_P6_W_FAMILY(n,c) u3_family(n,c)
 void u3_phase(const char *, unsigned, int);
 void u3_mutant_reached(void);
@@ -365,6 +367,40 @@ def scale(binary, scratch, *, controls=False, identity=False):
                 print(f'W_CONTROL RED family={family} buffer={buffer} reached=1 retained=1B_per_record released=1', flush=True)
     print('W_SCALE GREEN shapes=7 families=16 sizes=100000,1000000 buffers=8388608,4096 phase_and_total=flat libc=0', flush=True)
 
+def work_control(work, clean):
+    # Use the original P2 scale predicate on actual external reducer work.
+    # Ordered-output equality is deliberately not the regression assertion.
+    p2 = module(ROOT / 'tests/test_pipeline_p2.py', 'w3b_external_work')
+    anchor = '        w->note_count=0;source_insert(access,i);'
+    replacement = ('        for (size_t q=0;q<entry_count(access);++q) { '
+                   'PGWT_WAITS_WORK(1);entry current=entry_read(access,q);'
+                   'entry_write(access,q,&current); }\n' + anchor)
+    directory = work / 'quadratic';directory.mkdir()
+    changed = build(directory, mutant=(anchor, replacement))
+    for name, binary in (('clean', clean), ('quadratic', changed)):
+        scratch = work / ('work-' + name);scratch.mkdir()
+        samples = []
+        for n in (1000, 2000, 4000):
+            text = run(binary, scratch, '--measure', n, 0, 4096, 2)
+            line, = [line for line in text.splitlines() if line.startswith('W_WORK ')]
+            sample = fields(line)
+            samples.append((n, int(sample['work'])))
+            print(f'W_WORK_SAMPLE route=external name={name} ' + line, flush=True)
+        if name == 'clean':
+            p2.work_bounds('calls', samples)
+            print('W_WORK_CONTROL PASS route=external name=clean assertion=WORK_growth+constant', flush=True)
+        else:
+            try:
+                p2.work_bounds('calls', samples)
+            except AssertionError as error:
+                require(str(error).startswith('WORK growth calls'),
+                        'quadratic external unrelated assertion ' + str(error))
+                print('W_WORK_CONTROL RED route=external name=quadratic built=1 reached=1 '
+                      'assertion=WORK_growth ' + str(error), flush=True)
+            else:
+                raise AssertionError('quadratic external scale control survived')
+
+
 def short_recordings(binary, scratch, evidence):
     replay = module(ROOT / 'tests/pure_pipeline_load/replay.py', 'u3_short_replay')
     before = MEMORY.listing(evidence)
@@ -506,6 +542,8 @@ def main():
                     short_recordings(binary, scratch, args.short_recordings)
                 if args.scale:
                     scale(binary, scratch, controls=args.controls, identity=args.identity_scale)
+                    if args.controls:
+                        work_control(work, binary)
         return 0
     except (AssertionError, OSError, subprocess.SubprocessError, RuntimeError) as error:
         print('EXTERNAL_W_ERROR ' + str(error), file=sys.stderr, flush=True)

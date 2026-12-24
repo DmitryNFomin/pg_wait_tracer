@@ -36,21 +36,21 @@ outgoing('M03', 3, 'syscall', 'e->r.kind==22', 'o.syscall=some(17);')
 outgoing('M04', 4, 'kind', 'e->r.kind==20 && e->r.ts==e->r.end',
          'o.kind="point";o.no_kernel_wait=true;o.duration_ns.present=false;')
 # Alter only the output traversal; the episode/store scans still see proper order.
-patch('M05', 5, 'id', '        size_t i=w->sequence[k];entry *e=&w->entries[i];',
-      '        size_t i=w->sequence[k];\n'
-      '        for (size_t x=0;x<w->sequence_count;++x) { size_t rank=0,p=w->sequence[x]; '
-      'for (size_t y=0;y<w->sequence_count;++y) { size_t q=w->sequence[y]; '
-      'if (w->entries[q].r.val<w->entries[p].r.val || '
-      '(w->entries[q].r.val==w->entries[p].r.val && q<p)) ++rank; } '
-      'if (rank==k) { i=p;break; } } pgwt_p2_mutant_reached();entry *e=&w->entries[i];')
+patch('M05', 5, 'id', '        size_t i=ordered_id(access,WAIT_SEQUENCE,k);entry current=entry_read(access,i);entry *e=&current;',
+      '        size_t i=ordered_id(access,WAIT_SEQUENCE,k);\n'
+      '        for (size_t x=0;x<ordered_count(access,WAIT_SEQUENCE);++x) { size_t rank=0,p=ordered_id(access,WAIT_SEQUENCE,x); '
+      'for (size_t y=0;y<ordered_count(access,WAIT_SEQUENCE);++y) { size_t q=ordered_id(access,WAIT_SEQUENCE,y); '
+      'if (entry_read(access,q).r.val<entry_read(access,p).r.val || '
+      '(entry_read(access,q).r.val==entry_read(access,p).r.val && q<p)) ++rank; } '
+      'if (rank==k) { i=p;break; } } pgwt_p2_mutant_reached();entry current=entry_read(access,i);entry *e=&current;')
 patch('M06', 6, 'episode', '            if (pending!=NONE && armed) {',
       '            if (pending!=NONE && (armed || (pgwt_p2_mutant_reached(),true))) {')
-outgoing('M07.1', 7, 'id', 'e->r.kind==20 && e->episode!=e->r.seq', 'continue;')
+outgoing('M07.1', 7, 'id', 'e->r.kind==20 && e->episode!=e->r.seq', 'clear_sources(access);continue;')
 MUTANTS[-1]['before'] = [MUTANTS[-1]['before']]
 MUTANTS[-1]['after'] = [MUTANTS[-1]['after'].replace(
     EMIT,
-    '        if (e->r.kind==20 && e->episode==e->r.seq) for (size_t z=k+1;z<w->sequence_count;++z) { '
-    'entry *next=&w->entries[w->sequence[z]];if (next->r.kind==20 && next->episode==e->episode) { '
+    '        if (e->r.kind==20 && e->episode==e->r.seq) for (size_t z=k+1;z<ordered_count(access,WAIT_SEQUENCE);++z) { '
+    'entry next_entry=entry_read(access,ordered_id(access,WAIT_SEQUENCE,z));entry *next=&next_entry;if (next->r.kind==20 && next->episode==e->episode) { '
     'pgwt_p2_mutant_reached();o.end=some(next->r.end);o.duration_ns=some(next->r.end-e->r.ts); } }\n' + EMIT)]
 patch('M07.2', 7, 'end', '            if (s->kind==31) note(w,"timeout_completion");',
       '            if (s->kind==31) { note(w,"timeout_completion"); pgwt_p2_mutant_reached(); '
@@ -65,17 +65,17 @@ patch('M11', 11, 'kind', '            e->point=e->owner==NONE && r->val!=0;',
       '            if (!r->val && e->owner==NONE) pgwt_p2_mutant_reached();\n'
       '            e->point=e->owner==NONE;')
 patch('M12', 12, 'kind', '        if (!call(&e->r) && !e->fragment && !e->point) continue;',
-      '        if (e->r.kind==30 || e->r.kind==31) { e->r.kind=20;pgwt_p2_mutant_reached(); }\n'
+      '        if (e->r.kind==30 || e->r.kind==31) { e->r.kind=20;entry_write(access,i,e);pgwt_p2_mutant_reached(); }\n'
       '        if (!call(&e->r) && !e->fragment && !e->point) continue;')
 outgoing('M13.1', 13, 'end', 'e->r.kind==66', 'o.end=some(e->r.end);o.end_status="observed";')
 # A faulty coalescer folds the bounded record into its following delivered call.
 patch('M13.2', 13, 'id', '        pgwt_waits_observation o=initial(e);',
-      '        if (e->r.kind==20 && k && w->entries[w->sequence[k-1]].r.kind==66) continue;\n'
+      '        if (e->r.kind==20 && k && entry_read(access,ordered_id(access,WAIT_SEQUENCE,k-1)).r.kind==66) continue;\n'
       '        pgwt_waits_observation o=initial(e);')
 MUTANTS[-1]['before'] = [MUTANTS[-1]['before'], EMIT]
 MUTANTS[-1]['after'] = [MUTANTS[-1]['after'],
-                       '        if (e->r.kind==66 && k+1<w->sequence_count) { '
-                       'entry *next=&w->entries[w->sequence[k+1]];pgwt_p2_mutant_reached();'
+                       '        if (e->r.kind==66 && k+1<ordered_count(access,WAIT_SEQUENCE)) { '
+                       'entry next_entry=entry_read(access,ordered_id(access,WAIT_SEQUENCE,k+1));entry *next=&next_entry;pgwt_p2_mutant_reached();'
                        'o.kind="completed_kernel_call";o.end=some(next->r.end);'
                        'o.duration_ns=some(next->r.end-e->r.ts); }\n' + EMIT]
 outgoing('M14', 14, 'duration_ns', 'e->r.kind==66 && e->r.ts==e->r.end',
@@ -157,7 +157,7 @@ patch('M39', 39, 'ownership', '        if (call(r) && (r->flags&512)) e->conflic
 patch('M40', 40, 'ownership', '        if (call(r) && (r->flags&512)) e->conflict=true;',
       '        if (call(r) && (r->flags&512)) { if (r->flags&256) pgwt_p2_mutant_reached();else e->conflict=true; }')
 outgoing('M41', 41, 'end', 'e->fragment==FR_CLOSED && e->closing!=NONE',
-         'o.end=some(w->entries[e->closing].r.end);')
+         'o.end=some(entry_read(access,e->closing).r.end);')
 patch('M42', 42, 'word', '            if (a->r.val==r->val) continue; /* same-word provenance, no restart */',
       '            if (r->val) { if (a->r.val!=r->val) pgwt_p2_mutant_reached();continue; }')
 patch('M43', 43, 'id', '            if (a->r.val==r->val) continue; /* same-word provenance, no restart */',
@@ -232,8 +232,8 @@ UNEXPRESSIBLE = {
 def drop_source(name, witness, condition, index):
     outgoing(name, witness, 'source_seqs', condition,
              f'if (o.source_seqs.count>{index}) {{ '
-             f'for (size_t z={index}+1;z<o.source_seqs.count;++z) w->sources[z-1]=w->sources[z]; '
-             '--o.source_seqs.count;w->source_count=(size_t)o.source_seqs.count; }')
+             f'source_erase(access,{index},{index}+1); '
+             '--o.source_seqs.count; }')
 
 
 def raw_point(name, witness, condition):
@@ -248,8 +248,8 @@ outgoing('M49.2', 49, 'duration_ns', 'e->fragment==FR_CLOSED && e->conflict',
          'o.duration_ns=some(e->boundary-e->r.ts);')
 drop_source('M49.3', 49, 'call(&e->r) && e->conflict', 0)
 outgoing('M50.1', 50, 'end', 'e->fragment==FR_EXIT && e->conflict',
-         'for (size_t z=0;z<w->count;++z) if (call(&w->entries[z].r)) { '
-         'o.end=some(w->entries[z].r.ts);o.end_upper.present=false;o.kind="store_wait";break; }')
+         'for (size_t z=0;z<entry_count(access);++z) { entry source=entry_read(access,z);if (call(&source.r)) { '
+         'o.end=some(source.r.ts);o.end_upper.present=false;o.kind="store_wait";break; } }')
 outgoing('M50.2', 50, 'ownership', 'e->fragment==FR_EXIT && e->conflict', 'o.ownership="none";')
 patch('M51.1', 51, 'end', '        if (barrier(r)) {',
       '        if (barrier(r)) { pgwt_p2_mutant_reached();continue; }\n        if (barrier(r)) {')
@@ -308,7 +308,7 @@ patch('M58', 58, 'lifetimes', '        const pgwt_stream_lifetime *life=&stream-
       '        const pgwt_stream_lifetime *life=&stream->lifetimes[i];\n'
       '        if (i && stream->lifetimes[i-1].pid==life->pid) { pgwt_p2_mutant_reached();continue; }', 'adapter.c')
 patch('M59.2', 59, 'id', '        if (!call(&e->r) && !e->fragment && !e->point) continue;',
-      '        if (k && w->entries[w->sequence[k-1]].r.end==e->r.end) { pgwt_p2_mutant_reached();continue; }\n'
+      '        if (k && entry_read(access,ordered_id(access,WAIT_SEQUENCE,k-1)).r.end==e->r.end) { pgwt_p2_mutant_reached();continue; }\n'
       '        if (!call(&e->r) && !e->fragment && !e->point) continue;')
 patch('M60', 60, 'lifetimes', '    if (!stream->lifetime_count) TRY(evaluate_one(a,stream,NULL,stop));',
       '    if (!stream->lifetime_count) {\n'
@@ -340,7 +340,7 @@ patch('M69', 69, 'kind',
       'return r->kind==20 || r->kind==22 || r->kind==53 || r->kind==54 || r->kind==66;',
       'return r->kind==60 && (r->val&255)==1 ? (pgwt_p2_mutant_reached(),true) : '
       'r->kind==20 || r->kind==22 || r->kind==53 || r->kind==54 || r->kind==66;')
-outgoing('M70.1', 70, 'id', 'e->r.kind==53 && e->episode!=e->r.seq', 'continue;')
+outgoing('M70.1', 70, 'id', 'e->r.kind==53 && e->episode!=e->r.seq', 'clear_sources(access);continue;')
 outgoing('M70.2', 70, 'episode', 'e->r.kind==53 && e->episode!=e->r.seq', 'o.episode=o.id;')
 patch('M71.1', 71, 'id', '        if (barrier(r)) {',
       '        if (extent(r) && r->ts==r->end) { pgwt_p2_mutant_reached();continue; }\n'
@@ -437,12 +437,12 @@ patch('M89.3', 'exit-stamp', 'start', '*stamp=(r->flags&128) ? r->end : r->ts;',
 # the serializer allowance this would be a protocol failure, never a kill.
 patch('M89.4', 89, 'source_seqs',
       ['    } else if (f->closing!=NONE) select_source(access,f->closing);',
-       '            if (w->entries[p].r.seq) w->sources[w->source_count++]=w->entries[p].r.seq;'],
+       '        o.source_seqs=finish_sources(access,false);'],
       ['    } else if (f->closing!=NONE) select_source(access,f->closing);\n'
-       '    if (access.backend==WAIT_RESIDENT && f->anchored && !anchor_count(access)) for (size_t z=0;access_ok(access) && z<entry_count(access);++z) { entry source=entry_read(access,z); '
+       '    if (f->anchored && !anchor_count(access)) for (size_t z=0;access_ok(access) && z<entry_count(access);++z) { entry source=entry_read(access,z); '
        'if (source.r.kind==2 && source.r.ts==f->anchor) '
-       '{ pgwt_p2_mutant_reached();select_source(access,z); } }',
-       '            w->sources[w->source_count++]=w->entries[p].r.seq;'])
+       '{ pgwt_p2_mutant_reached();source_insert(access,z); } }',
+       '        o.source_seqs=finish_sources(access,true);'])
 MUTANTS[-1]['patches'] = [('adapter.c', 'if (a->chunk[j]<=last) return -4;',
                          'if ((i+j || a->chunk[j]) && a->chunk[j]<=last) return -4;')]
 patch('M90.1', 90, 'start', '(call(r) && (r->flags&(128|256|512)))',

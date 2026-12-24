@@ -700,6 +700,44 @@ def w3a_controls(work, rows, shared, p2):
                   'built=1 reached=1 assertion=ownership', flush=True)
 
 
+def w3b_controls(rows):
+    recipes = {row['id']: row for row in rows}
+    for name, key, assertion in (
+            ('emission-omission', 'P2:M07.1', 'id'),
+            ('emission-order', 'P2:M05', 'id'),
+            ('emission-notes', 'P2:M32.2', 'notes'),
+            ('zero-source', 'P2:M89.4', 'source_seqs'),
+            ('source-token', 'runner-local:source-token', 'source_identity_preserved')):
+        for route in ('batch', 'external'):
+            cell = recipes[key]['cells'][route]
+            W.require(cell['built'] and cell.get('successful_execution') and
+                      cell['reached'] and cell['original_named_killed'] and
+                      cell['original_named_assertion'] == assertion,
+                      'W3B_' + name + '/' + route)
+            print(f'W_REACH_CONTROL RED name={name} route={route} '
+                  f'built=1 reached=1 killed=1 assertion={assertion}', flush=True)
+    for name, assertion in (('quadratic', 'WORK growth'),
+                            ('partial-output', 'partial output on failure')):
+        result = subprocess.run([sys.executable, '-B', str(W.ROOT / 'tests/test_pipeline_p2.py'),
+                                 '--control', name], capture_output=True, text=True,
+                                cwd=W.ROOT, timeout=1800)
+        W.require(result.returncode == 1 and 'FAIL ' + assertion in result.stdout,
+                  'W3B_' + name + ' ' + result.stdout + result.stderr)
+        failure = next(line for line in result.stdout.splitlines()
+                       if line.startswith('FAIL ' + assertion))
+        print(f'W_REACH_CONTROL RED name={name} built=1 reached=1 '
+              f'assertion={assertion.replace(" ", "_")} {failure}', flush=True)
+    # W3b is the W endpoint. Every original manifest assertion is mandatory.
+    for row in rows:
+        if row['source'] not in ('P2', 'P3'):
+            continue
+        cell = row['cells']['external']
+        W.require(cell['built'] and cell.get('successful_execution') and
+                  cell['reached'] and cell['original_named_killed'],
+                  'W3B_MANIFEST_EXTERNAL ' + row['id'] + ': ' + cell['reason'])
+    print('W_REACH_CONTROL PASS W_manifest_external=132/132 built_reached_original_named_killed=1', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline', required=True)
@@ -740,6 +778,7 @@ def main():
             w2a_controls(work, rows, shared, p2)
             w2b_controls(work, rows, shared, p2)
             w3a_controls(work, rows, shared, p2)
+            w3b_controls(rows)
         counts = {source: sum(r['source'] == source for r in rows) for source in ('P2', 'P3', 'runner-local')}
         reconciliation = dict(P2_expected=127, P3_expected=5,
             P2_named=[r['id'] for r in rows if r['source'] == 'P2' and not r['name'].startswith('X')],

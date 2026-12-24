@@ -509,10 +509,10 @@ def scale_test(work, stream, waits, *, timing=False, quadratic=False, regression
     if quadratic:
         path = directory / 'pure_waits.c'
         text = path.read_text()
-        anchor = '        w->note_count=0;select_source(resident_access(w),i);'
+        anchor = '        w->note_count=0;source_insert(access,i);'
         require(text.count(anchor) == 1, 'quadratic control anchor')
         path.write_text(text.replace(anchor,
-            '        for (size_t q=0;q<w->count;++q) { PGWT_WAITS_WORK(1);w->selected[q]=0; }\n' + anchor))
+            '        for (size_t q=0;q<entry_count(access);++q) { PGWT_WAITS_WORK(1);entry current=entry_read(access,q);entry_write(access,q,&current); }\n' + anchor))
     if regression:
         edits = {
             'interval-pruning': ('    if (interval_maximum(v,mid)<=a) return false;',
@@ -756,7 +756,7 @@ def control(work, name, fixtures, expected, baseline, stream, waits, binary):
         raise Infrastructure('empty scenario loader escaped')
     if name == 'source-token':
         base.update(before='    if (!rc) *out=(pgwt_waits_result){PGWT_STREAM_VALID,in->source_token};',
-                    after='    if (!rc) *out=(pgwt_waits_result){PGWT_STREAM_VALID,cursor};')
+                    after='    (void)in;\n    if (!rc) *out=(pgwt_waits_result){PGWT_STREAM_VALID,out};')
         candidate = mutate(work / 'source-token', base)
         run(candidate, [fixtures[next(n for n in fixtures if n.startswith('02-'))]])
         raise Infrastructure('source token substitution escaped')
