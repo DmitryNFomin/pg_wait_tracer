@@ -700,6 +700,89 @@ def w3a_controls(work, rows, shared, p2):
                   'built=1 reached=1 assertion=ownership', flush=True)
 
 
+def w3b_controls(work, rows, shared, p2):
+    recipes = {row['id']: row for row in rows}
+    for name, key, assertion in (
+            ('emission-omission', 'P2:M07.1', 'id'),
+            ('emission-order', 'P2:M05', 'id'),
+            ('emission-notes', 'P2:M32.2', 'notes'),
+            ('zero-source', 'P2:M89.4', 'source_seqs')):
+        for route in ('batch', 'external'):
+            cell = recipes[key]['cells'][route]
+            W.require(cell['built'] and cell.get('successful_execution') and
+                      cell['reached'] and cell['original_named_killed'] and
+                      cell['original_named_assertion'] == assertion,
+                      'W3B_' + name + '/' + route)
+            print(f'W_REACH_CONTROL RED name={name} route={route} '
+                  f'built=1 reached=1 killed=1 assertion={assertion}', flush=True)
+    # The historical control remains in its frozen resident host. Shared
+    # publication has a separate fault so external token sensitivity is mandatory.
+    historical = recipes['runner-local:source-token']['cells']
+    for route in ('batch', 'retained_evaluate'):
+        cell = historical[route]
+        W.require(cell['built'] and cell.get('successful_execution') and
+                  cell['reached'] and cell['original_named_killed'] and
+                  cell['original_named_assertion'] == 'source_identity_preserved',
+                  'W3B_HISTORICAL_TOKEN ' + route)
+        print(f'W_REACH_CONTROL RED name=source-token route={route} '
+              'built=1 reached=1 killed=1 assertion=source_identity_preserved', flush=True)
+    for route in ('external', 'retained_candidate', 'retained_call'):
+        cell = historical[route]
+        W.require(cell['built'] and not cell['reached'] and not cell['killed'],
+                  'W3B_HISTORICAL_TOKEN_UNREACHED ' + route)
+    for row in rows:
+        if row['source'] == 'runner-local' and row['name'] != 'source-token':
+            W.require(all(row['cells']['external'][key] == row['cells']['batch'][key]
+                          for key in ('built', 'reached', 'killed')),
+                      'W3B_RUNNER_LOCAL_EXTERNAL ' + row['id'])
+
+    fixture = fixture_for(dict(witness=2), fixture_map('pure-waits-v1'), p2)
+    stream, _ = p2.oracle_modules()
+    payload, upstream = W.fixture_payload(fixture, stream)
+    W.require(upstream['status'] == 'VALID', 'W3B_PUBLICATION_ADMISSION')
+    source = (W.CORE / 'pure_waits.c').read_text()
+    before = '    if (!rc) *out=(pgwt_waits_result){PGWT_STREAM_VALID,in->source_token};'
+    after = '    (void)in; if (!rc) { pgwt_p2_mutant_reached();*out=(pgwt_waits_result){PGWT_STREAM_VALID,out}; }'
+    W.require(source.count(before) == 1, 'W3B_PUBLICATION_ANCHOR')
+    directory = work / 'W3b-publication';directory.mkdir()
+    clean_dir = directory / 'clean';clean_dir.mkdir()
+    clean = W.link_head(clean_dir, shared)
+    path = directory / 'source-token.c'
+    path.write_text(PREFIXES[0] + source.replace(before, after, 1))
+    binary = W.link_head(directory, shared, path)
+    for route in ('batch', 'external'):
+        values, _ = W.run(clean, payload, route=route)
+        W.check_rows(values, 'W3B_PUBLICATION_CLEAN ' + route)
+        values, _ = W.run(binary, payload, route=route)
+        W.require(any(v['hits'] and v['old_execution'] == v['new_execution'] == 0 and
+                      v['token_differences'] == 1 and v['differences'] == 0 and
+                      not v['changed_fields'] for v in values),
+                  'W3B_PUBLICATION_SENSITIVITY ' + route)
+        print(f'W_REACH_CONTROL RED name=publication-source-token route={route} '
+              'built=1 reached=1 killed=1 assertion=source_identity_preserved '
+              'token_differences=1 observations=equal verdict=equal', flush=True)
+    for name, assertion in (('quadratic', 'WORK growth'),
+                            ('partial-output', 'partial output on failure')):
+        result = subprocess.run([sys.executable, '-B', str(W.ROOT / 'tests/test_pipeline_p2.py'),
+                                 '--control', name], capture_output=True, text=True,
+                                cwd=W.ROOT, timeout=1800)
+        W.require(result.returncode == 1 and 'FAIL ' + assertion in result.stdout,
+                  'W3B_' + name + ' ' + result.stdout + result.stderr)
+        failure = next(line for line in result.stdout.splitlines()
+                       if line.startswith('FAIL ' + assertion))
+        print(f'W_REACH_CONTROL RED name={name} built=1 reached=1 '
+              f'assertion={assertion.replace(" ", "_")} {failure}', flush=True)
+    # W3b is the W endpoint. Every original manifest assertion is mandatory.
+    for row in rows:
+        if row['source'] not in ('P2', 'P3'):
+            continue
+        cell = row['cells']['external']
+        W.require(cell['built'] and cell.get('successful_execution') and
+                  cell['reached'] and cell['original_named_killed'],
+                  'W3B_MANIFEST_EXTERNAL ' + row['id'] + ': ' + cell['reason'])
+    print('W_REACH_CONTROL PASS W_manifest_external=132/132 built_reached_original_named_killed=1', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline', required=True)
@@ -740,6 +823,7 @@ def main():
             w2a_controls(work, rows, shared, p2)
             w2b_controls(work, rows, shared, p2)
             w3a_controls(work, rows, shared, p2)
+            w3b_controls(work, rows, shared, p2)
         counts = {source: sum(r['source'] == source for r in rows) for source in ('P2', 'P3', 'runner-local')}
         reconciliation = dict(P2_expected=127, P3_expected=5,
             P2_named=[r['id'] for r in rows if r['source'] == 'P2' and not r['name'].startswith('X')],

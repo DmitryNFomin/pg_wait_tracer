@@ -132,6 +132,8 @@ int u3_boundaries(void)
 #include ''' + json.dumps(str(CORE / 'pure_sort.c')) + '\n')
     hooks = work / 'family-hooks.h'
     hooks.write_text('void u3_family(const char *, __UINT64_TYPE__);\n'
+                     'void u3_waits_work(__UINT64_TYPE__);\n'
+                     '#define PGWT_WAITS_WORK(n) u3_waits_work(n)\n'
                      '''#define PGWT_P6_W_FAMILY(n,c) u3_family(n,c)
 void u3_phase(const char *, unsigned, int);
 void u3_mutant_reached(void);
@@ -237,7 +239,7 @@ def canonical_observations(observations):
     return bytes(output)
 
 
-def independent_group(task):
+def independent_group(task, *, measurements=False):
     binary, fixtures = task
     p2 = module(ROOT / 'tests/test_pipeline_p2.py', 'u3_p2_worker')
     stream, waits = p2.oracle_modules()
@@ -273,7 +275,8 @@ def independent_group(task):
                 row['old_items'] == row['new_items'] and row['old_execution'] == row['new_execution'] == '0',
                 'pinned identity ' + name)
         digest.update(bytes.fromhex(row['new_sha256']))
-    return len(lines), digest.digest()
+    result = len(lines), digest.digest()
+    return (*result, text) if measurements else result
 
 
 def histories(binary, seed, total, jobs):
@@ -365,6 +368,57 @@ def scale(binary, scratch, *, controls=False, identity=False):
                 print(f'W_CONTROL RED family={family} buffer={buffer} reached=1 retained=1B_per_record released=1', flush=True)
     print('W_SCALE GREEN shapes=7 families=16 sizes=100000,1000000 buffers=8388608,4096 phase_and_total=flat libc=0', flush=True)
 
+def work_control(work, clean):
+    cases = module(ROOT / 'tests/pipeline_p2/cases.py', 'w3b_external_work_cases')
+    fixtures = [(n, cases.scale_fixture('calls', n)) for n in (1000, 2000, 4000)]
+
+    def growth(samples):
+        require(all(n > 0 and w > 0 for n, w in samples), 'WORK missing instrumentation')
+        # Growth half of tests/test_pipeline_p2.py:500-501; its absolute
+        # constants calibrate resident work and do not apply externally.
+        for (n, a), (m, b) in zip(samples, samples[1:3]):
+            require(m == 2*n and 10*b <= 22*a, f'WORK growth calls {n}->{m}: {a}->{b}')
+
+    anchor = '        w->note_count=0;source_insert(access,i);'
+    replacement = ('        if (!i) u3_mutant_reached();\n'
+                   '        for (size_t q=0;q<entry_count(access);++q) { '
+                   'PGWT_WAITS_WORK(1);entry current=entry_read(access,q);'
+                   'entry_write(access,q,&current); }\n' + anchor)
+    for name in ('clean', 'quadratic', 'quadratic-uncharged'):
+        if name == 'clean':
+            binary = clean
+        else:
+            directory = work / name;directory.mkdir()
+            fault = replacement if name == 'quadratic' else replacement.replace('PGWT_WAITS_WORK(1);', '')
+            binary = build(directory, mutant=(anchor, fault))
+        samples = []
+        for n, fixture in fixtures:
+            _, _, text = independent_group((binary, [(fixture, None)]), measurements=True)
+            if name != 'clean':
+                require('W_MUTANT_REACHED' in text, 'quadratic external mutant not reached')
+            line, = [line for line in text.splitlines() if line.startswith('W_WORK ')]
+            sample = fields(line)
+            require(int(sample['records']) == n, 'external work input count')
+            samples.append((n, int(sample['work'])))
+            print(f'W_WORK_SAMPLE route=external name={name} ' + line, flush=True)
+            io, = [fields(line) for line in text.splitlines() if line.startswith('W_IO ')]
+            print(f'W_IO_SAMPLE route=external name={name} records={n} '
+                  f'seek={io["seek"]} read={io["read"]} write={io["write"]}', flush=True)
+        if name == 'clean':
+            growth(samples)
+            print('W_WORK_CONTROL PASS route=external name=clean assertion=WORK_growth', flush=True)
+        elif name == 'quadratic':
+            try:
+                growth(samples)
+            except AssertionError as error:
+                require(str(error).startswith('WORK growth calls'),
+                        'quadratic external unrelated assertion ' + str(error))
+                print('W_WORK_CONTROL RED route=external name=quadratic built=1 reached=1 '
+                      'assertion=WORK_growth ' + str(error), flush=True)
+            else:
+                raise AssertionError('quadratic external scale control survived')
+
+
 def short_recordings(binary, scratch, evidence):
     replay = module(ROOT / 'tests/pure_pipeline_load/replay.py', 'u3_short_replay')
     before = MEMORY.listing(evidence)
@@ -429,12 +483,15 @@ def short_recordings(binary, scratch, evidence):
 def semantic_kills(work, baseline):
     changes = {
         'W_ORDER': (
-            'size_t id=x_id(x,X_SEQUENCE,k);x_entry e=x_record(x,id);\n        if (!call(&e.e.r)',
-            'size_t id=x_id(x,X_SEQUENCE,x->files[X_SEQUENCE].count-1-k);u3_mutant_reached();x_entry e=x_record(x,id);\n        if (!call(&e.e.r)'),
+            'size_t i=ordered_id(access,WAIT_SEQUENCE,k);entry current=entry_read(access,i);entry *e=&current;',
+            'size_t i=ordered_id(access,WAIT_SEQUENCE,ordered_count(access,WAIT_SEQUENCE)-1-k);u3_mutant_reached();entry current=entry_read(access,i);entry *e=&current;'),
         'W_LOST_SOURCES': (
-            'o.source_seqs=(pgwt_waits_sources){x->selected,x,x_sources_read};',
-            'if (x->selected>1) { --x->selected;u3_mutant_reached(); }\n'
-            '        o.source_seqs=(pgwt_waits_sources){x->selected,x,x_sources_read};'),
+            '        o.source_seqs=finish_sources(access,false);',
+            '        o.source_seqs=finish_sources(access,false);\n'
+            '        if (o.source_seqs.count>1) { u3_mutant_reached();source_erase(access,o.source_seqs.count-1,o.source_seqs.count);--o.source_seqs.count; }'),
+        'W_STORE_ZERO': (
+            'if (!rc && store_zero) *store_zero=zero;',
+            'if (!rc && store_zero) { u3_mutant_reached();*store_zero=!zero; }'),
         'W_SOURCE_PAGING': (
             'x->source_tree_active ? x_selected_rank(x,index):x->single_rank',
             'x->source_tree_active ? x_selected_rank(x,(u3_mutant_reached(),0)):x->single_rank'),
@@ -459,6 +516,43 @@ def semantic_kills(work, baseline):
                 line['differences'] != '0' and line['old_sha256'] != line['new_sha256'], 'intended successful-execution difference ' + name)
         require(not list(scratch.iterdir()), 'semantic mutant cleanup')
         print(f'{name} KILLED assertion=W_IDENTITY built=1 reached=1 execution=0 counts=equal hashes=different', flush=True)
+
+
+def publication_token_kill(work, baseline):
+    directory = work / 'W_SOURCE_TOKEN'
+    directory.mkdir()
+    scratch = directory / 'scratch'
+    scratch.mkdir()
+    text = run(baseline, scratch, '--identity', 128, 0, 4096, 2)
+    clean, = [fields(line) for line in text.splitlines()
+              if line.startswith('p6_external_waits_identity ')]
+    clean_publication, = [fields(line) for line in text.splitlines()
+                          if line.startswith('W_PUBLICATION ')]
+    require(clean['differences'] == clean_publication['token_differences'] == '0' and
+            clean['old_sha256'] == clean['new_sha256'], 'token witness baseline')
+    binary = build(directory, mutant=(
+        'if (!rc) *out=(pgwt_waits_result){PGWT_STREAM_VALID,in->source_token};',
+        '(void)in; if (!rc) { u3_mutant_reached();*out=(pgwt_waits_result){PGWT_STREAM_VALID,out}; }'))
+    result = subprocess.run([str(binary), '--identity', str(scratch), '4096', '2', '128', '0'],
+                            capture_output=True, text=True, timeout=300)
+    require(result.returncode == 1 and 'W_MUTANT_REACHED' in result.stdout and
+            'ASSERTION W_IDENTITY' in result.stderr,
+            'token kill must build/reach/named-assert\n' + result.stdout[-2000:] + result.stderr)
+    row, = [fields(line) for line in result.stdout.splitlines()
+            if line.startswith('p6_external_waits_identity ')]
+    publication, = [fields(line) for line in result.stdout.splitlines()
+                    if line.startswith('W_PUBLICATION ')]
+    require(row['old_execution'] == row['new_execution'] == '0' and
+            row['old_items'] == row['new_items'] == clean['old_items'] and
+            row['differences'] == publication['token_differences'] == '1' and
+            row['old_sha256'] == row['new_sha256'] == clean['old_sha256'] and
+            row['observation_sha256'] == clean['observation_sha256'] and
+            publication['old_verdict'] == publication['new_verdict'] == clean_publication['old_verdict'] and
+            publication['old_zero'] == publication['new_zero'] == clean_publication['old_zero'],
+            'source token alone differs on successful external publication')
+    require(not list(scratch.iterdir()), 'token mutant cleanup')
+    print('W_SOURCE_TOKEN KILLED assertion=W_IDENTITY built=1 reached=1 execution=0 '
+          'token_differences=1 observations=equal verdict=equal store_zero=equal hashes=equal', flush=True)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -502,10 +596,13 @@ def main():
                     print('\n'.join(line for line in text.splitlines() if line.startswith(('W_', 'RESIDUAL', 'RESOURCE_LIMIT'))), flush=True)
                 if args.kills:
                     semantic_kills(work, binary)
+                    publication_token_kill(work, binary)
                 if args.short_recordings:
                     short_recordings(binary, scratch, args.short_recordings)
                 if args.scale:
                     scale(binary, scratch, controls=args.controls, identity=args.identity_scale)
+                    if args.controls:
+                        work_control(work, binary)
         return 0
     except (AssertionError, OSError, subprocess.SubprocessError, RuntimeError) as error:
         print('EXTERNAL_W_ERROR ' + str(error), file=sys.stderr, flush=True)

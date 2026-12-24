@@ -18,7 +18,9 @@ int oracle_pgwt_waits_evaluate_retained(const pgwt_waits_input *,pgwt_waits_curs
     const pgwt_waits_memory *,const pgwt_waits_sink *,pgwt_waits_result *,bool *);
 typedef struct {
     unsigned char old_sha256[32],new_sha256[32];
-    uint64_t old_items,new_items,differences;
+    uint64_t old_items,new_items,differences,token_differences;
+    bool old_zero,new_zero;
+    int old_verdict,new_verdict;
     int old_execution,new_execution;
 } p6_external_identity;
 static void require(bool test,const char *label)
@@ -84,7 +86,9 @@ static const char *const operations[F_COUNT]={"alloc","rewind","next","emit","mk
 int p6_disk_mkstemp(char *);
 size_t p6_disk_fwrite(const void *,size_t,size_t,FILE *);
 int p6_disk_remove(const char *);
-static uint64_t calls[F_COUNT];
+static uint64_t calls[F_COUNT], waits_work;
+void u3_waits_work(uint64_t n)
+{ require(n<=UINT64_MAX-waits_work,"wait work overflow");waits_work+=n; }
 static int fail_op=-1,secondary_op=-1,fail_code=-5;
 static uint64_t fail_at=0,emits_at_failure=0;
 static bool active,persistent,hit,emit_failed,late_emit,reading_source,provenance_fault;
@@ -261,7 +265,10 @@ int p6_external_waits_identity(const pgwt_b_env *env,const pgwt_waits_input *in,
     require(!old_account.used,"oracle charge balance");
     identity->old_items=a.items;identity->new_items=b.items;
     if (old_result.source_token!=new_result.source_token ||
-        (!identity->new_execution && new_result.source_token!=in->source_token)) ++identity->differences;
+        (!identity->new_execution && new_result.source_token!=in->source_token)) ++identity->token_differences;
+    identity->differences+=identity->token_differences;
+    identity->old_zero=old_zero;identity->new_zero=new_zero;
+    identity->old_verdict=old_result.verdict;identity->new_verdict=new_result.verdict;
     hash_file(b.file,observation_hash);
     outcome(a.file,identity->old_execution,&old_result,old_zero);
     outcome(b.file,identity->new_execution,&new_result,new_zero);
@@ -281,6 +288,8 @@ static void identity_line(const p6_external_identity *id,uint64_t history)
     printf(" observation_sha256=");hex(observation_hash);
     printf(" old_items=%" PRIu64 " new_items=%" PRIu64 " old_execution=%d new_execution=%d differences=%" PRIu64 "\n",
         id->old_items,id->new_items,id->old_execution,id->new_execution,id->differences);
+    printf("W_PUBLICATION token_differences=%" PRIu64 " old_verdict=%d new_verdict=%d old_zero=%d new_zero=%d\n",
+        id->token_differences,(int)id->old_verdict,(int)id->new_verdict,id->old_zero,id->new_zero);
 }
 static pgwt_stream_record record(unsigned kind,uint32_t seq,uint64_t ts,uint64_t end,uint32_t val,unsigned flags)
 { return (pgwt_stream_record){ts,end,0,0,0,0,7,val,seq,(uint16_t)kind,(uint16_t)flags}; }
@@ -357,7 +366,7 @@ static tape generate_tape(uint64_t n,unsigned shape)
     require(!fflush(t.file),"input tape flush");return t;
 }
 static void reset_faults(void)
-{ memset(calls,0,sizeof(calls));memset(counts,0,sizeof(counts));hit=false;reading_source=false;provenance_fault=false;emits_at_failure=0;emit_failed=false;late_emit=false;reports=0;residual_count=0;first_operation[0]=0; }
+{ waits_work=0;memset(calls,0,sizeof(calls));memset(counts,0,sizeof(counts));hit=false;reading_source=false;provenance_fault=false;emits_at_failure=0;emit_failed=false;late_emit=false;reports=0;residual_count=0;first_operation[0]=0; }
 static void inventory(void)
 { for (unsigned i=0;i<sizeof(counts)/sizeof(*counts);++i) printf("W_FAMILY name=%s records=%" PRIu64 "\n",families[i],counts[i]); }
 static void cleanup_residuals(const char *scratch)
@@ -395,7 +404,8 @@ static int measure(const char *scratch,uint64_t n,unsigned shape,size_t buffer,u
         printf("W_MEASURE_OUTPUT count=%" PRIu64 " sha256=",s.items);hex(digest);putchar('\n');
         p6_memory_release(&account,adapter,8192);require(!fclose(s.file),"sink close");
     }
-    inventory();require(!account.used && !late_emit,"stage cleanup");
+    inventory();printf("W_WORK records=%" PRIu64 " work=%" PRIu64 "\n",n,waits_work);
+    require(!account.used && !late_emit,"stage cleanup");
     cleanup_residuals(scratch);require(!p6_disk_current() && !p6_disk_verify(scratch),"scratch accountant");
     require(!fclose(t.file),"input close");printf("W_DONE execution=0 residual_charged=0 residual_scratch=0\n");return 0;
 }
@@ -411,6 +421,9 @@ static void batch(const char *scratch,size_t buffer,unsigned fan)
         pgwt_waits_cursor cursor={&t,tape_rewind,tape_next};p6_account account={0,0,UINT64_C(1)<<30};
         pgwt_life_config config={{&account,charged_alloc,p6_memory_release},scratch,buffer,fan};pgwt_b_env env={&config,calls,report};
         reset_faults();p6_external_identity id;p6_external_waits_identity(&env,&in,&cursor,&id);identity_line(&id,serial++);
+        printf("W_WORK records=%" PRIu64 " work=%" PRIu64 "\n",t.n,waits_work);
+        printf("W_IO records=%" PRIu64 " seek=%" PRIu64 " read=%" PRIu64 " write=%" PRIu64 "\n",
+            t.n,calls[F_SEEK],calls[F_READ],calls[F_WRITE]);
         require(!id.differences && !memcmp(id.old_sha256,id.new_sha256,32) && id.old_items==id.new_items,"W_IDENTITY");
         require(!account.used,"batch charge balance");require(!p6_disk_current() && !p6_disk_verify(scratch),"batch scratch");require(!fclose(t.file),"batch close");
     }
