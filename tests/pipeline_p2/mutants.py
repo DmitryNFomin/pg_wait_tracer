@@ -58,8 +58,7 @@ patch('M07.2', 7, 'end', '            if (s->kind==31) note(w,"timeout_completio
 patch('M08', 8, 'kind', '            e->point=e->owner==NONE && r->val!=0;',
       '            if (e->owner!=NONE) pgwt_p2_mutant_reached();\n            e->point=r->val!=0;')
 patch('M09', 9, 'notes', '            e->point=e->owner==NONE && r->val!=0;',
-      '            if (e->owner==NONE && pending!=NONE && previous!=NONE && '
-      'w->entries[previous].r.kind!=30) { e->owner=pending;pgwt_p2_mutant_reached(); }\n'
+      '            if (e->owner==NONE && pending!=NONE && previous!=NONE && entry_read(access,previous).r.kind!=30) { e->owner=pending;pgwt_p2_mutant_reached(); }\n'
       '            e->point=e->owner==NONE && r->val!=0;')
 outgoing('M10', 10, 'duration_ns', 'e->point', 'o.duration_ns=some(0);')
 patch('M11', 11, 'kind', '            e->point=e->owner==NONE && r->val!=0;',
@@ -94,8 +93,7 @@ outgoing('M17.1', 17, 'duration_ns', 'e->r.kind==54', 'o.duration_ns=some(e->r.e
 outgoing('M17.2', 17, 'word_status', 'e->r.kind==54', 'o.word_unknown=true;o.word_status="unknown";')
 patch('M18', 18, 'source_seqs', '    unsigned cls=r->val>>24;',
       '    unsigned cls=r->val>>24;\n'
-      '    if (w->entries[w->sequence[k+2]].ordinal!=w->entries[w->sequence[k+1]].ordinal+1) '
-      '{ pgwt_p2_mutant_reached();return false; }')
+      '    if (ld.ordinal!=td.ordinal+1) { pgwt_p2_mutant_reached();return false; }')
 patch('M19.1', 19, 'source_seqs', 'l->flags==16 && l->val==r->val && l->ts==l->end',
       'l->flags==16 && (l->val==r->val || (pgwt_p2_mutant_reached(),true)) && l->ts==l->end')
 outgoing('M19.2', 19, 'no_kernel_wait', 'e->point && e->predecessor!=NONE', 'o.no_kernel_wait=true;')
@@ -361,22 +359,25 @@ drop_source('M76.2', 76, 'e->point && e->predecessor!=NONE', 0)
 patch('M76.3', 76, 'start', '        if (i==first && anchor(access,i,&e->anchor)) { e->anchored=true;e->start_known=true; }',
       '        if (i==first && anchor(access,i,&e->anchor)) { pgwt_p2_mutant_reached(); }')
 patch('M77.1', 77, 'kind', '            e->point=e->owner==NONE && r->val!=0;',
-      '            if (e->owner!=NONE && (w->entries[e->owner].r.flags&256)) { '
-      'pgwt_p2_mutant_reached();e->owner=NONE; }\n'
+      '            if (e->owner!=NONE && (entry_read(access,e->owner).r.flags&256)) { pgwt_p2_mutant_reached();e->owner=NONE; }\n'
       '            e->point=e->owner==NONE && r->val!=0;')
 patch('M77.2', 77, 'word', '            e->point=e->owner==NONE && r->val!=0;',
-      '            if (e->owner!=NONE && (w->entries[e->owner].r.flags&256)) { '
-      'pgwt_p2_mutant_reached();w->entries[e->owner].r.flags&=~256;w->entries[e->owner].r.val=r->val; }\n'
+      '            if (e->owner!=NONE && (entry_read(access,e->owner).r.flags&256)) { pgwt_p2_mutant_reached();entry owner=entry_read(access,e->owner);owner.r.flags&=~256;owner.r.val=r->val;entry_write(access,e->owner,&owner); }\n'
       '            e->point=e->owner==NONE && r->val!=0;')
 patch('M78', 78, 'kind',
       ['            pending=r->kind==20 ? i : NONE;armed=false;',
-       '            if (previous!=NONE && w->entries[previous].r.kind==30) {\n'
-       '                e->predecessor=previous;e->owner=w->entries[previous].owner;\n            }'],
+       '            if (previous!=NONE) {\n'
+      '                entry prior=entry_read(access,previous);\n'
+      '                if (prior.r.kind==30) { e->predecessor=previous;e->owner=prior.owner; }\n'
+      '            }'],
       ['            if (pending!=NONE && armed && e->episode==e->r.seq) { pgwt_p2_mutant_reached(); }\n'
-       '            else armed=false;\n            pending=r->kind==20 ? i : NONE;',
+      '            else armed=false;\n'
+      '            pending=r->kind==20 ? i : NONE;',
        '            if (pending!=NONE && armed) { e->predecessor=previous;e->owner=pending; }\n'
-       '            else if (previous!=NONE && w->entries[previous].r.kind==30) {\n'
-       '                e->predecessor=previous;e->owner=w->entries[previous].owner;\n            }'])
+      '            else if (previous!=NONE) {\n'
+      '                entry prior=entry_read(access,previous);\n'
+      '                if (prior.r.kind==30) { e->predecessor=previous;e->owner=prior.owner; }\n'
+      '            }'])
 patch('M79.1', 79, 'episode', '        } else if (r->kind==66) {\n            pending=NONE;armed=false;',
       '        } else if (r->kind==66) {\n            pgwt_p2_mutant_reached();')
 # The recognized triple's consumed markers no longer clear the preserved P;
@@ -410,11 +411,10 @@ patch('M85', 85, 'episode', '        if (transparent(r)) continue;',
       '        if (r->kind==1 && !r->val) { pgwt_p2_mutant_reached();continue; }\n'
       '        if (transparent(r)) continue;')
 patch('M86.1', 86, 'source_seqs', '            e->point=e->owner==NONE && r->val!=0;',
-      '            if (e->owner!=NONE && w->entries[e->owner].r.val!=r->val) { '
-      'pgwt_p2_mutant_reached();e->owner=NONE; }\n'
+      '            if (e->owner!=NONE && entry_read(access,e->owner).r.val!=r->val) { pgwt_p2_mutant_reached();e->owner=NONE; }\n'
       '            e->point=e->owner==NONE && r->val!=0;')
 patch('M86.2', 86, 'word', '            e->point=e->owner==NONE && r->val!=0;',
-      '            if (e->owner!=NONE) { pgwt_p2_mutant_reached();w->entries[e->owner].r.val=r->val; }\n'
+      '            if (e->owner!=NONE) { pgwt_p2_mutant_reached();entry owner=entry_read(access,e->owner);owner.r.val=r->val;entry_write(access,e->owner,&owner); }\n'
       '            e->point=e->owner==NONE && r->val!=0;')
 patch('M87', 87, 'source_seqs', '            e->point=e->owner==NONE && r->val!=0;',
       '            if (!r->val && e->owner!=NONE) { pgwt_p2_mutant_reached();e->owner=NONE; }\n'
@@ -469,7 +469,7 @@ patch('M93.2', 93, 'start', '        if (!r->val) { zero=true;continue; }',
 drop_source('M94.1', 94, 'call(&e->r) && o.source_seqs.count>3', 2)
 patch('M94.2', 94, 'episode', '            if (pending!=NONE) { e->owner=pending;armed=true; }',
       '            if (pending!=NONE) { e->owner=pending;\n'
-      '                if (armed) { pgwt_p2_mutant_reached();w->entries[pending].episode=r->seq; }\n'
+      '                if (armed) { pgwt_p2_mutant_reached();entry prior=entry_read(access,pending);prior.episode=r->seq;entry_write(access,pending,&prior); }\n'
       '                armed=true; }')
 patch('M95.1', 95, 'source_seqs', '    return users==1 ? found : NONE;',
       '    if (users>1) pgwt_p2_mutant_reached();\n    return found;')

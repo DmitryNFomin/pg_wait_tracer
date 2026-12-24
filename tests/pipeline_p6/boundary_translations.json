@@ -326,5 +326,231 @@
         "original_node": 1
       }
     ]
+  },
+  "W:P2:M83": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "hook(r)==1 || hook(r)==2 || hook(r)==5 || hook(r)==6",
+        "replacement": "hook(r)==1 || hook(r)==2 || (hook(r)==3 && (pgwt_p2_mutant_reached(),true)) || hook(r)==5 || hook(r)==6",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M84": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "hook(r)==1 || hook(r)==2 || hook(r)==5 || hook(r)==6",
+        "replacement": "(hook(r)==1 && (pgwt_p2_mutant_reached(),false)) || hook(r)==2 || hook(r)==5 || hook(r)==6",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M18": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "    unsigned cls=r->val>>24;",
+        "replacement": "    unsigned cls=r->val>>24;\n    if (ld.ordinal!=td.ordinal+1) { pgwt_p2_mutant_reached();return false; }",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M19.1": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "l->flags==16 && l->val==r->val && l->ts==l->end",
+        "replacement": "l->flags==16 && (l->val==r->val || (pgwt_p2_mutant_reached(),true)) && l->ts==l->end",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M20": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "t->ts==t->end && t->ts==r->end &&",
+        "replacement": "t->ts==t->end && (t->ts==r->end || (t->ts>r->end && t->ts-r->end<=1 && (pgwt_p2_mutant_reached(),true))) &&",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M21.1": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "(r->flags&32) && !(r->flags&~(8|16|32)) &&",
+        "replacement": "(r->flags&32) && !(r->flags&~(8|16|32|512)) && (pgwt_p2_mutant_reached(),true) &&",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M06": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "            if (pending!=NONE && armed) {",
+        "replacement": "            if (pending!=NONE && (armed || (pgwt_p2_mutant_reached(),true))) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M08": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "            e->point=e->owner==NONE && r->val!=0;",
+        "replacement": "            if (e->owner!=NONE) pgwt_p2_mutant_reached();\n            e->point=r->val!=0;",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M09": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "            e->point=e->owner==NONE && r->val!=0;",
+        "replacement": "            if (e->owner==NONE && pending!=NONE && previous!=NONE && entry_read(access,previous).r.kind!=30) { e->owner=pending;pgwt_p2_mutant_reached(); }\n            e->point=e->owner==NONE && r->val!=0;",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M11": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "            e->point=e->owner==NONE && r->val!=0;",
+        "replacement": "            if (!r->val && e->owner==NONE) pgwt_p2_mutant_reached();\n            e->point=e->owner==NONE;",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M72": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "p->r.val==r->val &&",
+        "replacement": "(p->r.val==r->val || (pgwt_p2_mutant_reached(),true)) &&",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M77.1": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "            e->point=e->owner==NONE && r->val!=0;",
+        "replacement": "            if (e->owner!=NONE && (entry_read(access,e->owner).r.flags&256)) { pgwt_p2_mutant_reached();e->owner=NONE; }\n            e->point=e->owner==NONE && r->val!=0;",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M77.2": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "            e->point=e->owner==NONE && r->val!=0;",
+        "replacement": "            if (e->owner!=NONE && (entry_read(access,e->owner).r.flags&256)) { pgwt_p2_mutant_reached();entry owner=entry_read(access,e->owner);owner.r.flags&=~256;owner.r.val=r->val;entry_write(access,e->owner,&owner); }\n            e->point=e->owner==NONE && r->val!=0;",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M78": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "            pending=r->kind==20 ? i : NONE;armed=false;",
+        "replacement": "            if (pending!=NONE && armed && e->episode==e->r.seq) { pgwt_p2_mutant_reached(); }\n            else armed=false;\n            pending=r->kind==20 ? i : NONE;",
+        "original_node": 0
+      },
+      {
+        "target": "pure_waits.c",
+        "anchor": "            if (previous!=NONE) {\n                entry prior=entry_read(access,previous);\n                if (prior.r.kind==30) { e->predecessor=previous;e->owner=prior.owner; }\n            }",
+        "replacement": "            if (pending!=NONE && armed) { e->predecessor=previous;e->owner=pending; }\n            else if (previous!=NONE) {\n                entry prior=entry_read(access,previous);\n                if (prior.r.kind==30) { e->predecessor=previous;e->owner=prior.owner; }\n            }",
+        "original_node": 1
+      }
+    ]
+  },
+  "W:P2:M79.1": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "        } else if (r->kind==66) {\n            pending=NONE;armed=false;",
+        "replacement": "        } else if (r->kind==66) {\n            pgwt_p2_mutant_reached();",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M79.2": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "        if (e->consumed) { previous=i;continue; }",
+        "replacement": "        if (e->consumed) { pgwt_p2_mutant_reached();e->owner=NONE; }",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M85": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "        if (transparent(r)) continue;",
+        "replacement": "        if (r->kind==1 && !r->val) { pgwt_p2_mutant_reached();continue; }\n        if (transparent(r)) continue;",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M86.1": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "            e->point=e->owner==NONE && r->val!=0;",
+        "replacement": "            if (e->owner!=NONE && entry_read(access,e->owner).r.val!=r->val) { pgwt_p2_mutant_reached();e->owner=NONE; }\n            e->point=e->owner==NONE && r->val!=0;",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M86.2": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "            e->point=e->owner==NONE && r->val!=0;",
+        "replacement": "            if (e->owner!=NONE) { pgwt_p2_mutant_reached();entry owner=entry_read(access,e->owner);owner.r.val=r->val;entry_write(access,e->owner,&owner); }\n            e->point=e->owner==NONE && r->val!=0;",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M87": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "            e->point=e->owner==NONE && r->val!=0;",
+        "replacement": "            if (!r->val && e->owner!=NONE) { pgwt_p2_mutant_reached();e->owner=NONE; }\n            e->point=e->owner==NONE && r->val!=0;",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:M94.2": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "            if (pending!=NONE) { e->owner=pending;armed=true; }",
+        "replacement": "            if (pending!=NONE) { e->owner=pending;\n                if (armed) { pgwt_p2_mutant_reached();entry prior=entry_read(access,pending);prior.episode=r->seq;entry_write(access,pending,&prior); }\n                armed=true; }",
+        "original_node": 0
+      }
+    ]
+  },
+  "W:P2:X05": {
+    "edits": [
+      {
+        "target": "pure_waits.c",
+        "anchor": "!p->conflict && !e->conflict",
+        "replacement": "(!p->conflict || (pgwt_p2_mutant_reached(),true)) && !e->conflict",
+        "original_node": 0
+      }
+    ]
   }
 }

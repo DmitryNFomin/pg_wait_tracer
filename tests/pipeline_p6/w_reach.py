@@ -609,6 +609,50 @@ def w2a_controls(work, rows, shared, p2):
                   f'built=1 reached=1 assertion={assertion}', flush=True)
 
 
+def w2b_controls(work, rows, shared, p2):
+    recipes = {row['id']: row for row in rows}
+    for name, key, assertion in (
+            ('non-adjacent-sequence', 'P2:M18', 'source_seqs'),
+            ('triple-flags', 'P2:M21.1', 'source_seqs'),
+            ('retry-arming', 'P2:M06', 'episode'),
+            ('latch-owner', 'P2:M08', 'kind'),
+            ('consumed-records', 'P2:M79.2', 'source_seqs')):
+        for route in ('batch', 'external'):
+            cell = recipes[key]['cells'][route]
+            W.require(cell['built'] and cell.get('successful_execution') and
+                      cell['reached'] and cell['original_named_killed'] and
+                      cell['original_named_assertion'] == assertion,
+                      'W2B_' + name.upper().replace('-', '_') + '_' + route)
+            print(f'W_REACH_CONTROL RED name={name} route={route} '
+                  f'built=1 reached=1 assertion={assertion}', flush=True)
+
+    # Drop a real timeout's owner and require the existing provenance assertion.
+    # The clean and faulty binaries use the same frozen retry/timeout witness.
+    fixture = fixture_for(dict(witness=7), fixture_map('pure-waits-v1'), p2)
+    stream, _ = p2.oracle_modules()
+    payload, upstream = W.fixture_payload(fixture, stream)
+    W.require(upstream['status'] == 'VALID', 'W2B_TIMEOUT_ADMISSION')
+    source = (W.CORE / 'pure_waits.c').read_text()
+    before = '            e->owner=pending;pending=NONE;armed=false;'
+    after = '            pgwt_p2_mutant_reached();e->owner=NONE;pending=NONE;armed=false;'
+    W.require(source.count(before) == 1, 'W2B_TIMEOUT_ANCHOR')
+    directory = work / 'W2b-controls';directory.mkdir()
+    clean_dir = directory / 'clean';clean_dir.mkdir()
+    clean = W.link_head(clean_dir, shared)
+    path = directory / 'timeout-owner.c'
+    path.write_text(PREFIXES[0] + source.replace(before, after, 1))
+    binary = W.link_head(directory, shared, path)
+    for route in ('batch', 'external'):
+        values, _ = W.run(clean, payload, route=route)
+        W.check_rows(values, 'W2B_TIMEOUT_CLEAN')
+        values, _ = W.run(binary, payload, route=route)
+        W.require(any(v['hits'] and v['old_execution'] == v['new_execution'] == 0 and
+                      v['token_differences'] == 0 and 'source_seqs' in v['changed_fields']
+                      for v in values), 'W2B_TIMEOUT_SENSITIVITY ' + route)
+        print(f'W_REACH_CONTROL RED name=timeout-owner route={route} '
+              f'built=1 reached=1 assertion=source_seqs', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline', required=True)
@@ -647,6 +691,7 @@ def main():
             w1a_controls(rows)
             w1b_controls()
             w2a_controls(work, rows, shared, p2)
+            w2b_controls(work, rows, shared, p2)
         counts = {source: sum(r['source'] == source for r in rows) for source in ('P2', 'P3', 'runner-local')}
         reconciliation = dict(P2_expected=127, P3_expected=5,
             P2_named=[r['id'] for r in rows if r['source'] == 'P2' and not r['name'].startswith('X')],

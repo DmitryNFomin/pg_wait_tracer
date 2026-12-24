@@ -678,12 +678,13 @@ static void ownership(work *w)
 }
 static bool transparent(const pgwt_stream_record *r)
 { return r->kind==60 && (hook(r)==1 || hook(r)==2 || hook(r)==5 || hook(r)==6); }
-static bool triple(work *w, size_t k)
+static bool triple(wait_access access, size_t k)
 {
-    if (w->sequence_count-k<3) return false;
-    const pgwt_stream_record *r=&w->entries[w->sequence[k]].r;
-    const pgwt_stream_record *t=&w->entries[w->sequence[k+1]].r;
-    const pgwt_stream_record *l=&w->entries[w->sequence[k+2]].r;
+    if (ordered_count(access,WAIT_SEQUENCE)-k<3) return false;
+    entry rd=entry_read(access,ordered_id(access,WAIT_SEQUENCE,k));
+    entry td=entry_read(access,ordered_id(access,WAIT_SEQUENCE,k+1));
+    entry ld=entry_read(access,ordered_id(access,WAIT_SEQUENCE,k+2));
+    const pgwt_stream_record *r=&rd.r,*t=&td.r,*l=&ld.r;
     unsigned cls=r->val>>24;
     return r->kind==66 && (cls==5 || cls==6 || cls==8 || cls==9) &&
         (r->flags&32) && !(r->flags&~(8|16|32)) &&
@@ -692,17 +693,19 @@ static bool triple(work *w, size_t k)
         l->kind==32 && l->flags==16 && l->val==r->val && l->ts==l->end && l->ts>=t->ts;
 }
 /* R11-R14/R21/R23: positive sequence only; ownership and word are independent. */
-static void episodes(work *w)
+static void episodes(wait_access access)
 {
     size_t pending=NONE,previous=NONE; bool armed=false;
-    for (size_t k=0;k<w->sequence_count;++k) {
+    for (size_t k=0;access_ok(access) && k<ordered_count(access,WAIT_SEQUENCE);++k) {
         PGWT_WAITS_WORK(1);
-        size_t i=w->sequence[k]; entry *e=&w->entries[i]; const pgwt_stream_record *r=&e->r;
+        size_t i=ordered_id(access,WAIT_SEQUENCE,k);
+        entry current=entry_read(access,i);entry *e=&current;
+        const pgwt_stream_record *r=&e->r;
         if (e->consumed) { previous=i;continue; }
         if (transparent(r)) continue;
         if (r->kind==20 || r->kind==53) {
             if (pending!=NONE && armed) {
-                entry *p=&w->entries[pending];
+                entry prior=entry_read(access,pending);entry *p=&prior;
                 if (!(p->r.flags&256) && !(r->flags&256) && p->r.val==r->val &&
                     !p->conflict && !e->conflict) e->episode=p->episode;
             }
@@ -712,19 +715,34 @@ static void episodes(work *w)
         } else if (r->kind==31) {
             e->owner=pending;pending=NONE;armed=false;
         } else if (r->kind==32) {
-            if (previous!=NONE && w->entries[previous].r.kind==30) {
-                e->predecessor=previous;e->owner=w->entries[previous].owner;
+            if (previous!=NONE) {
+                entry prior=entry_read(access,previous);
+                if (prior.r.kind==30) { e->predecessor=previous;e->owner=prior.owner; }
             }
             e->point=e->owner==NONE && r->val!=0;
             pending=NONE;armed=false;
         } else if (r->kind==66) {
             pending=NONE;armed=false;
-            if (triple(w,k)) {
-                entry *t=&w->entries[w->sequence[k+1]],*l=&w->entries[w->sequence[k+2]];
-                t->owner=i;l->owner=i;t->consumed=true;l->consumed=true;
+            if (triple(access,k)) {
+                size_t ti=ordered_id(access,WAIT_SEQUENCE,k+1),li=ordered_id(access,WAIT_SEQUENCE,k+2);
+                entry t=entry_read(access,ti),l=entry_read(access,li);
+                t.owner=i;l.owner=i;t.consumed=true;l.consumed=true;
+                entry_write(access,ti,&t);entry_write(access,li,&l);
             }
         } else { pending=NONE;armed=false; }
-        previous=i;
+        entry_write(access,i,e);previous=i;
+    }
+    /* Reverse per-owner chains use original cursor order on either backend. */
+    for (size_t i=0;access_ok(access) && i<entry_count(access);++i) {
+        PGWT_WAITS_WORK(1);
+        entry current=entry_read(access,i);entry *e=&current;
+        if (e->owner!=NONE) {
+            size_t owner_id=e->owner;
+            entry owner=entry_read(access,owner_id);
+            e->next_owned=owner.first_owned;entry_write(access,i,e);
+            owner=entry_read(access,owner_id);
+            owner.first_owned=i;entry_write(access,owner_id,&owner);
+        }
     }
 }
 static void select_source(work *w, size_t i)
@@ -1009,15 +1027,7 @@ static int evaluate_control(const pgwt_waits_input *in, pgwt_waits_cursor *curso
         size_t nf=0;
         for (size_t i=0;i<w->count;++i) if (index_member(WAIT_FRAGMENTS,&w->entries[i])) w->fragments.items[nf++]=i;
         build_interval(w,&w->fragments);
-        ownership(w);episodes(w);
-        for (size_t i=0;i<w->count;++i) {
-            PGWT_WAITS_WORK(1);
-            entry *e=&w->entries[i];
-            if (e->owner!=NONE) {
-                e->next_owned=w->entries[e->owner].first_owned;
-                w->entries[e->owner].first_owned=i;
-            }
-        }
+        ownership(w);episodes(resident_access(w));
         rc=emit(w,sink);
         if (!rc && store_zero && w->event_count) {
             const pgwt_stream_record *last=&w->entries[w->events[w->event_count-1]].r;
@@ -1346,54 +1356,6 @@ static void x_ownership(x_work *x)
         x_put(x,X_RAW,i,&e);PGWT_P6_W_FAMILY("ownership",1);
     }
 }
-static void x_episodes(x_work *x)
-{
-    size_t pending=NONE,previous=NONE;bool armed=false;
-    for (size_t k=0;!x->rc && k<x->files[X_SEQUENCE].count;++k) {
-        size_t id=x_id(x,X_SEQUENCE,k);x_entry e=x_record(x,id);const pgwt_stream_record *r=&e.e.r;
-        if (e.e.consumed) { previous=id;continue; }
-        if (transparent(r) != false) continue;
-        if (r->kind==20 || r->kind==53) {
-            if (armed && pending!=NONE) {
-                x_entry p=x_record(x,pending);
-                if (!(p.e.r.flags&256) && !(r->flags&256) && p.e.r.val==r->val &&
-                    !p.e.conflict && !e.e.conflict) e.e.episode=p.e.episode;
-            }
-            pending=r->kind==20 ? id:NONE;armed=false;
-        } else if (r->kind==30) {
-            if (pending!=NONE) { e.e.owner=pending;armed=true; }
-        } else if (r->kind==31) { e.e.owner=pending;pending=NONE;armed=false;
-        } else if (r->kind==32) {
-            if (previous!=NONE) {
-                x_entry p=x_record(x,previous);
-                if (p.e.r.kind==30) { e.e.predecessor=previous;e.e.owner=p.e.owner; }
-            }
-            e.e.point=e.e.owner==NONE && r->val!=0;pending=NONE;armed=false;
-        } else if (r->kind == 66) {
-            pending=NONE;armed=false;
-            if (x->files[X_SEQUENCE].count-k>=3) {
-                size_t ti=x_id(x,X_SEQUENCE,k+1),li=x_id(x,X_SEQUENCE,k+2);
-                x_entry t=x_record(x,ti),l=x_record(x,li);unsigned cls=r->val>>24;
-                if ((cls==5 || cls==6 || cls==8 || cls==9) && (r->flags & 32) && !(r->flags & ~(8|16|32)) &&
-                    (uint64_t)t.e.r.seq==(uint64_t)r->seq+1 && (uint64_t)l.e.r.seq==(uint64_t)r->seq+2 &&
-                    t.e.r.kind==30 && t.e.r.flags==16 && t.e.r.ts==t.e.r.end && t.e.r.ts==r->end &&
-                    l.e.r.kind==32 && l.e.r.flags==16 && l.e.r.val==r->val && l.e.r.ts==l.e.r.end && l.e.r.ts>=t.e.r.ts) {
-                    t.e.owner=id;l.e.owner=id;t.e.consumed=true;l.e.consumed=true;
-                    x_put(x,X_RAW,ti,&t);x_put(x,X_RAW,li,&l);
-                }
-            }
-        } else { pending=NONE;armed=false; }
-        x_put(x,X_RAW,id,&e);previous=id;
-    }
-    /* Reverse per-owner chains are appended in original cursor order. */
-    for (size_t i=0;!x->rc && i<x->count;++i) {
-        x_entry e=x_record(x,i);
-        if (e.e.owner!=NONE) {
-            x_entry owner=x_record(x,e.e.owner);e.e.next_owned=owner.e.first_owned;
-            owner.e.first_owned=i;x_put(x,X_RAW,e.e.owner,&owner);x_put(x,X_RAW,i,&e);
-        }
-    }
-}
 /* Update one membership leaf and its balanced-tree ancestors. No n-sized
  * active set exists; totals permit ranked callback paging and sparse reset. */
 static void x_mark(x_work *x, size_t rank, bool selected)
@@ -1609,7 +1571,7 @@ int pgwt_waits_evaluate_external(const pgwt_b_env *env, const pgwt_waits_input *
     if (!x->rc) { identify_calls(external_access(x));stores(external_access(x),in);source_events(external_access(x)); }
     x_build_index(x,X_FRAGMENTS);
     if (!x->rc) index_maximum(external_interval(x,WAIT_FRAGMENTS),0,x->files[X_FRAGMENTS].count);
-    if (!x->rc) { x_ownership(x);x_episodes(x); }
+    if (!x->rc) { x_ownership(x);episodes(external_access(x)); }
     if (!x->rc) x_error(x,anchor_sources(external_access(x)));
     for (size_t i=0;!x->rc && i<x->files[X_SEQUENCE].count;++i) {
         x_member m={0};x_put(x,X_MEMBERSHIP,i,&m);
