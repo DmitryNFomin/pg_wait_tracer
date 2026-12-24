@@ -755,8 +755,8 @@ def control(work, name, fixtures, expected, baseline, stream, waits, binary):
         load(stream, waits, scenario_dir=empty)
         raise Infrastructure('empty scenario loader escaped')
     if name == 'source-token':
-        base.update(before='    if (!rc) *out=(pgwt_waits_result){PGWT_STREAM_VALID,in->source_token};',
-                    after='    (void)in;\n    if (!rc) *out=(pgwt_waits_result){PGWT_STREAM_VALID,out};')
+        base.update(before='    memory->release(memory->ctx,w,sizeof(*w)+FIXED_WORKSPACE);\n    publish(in,out,store_zero,zero,rc);',
+                    after='    memory->release(memory->ctx,w,sizeof(*w)+FIXED_WORKSPACE);\n    publish(in,out,store_zero,zero,rc);\n    if (!rc) { pgwt_p2_mutant_reached();out->source_token=cursor; }')
         candidate = mutate(work / 'source-token', base)
         run(candidate, [fixtures[next(n for n in fixtures if n.startswith('02-'))]])
         raise Infrastructure('source token substitution escaped')

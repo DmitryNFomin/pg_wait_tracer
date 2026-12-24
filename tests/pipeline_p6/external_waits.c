@@ -18,7 +18,9 @@ int oracle_pgwt_waits_evaluate_retained(const pgwt_waits_input *,pgwt_waits_curs
     const pgwt_waits_memory *,const pgwt_waits_sink *,pgwt_waits_result *,bool *);
 typedef struct {
     unsigned char old_sha256[32],new_sha256[32];
-    uint64_t old_items,new_items,differences;
+    uint64_t old_items,new_items,differences,token_differences;
+    bool old_zero,new_zero;
+    int old_verdict,new_verdict;
     int old_execution,new_execution;
 } p6_external_identity;
 static void require(bool test,const char *label)
@@ -263,7 +265,10 @@ int p6_external_waits_identity(const pgwt_b_env *env,const pgwt_waits_input *in,
     require(!old_account.used,"oracle charge balance");
     identity->old_items=a.items;identity->new_items=b.items;
     if (old_result.source_token!=new_result.source_token ||
-        (!identity->new_execution && new_result.source_token!=in->source_token)) ++identity->differences;
+        (!identity->new_execution && new_result.source_token!=in->source_token)) ++identity->token_differences;
+    identity->differences+=identity->token_differences;
+    identity->old_zero=old_zero;identity->new_zero=new_zero;
+    identity->old_verdict=old_result.verdict;identity->new_verdict=new_result.verdict;
     hash_file(b.file,observation_hash);
     outcome(a.file,identity->old_execution,&old_result,old_zero);
     outcome(b.file,identity->new_execution,&new_result,new_zero);
@@ -283,6 +288,8 @@ static void identity_line(const p6_external_identity *id,uint64_t history)
     printf(" observation_sha256=");hex(observation_hash);
     printf(" old_items=%" PRIu64 " new_items=%" PRIu64 " old_execution=%d new_execution=%d differences=%" PRIu64 "\n",
         id->old_items,id->new_items,id->old_execution,id->new_execution,id->differences);
+    printf("W_PUBLICATION token_differences=%" PRIu64 " old_verdict=%d new_verdict=%d old_zero=%d new_zero=%d\n",
+        id->token_differences,(int)id->old_verdict,(int)id->new_verdict,id->old_zero,id->new_zero);
 }
 static pgwt_stream_record record(unsigned kind,uint32_t seq,uint64_t ts,uint64_t end,uint32_t val,unsigned flags)
 { return (pgwt_stream_record){ts,end,0,0,0,0,7,val,seq,(uint16_t)kind,(uint16_t)flags}; }

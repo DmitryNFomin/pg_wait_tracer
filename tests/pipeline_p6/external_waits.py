@@ -465,12 +465,15 @@ def short_recordings(binary, scratch, evidence):
 def semantic_kills(work, baseline):
     changes = {
         'W_ORDER': (
-            'size_t id=x_id(x,X_SEQUENCE,k);x_entry e=x_record(x,id);\n        if (!call(&e.e.r)',
-            'size_t id=x_id(x,X_SEQUENCE,x->files[X_SEQUENCE].count-1-k);u3_mutant_reached();x_entry e=x_record(x,id);\n        if (!call(&e.e.r)'),
+            'size_t i=ordered_id(access,WAIT_SEQUENCE,k);entry current=entry_read(access,i);entry *e=&current;',
+            'size_t i=ordered_id(access,WAIT_SEQUENCE,ordered_count(access,WAIT_SEQUENCE)-1-k);u3_mutant_reached();entry current=entry_read(access,i);entry *e=&current;'),
         'W_LOST_SOURCES': (
-            'o.source_seqs=(pgwt_waits_sources){x->selected,x,x_sources_read};',
-            'if (x->selected>1) { --x->selected;u3_mutant_reached(); }\n'
-            '        o.source_seqs=(pgwt_waits_sources){x->selected,x,x_sources_read};'),
+            '        o.source_seqs=finish_sources(access,false);',
+            '        o.source_seqs=finish_sources(access,false);\n'
+            '        if (o.source_seqs.count>1) { u3_mutant_reached();source_erase(access,o.source_seqs.count-1,o.source_seqs.count);--o.source_seqs.count; }'),
+        'W_STORE_ZERO': (
+            'if (!rc && store_zero) *store_zero=zero;',
+            'if (!rc && store_zero) { u3_mutant_reached();*store_zero=!zero; }'),
         'W_SOURCE_PAGING': (
             'x->source_tree_active ? x_selected_rank(x,index):x->single_rank',
             'x->source_tree_active ? x_selected_rank(x,(u3_mutant_reached(),0)):x->single_rank'),
@@ -495,6 +498,43 @@ def semantic_kills(work, baseline):
                 line['differences'] != '0' and line['old_sha256'] != line['new_sha256'], 'intended successful-execution difference ' + name)
         require(not list(scratch.iterdir()), 'semantic mutant cleanup')
         print(f'{name} KILLED assertion=W_IDENTITY built=1 reached=1 execution=0 counts=equal hashes=different', flush=True)
+
+
+def publication_token_kill(work, baseline):
+    directory = work / 'W_SOURCE_TOKEN'
+    directory.mkdir()
+    scratch = directory / 'scratch'
+    scratch.mkdir()
+    text = run(baseline, scratch, '--identity', 128, 0, 4096, 2)
+    clean, = [fields(line) for line in text.splitlines()
+              if line.startswith('p6_external_waits_identity ')]
+    clean_publication, = [fields(line) for line in text.splitlines()
+                          if line.startswith('W_PUBLICATION ')]
+    require(clean['differences'] == clean_publication['token_differences'] == '0' and
+            clean['old_sha256'] == clean['new_sha256'], 'token witness baseline')
+    binary = build(directory, mutant=(
+        'if (!rc) *out=(pgwt_waits_result){PGWT_STREAM_VALID,in->source_token};',
+        '(void)in; if (!rc) { u3_mutant_reached();*out=(pgwt_waits_result){PGWT_STREAM_VALID,out}; }'))
+    result = subprocess.run([str(binary), '--identity', str(scratch), '4096', '2', '128', '0'],
+                            capture_output=True, text=True, timeout=300)
+    require(result.returncode == 1 and 'W_MUTANT_REACHED' in result.stdout and
+            'ASSERTION W_IDENTITY' in result.stderr,
+            'token kill must build/reach/named-assert\n' + result.stdout[-2000:] + result.stderr)
+    row, = [fields(line) for line in result.stdout.splitlines()
+            if line.startswith('p6_external_waits_identity ')]
+    publication, = [fields(line) for line in result.stdout.splitlines()
+                    if line.startswith('W_PUBLICATION ')]
+    require(row['old_execution'] == row['new_execution'] == '0' and
+            row['old_items'] == row['new_items'] == clean['old_items'] and
+            row['differences'] == publication['token_differences'] == '1' and
+            row['old_sha256'] == row['new_sha256'] == clean['old_sha256'] and
+            row['observation_sha256'] == clean['observation_sha256'] and
+            publication['old_verdict'] == publication['new_verdict'] == clean_publication['old_verdict'] and
+            publication['old_zero'] == publication['new_zero'] == clean_publication['old_zero'],
+            'source token alone differs on successful external publication')
+    require(not list(scratch.iterdir()), 'token mutant cleanup')
+    print('W_SOURCE_TOKEN KILLED assertion=W_IDENTITY built=1 reached=1 execution=0 '
+          'token_differences=1 observations=equal verdict=equal store_zero=equal hashes=equal', flush=True)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -538,6 +578,7 @@ def main():
                     print('\n'.join(line for line in text.splitlines() if line.startswith(('W_', 'RESIDUAL', 'RESOURCE_LIMIT'))), flush=True)
                 if args.kills:
                     semantic_kills(work, binary)
+                    publication_token_kill(work, binary)
                 if args.short_recordings:
                     short_recordings(binary, scratch, args.short_recordings)
                 if args.scale:

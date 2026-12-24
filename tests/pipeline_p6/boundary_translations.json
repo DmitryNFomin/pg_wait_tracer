@@ -1281,8 +1281,8 @@
     "edits": [
       {
         "target": "pure_waits.c",
-        "anchor": "    if (!rc) *out=(pgwt_waits_result){PGWT_STREAM_VALID,in->source_token};",
-        "replacement": "    (void)in;\n    if (!rc) *out=(pgwt_waits_result){PGWT_STREAM_VALID,out};",
+        "anchor": "    memory->release(memory->ctx,w,sizeof(*w)+FIXED_WORKSPACE);\n    publish(in,out,store_zero,zero,rc);",
+        "replacement": "    memory->release(memory->ctx,w,sizeof(*w)+FIXED_WORKSPACE);\n    publish(in,out,store_zero,zero,rc);\n    if (!rc) { pgwt_p2_mutant_reached();out->source_token=cursor; }",
         "original_node": 0
       }
     ]
