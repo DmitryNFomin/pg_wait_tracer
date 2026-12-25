@@ -390,7 +390,7 @@ def accounting_suite(work, compiler, p3, only=None):
                 # The same erroneous raw-to-wait classification must retain
                 # the named catalog's support reference in the indexed view.
                 after = after.replace('s.named=true;',
-                    's.named=true;s.from_w=true;s.observation=records[i].r.seq;')
+                    's.named=true;s.from_w=true;s.observation=v.r.seq;')
             if definition['name'] == 'M28.restore-remainders' and edit is definition:
                 # Retain the same wrong remainder classification, but insert
                 # its catalog row after that decision. An orphan catalog from
