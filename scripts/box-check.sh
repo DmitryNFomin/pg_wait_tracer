@@ -393,27 +393,41 @@ retain_remote=0
 active_ssh=""
 # SSH's keepalive bounds a dead connection, but not a responsive, stuck
 # command. Bound the poll by the remaining run time and abort by 20 seconds.
+# The SIGTERM handler only raises (#1061): it can interrupt child.wait() while
+# Popen holds its non-reentrant wait lock, so a wait inside the handler could
+# block forever. The raise can also land between the lock's acquire and its
+# try and leak it, so the group is killed and reaped with os.waitpid, never
+# with another Popen wait.
 bounded_ssh() {
     python3 -c 'import os, signal, subprocess, sys
-child = None
+class Stop(BaseException):
+    pass
 def stop(signum, frame):
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    raise Stop
+child = None
+signal.signal(signal.SIGTERM, stop)
+try:
+    child = subprocess.Popen(sys.argv[2:], start_new_session=True)
+    try:
+        rc = child.wait(timeout=int(sys.argv[1]))
+    except subprocess.TimeoutExpired:
+        os.killpg(child.pid, signal.SIGKILL)
+        child.wait()
+        print("box-check: bounded SSH timed out", file=sys.stderr)
+        sys.exit(124)
+    sys.exit(rc if rc >= 0 else 1)
+except Stop:
     if child is not None:
         try:
             os.killpg(child.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
-        child.wait()
-    sys.exit(128 + signum)
-signal.signal(signal.SIGTERM, stop)
-child = subprocess.Popen(sys.argv[2:], start_new_session=True)
-try:
-    rc = child.wait(timeout=int(sys.argv[1]))
-    sys.exit(rc if rc >= 0 else 1)
-except subprocess.TimeoutExpired:
-    os.killpg(child.pid, signal.SIGKILL)
-    child.wait()
-    print("box-check: bounded SSH timed out", file=sys.stderr)
-    sys.exit(124)
+        try:
+            os.waitpid(child.pid, 0)
+        except ChildProcessError:
+            pass
+    sys.exit(128 + signal.SIGTERM)
 ' "$@" <&0 &
     active_ssh=$!
     # Unlike a foreground command, bash's wait builtin runs signal traps
