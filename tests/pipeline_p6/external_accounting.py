@@ -281,6 +281,66 @@ def kills(work, *, sanitize=False):
         print(f'A_KILL PASS name={name} reached=1 assertion=complete_ordered_identity execution=1', flush=True)
 
 
+def a1a_controls(work):
+    """Exercise the shared faults on their original complete P3 witnesses.
+
+    This is slice sensitivity, not a second reach matrix. The frozen gate
+    remains responsible for complete receipts and mutation equivalence.
+    """
+    oa = module(HERE / 'ordinary_accounting.py', 'a1a_ordinary')
+    consumer = module(HERE / 'consumer_accounting.py', 'a1a_consumer')
+    p3 = module(ROOT / 'tests/test_pipeline_p3.py', 'a1a_p3')
+    manifest = module(ROOT / 'tests/pipeline_p3/mutants.py', 'a1a_manifest')
+    candidate = oa.revision('HEAD')
+    print('A1A_CANDIDATE commit=' + candidate, flush=True)
+    source = oa.show(candidate, 'src/core/pure_accounting.c').decode()
+    fixtures = {p.stem: json.loads(p.read_text()) for p in
+                sorted((ROOT / 'contracts/pure-accounting-v1/scenarios').glob('*.json'))}
+    refs = p3.references()
+    names = ('M36.omit-qualification', 'M37.positive-empty-mask',
+             'M38.ignore-hook4-mask', 'M40.scheduler-envelope',
+             'M40.witness-envelope', 'M66.extend-boundary',
+             'M71.post-stop-diagnostic-evidence', 'M74.closed-address-edge')
+    definitions = {d['name']: d for d in manifest.MUTANTS}
+    clean_dir = work / 'a1a-clean'
+    clean_binary = consumer.build(clean_dir, candidate, external=True)
+    substitute = consumer.build(work / 'a1a-substitute', oa.PIN, external=False)
+    substituted = False
+    for name in names:
+        definition = definitions[name]
+        fixture = p3.witness(definition, fixtures)
+        wanted = p3.reference(fixture, refs)[2]
+        clean, _ = consumer.run(clean_binary, 'external', fixture, p3)
+        assert clean['exec'] == 'OK' and all(clean['checks'].values())
+        p3.equal(wanted, clean['result'], name + ' external baseline')
+        before, after = definition['before'], definition['after']
+        assert isinstance(before, str) and source.count(before) == 1, name + ' shared anchor'
+        changed = source.replace(before, after, 1)
+        binary = consumer.build(work / ('a1a-' + name), candidate, changed,
+                                shared=clean_dir, external=True)
+        actual, _ = consumer.run(binary, 'external', fixture, p3)
+        p3.mutation_decision(definition, wanted, clean, actual)
+        assert all(actual['checks'].values()), name + ' unrelated invariant'
+        print('A1A_CONTROL RED key=A:P3.contract:' + name +
+              ' route=external built=1 reached=1 execution=OK assertion=' + definition['field'], flush=True)
+        if not substituted:
+            # Replace the actual candidate response with a fresh S execution.
+            # S has no external API, so obtain that response on its batch API;
+            # the same named-field sensitivity predicate must reject it.
+            original, _ = consumer.run(substitute, 'batch', fixture, p3)
+            assert original['exec'] == 'OK' and all(original['checks'].values())
+            p3.equal(wanted, original['result'], name + ' S baseline')
+            try:
+                p3.mutation_decision(definition, wanted, clean, original)
+            except p3.Infrastructure as error:
+                assert name + ' UNREACHED' in str(error), str(error)
+                print('A1A_CONTROL RED name=S-for-candidate assertion=CANDIDATE_SENSITIVITY'
+                      ' source=S source_route=batch substituted_route=external reason=UNREACHED', flush=True)
+            else:
+                raise AssertionError('S-for-candidate sensitivity control survived')
+            substituted = True
+
+
 def short_recordings(binary, scratch, directory):
     replay = module(ROOT / 'tests/pure_pipeline_load/replay.py', 'a_short_replay')
     before = MEMORY.listing(directory)
@@ -342,6 +402,7 @@ def main():
             print(command(binary, ['--failures', scratch], include_stderr=True), end='', flush=True)
         if args.kills:
             kills(work, sanitize=args.sanitize)
+            a1a_controls(work)
         if args.short_recordings:
             short_recordings(binary, scratch, args.short_recordings)
     if args.keep_build:
