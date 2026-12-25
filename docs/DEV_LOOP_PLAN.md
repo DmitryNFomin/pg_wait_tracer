@@ -30,8 +30,8 @@ testing, screenshotting UI, reviewing, chasing CI — is a script or an agent.
 |---|---|---|
 | Developer Mac | editing, agents, worktrees; natively runs Node builder tests, Go bridge tests, Playwright vs `tests/mock_server.py` | — |
 | **Gate box** — Hetzner cx33 (4 **shared** vCPU, 8 GB, x86), Ubuntu 24.04, PG 13/16/17/18, server name `pgwt-gate` — **created, provisioned; `make box-check` and `make box-check PG=13` both exit 0 as of 2026-09-17** (`failed 0` in both; see "Done" below for exactly what that means — the three `KNOWN_FAILING` product bugs and #110 do not count against it) (this branch) | self-hosted GitHub runner, label `ubuntu` (registration is a follow-up, see below); runs the timing-sensitive PR jobs (capture-smoke ×4, sampled-overhead, snapshots); default target of `make box-check` | €10.27/mo gross (current Hetzner price list; the plan's original "CCX13 ≈ €13/mo" was stale — CCX13 is actually €52.02/mo. cx33 was chosen over dedicated-vCPU ccx13 for cost; the sampled-overhead noise table below characterizes the shared-vCPU tradeoff) |
-| **EL8 gate box** — Hetzner cx33, Rocky 8.10, kernel 4.18.0-553, server name `pgwt-gate-el8`, created from the provisioned EL8 snapshot | Persistent runner, labels `self-hosted,linux,x64,gate-box-el8` (separate from the Ubuntu pool); `box-tier-el8` runs the full box tier for `src/` PRs and master, with the existing scoped known-failing report | ≈ €10/mo |
-| **Ephemeral VMs** — Hetzner CX22 from snapshots: Rocky 8 (kernel 4.18), Rocky 9 (5.14), Ubuntu 24.04 (6.8) | nightly OS×PG matrix on real kernels; on-demand `make box-check OS=el8`; one per agent when two would collide | ≈ €1/mo |
+| **EL8 gate box** — Hetzner cx33, Rocky 8.10, kernel 4.18.0-553, server name `pgwt-gate-el8`, created from the provisioned EL8 snapshot | Persistent runner, labels `self-hosted,linux,x64,gate-box-el8` (separate from the Ubuntu pool). **Not a gate since 2026-12-25:** EL8 is outside the MVP scope by owner decision (#1007 comment 8069935012); the `box-tier-el8` CI job was removed and `scripts/check-runner-pin.sh` refuses any job that targets `gate-box-el8`; no EL8 box-check is required for any PR | ≈ €10/mo |
+| **Ephemeral VMs** — Hetzner CX22 from snapshots: Rocky 8 (kernel 4.18), Rocky 9 (5.14), Ubuntu 24.04 (6.8) | nightly OS×PG matrix on real kernels; on-demand `make box-check OS=el8` (kept in the tree, not a gate since 2026-12-25); one per agent when two would collide | ≈ €1/mo |
 | GitHub `ubuntu-latest` | deterministic jobs only: build+unit, web unit, Playwright vs mock, protocol-drift, Go bridge | — |
 
 Why not one box: the OS axis *is* the kernel; containers share the host
@@ -83,7 +83,10 @@ negative-control coverage: `python3 -B tests/test_run_all_known_failing.py`.
    in an isolated worktree on `agent/<slug>`.
 3. `make check` — deterministic tier on the Mac; the push guard refuses
    `git push` without a fresh stamp.
-4. `make box-check` — live tier on x86; `OS=el8` for kernel/libbpf/layout code.
+4. `make box-check` — live tier on x86 (Ubuntu). Since 2026-12-25 EL8 is
+   outside the MVP scope (#1007 comment 8069935012): no EL8 box-check is
+   required, even for kernel/libbpf/layout code; `OS=el8` stays in the tree
+   but is not maintained as a gate.
 5. `make ui-gallery` if `web/` changed.
 6. Fresh `reviewer` (+ `ui-reviewer`) agents verify evidence, hunt bugs,
    write the PR body; blockers loop back to the implementer.
@@ -767,6 +770,12 @@ commit PNGs` dance disappears.
 **Goal:** EL8 (kernel 4.18) and EL9 (5.14) are tested on their real kernels
 nightly and on demand, on throwaway VMs; agents can verify kernel/libbpf/
 layout changes without the owner.
+
+> **EL8, 2026-12-25:** EL8 is outside the MVP scope by owner decision
+> (#1007 comment 8069935012). No EL8 box-check and no EL8 CI job is required
+> for any PR or for master; `make box-check OS=el8` and the EL8 code stay in
+> the tree so the tier can be brought back, and are not maintained as a gate.
+> The EL8 items below are kept as the record of that tier.
 
 **Prerequisites:** `HCLOUD_TOKEN` as a GitHub Actions secret and in the
 local environment; a PAT (`repo` scope) as secret `RUNNER_PAT` for JIT

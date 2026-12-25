@@ -842,8 +842,11 @@ EOF
 #      re-registering is a deliberate, separate step, not something a bare
 #      re-run of this script does.
 # ---------------------------------------------------------------------------
-# EL8 must never enter the Ubuntu gate-box pool. Its separate label is
-# consumed only by box-tier-el8 in ci.yml; EL9 remains unregistered.
+# EL8 must never enter the Ubuntu gate-box pool. Its separate label has no
+# CI consumer since 2026-12-25: the box-tier-el8 job was removed (EL8 is
+# outside the MVP scope, #1007 comment 8069935012) and
+# scripts/check-runner-pin.sh refuses any job that targets gate-box-el8. The
+# EL8 arm stays so the tier can be brought back; EL9 remains unregistered.
 if [[ ( "$OS" == "ubuntu" || "$OS" == "el8" ) && -n "$RUNNER_TOKEN" ]]; then
     RUNNER_HOME=/opt/actions-runner
     RUNNER_VERSION=2.337.0

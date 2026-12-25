@@ -5,6 +5,13 @@
 > merely believed, read `HANDOVER_2026-11-10.md` in this directory first and
 > treat the sections below as history.
 
+> **EL8, 2026-12-25:** EL8 is outside the MVP scope by owner decision
+> (#1007 comment 8069935012). No EL8 box-check and no EL8 CI job
+> (`box-tier-el8`, removed) is a required gate for any PR or for master.
+> `make box-check OS=el8` and the EL8 code remain in the tree so the tier can
+> be brought back, and are not maintained as a gate. EL8 statements below
+> (platform support, release and Definition-of-Done runs) are history.
+
 > **Single source of truth for what is built and what remains.**
 >
 > This file consolidates and **replaces** the previously-scattered planning
