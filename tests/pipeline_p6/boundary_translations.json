@@ -2651,5 +2651,75 @@
         "original_node": 0
       }
     ]
+  },
+  "A:P3.contract:M20.raw63-named": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "        s.uncertain=v.conflict;s.cause=s.uncertain ? 0:-1;",
+        "replacement": "        s.uncertain=v.conflict;s.cause=s.uncertain ? 0:-1;if (v.r.kind==63) { pgwt_a_mutant_reached(); s.named=true;s.word=(pgwt_a_word){true,v.r.val};pgwt_a_row row={classes[0],NULL,s.word};TRY(raw_output_append(access,NULL,&row)); }",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M29.exclude-raw-remainder": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "        s.uncertain=v.conflict;s.cause=s.uncertain ? 0:-1;",
+        "replacement": "        if (v.conflict) pgwt_a_mutant_reached();s.uncertain=false;s.cause=-1;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M70.first67-from-zero": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "            if (i) { const pgwt_stream_record *prev=&previous.r;s.s=span(prev->kind) ? prev->end:prev->ts; }",
+        "replacement": "            if (i) { const pgwt_stream_record *prev=&previous.r;s.s=span(prev->kind) ? prev->end:prev->ts; }\n        else { pgwt_a_mutant_reached(); s.s=0; }",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M81.omit-pre67-support": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "            if (i) { const pgwt_stream_record *prev=&previous.r;s.s=span(prev->kind) ? prev->end:prev->ts; }",
+        "replacement": "            if (i) { const pgwt_stream_record *prev=&previous.r;s.s=span(prev->kind) ? prev->end:prev->ts; }\n        pgwt_a_mutant_reached();s.s=s.e;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M81.use-unsequenced-witness": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "            if (i) { const pgwt_stream_record *prev=&previous.r;s.s=span(prev->kind) ? prev->end:prev->ts; }",
+        "replacement": "            if (i) { const pgwt_stream_record *prev=&previous.r;s.s=span(prev->kind) ? prev->end:prev->ts; }\n            for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));if (!witness.r.seq && witness.r.ts>s.s && witness.r.ts<s.e) { pgwt_a_mutant_reached(); s.s=witness.r.ts; } }",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M87.require-W-for-raw-conflict": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "            r->conflict=true;p->quals|=1u<<1;\n            TRY(raw_arrival_write(access,current.rank,r));",
+        "replacement": "            pgwt_a_mutant_reached();(void)&raw_arrival_write;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M88.preceding-span-start": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "            if (i) { const pgwt_stream_record *prev=&previous.r;s.s=span(prev->kind) ? prev->end:prev->ts; }",
+        "replacement": "            if (i) { const pgwt_stream_record *prev=&previous.r;pgwt_a_mutant_reached(); s.s=prev->ts; }",
+        "original_node": 0
+      }
+    ]
   }
 }

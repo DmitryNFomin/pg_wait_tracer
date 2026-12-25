@@ -160,6 +160,7 @@ static void unique_rows(vector *v)
     v->n=n;
 }
 typedef struct { pgwt_stream_record r;uint64_t ordinal;bool conflict; } raw;
+typedef struct { raw value;uint64_t rank; } raw_position;
 typedef struct {
     uint64_t s,e,observation,ordinal;pgwt_a_word word;
     size_t word_index;int cause;bool named,uncertain,unclassified,from_w,active;
@@ -194,7 +195,7 @@ static const char *const ae_names[AE_FAMILIES]={
     "count","row_candidate","word","word_count","heap","raw_start",
     "provenance_join","ended_support"
 };
-typedef struct { raw value; uint64_t rank; } ae_raw;
+typedef raw_position ae_raw;
 typedef struct { uint64_t t, index; unsigned type, roles; } ae_event;
 typedef union {
     ae_raw r; support s; interval i; snapshot snap; pair pair_value;
@@ -668,45 +669,134 @@ static int observation(void *ctx,pgwt_waits_action action,const pgwt_waits_obser
 
 static int raw_start_cmp(const void *a,const void *b,void *ctx)
 {
-    raw *r=((prepare *)ctx)->raws.p;size_t x=*(const size_t *)a,y=*(const size_t *)b;
-    int c=CMP(r[x].r.ts,r[y].r.ts);return c ? c:CMP(x,y);
+    const raw_position *x=a,*y=b;(void)ctx;
+    int c=CMP(x->value.r.ts,y->value.r.ts);return c ? c:CMP(x->rank,y->rank);
+}
+static int resident_raw_start_cmp(const void *a,const void *b,void *ctx)
+{
+    const raw *records=((prepare *)ctx)->raws.p;
+    size_t i=*(const size_t *)a,j=*(const size_t *)b;
+    raw_position x={records[i],i},y={records[j],j};
+    return raw_start_cmp(&x,&y,NULL);
+}
+/* Ingestion has already materialized the external start index. The resident
+ * index uses the existing reusable heap and is built in raw_supports. */
+static inline bool raw_start_materialized(accounting_access a)
+{ return a.backend==A_EXTERNAL; }
+static inline int raw_start_index_append(accounting_access a,uint64_t rank)
+{
+    if (rank>SIZE_MAX) return -4;
+    size_t index=(size_t)rank;return push(a.resident->m,&a.resident->heap,&index);
+}
+static inline uint64_t raw_start_count(accounting_access a)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return a.external->tapes[AE_RAW_START].count;
+#endif
+    return a.resident->heap.n;
+}
+static inline int raw_start_sort(accounting_access a)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_sorted(a.external,AE_RAW_START);
+#endif
+    prepare *p=a.resident;
+    PGWT_REBUILD_SORT("A.raw_start_cmp:&p->heap", (&p->heap)->n, (&p->heap)->width, (&p->heap)->n ? 1 : 0, 0);sort(&p->heap,resident_raw_start_cmp,p);
+    return 0;
+}
+static inline int raw_start_read(accounting_access a,uint64_t index,raw_position *out)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_read(a.external,AE_RAW_START,index,out);
+#endif
+    if (index>SIZE_MAX || index>=a.resident->heap.n) return -4;
+    out->rank=((size_t *)a.resident->heap.p)[(size_t)index];
+    return raw_read(a,RAW_ARRIVAL,out->rank,&out->value);
+}
+static inline int raw_arrival_write(accounting_access a,uint64_t rank,const raw *value)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) {
+        ae_raw v={*value,rank};return ae_write(a.external,AE_RAW,rank,&v);
+    }
+#endif
+    if (rank>SIZE_MAX || rank>=a.resident->raws.n) return -4;
+    ((raw *)a.resident->raws.p)[(size_t)rank]=*value;return 0;
+}
+static inline int raw_start_clear(accounting_access a,bool release_index)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return release_index ? ae_drop(a.external,&a.external->tapes[AE_RAW_START]):0;
+#else
+    (void)release_index;
+#endif
+    a.resident->heap.n=0;return 0;
+}
+/* Either typed output may be omitted; selection and row construction belong
+ * to the reducer, while this adapter only appends supplied descriptors. */
+static inline int raw_output_append(accounting_access a,const support *value,const pgwt_a_row *row)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) {
+        if (row) TRY(ae_append(a.external,AE_ROW,row));
+        return value ? ae_append(a.external,AE_SUPPORT,value):0;
+    }
+#endif
+    if (row) TRY(push(a.resident->m,&a.resident->rows,row));
+    return value ? push(a.resident->m,&a.resident->supports,value):0;
 }
 /* R07/R22 narrow fallback only: mark a raw call if an earlier positive span
  * extends across its start or the next positive span begins before its end.
  * This detects every participating raw-only interval without pairwise scans. */
-static int raw_supports(prepare *p)
+static int raw_supports(accounting_access access)
 {
-    raw *records=p->raws.p;
-    for (size_t i=0;i<p->raws.n;++i) {
-        VISIT(0);
-        if ((records[i].r.kind==62 || records[i].r.kind==63) &&
-            records[i].r.ts<records[i].r.end) TRY(push(p->m,&p->heap,&i));
+    raw_input_state state=raw_state_read(access),*p=&state;
+    if (!raw_start_materialized(access)) for (uint64_t i=0;i<raw_count(access,RAW_ARRIVAL);++i) {
+        raw v;raw_visit(access);TRY(raw_read(access,RAW_ARRIVAL,i,&v));
+        if ((v.r.kind==62 || v.r.kind==63) && v.r.ts<v.r.end)
+            TRY(raw_start_index_append(access,i));
     }
-    PGWT_REBUILD_SORT("A.raw_start_cmp:&p->heap", (&p->heap)->n, (&p->heap)->width, (&p->heap)->n ? 1 : 0, 0);sort(&p->heap,raw_start_cmp,p);size_t *idx=p->heap.p;uint64_t furthest=0;
-    for (size_t i=0;i<p->heap.n;++i) {
-        raw *r=&records[idx[i]];VISIT(0);
-        if (furthest>r->r.ts || (i+1<p->heap.n && records[idx[i+1]].r.ts<r->r.end)) {
+    TRY(raw_start_sort(access));uint64_t furthest=0;
+    for (uint64_t i=0;i<raw_start_count(access);++i) {
+        raw_position current,next;TRY(raw_start_read(access,i,&current));
+        raw *r=&current.value;raw_visit(access);bool overlaps_next=false;
+        if (i+1<raw_start_count(access)) {
+            TRY(raw_start_read(access,i+1,&next));overlaps_next=next.value.r.ts<r->r.end;
+        }
+        if (furthest>r->r.ts || overlaps_next) {
+            TRY(raw_read(access,RAW_ARRIVAL,current.rank,r));
             r->conflict=true;p->quals|=1u<<1;
+            TRY(raw_arrival_write(access,current.rank,r));
         }
         furthest=hi(furthest,r->r.end);
     }
-    p->heap.n=0;
-    for (size_t i=0;i<p->raws.n;++i) {
-        VISIT(0);
-        if (records[i].r.kind!=62 && records[i].r.kind!=63) continue;
-        support s={0};s.s=records[i].r.ts;s.e=records[i].r.end;s.ordinal=records[i].ordinal;
-        s.uncertain=records[i].conflict;s.cause=s.uncertain ? 0:-1;
-        TRY(push(p->m,&p->supports,&s));
+    TRY(raw_start_clear(access,false));
+    for (uint64_t i=0;i<raw_count(access,RAW_ARRIVAL);++i) {
+        raw v;raw_visit(access);TRY(raw_read(access,RAW_ARRIVAL,i,&v));
+        if (v.r.kind!=62 && v.r.kind!=63) continue;
+        support s={0};s.s=v.r.ts;s.e=v.r.end;s.ordinal=v.ordinal;
+        s.uncertain=v.conflict;s.cause=s.uncertain ? 0:-1;
+        TRY(raw_output_append(access,&s,NULL));
     }
-    idx=p->seqs.p;
-    for (size_t i=0;i<p->seqs.n;++i) {
-        VISIT(0);
-        if (records[idx[i]].r.kind!=67) continue;
-        raw *r=&records[idx[i]];support s={0};s.s=s.e=r->r.ts;
-        if (i) { const pgwt_stream_record *prev=&records[idx[i-1]].r;s.s=span(prev->kind) ? prev->end:prev->ts; }
-        s.ordinal=r->ordinal;s.uncertain=true;s.cause=2;TRY(push(p->m,&p->supports,&s));
+    raw previous={0};
+    for (uint64_t i=0;i<raw_count(access,RAW_SEQUENCE);++i) {
+        raw v;raw_visit(access);TRY(raw_read(access,RAW_SEQUENCE,i,&v));
+        if (v.r.kind==67) {
+            raw *r=&v;support s={0};s.s=s.e=r->r.ts;
+            if (i) { const pgwt_stream_record *prev=&previous.r;s.s=span(prev->kind) ? prev->end:prev->ts; }
+            s.ordinal=r->ordinal;s.uncertain=true;s.cause=2;TRY(raw_output_append(access,&s,NULL));
+        }
+        previous=v;
     }
-    return 0;
+    raw_state_write(access,p);return raw_start_clear(access,true);
+}
+/* Raw supports are admitted only after the complete feed has replayed and its
+ * verdict and source token match ingestion. Later phases remain backend-owned. */
+static int raw_support_phase(accounting_access access,const pgwt_waits_result *result)
+{
+    const pgwt_waits_input *in=raw_state_read(access).in;
+    if (result->verdict!=in->upstream || result->source_token!=in->source_token) return -4;
+    return raw_supports(access);
 }
 static int snapcmp(const void *a,const void *b,void *ctx)
 {
@@ -982,8 +1072,7 @@ static int prepare_inner(prepare *p,pgwt_waits_cursor *cursor,const pgwt_a_waits
     TRY(emit(p,&item));
     pgwt_waits_sink sink={p,observation};pgwt_waits_result result={PGWT_STREAM_INTERNAL_ERROR,NULL};
     TRY(feed->replay(feed->ctx,&sink,&result));
-    if (result.verdict!=p->in->upstream || result.source_token!=p->in->source_token) return -4;
-    TRY(raw_supports(p));TRY(collect_snapshots(p));
+    TRY(raw_support_phase(resident_raw_access(p),&result));TRY(collect_snapshots(p));
     /* Events must capture every original mask endpoint before the mask
      * buffer is reused as a union index by output_supports. */
     TRY(collect_events(p));TRY(output_supports(p));
@@ -2176,7 +2265,7 @@ static int ae_order(const void *a,const void *b,void *ctx)
     memcpy(&x,a,width);memcpy(&y,b,width);
     if (family==AE_SEQUENCE) return seqcmp(&x.r.value,&y.r.value,NULL);
     if (family==AE_RAW_START) {
-        int c=AE_CMP(x.r.value.r.ts,y.r.value.r.ts);return c ? c:AE_CMP(x.r.rank,y.r.rank);
+        return raw_start_cmp(&x.r,&y.r,NULL);
     }
     if (family==AE_LOSS61 || family==AE_LOSS68 || family==AE_UNION)
         return intervalcmp(&x.i,&y.i,NULL);
@@ -2305,39 +2394,6 @@ static int ae_observation(void *ctx,pgwt_waits_action action,const pgwt_waits_ob
     pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations++;
     item.observation_id=opt(o->id);item.value.observation=*o;
     return p->sink->emit(p->sink->ctx,&item);
-}
-static int ae_raw_supports(ae_prepare *p)
-{
-    AE_TRY(ae_sorted(p,AE_RAW_START));uint64_t furthest=0;
-    for (uint64_t i=0;i<p->tapes[AE_RAW_START].count;++i) {
-        ae_raw v,next;AE_TRY(ae_read(p,AE_RAW_START,i,&v));bool conflict=furthest>v.value.r.ts;
-        if (i+1<p->tapes[AE_RAW_START].count) {
-            AE_TRY(ae_read(p,AE_RAW_START,i+1,&next));conflict|=next.value.r.ts<v.value.r.end;
-        }
-        if (conflict) {
-            ae_raw original;AE_TRY(ae_read(p,AE_RAW,v.rank,&original));original.value.conflict=true;
-            AE_TRY(ae_write(p,AE_RAW,v.rank,&original));p->quals|=1u<<1;
-        }
-        furthest=hi(furthest,v.value.r.end);
-    }
-    for (uint64_t i=0;i<p->tapes[AE_RAW].count;++i) {
-        ae_raw v;AE_TRY(ae_read(p,AE_RAW,i,&v));
-        if (v.value.r.kind!=62 && v.value.r.kind!=63) continue;
-        support s={0};s.s=v.value.r.ts;s.e=v.value.r.end;s.ordinal=v.value.ordinal;
-        s.uncertain=v.value.conflict;s.cause=s.uncertain ? 0:-1;
-        AE_TRY(ae_append(p,AE_SUPPORT,&s));
-    }
-    ae_raw previous={0};
-    for (uint64_t i=0;i<p->tapes[AE_SEQUENCE].count;++i) {
-        ae_raw v;AE_TRY(ae_read(p,AE_SEQUENCE,i,&v));
-        if (v.value.r.kind==67) {
-            support s={0};s.s=s.e=v.value.r.ts;s.ordinal=v.value.ordinal;s.uncertain=true;s.cause=2;
-            if (i) s.s=span(previous.value.r.kind) ? previous.value.r.end:previous.value.r.ts;
-            AE_TRY(ae_append(p,AE_SUPPORT,&s));
-        }
-        previous=v;
-    }
-    return ae_drop(p,&p->tapes[AE_RAW_START]);
 }
 static int ae_snapshot(ae_prepare *p,uint64_t stamp,uint64_t rq,uint64_t asleep)
 {
@@ -2642,9 +2698,8 @@ int pgwt_accounting_prepare_external(const pgwt_b_env *env,const pgwt_waits_inpu
         if (!rc) {
             pgwt_waits_sink observations={p,ae_observation};pgwt_waits_result result={PGWT_STREAM_INTERNAL_ERROR,NULL};
             rc=feed->replay(feed->ctx,&observations,&result);
-            if (!rc && (result.verdict!=in->upstream || result.source_token!=in->source_token)) rc=-4;
+            if (!rc) rc=raw_support_phase(external_raw_access(p),&result);
         }
-        if (!rc) rc=ae_raw_supports(p);
         if (!rc) rc=ae_snapshots(p);
         if (!rc) rc=ae_events(p);
         if (!rc) rc=ae_output_supports(p);
