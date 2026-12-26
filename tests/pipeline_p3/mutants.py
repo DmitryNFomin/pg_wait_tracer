@@ -15,11 +15,12 @@ def patch(name, witness, field, before, after, filename='pure_accounting.c', pro
 
 
 OBS = '    observation_state state=observation_read(access),*p=&state;'
-# The shared reducer appends its final support after the observation's row and
-# count, immediately before the observation item. A support change therefore
-# edits that support descriptor before it is stored, as the resident fault did.
+# The shared reducer appends the support, then its row and count, in S's order.
+# A support change edits a copy of the stored support descriptor only, so the
+# row and count are still derived from the unchanged support, as in S, where
+# the fault rewrote the stored support after the row and count were built.
 SUPPORT = ('    TRY(raw_output_append(access,&s,NULL));\n'
-           '    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;')
+           '    if (s.word.known) {')
 COUNT = '    if (has_count) TRY(count_append(access,&c));'
 # Typed arrival-order raw scan, the shared equivalent of the resident array loop.
 RAW_SCAN = ('for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;'
@@ -34,7 +35,8 @@ def reinterpret(name, witness, field, condition, change):
 
 def support_change(name, witness, condition, change):
     patch(name, witness, 'classes', SUPPORT,
-          '    if (' + condition + ') { ' + HIT + ' support *wrong=&s; ' + change + ' }\n' + SUPPORT)
+          '    support stored=s;if (' + condition + ') { ' + HIT + ' support *wrong=&stored; ' + change + ' }\n'
+          '    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {')
 
 
 def count_change(name, witness, condition, change):

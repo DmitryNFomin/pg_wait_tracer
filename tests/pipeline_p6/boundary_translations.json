@@ -2736,8 +2736,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
-        "replacement": "    if (store && !o->start.present) { pgwt_a_mutant_reached(); support *wrong=&s; wrong->word.known=false; }\n    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (store && !o->start.present) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->word.known=false; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
         "original_node": 0
       }
     ]
@@ -2796,8 +2796,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
-        "replacement": "    if (eq(o->kind,\"end_not_observed\")) { pgwt_a_mutant_reached(); support *wrong=&s; wrong->named=true;wrong->uncertain=false; }\n    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (eq(o->kind,\"end_not_observed\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->named=true;wrong->uncertain=false; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
         "original_node": 0
       }
     ]
@@ -2826,8 +2826,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
-        "replacement": "    if (eq(o->call_family,\"file\") && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); support *wrong=&s; wrong->named=true;wrong->uncertain=false; }\n    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (eq(o->call_family,\"file\") && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->named=true;wrong->uncertain=false; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
         "original_node": 0
       }
     ]
@@ -2846,8 +2846,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
-        "replacement": "    if (eq(o->kind,\"completed_kernel_call\") && eq(o->ownership,\"unknown\")) { pgwt_a_mutant_reached(); support *wrong=&s; wrong->named=true;wrong->uncertain=false; }\n    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (eq(o->kind,\"completed_kernel_call\") && eq(o->ownership,\"unknown\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->named=true;wrong->uncertain=false; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
         "original_node": 0
       }
     ]
@@ -2856,8 +2856,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
-        "replacement": "    if (eq(o->kind,\"unclassified_call\")) { pgwt_a_mutant_reached(); support *wrong=&s; wrong->unclassified=false; }\n    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (eq(o->kind,\"unclassified_call\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->unclassified=false; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
         "original_node": 0
       }
     ]
@@ -2886,8 +2886,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
-        "replacement": "    if (eq(o->kind,\"unclassified_call\")) { pgwt_a_mutant_reached(); support *wrong=&s; wrong->uncertain=false; }\n    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (eq(o->kind,\"unclassified_call\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->uncertain=false; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
         "original_node": 0
       }
     ]
@@ -2936,8 +2936,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
-        "replacement": "    if (eq(o->kind,\"point\")) { pgwt_a_mutant_reached(); support *wrong=&s; wrong->e=wrong->s+1;wrong->named=true; }\n    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (eq(o->kind,\"point\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->e=wrong->s+1;wrong->named=true; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
         "original_node": 0
       }
     ]
@@ -2986,8 +2986,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
-        "replacement": "    if (store || kernel) { pgwt_a_mutant_reached(); support *wrong=&s; wrong->uncertain=false;wrong->named=kernel && !o->word_unknown; }\n    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (store || kernel) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->uncertain=false;wrong->named=kernel && !o->word_unknown; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
         "original_node": 0
       }
     ]
@@ -2996,8 +2996,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
-        "replacement": "    if (store || kernel) { pgwt_a_mutant_reached(); support *wrong=&s; wrong->uncertain=false;wrong->named=store && !o->word_unknown; }\n    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (store || kernel) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->uncertain=false;wrong->named=store && !o->word_unknown; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
         "original_node": 0
       }
     ]
@@ -3006,8 +3006,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
-        "replacement": "    if (eq(o->kind,\"completed_kernel_call\") && eq(o->ownership,\"unknown\")) { pgwt_a_mutant_reached(); support *wrong=&s; wrong->uncertain=false;wrong->named=true; }\n    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (eq(o->kind,\"completed_kernel_call\") && eq(o->ownership,\"unknown\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->uncertain=false;wrong->named=true; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
         "original_node": 0
       }
     ]
@@ -3058,8 +3058,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
-        "replacement": "    if (kernel && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); support *wrong=&s; wrong->word.known=false; }\n    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (kernel && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->word.known=false; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
         "original_node": 0
       }
     ]
@@ -3068,8 +3068,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
-        "replacement": "    if (kernel && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); support *wrong=&s; wrong->uncertain=false;wrong->named=true; }\n    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (kernel && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->uncertain=false;wrong->named=true; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
         "original_node": 0
       }
     ]
@@ -3088,8 +3088,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
-        "replacement": "    if (kernel && eq(o->ownership,\"unknown\") && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); support *wrong=&s; wrong->cause=4; }\n    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (kernel && eq(o->ownership,\"unknown\") && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->cause=4; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
         "original_node": 0
       }
     ]
@@ -3108,8 +3108,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
-        "replacement": "    if (store && !o->start.present && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); support *wrong=&s; wrong->cause=4; }\n    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (store && !o->start.present && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->cause=4; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
         "original_node": 0
       }
     ]
@@ -3118,8 +3118,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
-        "replacement": "    if (kernel && eq(o->ownership,\"unknown\") && eq(o->end_status,\"unobserved_bounded\")) { pgwt_a_mutant_reached(); support *wrong=&s; wrong->cause=3; }\n    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (kernel && eq(o->ownership,\"unknown\") && eq(o->end_status,\"unobserved_bounded\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->cause=3; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
         "original_node": 0
       }
     ]
@@ -3128,8 +3128,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
-        "replacement": "    if (kernel && eq(o->ownership,\"unknown\")) { pgwt_a_mutant_reached(); support *wrong=&s; wrong->word.known=false; }\n    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (kernel && eq(o->ownership,\"unknown\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->word.known=false; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
         "original_node": 0
       }
     ]
@@ -3138,8 +3138,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
-        "replacement": "    if (loss_end && store && !o->start.present) { pgwt_a_mutant_reached(); support *wrong=&s; wrong->cause=2; }\n    TRY(raw_output_append(access,&s,NULL));\n    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (loss_end && store && !o->start.present) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->cause=2; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
         "original_node": 0
       }
     ]

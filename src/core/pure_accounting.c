@@ -731,6 +731,7 @@ static int observation(void *ctx,pgwt_waits_action action,const pgwt_waits_obser
     /* Stop-before-observation diagnostics can have an empty uncertain
      * support without an occupation cause; they never enter the sweep. */
     if (s.uncertain && s.cause<0 && s.s<s.e) return -4;
+    TRY(raw_output_append(access,&s,NULL));
     if (s.word.known) {
         pgwt_a_row row={classes[0],NULL,s.word};TRY(raw_output_append(access,NULL,&row));
     }
@@ -748,9 +749,6 @@ static int observation(void *ctx,pgwt_waits_action action,const pgwt_waits_obser
      * window or boundary filtering happens during preparation. The complete
      * count stream is appended in reducer order on every backend. */
     if (has_count) TRY(count_append(access,&c));
-    /* The support is final only here; it is appended after its row and count,
-     * which were derived from it above. */
-    TRY(raw_output_append(access,&s,NULL));
     pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;
     item.observation_id=opt(o->id);item.value.observation=*o;
     if (p->observations==UINT64_MAX) return -4;
