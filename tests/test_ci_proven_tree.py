@@ -66,6 +66,7 @@ class World:
         self.artifacts = read_json("artifacts.json")
         self.log = (FIX / "run-all.log").read_text()
         self.member = f"_temp/{RUN}-1-box-tier-ubuntu-run-all.log"
+        self.extra_members = []
         self.overrides = {}   # path -> bytes | ("exit", rc) | "timeout" | "oserror"
 
     def job(self, name):
@@ -88,6 +89,8 @@ class World:
         with zipfile.ZipFile(buffer, "w") as archive:
             if self.member:
                 archive.writestr(self.member, self.log)
+            for member in self.extra_members:
+                archive.writestr(member, self.log)
             archive.writestr("pg_wait_tracer/pg_wait_tracer/tests/results/ui_live/summary.json", "{}\n")
         return buffer.getvalue()
 
@@ -95,7 +98,8 @@ class World:
         r = f"repos/{REPO}"
         out = {
             f"{r}/commits/{SHA}/pulls?per_page=100": json.dumps(self.pulls).encode(),
-            f"{r}/actions/runs?head_sha={HEAD}&per_page=100": json.dumps(self.runs).encode(),
+            f"{r}/actions/runs?head_sha={HEAD}&per_page=100": json.dumps(
+                dict(self.runs, workflow_runs=self.runs["workflow_runs"][:100])).encode(),
             f"{r}/actions/runs/{RUN}/jobs?per_page=100&filter=all": json.dumps(self.jobs).encode(),
             f"{r}/actions/runs/{RUN}/artifacts?per_page=100": json.dumps(self.artifacts).encode(),
             f"{r}/actions/artifacts/{ART}/zip": self.zip_bytes(),
@@ -135,6 +139,21 @@ def m(fn):
 
 def dup_pr(w):
     w.pulls.append(dict(copy.deepcopy(w.pulls[0]), number=99999))
+
+
+def full_pull_page(w):
+    # Only one match on this page: dropping the page check must prove it.
+    w.pulls.extend(dict(copy.deepcopy(w.pulls[0]), number=2000 + i,
+                        merge_commit_sha=OTHER_TREE) for i in range(99))
+
+
+def truncated_runs(w):
+    # The second qualifying candidate is record 101, outside the API page.
+    w.runs["workflow_runs"].extend(
+        dict(copy.deepcopy(w.runs["workflow_runs"][0]), id=RUN + 100 + i)
+        for i in range(100 - len(w.runs["workflow_runs"])))
+    w.runs["total_count"] = 100
+    dup_run(w, conclusion="cancelled")
 
 
 def dup_run(w, **changes):
@@ -180,7 +199,7 @@ CASES = [
     ("base is not master", lambda w: w.pulls[0]["base"].update(ref="release"), FF, "not master"),
     ("base repository is another", lambda w: w.pulls[0]["base"]["repo"].update(full_name="x/y"), FF,
      "base repository is not"),
-    ("commit pulls is a full page", lambda w: w.pulls.extend(copy.deepcopy(w.pulls[0]) for _ in range(99)), FF,
+    ("commit pulls is a full page with only one matching pull request", full_pull_page, FF,
      "a full page"),
     ("pulls reply is an object, not a list", lambda w: w.overrides.update(
         {f"{R}/commits/{SHA}/pulls?per_page=100": b"{}"}), FF, "commit pulls is not a list"),
@@ -196,10 +215,14 @@ CASES = [
     ("run re-run: attempt 2", lambda w: set_run(w, run_attempt=2), FF, "attempt 2, not 1"),
     ("run not completed", lambda w: set_run(w, status="in_progress"), FF, "is not completed"),
     ("runs total_count above the page", lambda w: w.runs.update(total_count=101), FF, "exceeds"),
+    ("truncated runs listing hides a second candidate beyond the page", truncated_runs, FF,
+     "runs: total_count 101 exceeds the 100 read"),
     ("jobs total_count above the page", lambda w: w.jobs.update(total_count=w.jobs["total_count"] + 1), FF,
      "jobs: total_count"),
     ("box-tier-ubuntu on a hosted runner", lambda w: w.job("box-tier-ubuntu").update(labels=["ubuntu-24.04"]),
      FF, "not the gate box"),
+    ("box-tier-ubuntu with an extra runner label",
+     lambda w: w.job("box-tier-ubuntu")["labels"].append("gate-box-el8"), FF, "not the gate box"),
     ("box-tier-ubuntu failed", lambda w: w.job("box-tier-ubuntu").update(conclusion="failure"), FF,
      "concluded 'failure'"),
     ("box-tier-ubuntu cancelled", lambda w: w.job("box-tier-ubuntu").update(conclusion="cancelled"), FF,
@@ -217,7 +240,15 @@ CASES = [
                                                       total_count=w.artifacts["total_count"] - 1),
      FF, "0 artifacts named"),
     ("artifact expired", lambda w: [a.update(expired=True) for a in w.artifacts["artifacts"]], FF, "is expired"),
+    ("artifact listing incomplete", lambda w: w.artifacts.update(total_count=w.artifacts["total_count"] + 1),
+     FF, "artifacts: total_count 5 exceeds the 4 read"),
+    ("artifact named for attempt 2 only",
+     lambda w: w.artifacts["artifacts"][0].update(name=f"box-tier-ubuntu-{RUN}-2"), FF, "0 artifacts named"),
     ("log member missing from the zip", lambda w: setattr(w, "member", None), FF, "0 members named"),
+    ("zip log has only a run-all.log suffix",
+     lambda w: setattr(w, "member", f"_temp/{RUN}-2-box-tier-ubuntu-run-all.log"), FF, "0 members named"),
+    ("two zip members with the exact log basename",
+     lambda w: w.extra_members.append(f"other/{RUN}-1-box-tier-ubuntu-run-all.log"), FF, "2 members named"),
     ("log tree-hash differs", lambda w: log_sub(w, BOX, BOX.replace(f"tree-hash={TREE}", f"tree-hash={OTHER_TREE}")),
      FF, "tested tree-hash="),
     ("log built-from=missing on the box-check line",
@@ -225,16 +256,34 @@ CASES = [
     ("log box-check line absent (only the built-from=missing decoy left)", lambda w: log_sub(w, BOX + "\n", ""), FF,
      "0 'box-check: commit=' lines"),
     ("log box-check line twice", lambda w: log_sub(w, BOX, BOX + "\n" + BOX), FF, "2 'box-check: commit=' lines"),
+    ("box-check line has leading junk", lambda w: log_sub(w, BOX, "junk " + BOX), FF, "malformed box-check"),
+    ("box-check line has trailing junk", lambda w: log_sub(w, BOX, BOX + " junk"), FF, "malformed box-check"),
+    ("second box-check line contradicts the tree",
+     lambda w: log_sub(w, BOX, BOX + "\n" + BOX.replace(TREE, OTHER_TREE)), FF, "2 'box-check: commit=' lines"),
     ("given tree differs from the log", lambda w: None, FF, "tested tree-hash="),  # run with tree=OTHER_TREE
     ("Executed: failed 1 (pgbench '0 failed' lines remain)",
      lambda w: log_sub(w, EXECUTED, EXECUTED.replace("failed 0", "failed 1")), FF, "not 'failed 0'"),
     ("Executed: refused 1", lambda w: log_sub(w, EXECUTED, EXECUTED.replace("refused 0", "refused 1")), FF,
      "not 'failed 0'"),
+    ("Executed: failed 05", lambda w: log_sub(w, EXECUTED, EXECUTED.replace("failed 0", "failed 05")), FF,
+     "not 'failed 0'"),
+    ("Executed: failed 01", lambda w: log_sub(w, EXECUTED, EXECUTED.replace("failed 0", "failed 01")), FF,
+     "not 'failed 0'"),
+    ("Executed: refused 05", lambda w: log_sub(w, EXECUTED, EXECUTED.replace("refused 0", "refused 05")), FF,
+     "not 'failed 0'"),
+    ("Executed: refused 10", lambda w: log_sub(w, EXECUTED, EXECUTED.replace("refused 0", "refused 10")), FF,
+     "not 'failed 0'"),
+    ("Executed: failed 0 followed by failed 2",
+     lambda w: log_sub(w, EXECUTED, EXECUTED + ", failed 2"), FF, "not 'failed 0'"),
     ("Executed: line absent", lambda w: log_sub(w, EXECUTED + "\n", ""), FF, "0 'Executed:' lines"),
     ("Executed: line twice", lambda w: log_sub(w, EXECUTED, EXECUTED + "\n" + EXECUTED), FF, "2 'Executed:' lines"),
     ("Live UI smoke line absent", lambda w: log_sub(w, LIVE + "\n", ""), FF, "0 'Live UI smoke:' lines"),
     ("Live UI smoke overall=FAIL", lambda w: log_sub(w, LIVE, LIVE.replace("PASS", "FAIL")), FF, "overall=FAIL"),
     ("Live UI smoke line twice", lambda w: log_sub(w, LIVE, LIVE + "\n" + LIVE), FF, "2 'Live UI smoke:' lines"),
+    ("Live UI smoke line has leading junk", lambda w: log_sub(w, LIVE, "junk " + LIVE), FF, "junk"),
+    ("Live UI smoke line has trailing junk", lambda w: log_sub(w, LIVE, LIVE + " junk"), FF, "junk"),
+    ("second Live UI smoke line contradicts PASS",
+     lambda w: log_sub(w, LIVE, LIVE + "\n" + LIVE.replace("PASS", "FAIL")), FF, "2 'Live UI smoke:' lines"),
     # smoke_proven
     ("smoke cell PG 16 missing", lambda w: drop_job(w, "capture-smoke (PG 16)"), TF, "appears 0 times"),
     ("smoke cell PG 13 twice", lambda w: add_job(w, "capture-smoke (PG 13)", "capture-smoke (PG 13)"), TF,
@@ -245,8 +294,16 @@ CASES = [
      lambda w: w.step("capture-smoke (PG 13)", SMOKE_STEP).update(conclusion="skipped"), TF, "concluded 'skipped'"),
     ("smoke PG 17 on a hosted runner", lambda w: w.job("capture-smoke (PG 17)").update(labels=["ubuntu-24.04"]),
      TF, "not the gate box"),
+    ("smoke PG 17 with an extra runner label",
+     lambda w: w.job("capture-smoke (PG 17)")["labels"].append("extra"), TF, "not the gate box"),
     ("smoke PG 18 failed", lambda w: w.job("capture-smoke (PG 18)").update(conclusion="failure"), TF,
      "concluded 'failure'"),
+    ("smoke PG 18 cancelled with successful heavy step",
+     lambda w: w.job("capture-smoke (PG 18)").update(status="completed", conclusion="cancelled"), TF,
+     "concluded 'cancelled'"),
+    ("smoke PG 18 in progress with successful heavy step",
+     lambda w: w.job("capture-smoke (PG 18)").update(status="in_progress", conclusion=None), TF,
+     "concluded None"),
     # transport, injected at the gh api boundary
     ("API error on pulls", lambda w: w.overrides.update({f"{R}/commits/{SHA}/pulls?per_page=100": ("exit", 1)}),
      FF, "API error: gh exited 1"),
@@ -390,6 +447,39 @@ MUTANTS = [
     ("accept an extra smoke cell", [("need(not extra,", "need(True,")]),
     ("decide off-push events too", [('need(event in (None, "push"),', "need(True,"),
                                     ('need(ref in (None, f"refs/heads/{BASE_REF}"),', "need(True,")]),
+    ("read one failed-count digit", [(r'r"\bfailed (\d+)"', r'r"\bfailed (\d)"')]),
+    ("read one refused-count digit", [(r'r"\brefused (\d+)"', r'r"\brefused (\d)"')]),
+    ("accept any zero failed count", [('failed == ["0"] and refused == ["0"]',
+                                       '"0" in failed and refused == ["0"]')]),
+    ("drop commit-pulls full-page check",
+     [('need(len(pulls) < PAGE,', 'need(True,')]),
+    ("accept incomplete artifact listing",
+     [('arts = full_page(fetch.json(f"repos/{repo}/actions/runs/{run_id}/artifacts?per_page={PAGE}"),\n'
+       '                     "artifacts", "artifacts")',
+       'arts = as_list(fetch.json(f"repos/{repo}/actions/runs/{run_id}/artifacts?per_page={PAGE}")'
+       '.get("artifacts"), "artifacts")')]),
+    ("accept incomplete run listing",
+     [('runs = full_page(fetch.json(f"repos/{repo}/actions/runs?head_sha={head_sha}&per_page={PAGE}"),\n'
+       '                     "workflow_runs", "runs")',
+       'runs = as_list(fetch.json(f"repos/{repo}/actions/runs?head_sha={head_sha}&per_page={PAGE}")'
+       '.get("workflow_runs"), "runs")')]),
+    ("accept zip log by suffix", [('i.filename.rsplit("/", 1)[-1] == member',
+                                  'i.filename.endswith("run-all.log")')]),
+    ("accept two zip log members", [('need(len(infos) == 1,', 'need(len(infos) >= 1,')]),
+    ("artifact name not bound to attempt 1", [('a.get("name") == name',
+                                             'a.get("name", "").startswith(f"{TIER_JOB}-{run_id}-")')]),
+    ("search Live UI line instead of full match",
+     [('re.fullmatch(r"\\s*Live UI smoke: overall=PASS\\s*", live[0])',
+       're.search(r"\\s*Live UI smoke: overall=PASS\\s*", live[0])')]),
+    ("search box-check line instead of full match",
+     [('m = re.fullmatch(r"box-check:', 'm = re.search(r"box-check:')]),
+    ("accept labels as a subset",
+     [('frozenset(labels) == GATE_LABELS and len(labels) == len(GATE_LABELS)',
+       'GATE_LABELS.issubset(labels)')]),
+    ("accept several Live UI lines", [('need(len(live) == 1,', 'need(len(live) >= 1,')]),
+    ("ignore smoke job conclusion with successful heavy step",
+     [('need(job.get("conclusion") == "success",',
+       'need(job.get("conclusion") == "success" or name.startswith("capture-smoke"),')]),
 ]
 
 
@@ -414,17 +504,19 @@ def run_mutants():
     return failures
 
 
+SMOKE_IF = "${{ !cancelled() && needs.changed_files.result == 'success' && !(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.result == 'success' && needs.proven_tree.outputs.smoke_proven == 'true') }}"
+DECIDE_END = '            --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"'
 GUARD_MUTANTS = [
-    ("box-tier-ubuntu loses !cancelled()", "    if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.outputs.tier_proven",
-     "    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.outputs.tier_proven"),
+    ("box-tier-ubuntu loses !cancelled()", "    if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.result == 'success' && needs.proven_tree.outputs.tier_proven",
+     "    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.result == 'success' && needs.proven_tree.outputs.tier_proven"),
     ("capture-smoke uses always()", "    if: ${{ !cancelled() && needs.changed_files.result", "    if: ${{ always() && !cancelled() && needs.changed_files.result"),
-    ("box-tier-ubuntu skip loses the push-to-master conjunction", "!(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.outputs.tier_proven == 'true')",
+    ("box-tier-ubuntu skip loses the push-to-master conjunction", "!(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.result == 'success' && needs.proven_tree.outputs.tier_proven == 'true')",
      "!(needs.proven_tree.outputs.tier_proven == 'true')"),
     ("capture-smoke skips on != 'false'", "needs.proven_tree.outputs.smoke_proven == 'true'", "needs.proven_tree.outputs.smoke_proven != 'false'"),
-    ("capture-smoke conjunction not negated", "&& !(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.outputs.smoke_proven == 'true')",
-     "&& (github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.outputs.smoke_proven == 'true')"),
+    ("capture-smoke conjunction not negated", "&& !(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.result == 'success' && needs.proven_tree.outputs.smoke_proven == 'true')",
+     "&& (github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.result == 'success' && needs.proven_tree.outputs.smoke_proven == 'true')"),
     ("capture-smoke drops the changed-files requirement", "needs.changed_files.result == 'success' && ", ""),
-    ("box-tier-ubuntu has no job-level if", "    if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.outputs.tier_proven == 'true') }}\n", ""),
+    ("box-tier-ubuntu has no job-level if", "    if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.result == 'success' && needs.proven_tree.outputs.tier_proven == 'true') }}\n", ""),
     ("proven_tree runs on push only", "    name: proven-tree\n", "    name: proven-tree\n    if: ${{ github.event_name == 'push' }}\n"),
     ("decide step has no timeout", "        timeout-minutes: 15\n        env:\n          GH_TOKEN", "        env:\n          GH_TOKEN"),
     ("sampled-overhead needs proven_tree", "    name: sampled-overhead (PG 17)\n    needs: changed_files\n",
@@ -432,6 +524,27 @@ GUARD_MUTANTS = [
     ("a required check renamed", "    name: snapshots\n", "    name: snapshots-v2\n"),
     ("smoke step renamed", "      - name: Resolve gate-box PostgreSQL port + bpftool, build, and run capture smoke (single lock hold)\n",
      "      - name: Build and run capture smoke (single lock hold)\n"),
+    ("capture-smoke reversed skip polarity", SMOKE_IF, SMOKE_IF.replace(") }}", ") == false }}")),
+    ("capture-smoke uses !!cancelled()", SMOKE_IF, SMOKE_IF.replace("!cancelled()", "!!cancelled()")),
+    ("capture-smoke excludes pull requests", SMOKE_IF,
+     SMOKE_IF.replace(" }}", " && github.event_name != 'pull_request' }}")),
+    ("decide fails open", DECIDE_END,
+     DECIDE_END + " || printf 'tier_proven=true\\nsmoke_proven=true\\n' >> \"$GITHUB_OUTPUT\""),
+    ("capture-smoke trusts outputs without successful decision job", SMOKE_IF,
+     SMOKE_IF.replace("needs.proven_tree.result == 'success' && ", "")),
+    ("capture-smoke uses tier_proven", SMOKE_IF, SMOKE_IF.replace("smoke_proven", "tier_proven")),
+    ("capture-smoke adds an outside OR alternative", SMOKE_IF, SMOKE_IF.replace(" }}", " || true }}")),
+    ("proven_tree adds an output", "    outputs:\n      tier_proven:",
+     "    outputs:\n      extra: true\n      tier_proven:"),
+    ("proven_tree remaps an output", "smoke_proven: ${{ steps.decide.outputs.smoke_proven }}",
+     "smoke_proven: ${{ steps.decide.outputs.tier_proven }}"),
+    ("proven_tree job continues on error", "    name: proven-tree\n",
+     "    name: proven-tree\n    continue-on-error: true\n"),
+    ("decide step continues on error", "        id: decide\n",
+     "        id: decide\n        continue-on-error: true\n"),
+    ("another step writes GITHUB_OUTPUT", DECIDE_END,
+     DECIDE_END + '\n\n      - name: Override decision\n'
+     '        run: echo "tier_proven=true" >> "$GITHUB_OUTPUT"'),
 ]
 
 

@@ -21,13 +21,13 @@
 #                     request's run (scripts/ci-proven-tree.py; #1007)
 #
 # What master's push run proves (#1007, owner decision 2026-12-26): when
-# proven-tree prints tier_proven=true / smoke_proven=true, the push run SKIPS
-# box-tier-ubuntu / the capture-smoke cells; the proof is the pull request's
-# attempt-1 gate-box run of the same tree (its step summary names the pull
+# proven-tree succeeds and prints tier_proven=true / smoke_proven=true, the push
+# run SKIPS box-tier-ubuntu / the capture-smoke cells; the proof is the pull
+# request's attempt-1 gate-box run of the same tree (its step summary names the pull
 # request, run id and tree hash). Every other case -- not proven, the decision
-# job failed or printed nothing -- runs them exactly as before. sampled-overhead
-# always runs on push (the tag checklist cites it). The daily `schedule` run
-# below is the ONLY repeat sample of master's tree on the gate box; a red daily
+# job failed, was skipped or printed nothing -- runs them exactly as before.
+# sampled-overhead always runs on push (the tag checklist cites it). The daily
+# `schedule` run below is the ONLY repeat sample of master's tree on the gate box; a red daily
 # run shows only in the Actions tab unless something reads it.
 name: CI
 
@@ -534,6 +534,7 @@ jobs:
     # always(), which would start superseded pull request jobs after a cancel)
     # and skips ONLY on the literal conjunction
     #   github.event_name == 'push' && github.ref == 'refs/heads/master' &&
+    #   needs.proven_tree.result == 'success' &&
     #   needs.proven_tree.outputs.<name> == 'true'
     # A skipped job takes no runner, so a proven push run holds no gate-box
     # slot. Guarded statically by scripts/check-ci-proven-tree-wiring.py.
@@ -568,13 +569,15 @@ jobs:
     name: box-tier-ubuntu
     # Run the full tier on every event, including tooling/docs PRs, with ONE
     # exception: a push to master whose tree proven-tree proved on its pull
-    # request (tier_proven == 'true') skips the job (#1007; see proven_tree).
+    # request (tier_proven == 'true'), with the decision job successful, skips
+    # the job (#1007; see proven_tree).
     # Decision job failed, cancelled alone, skipped or printed nothing -> the
-    # conjunction is false and `!cancelled()` keeps the job running as before.
+    # conjunction is false even with true outputs; `!cancelled()` keeps the
+    # job running unless the whole workflow was cancelled.
     # Fork code never reaches a gate box: the hosted refusal reports failure
     # rather than skip.
     needs: proven_tree
-    if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.outputs.tier_proven == 'true') }}
+    if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.result == 'success' && needs.proven_tree.outputs.tier_proven == 'true') }}
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-24.04' || fromJSON('["self-hosted","gate-box"]') }}
     env:
       PGWT_CI_CELL: ${{ github.run_id }}-${{ github.run_attempt }}-box-tier-ubuntu
@@ -954,12 +957,14 @@ jobs:
     needs: [changed_files, proven_tree]
     # Proven-tree skip (#1007; see proven_tree): on a push to master whose
     # tree proven-tree proved on its pull request for all four cells
-    # (smoke_proven == 'true'), every cell skips; in every other case the
-    # cells run exactly as before. `!cancelled()` stops a failed or skipped
-    # proven_tree from skipping the cells; `needs.changed_files.result ==
+    # (smoke_proven == 'true'), with the decision job successful, every cell
+    # skips; in every other case the cells run exactly as before. The success
+    # term prevents trusting true outputs from a failed or skipped proven_tree;
+    # `!cancelled()` stops the cells on workflow cancellation.
+    # `needs.changed_files.result ==
     # 'success'` keeps today's behaviour when changed-files fails (the cells
     # were skipped by the implicit success() then, and still are).
-    if: ${{ !cancelled() && needs.changed_files.result == 'success' && !(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.outputs.smoke_proven == 'true') }}
+    if: ${{ !cancelled() && needs.changed_files.result == 'success' && !(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.result == 'success' && needs.proven_tree.outputs.smoke_proven == 'true') }}
     # NOTE: unlike sampled-overhead below, this job's runs-on deliberately
     # keeps the ORIGINAL fork-PR-only ternary (no needs.changed_files
     # indirection) rather than also gating on job-level "needed", even

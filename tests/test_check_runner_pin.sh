@@ -726,7 +726,7 @@ workflow = (root / '.github/workflows/ci.yml').read_text()
 launcher = (root / 'scripts/box-check.sh').read_text()
 shared = (root / 'scripts/box-tier.sh').read_text()
 PROVEN_IF = ("${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/master' && "
-             "needs.proven_tree.outputs.tier_proven == 'true') }}")
+             "needs.proven_tree.result == 'success' && needs.proven_tree.outputs.tier_proven == 'true') }}")
 
 
 def guard(workflow, launcher, shared):

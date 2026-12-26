@@ -7,17 +7,13 @@ carries an implicit success()), and a skipped required job counts as passing
 on a pull request. A gate-box job that needs proven_tree without `!cancelled()`
 would therefore go green by omission whenever the decision job did not
 succeed. This guard refuses unless:
-  - every job needing proven_tree has a job-level `if` with `!cancelled()` and
-    no always()/success()/failure();
-  - every reference to needs.proven_tree.outputs.* sits in the literal,
-    negated skip conjunction
-      !(github.event_name == 'push' && github.ref == 'refs/heads/master' &&
-        needs.proven_tree.outputs.<name> == 'true')
-    (box-tier-ubuntu on tier_proven, capture-smoke on smoke_proven, nothing
-    else; sampled-overhead never needs proven_tree);
+  - both gated job-level `if` strings match exact pins: !cancelled(), a
+    negated push-to-master conjunction requiring a successful decision job
+    and the correct literal true output, plus changed-files success for smoke;
   - proven_tree itself runs on every event (no job-level if), on hosted
-    ubuntu-24.04, exposes both outputs from step `decide`, and that step has
-    its own timeout-minutes;
+    ubuntu-24.04, has the exact outputs map and decide run block below, no
+    continue-on-error or other step referencing GITHUB_OUTPUT, and decide
+    has its own timeout-minutes;
   - the step, artifact and log names scripts/ci-proven-tree.py reads still
     exist in the jobs it reads them from;
   - the eleven required check names (branch protection, read 2026-12-26)
@@ -43,8 +39,22 @@ REQUIRED = (
     "capture-smoke (PG 18)", "full-check", "protocol-drift",
     "sampled-overhead (PG 17)", "snapshots", "web-ui",
 )
-CONJUNCTION = (r"github\.event_name == 'push' && github\.ref == 'refs/heads/master' && "
-               r"needs\.proven_tree\.outputs\.(\w+) == 'true'")
+EXPECTED_IF = {
+    "box-tier-ubuntu": "${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.result == 'success' && needs.proven_tree.outputs.tier_proven == 'true') }}",
+    "capture-smoke": "${{ !cancelled() && needs.changed_files.result == 'success' && !(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.result == 'success' && needs.proven_tree.outputs.smoke_proven == 'true') }}",
+}
+EXPECTED_OUTPUTS = """    outputs:
+      tier_proven: ${{ steps.decide.outputs.tier_proven }}
+      smoke_proven: ${{ steps.decide.outputs.smoke_proven }}
+"""
+EXPECTED_RUN = """        run: |
+          set -euo pipefail
+          TREE=$(git rev-parse 'HEAD^{tree}')
+          python3 scripts/ci-proven-tree.py \\
+            --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --tree "$TREE" \\
+            --event "$GITHUB_EVENT_NAME" --ref "$GITHUB_REF" \\
+            --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+"""
 
 
 class Refusal(ValueError):
@@ -91,6 +101,16 @@ def needs_of(job_text, job):
     return [value]
 
 
+def block(text, key, indent, where):
+    """Read one house-format property through the next sibling property."""
+    hits = list(re.finditer(rf"(?m)^{' ' * indent}{re.escape(key)}:[^\n]*\n", text))
+    need(len(hits) == 1, f"{where}: expected exactly one {key} property")
+    start = hits[0].start()
+    end = re.search(rf"(?m)^{' ' * indent}\S", text[hits[0].end():])
+    stop = hits[0].end() + end.start() if end else len(text)
+    return text[start:stop].rstrip("\n") + "\n"
+
+
 def produced_names(jobs):
     names = []
     for job, text in jobs.items():
@@ -122,33 +142,27 @@ def validate(workflow, decider):
     need(prop(dtext, "if", DECIDER) is None, f"{DECIDER} must run on every event (no job-level if)")
     need(prop(dtext, "runs-on", DECIDER) == "ubuntu-24.04", f"{DECIDER} must run on hosted ubuntu-24.04")
     need("continue-on-error" not in dtext, f"{DECIDER} must not use continue-on-error")
-    for name in ("tier_proven", "smoke_proven"):
-        need(re.search(rf"(?m)^      {name}: \$\{{\{{ steps\.decide\.outputs\.{name} \}}\}}$", dtext),
-             f"{DECIDER} must expose {name} from step decide")
-    step = re.search(r"(?ms)^      - name: [^\n]*\n        id: decide\n(.*?)(?=^      - |\Z)", dtext)
-    need(step, f"{DECIDER}: step with id decide not found")
-    need(re.search(r"(?m)^        timeout-minutes: \d+$", step[1]), f"{DECIDER}: step decide has no timeout-minutes")
-    need("scripts/ci-proven-tree.py" in step[1], f"{DECIDER}: step decide does not run scripts/ci-proven-tree.py")
+    need(block(dtext, "outputs", 4, DECIDER) == EXPECTED_OUTPUTS,
+         f"{DECIDER}: outputs map differs from exact pin")
+    steps = re.split(r"(?m)^      - ", dtext)[1:]
+    deciding = [s for s in steps if re.search(r"(?m)^        id: decide$", s)]
+    need(len(deciding) == 1, f"{DECIDER}: expected exactly one step with id decide")
+    step = deciding[0]
+    need(re.search(r"(?m)^        timeout-minutes: \d+$", step), f"{DECIDER}: step decide has no timeout-minutes")
+    need(block(step, "run", 8, f"{DECIDER}: decide") == EXPECTED_RUN,
+         f"{DECIDER}: decide run block differs from exact pin")
+    need(all("GITHUB_OUTPUT" not in s for s in steps if s is not step),
+         f"{DECIDER}: another step references GITHUB_OUTPUT")
 
     # Every job that needs the decision job, and nothing else, is gated.
     gated = {job for job, text in jobs.items() if DECIDER in needs_of(text, job)}
     need(gated == set(GATED), f"jobs needing {DECIDER} are {sorted(gated)}, expected {sorted(GATED)}")
-    for job, output in GATED.items():
+    for job in GATED:
         cond = prop(jobs[job], "if", job)
-        need(cond, f"{job}: needs {DECIDER} but has no job-level if")
-        need("!cancelled()" in cond, f"{job}: job-level if lacks !cancelled()")
-        for bad in ("always()", "success()", "failure()"):
-            need(bad not in cond, f"{job}: job-level if uses {bad}")
-        hits = re.findall(r"!\(" + CONJUNCTION + r"\)", cond)
-        need(hits == [output], f"{job}: if must contain exactly one negated skip conjunction on "
-                               f"{output} == 'true', found {hits}")
-    need("needs.changed_files.result == 'success'" in prop(jobs["capture-smoke"], "if", "capture-smoke"),
-         "capture-smoke: if must keep the changed-files success requirement")
+        need(cond == EXPECTED_IF[job], f"{job}: job-level if differs from exact pin")
     refs = re.findall(r"needs\.proven_tree\.outputs\.\w+", workflow)
-    conj = re.findall(CONJUNCTION, workflow)
-    need(len(refs) == len(conj) == len(GATED),
-         f"{len(refs)} references to needs.proven_tree.outputs, {len(conj)} inside the "
-         f"push-to-master conjunction (each must be inside one, {len(GATED)} expected)")
+    need(len(refs) == len(GATED),
+         f"{len(refs)} references to needs.proven_tree.outputs ({len(GATED)} expected)")
 
     # What the decision script reads must still exist where it reads it.
     tier = jobs["box-tier-ubuntu"]
