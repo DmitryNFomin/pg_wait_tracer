@@ -46,7 +46,7 @@ def module(path, name):
 MEMORY = module(HERE / 'rebuild_memory.py', 'a_external_memory')
 
 
-def build(work, *, sanitize=False, mutant=None):
+def build(work, *, sanitize=False, mutant=None, shared_mutant=None):
     flags = ['-std=c11', '-O2', '-g', '-Wall', '-Wextra', '-Werror', '-pedantic', '-I' + str(CORE)]
     if sanitize:
         flags += ['-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-fno-sanitize-recover=all']
@@ -91,6 +91,16 @@ int p6_a_setvbuf(FILE *,char *,int,size_t);
 '''
     wrapper = work / 'accounting-io.c'
     text = (CORE / 'pure_accounting.c').read_text()
+    if mutant or shared_mutant:
+        candidate = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+        committed = subprocess.check_output(['git', 'show', candidate + ':src/core/pure_accounting.c'],
+                                            cwd=ROOT, text=True)
+        assert text == committed, 'controls require committed candidate source'
+        text = committed
+    if shared_mutant:
+        before, after = shared_mutant
+        assert text.count(before) == 1, 'unique shared mutant anchor'
+        text = text.replace(before, after, 1)
     if mutant:
         before, after = mutant
         prefix, separator, external = text.partition('/* Private, call-scoped disk tables.')
@@ -256,6 +266,10 @@ def histories(binary, seed, count, jobs):
 
 
 def kills(work, *, sanitize=False):
+    candidate = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    committed_runner = subprocess.check_output(
+        ['git', 'show', candidate + ':tests/pipeline_p6/external_accounting.py'], cwd=ROOT)
+    assert committed_runner == Path(__file__).read_bytes(), 'controls require committed recipes'
     mutations = {
         'A.identity': ('item.tag=PGWT_A_SUPPORT;item.id=i;',
                        'item.tag=PGWT_A_SUPPORT;item.id=i+1;pgwt_a_external_mutant_reached();'),
@@ -278,7 +292,7 @@ def kills(work, *, sanitize=False):
         line = next(line for line in text.splitlines() if line.startswith('A_IDENTITY'))
         assert 'old_execution=0 new_execution=0' in line and 'differences=0' not in line, line
         assert not list(scratch.iterdir())
-        print(f'A_KILL PASS name={name} reached=1 assertion=complete_ordered_identity execution=1', flush=True)
+        print(f'A_KILL PASS name={name} candidate={candidate} reached=1 assertion=complete_ordered_identity execution=1', flush=True)
 
 
 def a1a_controls(work):
@@ -292,6 +306,7 @@ def a1a_controls(work):
     p3 = module(ROOT / 'tests/test_pipeline_p3.py', 'a1a_p3')
     manifest = module(ROOT / 'tests/pipeline_p3/mutants.py', 'a1a_manifest')
     candidate = oa.revision('HEAD')
+    assert oa.show(candidate, 'tests/pipeline_p3/mutants.py') == (ROOT / 'tests/pipeline_p3/mutants.py').read_bytes()
     print('A1A_CANDIDATE commit=' + candidate, flush=True)
     source = oa.show(candidate, 'src/core/pure_accounting.c').decode()
     fixtures = {p.stem: json.loads(p.read_text()) for p in
@@ -322,11 +337,11 @@ def a1a_controls(work):
         p3.mutation_decision(definition, wanted, clean, actual)
         assert all(actual['checks'].values()), name + ' unrelated invariant'
         print('A1A_CONTROL RED key=A:P3.contract:' + name +
-              ' route=external built=1 reached=1 execution=OK assertion=' + definition['field'], flush=True)
+              ' candidate=' + candidate + ' route=external built=1 reached=1 execution=OK assertion=' + definition['field'], flush=True)
         if not substituted:
             # Replace the actual candidate response with a fresh S execution.
-            # S has no external API, so obtain that response on its batch API;
-            # the same named-field sensitivity predicate must reject it.
+            # S has no external API, so obtain that response on its batch API.
+            # Its unmutated response fails the reach check before comparison.
             original, _ = consumer.run(substitute, 'batch', fixture, p3)
             assert original['exec'] == 'OK' and all(original['checks'].values())
             p3.equal(wanted, original['result'], name + ' S baseline')
@@ -334,11 +349,111 @@ def a1a_controls(work):
                 p3.mutation_decision(definition, wanted, clean, original)
             except p3.Infrastructure as error:
                 assert name + ' UNREACHED' in str(error), str(error)
-                print('A1A_CONTROL RED name=S-for-candidate assertion=CANDIDATE_SENSITIVITY'
+                print('A1A_CONTROL RED name=S-for-candidate assertion=UNREACHED'
+                      ' candidate=' + candidate + ' key=' + name +
                       ' source=S source_route=batch substituted_route=external reason=UNREACHED', flush=True)
             else:
                 raise AssertionError('S-for-candidate sensitivity control survived')
             substituted = True
+
+
+def a1b_controls(work, baseline_binary, *, sanitize=False):
+    """Fault the two shared bodies and the feed admission on real state.
+
+    S substitutions run for every A1b key. An unmutated S response fails
+    UNREACHED before sensitivity is compared; report that actual check.
+    """
+    oa = module(HERE / 'ordinary_accounting.py', 'a1b_ordinary')
+    consumer = module(HERE / 'consumer_accounting.py', 'a1b_consumer')
+    p3 = module(ROOT / 'tests/test_pipeline_p3.py', 'a1b_p3')
+    manifest_path = ROOT / 'tests/pipeline_p3/mutants.py'
+    candidate = oa.revision('HEAD')
+    assert oa.show(candidate, 'tests/pipeline_p3/mutants.py') == manifest_path.read_bytes()
+    source = oa.show(candidate, 'src/core/pure_accounting.c').decode()
+    assert source == (CORE / 'pure_accounting.c').read_text()
+    manifest = module(manifest_path, 'a1b_manifest')
+    definitions = {d['name']: d for d in manifest.MUTANTS}
+    fixtures = {p.stem: json.loads(p.read_text()) for p in
+                sorted((ROOT / 'contracts/pure-accounting-v1/scenarios').glob('*.json'))}
+    refs = p3.references()
+    names = ('M20.raw63-named', 'M29.exclude-raw-remainder', 'M70.first67-from-zero',
+             'M81.omit-pre67-support', 'M81.use-unsequenced-witness',
+             'M87.require-W-for-raw-conflict', 'M88.preceding-span-start')
+    print('A1B_CANDIDATE commit=' + candidate, flush=True)
+    clean_dir = work / 'a1b-clean'
+    clean_binary = consumer.build(clean_dir, candidate, external=True)
+    substitute = consumer.build(work / 'a1b-substitute', oa.PIN, external=False)
+    for name in names:
+        definition = definitions[name]
+        fixture = p3.witness(definition, fixtures)
+        wanted = p3.reference(fixture, refs)[2]
+        clean, _ = consumer.run(clean_binary, 'external', fixture, p3)
+        assert clean['exec'] == 'OK' and all(clean['checks'].values())
+        p3.equal(wanted, clean['result'], name + ' external baseline')
+        before, after = definition['before'], definition['after']
+        assert isinstance(before, str) and source.count(before) == 1, name + ' shared anchor'
+        binary = consumer.build(work / ('a1b-' + name), candidate, source.replace(before, after, 1),
+                                shared=clean_dir, external=True)
+        actual, _ = consumer.run(binary, 'external', fixture, p3)
+        p3.mutation_decision(definition, wanted, clean, actual)
+        assert all(actual['checks'].values()), name + ' unrelated invariant'
+        print('A1B_CONTROL RED key=A:P3.contract:' + name + ' candidate=' + candidate +
+              ' function=raw_supports route=external built=1 reached=1 execution=OK assertion=' +
+              definition['field'], flush=True)
+        original, _ = consumer.run(substitute, 'batch', fixture, p3)
+        assert original['exec'] == 'OK' and all(original['checks'].values())
+        p3.equal(wanted, original['result'], name + ' S baseline')
+        try:
+            p3.mutation_decision(definition, wanted, clean, original)
+        except p3.Infrastructure as error:
+            assert name + ' UNREACHED' in str(error), str(error)
+            print('A1B_CONTROL RED name=S-for-candidate key=' + name + ' candidate=' + candidate +
+                  ' assertion=UNREACHED source=S source_route=batch'
+                  ' substituted_route=external reason=UNREACHED', flush=True)
+        else:
+            raise AssertionError('S-for-candidate control survived: ' + name)
+
+    # Two disjoint positive raw spans require the ascending-start comparator.
+    # The independent reference evaluates this complete witness, not a digest
+    # fabricated for the deliberately reversed comparator.
+    fixture = json.loads(json.dumps(p3.witness(definitions['M87.require-W-for-raw-conflict'], fixtures)))
+    fixture['id'] = 'a1b-disjoint-raw'
+    fixture['records'][1].update(ts=25, end=35)
+    fixture['records'][-1].update(ts=35, end=35, pre1=35)
+    fixture['windows'] = [[10, 36], [10, 20], [25, 35]]
+    wanted = p3.reference(fixture, refs)[2]
+    clean, _ = consumer.run(clean_binary, 'external', fixture, p3)
+    assert clean['exec'] == 'OK' and all(clean['checks'].values())
+    p3.equal(wanted, clean['result'], 'raw_start_cmp baseline')
+    before = '    int c=CMP(x->value.r.ts,y->value.r.ts);return c ? c:CMP(x->rank,y->rank);'
+    after = '    pgwt_a_mutant_reached();int c=CMP(y->value.r.ts,x->value.r.ts);return c ? c:CMP(x->rank,y->rank);'
+    assert source.count(before) == 1
+    binary = consumer.build(work / 'a1b-reverse-start', candidate, source.replace(before, after, 1),
+                            shared=clean_dir, external=True)
+    actual, _ = consumer.run(binary, 'external', fixture, p3)
+    definition = dict(name='A1b.reverse-raw-start', witness=fixture['id'], field='classes')
+    p3.mutation_decision(definition, wanted, clean, actual)
+    assert all(actual['checks'].values()), 'raw_start_cmp unrelated invariant'
+    print('A1B_CONTROL RED name=reverse-raw-start candidate=' + candidate +
+          ' function=raw_start_cmp route=external built=1 reached=1 execution=OK assertion=classes', flush=True)
+
+    before = '    if (result->verdict!=in->upstream || result->source_token!=in->source_token) return -4;'
+    for label, after in (
+            ('token', '    if (result->verdict!=in->upstream) return -4;pgwt_a_external_mutant_reached();'),
+            ('verdict', '    if (result->source_token!=in->source_token) return -4;pgwt_a_external_mutant_reached();')):
+        directory = work / ('a1b-feed-' + label)
+        directory.mkdir()
+        binary = build(directory, sanitize=sanitize, shared_mutant=(before, after))
+        scratch = directory / 'scratch'
+        scratch.mkdir()
+        clean_text = command(baseline_binary, ['--feed-result', scratch, label])
+        assert 'assertion=FEED_RESULT_MATCH result=GREEN' in clean_text
+        print(clean_text, end='', flush=True)
+        text = command(binary, ['--feed-result', scratch, label], expected=1)
+        assert 'A_MUTANT_REACHED' in text and 'assertion=FEED_RESULT_MATCH result=RED' in text, text
+        assert not list(scratch.iterdir())
+        print('A1B_CONTROL RED name=feed-' + label + '-mismatch candidate=' + candidate +
+              ' function=raw_support_phase route=external built=1 reached=1 assertion=FEED_RESULT_MATCH', flush=True)
 
 
 def short_recordings(binary, scratch, directory):
@@ -403,6 +518,7 @@ def main():
         if args.kills:
             kills(work, sanitize=args.sanitize)
             a1a_controls(work)
+            a1b_controls(work, binary, sanitize=args.sanitize)
         if args.short_recordings:
             short_recordings(binary, scratch, args.short_recordings)
     if args.keep_build:

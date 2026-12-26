@@ -730,6 +730,32 @@ static int failures_mode(int argc,char **argv)
     puts("A_INJECTION PASS deferred_append_flush failure=IO result=INTERNAL_ERROR/null charge_balance=0");
     fail_at=event_number=0;REQUIRE(!fclose(tape.file));return 0;
 }
+typedef struct { pgwt_a_waits original;bool token; } feed_result_fault;
+static int mismatched_feed_result(void *ctx,const pgwt_waits_sink *sink,pgwt_waits_result *out)
+{
+    feed_result_fault *f=ctx;CHECK(f->original.replay(f->original.ctx,sink,out));
+    if (f->token) out->source_token=f;
+    else out->verdict=PGWT_STREAM_UNFINISHED;
+    return 0;
+}
+static int feed_result_mode(int argc,char **argv)
+{
+    REQUIRE(argc==4);REQUIRE(!strcmp(argv[3],"token") || !strcmp(argv[3],"verdict"));
+    p6_account a={0,0,UINT64_MAX};pgwt_life_config config={{&a,allocate,deallocate},argv[2],4096,2};
+    pgwt_b_env env={&config,&diagnostic_count,report};pgwt_waits_input in={PGWT_STREAM_VALID,&a,true,7,0,17000,{false,0}};
+    raw_input raw={.n=64,.generated=true,.shape=1,.seed=7};feed_tape tape;CHECK(build_feed(&tape,&raw,&in));
+    pgwt_waits_cursor cursor={&raw,raw_rewind_external,raw_next_external};
+    feed_result_fault faulted={{&tape,replay_waits},!strcmp(argv[3],"token")};
+    pgwt_a_waits feed={&faulted,mismatched_feed_result};canonical observed={0};
+    observed.file=tmpfile();REQUIRE(observed.file);observed.token=in.source_token;
+    pgwt_a_sink sink={&observed,canonical_emit};pgwt_waits_result result;
+    int rc=pgwt_accounting_prepare_external(&env,&in,&cursor,&feed,&sink,&result);
+    REQUIRE(!fclose(observed.file));REQUIRE(!fclose(tape.file));
+    REQUIRE(!a.used && !phase_depth);clean_residuals(argv[2],false);
+    bool rejected=rc==-4 && result.verdict==PGWT_STREAM_INTERNAL_ERROR && !result.source_token;
+    printf("A_FEED_RESULT kind=%s rc=%d assertion=FEED_RESULT_MATCH result=%s\n",argv[3],rc,rejected ? "GREEN":"RED");
+    return rejected ? 0:1;
+}
 int main(int argc,char **argv)
 {
     REQUIRE(argc>=2);
@@ -741,5 +767,6 @@ int main(int argc,char **argv)
     if (!strcmp(argv[1],"--identity")) return identity_mode(argc,argv);
     if (!strcmp(argv[1],"--batch") || !strcmp(argv[1],"--recording")) return batch_mode(argc,argv);
     if (!strcmp(argv[1],"--failures")) return failures_mode(argc,argv);
+    if (!strcmp(argv[1],"--feed-result")) return feed_result_mode(argc,argv);
     return 2;
 }

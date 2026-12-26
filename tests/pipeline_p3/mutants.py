@@ -149,10 +149,10 @@ patch('M19.ignore-endpoints', 19, 'scheduler',
       'k==20 || k==22 || k==53 || k==54 || k==62 || k==63 || k==66',
       'k==20 || k==22 || k==53 || k==54 || (k==62 ? (pgwt_a_mutant_reached(),false):false) || k==63 || k==66')
 patch('M20.raw63-named', 20, 'classes',
-      '        s.uncertain=records[i].conflict;s.cause=s.uncertain ? 0:-1;',
-      '        s.uncertain=records[i].conflict;s.cause=s.uncertain ? 0:-1;'
-      'if (records[i].r.kind==63) { ' + HIT + ' s.named=true;s.word=(pgwt_a_word){true,records[i].r.val};'
-      'pgwt_a_row row={classes[0],NULL,s.word};TRY(push(p->m,&p->rows,&row)); }')
+      '        s.uncertain=v.conflict;s.cause=s.uncertain ? 0:-1;',
+      '        s.uncertain=v.conflict;s.cause=s.uncertain ? 0:-1;'
+      'if (v.r.kind==63) { ' + HIT + ' s.named=true;s.word=(pgwt_a_word){true,v.r.val};'
+      'pgwt_a_row row={classes[0],NULL,s.word};TRY(raw_output_append(access,NULL,&row)); }')
 support_change('M21.point-duration', 21, 'eq(o->kind,"point")', 'wrong->e=wrong->s+1;wrong->named=true;')
 count_change('M21.point-at-exit', 21, 'eq(o->kind,"point")', 'c.t=p->b;')
 count_change('M21.omit-row-point', 21, 'eq(o->kind,"point")', 'has_count=false;')
@@ -183,8 +183,8 @@ patch('M28.restore-remainders', 28, 'classes',
       '{ size_t total=0;for (unsigned z=0;z<5;++z) total+=active_causes[z];'
       'if (total==1 && s.row.word.known) { ' + HIT + ' s.row.class_name=classes[0];s.row.cause=NULL; } }')
 patch('M29.exclude-raw-remainder', 29, 'classes',
-      '        s.uncertain=records[i].conflict;s.cause=s.uncertain ? 0:-1;',
-      '        if (records[i].conflict) pgwt_a_mutant_reached();s.uncertain=false;s.cause=-1;')
+      '        s.uncertain=v.conflict;s.cause=s.uncertain ? 0:-1;',
+      '        if (v.conflict) pgwt_a_mutant_reached();s.uncertain=false;s.cause=-1;')
 SNAP_SPAN = 'if (k==20 || k==22 || k==53 || k==54 || k==62 || k==63 || k==66) {'
 patch('M30.counter-snapshots', 30, 'scheduler', SNAP_SPAN,
       'if (k==20 || k==22 || k==53 || k==54 || k==62 || k==63 || k==66 || (k==61 && (pgwt_a_mutant_reached(),true))) {')
@@ -514,7 +514,7 @@ patch('M69.double-clipped-length', 69, 'classes',
       '            uint64_t length=right-left;uint32_t bits=item->value.segment.reasons;',
       '            uint64_t length=right-left;if (length<e-s) { '+HIT+' length*=2; }'
       'uint32_t bits=item->value.segment.reasons;')
-PREDECESSOR = '        if (i) { const pgwt_stream_record *prev=&records[idx[i-1]].r;s.s=span(prev->kind) ? prev->end:prev->ts; }'
+PREDECESSOR = '            if (i) { const pgwt_stream_record *prev=&previous.r;s.s=span(prev->kind) ? prev->end:prev->ts; }'
 patch('M70.first67-from-zero', 'first67-earlier-span', 'classes', PREDECESSOR,
       PREDECESSOR+'\n        else { '+HIT+' s.s=0; }')
 for category in (0,2):
@@ -600,8 +600,10 @@ patch('M80.publish-CPU-alone', 80, 'scheduler',
 patch('M81.omit-pre67-support', 81, 'classes', PREDECESSOR,
       PREDECESSOR+'\n        pgwt_a_mutant_reached();s.s=s.e;')
 patch('M81.use-unsequenced-witness', 81, 'classes', PREDECESSOR,
-      PREDECESSOR+'\n        for (size_t z=0;z<p->raws.n;++z) if (!records[z].r.seq && records[z].r.ts>s.s && records[z].r.ts<s.e) { '
-      +HIT+' s.s=records[z].r.ts; }')
+      PREDECESSOR+'\n            for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;'
+      'TRY(raw_read(access,RAW_ARRIVAL,z,&witness));'
+      'if (!witness.r.seq && witness.r.ts>s.s && witness.r.ts<s.e) { '
+      +HIT+' s.s=witness.r.ts; } }')
 patch('M82.store-before-barrier', 82, 'counts',
       '        if (mode==1 && barrier(x)!=barrier(y)) return barrier(x);',
       '        if (mode==1 && barrier(x)!=barrier(y)) { '+HIT+' return !barrier(x); }', filename='pure_waits.c')
@@ -621,9 +623,11 @@ patch('M85.one-completion-per-word', 85, 'counts', ROW_COUNT_ADD,
 patch('M86.zero-support-inside-mask', 86, 'counts', '    if (s>=e) return false;',
       '    if (s==e) { '+HIT+' ++e; }if (s>e) return false;')
 patch('M87.require-W-for-raw-conflict', 87, 'classes',
-      '            r->conflict=true;p->quals|=1u<<1;', '            pgwt_a_mutant_reached();')
+      '            r->conflict=true;p->quals|=1u<<1;\n'
+      '            TRY(raw_arrival_write(access,current.rank,r));',
+      '            pgwt_a_mutant_reached();(void)&raw_arrival_write;')
 patch('M88.preceding-span-start', 88, 'classes', PREDECESSOR,
-      '        if (i) { const pgwt_stream_record *prev=&records[idx[i-1]].r;'+HIT+' s.s=prev->ts; }')
+      '            if (i) { const pgwt_stream_record *prev=&previous.r;'+HIT+' s.s=prev->ts; }')
 support_change('M89.bounded-over-conflict', 89, 'kernel && eq(o->ownership,"unknown") && eq(o->end_status,"unobserved_bounded")', 'wrong->cause=3;')
 support_change('M89.erase-unanimous-word', 89, 'kernel && eq(o->ownership,"unknown")', 'wrong->word.known=false;')
 clone('M89.sum-overlapping-supports', 'M27.sum-supports', 89)
