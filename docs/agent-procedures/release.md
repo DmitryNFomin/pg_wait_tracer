@@ -71,6 +71,13 @@ Declare a PR ready only with ALL evidence in its body:
    `tests/unit_tests.list`, or any live-tier test; if unsure, run `box-check`.
    `.github/workflows/ci.yml` narrows tiers by changed files; CI still runs in
    full on every PR, and merge gates are unchanged.
+   Master's push run (#1007) no longer repeats `box-tier-ubuntu` or the four
+   `capture-smoke` cells when job `proven-tree` proves the same tree passed
+   them on its pull request's attempt-1 gate-box run (its summary names the
+   pull request, run id and tree); otherwise they run as before, and
+   `sampled-overhead` always runs. The daily 02:30 UTC `schedule` run of
+   master is the only repeat sample of master's tree; a red one shows only in
+   the Actions tab unless something reads it.
 3. If `web/static/` or `tests/web_snapshots/` changed, run `make ui-gallery`;
    list `summary.json` counts and every `changed`/`added`/`removed` cell with
    a one-line justification each.

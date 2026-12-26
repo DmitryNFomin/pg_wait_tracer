@@ -88,6 +88,12 @@ run_case "merge_group event (files present but must be ignored)" "merge_group" \
 run_case "merge_group event (no files)" "merge_group" "" \
     true false
 
+# 10. the daily scheduled run (#1007): ci.yml's classify step has no branch
+# for event=schedule, so FILES stays empty -- which must classify as a full
+# change (every capture-smoke cell and sampled-overhead on the gate box).
+run_case "schedule event (no files: the daily full master run)" "schedule" "" \
+    true false
+
 echo
 echo "classify_changed_files: $tests_passed/$tests_run passed"
 [[ $tests_failed -eq 0 ]]

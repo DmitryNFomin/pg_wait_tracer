@@ -575,6 +575,16 @@ step "CI full-check job guard and mutants"
 run python3 -B scripts/check-ci-full-check.py
 run python3 -B scripts/test-ci-full-check.py
 
+# Proven-tree skip (#1007): master's push run skips box-tier-ubuntu / the
+# capture-smoke cells only when scripts/ci-proven-tree.py positively read the
+# pull request run's proof. Offline table (one named mutation per refusal,
+# transport failures at the gh boundary), script mutants that must each change
+# a verdict, and the static wiring guard that keeps every gated job's `if:` on
+# `!cancelled()` and the literal push-to-master conjunction.
+step "CI proven-tree decision table, mutants and wiring guard (#1007)"
+run python3 -B scripts/check-ci-proven-tree-wiring.py
+run python3 -B tests/test_ci_proven_tree.py
+
 # tests/results/ evidence-directory ignore rule (companion to this guard's
 # own commit, same failure class as the tree-hash guards above): an agent
 # writing a brand-new tests/results/<name>/ directory must not move
