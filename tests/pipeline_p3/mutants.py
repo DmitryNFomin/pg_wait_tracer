@@ -113,11 +113,12 @@ patch('M08.redundant-completion', 8, 'counts', COUNT,
       + HIT + ' count extra=c;extra.t=r->ts;TRY(count_append(access,&extra)); } }')
 patch('M08.discard-boundary', 8, 'scheduler',
       '        } else if (k==1 || k==30 || k==31 || k==32 || k==50 || k==67)\n'
-      '            TRY(add_snapshot(p,r->ts,r->pre0,r->slp0));',
+      '            TRY(add_snapshot(access,r->ts,r->pre0,r->slp0));',
       '        } else if (k==1 || k==30 || k==31 || k==32 || k==50 || k==67)\n'
-      '            { bool skip=false;if (k==1 && r->seq>1) { raw *previous=by_seq(p,r->seq-1);'
-      'if (previous && previous->r.kind==1 && previous->r.val==r->val) { skip=true;' + HIT + ' } }'
-      'if (!skip) TRY(add_snapshot(p,r->ts,r->pre0,r->slp0)); }')
+      '            { bool skip=false;if (k==1 && r->seq>1) { raw_position previous;'
+      'if (!raw_source(access,r->seq-1,&previous) && previous.value.r.kind==1 && previous.value.r.val==r->val) '
+      '{ skip=true;' + HIT + ' } }'
+      'if (!skip) TRY(add_snapshot(access,r->ts,r->pre0,r->slp0)); }')
 reinterpret('M09.exit-as-close', 9, 'counts', 'eq(o->timing_source,"store_probe") && eq(o->end_status,"unobserved_bounded")',
             'wrong.kind="store_wait";wrong.end=o->end_upper;wrong.end_status="observed";wrong.ownership="store";'
             'wrong.duration_ns=opt(o->end_upper.value-o->start.value);')
@@ -201,13 +202,13 @@ patch('M30.loss-overlay', 30, 'classes',
       ['            if (active_masks && (pgwt_a_mutant_reached(),false)) s.row.class_name=classes[4];',
        SEGMENT_PUSH + '\n            if (active_masks) { segment overlay=s;overlay.row=(pgwt_a_row){classes[4],NULL,{false,0}};'
        'overlay.reasons|=1;TRY(push(p->m,&p->segments,&overlay)); }'])
-ADDRESS_SNAPSHOT = '        else if (k==68 && (r->val==1 || r->val==2)) TRY(add_snapshot(p,r->end,r->pre0,r->slp0));'
+ADDRESS_SNAPSHOT = '        else if (k==68 && (r->val==1 || r->val==2)) TRY(add_snapshot(access,r->end,r->pre0,r->slp0));'
 patch('M31.also-at-start', 31, 'scheduler', ADDRESS_SNAPSHOT,
-      '        else if (k==68 && (r->val==1 || r->val==2)) { TRY(add_snapshot(p,r->end,r->pre0,r->slp0));'
-      'if (r->val==1) { ' + HIT + ' TRY(add_snapshot(p,r->ts,r->pre0,r->slp0)); } }')
+      '        else if (k==68 && (r->val==1 || r->val==2)) { TRY(add_snapshot(access,r->end,r->pre0,r->slp0));'
+      'if (r->val==1) { ' + HIT + ' TRY(add_snapshot(access,r->ts,r->pre0,r->slp0)); } }')
 patch('M32.reason3-snapshot', 'reason3-end', 'scheduler', ADDRESS_SNAPSHOT,
       '        else if (k==68 && (r->val==1 || r->val==2 || (r->val==3 && (pgwt_a_mutant_reached(),true)))) '
-      'TRY(add_snapshot(p,r->end,r->pre0,r->slp0));')
+      'TRY(add_snapshot(access,r->end,r->pre0,r->slp0));')
 patch('M33.sum-mask-lengths', 33, 'classes', SEGMENT_PUSH,
       '            if (active_masks>1) { ' + HIT + ' TRY(push(p->m,&p->segments,&s)); }\n' + SEGMENT_PUSH)
 support_change('M34.restore-before-loss', 34, 'eq(o->kind,"completed_kernel_call") && eq(o->ownership,"unknown")',
@@ -243,14 +244,14 @@ patch('M38.ignore-hook4-mask', 38, 'classes',
 for payload, p, s in (('errno', 'r->pre0', '0'), ('syscall', '0', 'r->slp0')):
     patch('M39.' + payload + '-snapshot', 39, 'scheduler', ADDRESS_SNAPSHOT,
           ADDRESS_SNAPSHOT + '\n        else if (k==60) { ' + HIT +
-          ' TRY(add_snapshot(p,r->ts,' + p + ',' + s + ')); }')
+          ' TRY(add_snapshot(access,r->ts,' + p + ',' + s + ')); }')
 EVIDENCE_CASE = '    switch(k) { case 1:case 20:case 22:case 30:case 31:case 32:case 50:case 53:'
 patch('M40.witness-envelope', 40, 'coverage', EVIDENCE_CASE,
       '    if (k==2) { ' + HIT + ' return true; }\n' + EVIDENCE_CASE)
 patch('M40.scheduler-envelope', 40, 'coverage', EVIDENCE_CASE,
       '    if (k==40 || k==41 || k==42) { ' + HIT + ' return true; }\n' + EVIDENCE_CASE)
 patch('M41.diagnostic-split', 41, 'scheduler', ADDRESS_SNAPSHOT,
-      ADDRESS_SNAPSHOT + '\n        else if (k==40 || k==41 || k==42) { ' + HIT + ' TRY(add_snapshot(p,r->ts,0,0)); }')
+      ADDRESS_SNAPSHOT + '\n        else if (k==40 || k==41 || k==42) { ' + HIT + ' TRY(add_snapshot(access,r->ts,0,0)); }')
 patch('M42.carry-forward', 42, 'scheduler',
       '    VISIT(0);return l<p->pairs.n && v[l].t==t ? &v[l]:NULL;',
       '    VISIT(0);if (l<p->pairs.n && v[l].t==t) return &v[l];'
@@ -258,13 +259,13 @@ patch('M42.carry-forward', 42, 'scheduler',
 patch('M42.terminal-pre1', 42, 'scheduler',
       ['static const char *const classes[]={"named_wait","unclassified_kernel_call",',
        '        if (r->kind==73) { if (count<2) ++count;value=r->end;positive|=r->end>0; }',
-       'static int collect_snapshots(prepare *p)\n{\n    raw *records=p->raws.p;'],
+       'static int collect_snapshots(accounting_access access)\n{\n    raw_input_state state=raw_state_read(access),*p=&state;'],
       ['static uint64_t wrong_terminal_pre1;static bool wrong_terminal_known;\n'
        'static const char *const classes[]={"named_wait","unclassified_kernel_call",',
        '        if (r->kind==78) { wrong_terminal_pre1=r->pre1;wrong_terminal_known=true; }\n'
        '        if (r->kind==73) { if (count<2) ++count;value=r->end;positive|=r->end>0; }',
-       'static int collect_snapshots(prepare *p)\n{\n    if (wrong_terminal_known) { '
-       + HIT + ' TRY(add_snapshot(p,p->in->stop,wrong_terminal_pre1,0)); }\n    raw *records=p->raws.p;'])
+       'static int collect_snapshots(accounting_access access)\n{\n    raw_input_state state=raw_state_read(access),*p=&state;\n'
+       '    if (wrong_terminal_known) { ' + HIT + ' TRY(add_snapshot(access,p->in->stop,wrong_terminal_pre1,0)); }'])
 POINT_SNAP = '        } else if (k==1 || k==30 || k==31 || k==32 || k==50 || k==67)'
 patch('M43.omit-retry', 43, 'scheduler', POINT_SNAP,
       '        } else if (k==1 || (k==30 ? (pgwt_a_mutant_reached(),false):false) || k==31 || k==32 || k==50 || k==67)')
@@ -299,21 +300,23 @@ patch('M47.clamp-CPU', 47, 'scheduler',
       ['    number sum=num(dp);if (add(&sum,num(ds)) || ncmp(sum,num(length))>0) { ' + HIT +
        ' if (rq) *rq=dp;if (asleep) *asleep=ds;return 0; }',
        '                s.cpu=s.rq>s.e-s.s || s.asleep>s.e-s.s-s.rq ? 0:s.e-s.s-s.rq-s.asleep;'])
-PAIR = '        pair v={s[i].t,s[i].p,s[i].s,j-i>1};TRY(push(p->m,&p->pairs,&v));'
+PAIR = '        pair v={first.t,first.p,first.s,j-i>1};TRY(pair_append(access,&v));'
+SNAPSHOT_NEW = '    snapshot s={0};s.t=t;s.p=rq;s.s=asleep;return snapshot_append(access,&s);'
 for choice in ('first', 'last', 'minimum', 'maximum'):
     before = [PAIR]
     if choice in ('first', 'last'):
-        before += ['typedef struct { uint64_t t,p,s; } snapshot;', '    snapshot s={t,rq,asleep};return push(p->m,&p->snapshots,&s);']
-        after = ['        size_t chosen=i;for (size_t z=i+1;z<j;++z) if (s[z].order' +
-                 ('<' if choice == 'first' else '>') + 's[chosen].order) chosen=z;'
-                 'if (j-i>1) pgwt_a_mutant_reached();pair v={s[i].t,s[chosen].p,s[chosen].s,false};'
-                 'TRY(push(p->m,&p->pairs,&v));',
+        before += ['typedef struct { uint64_t t,p,s; } snapshot;', SNAPSHOT_NEW]
+        after = ['        snapshot chosen=first;for (uint64_t z=i+1;z<j;++z) { snapshot w;TRY(snapshot_read(access,z,&w));'
+                 'if (w.order' + ('<' if choice == 'first' else '>') + 'chosen.order) chosen=w; }'
+                 'if (j-i>1) pgwt_a_mutant_reached();pair v={first.t,chosen.p,chosen.s,false};'
+                 'TRY(pair_append(access,&v));',
                  'typedef struct { uint64_t t,p,s,order; } snapshot;',
-                 '    snapshot s={t,rq,asleep,p->snapshots.n};return push(p->m,&p->snapshots,&s);']
+                 '    snapshot s={0};s.t=t;s.p=rq;s.s=asleep;s.order=snapshot_count(access);return snapshot_append(access,&s);']
+    elif choice == 'minimum':
+        after = ['        if (j-i>1) pgwt_a_mutant_reached();pair v={first.t,first.p,first.s,false};TRY(pair_append(access,&v));']
     else:
-        chosen = 'i' if choice == 'minimum' else 'j-1'
-        after = ['        if (j-i>1) pgwt_a_mutant_reached();pair v={s[i].t,s[' + chosen + '].p,s[' + chosen +
-                 '].s,false};TRY(push(p->m,&p->pairs,&v));']
+        after = ['        if (j-i>1) pgwt_a_mutant_reached();snapshot z;TRY(snapshot_read(access,j-1,&z));'
+                 'pair v={first.t,z.p,z.s,false};TRY(pair_append(access,&v));']
     patch('M48.' + choice, 48, 'scheduler', before, after)
 
 # M42.terminal-pre1 deliberately introduces a wrong run-to-process cache in
@@ -342,11 +345,15 @@ patch('X04.excluded-anchor-membership', 'anchor', 'classes',
       '                (r->r.kind==62 || r->r.kind==63)) { pgwt_a_mutant_reached();'
       'uint64_t end=o->end.present ? o->end.value:o->end_upper.present ? o->end_upper.value:p->in->stop;'
       'if (r->r.end>o->observed_at && r->r.ts<end) {\n' + CONFLICT_MARK + ' }', product=True)
+# The shared adjacency loop reads typed pair copies; one anchor serves M75 and X05.
+ADJACENT = ('        pair before,after;TRY(pair_read(access,i-1,&before));TRY(pair_read(access,i,&after));\n'
+            '        unsigned bits=arithmetic(&before,&after,after.t-before.t,NULL,NULL);')
 patch('X05.bridge-conflicting-snapshots', 75, 'qualifications',
-      '        unsigned bits=arithmetic(&pairs[i-1],&pairs[i],pairs[i].t-pairs[i-1].t,NULL,NULL);',
-      '        if (pairs[i].conflict) continue;size_t previous=i-1;'
-      'while (previous && pairs[previous].conflict) { pgwt_a_mutant_reached();--previous; }'
-      'unsigned bits=arithmetic(&pairs[previous],&pairs[i],pairs[i].t-pairs[previous].t,NULL,NULL);', product=True)
+      ADJACENT,
+      '        pair before,after;TRY(pair_read(access,i,&after));if (after.conflict) continue;uint64_t previous=i-1;'
+      'TRY(pair_read(access,previous,&before));'
+      'while (previous && before.conflict) { pgwt_a_mutant_reached();--previous;TRY(pair_read(access,previous,&before)); }\n'
+      '        unsigned bits=arithmetic(&before,&after,after.t-before.t,NULL,NULL);', product=True)
 patch('X06.coalesced-boundaries', 68, 'scheduler', SEGMENT_PUSH,
       '            if (p->segments.n && !rowcmp(&((segment *)p->segments.p)[p->segments.n-1].row,&s.row,NULL)) {'
       + HIT + ' segment *previous=&((segment *)p->segments.p)[p->segments.n-1];'
@@ -385,15 +392,21 @@ patch('X11.wrapping-delta-sum', 'overflow', 'scheduler',
       '    pgwt_a_mutant_reached();if (dp+ds>length) return 1u<<5;', product=True)
 
 # Round two. These operate on decision/index/adapter paths, never the oracle.
-SNAP_DEDUP = '    for (size_t i=0;i<p->snapshots.n;++i) { VISIT(0);if (!n || snapcmp(&s[i],&s[n-1],NULL)) s[n++]=s[i]; }'
+SNAP_DEDUP = ('    for (uint64_t i=0;i<snapshot_count(access);++i) { snapshot v;raw_visit(access);TRY(snapshot_read(access,i,&v));'
+              'if (!n || snapcmp(&v,&kept,NULL)) { if (n!=i) TRY(snapshot_write(access,n,&v));++n;kept=v; } }')
 patch('M49.agreement-is-conflict', 49, 'scheduler', SNAP_DEDUP,
-      '    for (size_t i=0;i<p->snapshots.n;++i) { VISIT(0);'
-      'if (n && !snapcmp(&s[i],&s[n-1],NULL)) pgwt_a_mutant_reached();s[n++]=s[i]; }')
+      '    for (uint64_t i=0;i<snapshot_count(access);++i) { snapshot v;raw_visit(access);TRY(snapshot_read(access,i,&v));'
+      'if (n && !snapcmp(&v,&kept,NULL)) pgwt_a_mutant_reached();if (n!=i) TRY(snapshot_write(access,n,&v));++n;kept=v; }')
 patch('M50.outer-endpoints-only', 50, 'qualifications',
-      POINT_SNAP+'\n            TRY(add_snapshot(p,r->ts,r->pre0,r->slp0));',
-      POINT_SNAP+'\n            { bool interior=false;support *v=p->supports.p;for (size_t z=0;z<p->supports.n;++z) '
-      'if (v[z].from_w && v[z].s<r->ts && r->ts<v[z].e) interior=true;'
-      'if (interior) pgwt_a_mutant_reached();else TRY(add_snapshot(p,r->ts,r->pre0,r->slp0)); }')
+      POINT_SNAP+'\n            TRY(add_snapshot(access,r->ts,r->pre0,r->slp0));',
+      POINT_SNAP+'\n            { bool interior=false;for (uint64_t z=0;;++z) { support w;\n'
+      '#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD\n'
+      '            if (access.backend==A_EXTERNAL) { if (z==access.external->tapes[AE_SUPPORT].count) break;'
+      'TRY(ae_read(access.external,AE_SUPPORT,z,&w)); } else\n'
+      '#endif\n'
+      '            { if (z==access.resident->supports.n) break;w=((support *)access.resident->supports.p)[z]; }\n'
+      '            if (w.from_w && w.s<r->ts && r->ts<w.e) interior=true; }'
+      'if (interior) pgwt_a_mutant_reached();else TRY(add_snapshot(access,r->ts,r->pre0,r->slp0)); }')
 WAKE_STATE = 'out->state=count==0 ? "absent":count>1 ? "multiple":value ? "positive":"zero";'
 patch('M51.absent-is-zero', 51, 'scheduler', WAKE_STATE,
       'if (!count) pgwt_a_mutant_reached();out->state=count==0 ? "zero":count>1 ? "multiple":value ? "positive":"zero";')
@@ -465,13 +478,12 @@ patch('M60.swap-reversed', 60, 'status', WINDOW_FIELDS,
 
 patch('M61.combine-cumulative-lifetimes', 61, 'scheduler',
       ['static const char *const classes[]={"named_wait","unclassified_kernel_call",',
-       '    snapshot s={t,rq,asleep};return push(p->m,&p->snapshots,&s);',
+       SNAPSHOT_NEW,
        '    return output_tail(p);'],
       ['static uint64_t wrong_previous_p,wrong_previous_s;\nstatic bool wrong_previous_known;\n'
        'static const char *const classes[]={"named_wait","unclassified_kernel_call",',
        '    if (wrong_previous_known && p->in->lifetime_index && t==p->a.value) { '+HIT+
-       ' rq=wrong_previous_p;asleep=wrong_previous_s; }\n'
-       '    snapshot s={t,rq,asleep};return push(p->m,&p->snapshots,&s);',
+       ' rq=wrong_previous_p;asleep=wrong_previous_s; }\n' + SNAPSHOT_NEW,
        '    if (p->pairs.n) { pair last=((pair *)p->pairs.p)[p->pairs.n-1];wrong_previous_known=true;'
        'wrong_previous_p=last.p;wrong_previous_s=last.s; }\n    return output_tail(p);'])
 patch('M62.carry-zero-store', 62, 'counts',
@@ -570,14 +582,15 @@ patch('M74.closed-address-edge', 74, 'qualifications',
 # Skip conflicted entries in an adjacency iterator. X05 instead bridges with
 # a backward index scan; keep the two computational recipes distinct.
 patch('M75.skip-conflicted-adjacency', 75, 'qualifications',
-      ['    pair *pairs=p->pairs.p;',
-       '    for (size_t i=1;i<p->pairs.n;++i) {\n        VISIT(0);',
-       '        unsigned bits=arithmetic(&pairs[i-1],&pairs[i],pairs[i].t-pairs[i-1].t,NULL,NULL);'],
-      ['    pair *pairs=p->pairs.p;size_t previous=SIZE_MAX;',
-       '    for (size_t i=0;i<p->pairs.n;++i) {\n        VISIT(0);'
-       'if (pairs[i].conflict) { '+HIT+' continue; }'
-       'if (previous==SIZE_MAX) { previous=i;continue; }',
-       '        unsigned bits=arithmetic(&pairs[previous],&pairs[i],pairs[i].t-pairs[previous].t,NULL,NULL);previous=i;'])
+      ['    uint64_t pairs=pair_count(access);',
+       '    for (uint64_t i=1;i<pairs;++i) {\n        raw_visit(access);',
+       ADJACENT],
+      ['    uint64_t pairs=pair_count(access);uint64_t previous=UINT64_MAX;',
+       '    for (uint64_t i=0;i<pairs;++i) {\n        raw_visit(access);'
+       'pair current;TRY(pair_read(access,i,&current));if (current.conflict) { '+HIT+' continue; }'
+       'if (previous==UINT64_MAX) { previous=i;continue; }',
+       '        pair before,after;TRY(pair_read(access,previous,&before));TRY(pair_read(access,i,&after));\n'
+       '        unsigned bits=arithmetic(&before,&after,after.t-before.t,NULL,NULL);previous=i;'])
 patch('M76.query-local-qualifications', 76, 'qualifications',
       ['                life->quals|=1u<<(unsigned)found;',
        '            uint64_t length=right-left;uint32_t bits=item->value.segment.reasons;'],
@@ -589,10 +602,10 @@ patch('M76.lifetime-failure-poisons-local-split', 76, 'scheduler',
       '            if (length<e-s) bits|=1u<<9;',
       '            if (life->quals&(1u<<6)) { '+HIT+' bits|=1u<<4; }\n            if (length<e-s) bits|=1u<<9;')
 patch('M77.omit-reason2-end', 'reason2-conflict', 'qualifications', ADDRESS_SNAPSHOT,
-      '        else if (k==68 && (r->val==1 || (r->val==2 && (pgwt_a_mutant_reached(),false)))) TRY(add_snapshot(p,r->end,r->pre0,r->slp0));')
+      '        else if (k==68 && (r->val==1 || (r->val==2 && (pgwt_a_mutant_reached(),false)))) TRY(add_snapshot(access,r->end,r->pre0,r->slp0));')
 patch('M77.also-at-start', 77, 'scheduler', ADDRESS_SNAPSHOT,
-      '        else if (k==68 && (r->val==1 || r->val==2)) { TRY(add_snapshot(p,r->end,r->pre0,r->slp0));'
-      'if (r->val==2) { '+HIT+' TRY(add_snapshot(p,r->ts,r->pre0,r->slp0)); } }')
+      '        else if (k==68 && (r->val==1 || r->val==2)) { TRY(add_snapshot(access,r->end,r->pre0,r->slp0));'
+      'if (r->val==2) { '+HIT+' TRY(add_snapshot(access,r->ts,r->pre0,r->slp0)); } }')
 clone('M78.masked-named-completion', 'M35.keep-named', 78)
 clone('M78.erase-unattributed-completion', 'M35.erase-completion', 78)
 support_change('M79.erase-open-word', 79, 'kernel && eq(o->kind,"open_at_stop")', 'wrong->word.known=false;')

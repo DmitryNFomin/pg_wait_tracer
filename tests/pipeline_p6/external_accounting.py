@@ -534,6 +534,86 @@ def a1c_controls(work):
             raise AssertionError('S-for-candidate control survived: ' + name)
 
 
+def a2a_controls(work):
+    """Fault the shared snapshot constructor and authority on real P3 witnesses.
+
+    Every A2a key's recipe is applied to the committed candidate; its hit must
+    lie in add_snapshot or collect_snapshots, and it must reach, execute and
+    fail its original named assertion on the external consumer route. One
+    extra fault swaps the counters inside add_snapshot itself. S substitutions
+    fail UNREACHED, the check that rejects an unmutated response first.
+    """
+    oa = module(HERE / 'ordinary_accounting.py', 'a2a_ordinary')
+    consumer = module(HERE / 'consumer_accounting.py', 'a2a_consumer')
+    p3 = module(ROOT / 'tests/test_pipeline_p3.py', 'a2a_p3')
+    manifest_path = ROOT / 'tests/pipeline_p3/mutants.py'
+    candidate = oa.revision('HEAD')
+    assert oa.show(candidate, 'tests/pipeline_p3/mutants.py') == manifest_path.read_bytes()
+    source = oa.show(candidate, 'src/core/pure_accounting.c').decode()
+    assert source == (CORE / 'pure_accounting.c').read_text()
+    manifest = module(manifest_path, 'a2a_manifest')
+    definitions = {d['name']: d for d in manifest.MUTANTS + manifest.PRODUCT}
+    fixtures = {p.stem: json.loads(p.read_text()) for p in
+                sorted((ROOT / 'contracts/pure-accounting-v1/scenarios').glob('*.json'))}
+    refs = p3.references()
+    names = ('M08.discard-boundary', 'M19.ignore-endpoints', 'M30.counter-snapshots', 'M31.also-at-start',
+             'M32.reason3-snapshot', 'M39.errno-snapshot', 'M39.syscall-snapshot', 'M41.diagnostic-split',
+             'M42.terminal-pre1', 'M43.omit-retry', 'M43.omit-timeout', 'M48.first', 'M48.last',
+             'M48.maximum', 'M48.minimum', 'M49.agreement-is-conflict', 'M50.outer-endpoints-only',
+             'M68.drop-interior-snapshot', 'M75.skip-conflicted-adjacency', 'M77.also-at-start',
+             'M77.omit-reason2-end', 'X05.bridge-conflicting-snapshots')
+    # A fault inside the constructor itself: the two counters trade places.
+    # Witness 30 has unequal run-queue and sleep deltas; witness 48 has none.
+    swap = dict(name='A2a.swap-snapshot-counters', witness=30, field='scheduler',
+                before='    snapshot s={0};s.t=t;s.p=rq;s.s=asleep;return snapshot_append(access,&s);',
+                after='    snapshot s={0};s.t=t;s.p=asleep;s.s=rq;if (rq!=asleep) pgwt_a_mutant_reached();'
+                      'return snapshot_append(access,&s);')
+    bodies = {'add_snapshot': 'static int add_snapshot(accounting_access access,uint64_t t,uint64_t rq,uint64_t asleep)\n{',
+              'collect_snapshots': 'static int collect_snapshots(accounting_access access)\n{'}
+    print('A2A_CANDIDATE commit=' + candidate, flush=True)
+    clean_binary = consumer.build(work / 'a2a-clean', candidate, external=True)
+    substitute = consumer.build(work / 'a2a-substitute', oa.PIN, external=False)
+    for definition in [definitions[name] for name in names] + [swap]:
+        name = definition['name']
+        fixture = p3.witness(definition, fixtures)
+        wanted = p3.reference(fixture, refs)[2]
+        clean, _ = consumer.run(clean_binary, 'external', fixture, p3)
+        assert clean['exec'] == 'OK' and all(clean['checks'].values())
+        p3.equal(wanted, clean['result'], name + ' external baseline')
+        changed = source
+        befores = definition['before'] if isinstance(definition['before'], list) else [definition['before']]
+        afters = definition['after'] if isinstance(definition['after'], list) else [definition['after']]
+        for before, after in zip(befores, afters):
+            assert changed.count(before) == 1, name + ' shared anchor'
+            changed = changed.replace(before, after, 1)
+        functions = []
+        for function, anchor in bodies.items():
+            start = changed.index(anchor)
+            if 'pgwt_a_mutant_reached()' in changed[start:changed.index('\n}\n', start)]:
+                functions.append(function)
+        assert functions, name + ' fault outside the shared snapshot functions'
+        binary = consumer.build(work / ('a2a-' + name), candidate, changed,
+                                shared=work / 'a2a-clean', external=True)
+        actual, _ = consumer.run(binary, 'external', fixture, p3)
+        p3.mutation_decision(definition, wanted, clean, actual)
+        assert all(actual['checks'].values()), name + ' unrelated invariant'
+        key = ('A:P3.product:' if name.startswith('X') else 'A:P3.contract:') + name if name in names else name
+        print('A2A_CONTROL RED key=' + key + ' candidate=' + candidate + ' function=' + ','.join(functions) +
+              ' route=external built=1 reached=1 execution=OK assertion=' + definition['field'], flush=True)
+        original, _ = consumer.run(substitute, 'batch', fixture, p3)
+        assert original['exec'] == 'OK' and all(original['checks'].values())
+        p3.equal(wanted, original['result'], name + ' S baseline')
+        try:
+            p3.mutation_decision(definition, wanted, clean, original)
+        except p3.Infrastructure as error:
+            assert name + ' UNREACHED' in str(error), str(error)
+            print('A2A_CONTROL RED name=S-for-candidate key=' + name + ' candidate=' + candidate +
+                  ' assertion=UNREACHED source=S source_route=batch'
+                  ' substituted_route=external reason=UNREACHED', flush=True)
+        else:
+            raise AssertionError('S-for-candidate control survived: ' + name)
+
+
 def short_recordings(binary, scratch, directory):
     replay = module(ROOT / 'tests/pure_pipeline_load/replay.py', 'a_short_replay')
     before = MEMORY.listing(directory)
@@ -598,6 +678,7 @@ def main():
             a1a_controls(work)
             a1b_controls(work, binary, sanitize=args.sanitize)
             a1c_controls(work)
+            a2a_controls(work)
         if args.short_recordings:
             short_recordings(binary, scratch, args.short_recordings)
     if args.keep_build:
