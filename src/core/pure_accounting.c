@@ -869,10 +869,86 @@ static int snapcmp(const void *a,const void *b,void *ctx)
     const snapshot *x=a,*y=b;(void)ctx;int c=CMP(x->t,y->t);if (c) return c;
     c=CMP(x->p,y->p);return c ? c:CMP(x->s,y->s);
 }
-static int add_snapshot(prepare *p,uint64_t t,uint64_t rq,uint64_t asleep)
+/* Snapshot and pair transport only: reads copy into caller-owned
+ * descriptors and writes are explicit. Record kinds, the window, keep-first
+ * deduplication, conflicts and adjacency are decided by add_snapshot and
+ * collect_snapshots. Each backend keeps its own snapshot sort. */
+static inline uint64_t snapshot_count(accounting_access a)
 {
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return a.external->tapes[AE_SNAPSHOT].count;
+#endif
+    return a.resident->snapshots.n;
+}
+static inline int snapshot_append(accounting_access a,const snapshot *v)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_append(a.external,AE_SNAPSHOT,v);
+#endif
+    return push(a.resident->m,&a.resident->snapshots,v);
+}
+static inline int snapshot_read(accounting_access a,uint64_t rank,snapshot *out)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_read(a.external,AE_SNAPSHOT,rank,out);
+#endif
+    if (rank>SIZE_MAX || rank>=a.resident->snapshots.n) return -4;
+    *out=((snapshot *)a.resident->snapshots.p)[(size_t)rank];return 0;
+}
+static inline int snapshot_write(accounting_access a,uint64_t rank,const snapshot *value)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_write(a.external,AE_SNAPSHOT,rank,value);
+#endif
+    if (rank>SIZE_MAX || rank>=a.resident->snapshots.n) return -4;
+    ((snapshot *)a.resident->snapshots.p)[(size_t)rank]=*value;return 0;
+}
+static inline int snapshot_resize(accounting_access a,uint64_t count)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) { a.external->tapes[AE_SNAPSHOT].count=count;return 0; }
+#endif
+    if (count>SIZE_MAX) return -4;
+    a.resident->snapshots.n=(size_t)count;return 0;
+}
+static inline int snapshot_sort(accounting_access a)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_sorted(a.external,AE_SNAPSHOT);
+#endif
+    prepare *p=a.resident;
+    PGWT_REBUILD_SORT("A.snapcmp:&p->snapshots", (&p->snapshots)->n, (&p->snapshots)->width, (&p->snapshots)->n ? 1 : 0, 0);sort(&p->snapshots,snapcmp,NULL);
+    return 0;
+}
+static inline uint64_t pair_count(accounting_access a)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return a.external->tapes[AE_PAIR].count;
+#endif
+    return a.resident->pairs.n;
+}
+static inline int pair_append(accounting_access a,const pair *v)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_append(a.external,AE_PAIR,v);
+#endif
+    return push(a.resident->m,&a.resident->pairs,v);
+}
+static inline int pair_read(accounting_access a,uint64_t rank,pair *out)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_read(a.external,AE_PAIR,rank,out);
+#endif
+    if (rank>SIZE_MAX || rank>=a.resident->pairs.n) return -4;
+    *out=((pair *)a.resident->pairs.p)[(size_t)rank];return 0;
+}
+/* The one snapshot constructor for every preparation: the window guard, then
+ * a zero-initialized value appended in arrival order. */
+static int add_snapshot(accounting_access access,uint64_t t,uint64_t rq,uint64_t asleep)
+{
+    raw_input_state state=raw_state_read(access),*p=&state;
     if (!p->a.present || t<p->a.value || t>p->b) return 0;
-    snapshot s={t,rq,asleep};return push(p->m,&p->snapshots,&s);
+    snapshot s={0};s.t=t;s.p=rq;s.s=asleep;return snapshot_append(access,&s);
 }
 static unsigned arithmetic(const pair *a,const pair *b,uint64_t length,uint64_t *rq,uint64_t *asleep)
 {
@@ -884,36 +960,44 @@ static unsigned arithmetic(const pair *a,const pair *b,uint64_t length,uint64_t 
     if (asleep) *asleep=ds;
     return 0;
 }
-static int collect_snapshots(prepare *p)
+/* One snapshot and pair authority for the resident and external preparations.
+ * Snapshots are taken in raw arrival order, sorted by the backend, reduced
+ * keep-first, grouped by stamp into pairs, then checked for adjacency. The
+ * scalar state travels in a local descriptor written back at the end; no
+ * nested call here writes it. */
+static int collect_snapshots(accounting_access access)
 {
-    raw *records=p->raws.p;
-    for (size_t i=0;i<p->raws.n;++i) {
-        VISIT(0);
-        const pgwt_stream_record *r=&records[i].r;unsigned k=r->kind;
+    raw_input_state state=raw_state_read(access),*p=&state;
+    for (uint64_t i=0;i<raw_count(access,RAW_ARRIVAL);++i) {
+        raw record;raw_visit(access);TRY(raw_read(access,RAW_ARRIVAL,i,&record));
+        const pgwt_stream_record *r=&record.r;unsigned k=r->kind;
         if (k==20 || k==22 || k==53 || k==54 || k==62 || k==63 || k==66) {
-            TRY(add_snapshot(p,r->ts,r->pre0,r->slp0));TRY(add_snapshot(p,r->end,r->pre1,r->slp1));
+            TRY(add_snapshot(access,r->ts,r->pre0,r->slp0));TRY(add_snapshot(access,r->end,r->pre1,r->slp1));
         } else if (k==1 || k==30 || k==31 || k==32 || k==50 || k==67)
-            TRY(add_snapshot(p,r->ts,r->pre0,r->slp0));
-        else if (k==68 && (r->val==1 || r->val==2)) TRY(add_snapshot(p,r->end,r->pre0,r->slp0));
+            TRY(add_snapshot(access,r->ts,r->pre0,r->slp0));
+        else if (k==68 && (r->val==1 || r->val==2)) TRY(add_snapshot(access,r->end,r->pre0,r->slp0));
     }
-    PGWT_REBUILD_SORT("A.snapcmp:&p->snapshots", (&p->snapshots)->n, (&p->snapshots)->width, (&p->snapshots)->n ? 1 : 0, 0);sort(&p->snapshots,snapcmp,NULL);snapshot *s=p->snapshots.p;size_t n=0;
-    for (size_t i=0;i<p->snapshots.n;++i) { VISIT(0);if (!n || snapcmp(&s[i],&s[n-1],NULL)) s[n++]=s[i]; }
-    p->snapshots.n=n;
-    for (size_t i=0;i<n;) {
-        VISIT(0);
-        size_t j=i+1;while (j<n && s[j].t==s[i].t) { VISIT(0);++j; }
-        pair v={s[i].t,s[i].p,s[i].s,j-i>1};TRY(push(p->m,&p->pairs,&v));
+    TRY(snapshot_sort(access));uint64_t n=0;snapshot kept={0};
+    for (uint64_t i=0;i<snapshot_count(access);++i) { snapshot v;raw_visit(access);TRY(snapshot_read(access,i,&v));if (!n || snapcmp(&v,&kept,NULL)) { if (n!=i) TRY(snapshot_write(access,n,&v));++n;kept=v; } }
+    TRY(snapshot_resize(access,n));
+    for (uint64_t i=0;i<n;) {
+        raw_visit(access);
+        snapshot first,next;TRY(snapshot_read(access,i,&first));uint64_t j=i+1;
+        while (j<n) { TRY(snapshot_read(access,j,&next));if (next.t!=first.t) break;raw_visit(access);++j; }
+        pair v={first.t,first.p,first.s,j-i>1};TRY(pair_append(access,&v));
         if (v.conflict) p->quals|=1u<<4;
         i=j;
     }
-    pair *pairs=p->pairs.p;
+    uint64_t pairs=pair_count(access);
     /* Conflicting stamps stay in the adjacency list (R13). */
-    for (size_t i=1;i<p->pairs.n;++i) {
-        VISIT(0);
-        unsigned bits=arithmetic(&pairs[i-1],&pairs[i],pairs[i].t-pairs[i-1].t,NULL,NULL);
+    for (uint64_t i=1;i<pairs;++i) {
+        raw_visit(access);
+        pair before,after;TRY(pair_read(access,i-1,&before));TRY(pair_read(access,i,&after));
+        unsigned bits=arithmetic(&before,&after,after.t-before.t,NULL,NULL);
         if (bits&(1u<<4)) p->quals|=1u<<6;
         if (bits&(1u<<5)) p->quals|=1u<<3;
     }
+    raw_state_write(access,p);
     return 0;
 }
 static const pair *find_pair(prepare *p,uint64_t t)
@@ -1139,7 +1223,7 @@ static int prepare_inner(prepare *p,pgwt_waits_cursor *cursor,const pgwt_a_waits
     accounting_access access=resident_raw_access(p);
     pgwt_waits_sink sink={&access,observation};pgwt_waits_result result={PGWT_STREAM_INTERNAL_ERROR,NULL};
     TRY(feed->replay(feed->ctx,&sink,&result));
-    TRY(raw_support_phase(resident_raw_access(p),&result));TRY(collect_snapshots(p));
+    TRY(raw_support_phase(resident_raw_access(p),&result));TRY(collect_snapshots(resident_raw_access(p)));
     /* Events must capture every original mask endpoint before the mask
      * buffer is reused as a union index by output_supports. */
     TRY(collect_events(p));TRY(output_supports(p));
@@ -2416,47 +2500,6 @@ static int ae_sequence(ae_prepare *p,uint32_t seq,ae_raw *out)
         AE_TRY(ae_read(p,AE_SEQUENCE,begin+i,&p->sequence_cache[i]));
     return 0;
 }
-static int ae_snapshot(ae_prepare *p,uint64_t stamp,uint64_t rq,uint64_t asleep)
-{
-    if (!p->a.present || stamp<p->a.value || stamp>p->b) return 0;
-    snapshot v={stamp,rq,asleep};return ae_append(p,AE_SNAPSHOT,&v);
-}
-static int ae_snapshots(ae_prepare *p)
-{
-    for (uint64_t i=0;i<p->tapes[AE_RAW].count;++i) {
-        ae_raw v;AE_TRY(ae_read(p,AE_RAW,i,&v));pgwt_stream_record *r=&v.value.r;unsigned k=r->kind;
-        if (k==20 /* external */ || k==22 || k==53 || k==54 || k==62 || k==63 || k==66) {
-            AE_TRY(ae_snapshot(p,r->ts,r->pre0,r->slp0));AE_TRY(ae_snapshot(p,r->end,r->pre1,r->slp1));
-        } /* external */ else if (k==1 || k==30 || k==31 || k==32 || k==50 || k==67)
-            AE_TRY(ae_snapshot(p,r->ts,r->pre0,r->slp0));
-        else if (k==68 && (r->val==1 || r->val==2)) AE_TRY(ae_snapshot(p,r->end,r->pre0,r->slp0));
-    }
-    AE_TRY(ae_sorted(p,AE_SNAPSHOT));uint64_t unique=0;bool have=false;snapshot previous={0};
-    uint64_t original=p->tapes[AE_SNAPSHOT].count;
-    for (uint64_t i=0;i<original;++i) {
-        snapshot v;AE_TRY(ae_read(p,AE_SNAPSHOT,i,&v));
-        if (!have || snapcmp(&v,&previous,NULL)) {
-            if (unique!=i) AE_TRY(ae_write(p,AE_SNAPSHOT,unique,&v));
-            ++unique;previous=v;have=true;
-        }
-    }
-    p->tapes[AE_SNAPSHOT].count=unique;pair previous_pair={0};have=false;
-    for (uint64_t i=0;i<unique;) {
-        snapshot v;AE_TRY(ae_read(p,AE_SNAPSHOT,i,&v));uint64_t end=i+1;
-        while (end<unique) {
-            snapshot next;AE_TRY(ae_read(p,AE_SNAPSHOT,end,&next));if (next.t!=v.t) break;++end;
-        }
-        pair result={v.t,v.p,v.s,end-i>1};AE_TRY(ae_append(p,AE_PAIR,&result));
-        if (result.conflict) p->quals|=1u<<4;
-        if (have) {
-            unsigned bits=arithmetic(&previous_pair,&result,result.t-previous_pair.t,NULL,NULL);
-            if (bits&(1u<<4)) p->quals|=1u<<6;
-            if (bits&(1u<<5)) p->quals|=1u<<3;
-        }
-        previous_pair=result;have=true;i=end;
-    }
-    return 0;
-}
 static int ae_event_add(ae_prepare *p,uint64_t stamp,uint64_t index,unsigned type,unsigned roles)
 {
     if (!p->a.present || stamp<p->a.value || stamp>p->b) return 0;
@@ -2722,7 +2765,7 @@ int pgwt_accounting_prepare_external(const pgwt_b_env *env,const pgwt_waits_inpu
             rc=feed->replay(feed->ctx,&observations,&result);
             if (!rc) rc=raw_support_phase(external_raw_access(p),&result);
         }
-        if (!rc) rc=ae_snapshots(p);
+        if (!rc) rc=collect_snapshots(external_raw_access(p));
         if (!rc) rc=ae_events(p);
         if (!rc) rc=ae_output_supports(p);
         if (!rc) {

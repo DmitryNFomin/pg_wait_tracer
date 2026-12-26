@@ -3193,5 +3193,245 @@
         "original_node": 0
       }
     ]
+  },
+  "A:P3.contract:M08.discard-boundary": {
+    "edits": [
+      {
+        "anchor": "        } else if (k==1 || k==30 || k==31 || k==32 || k==50 || k==67)\n            TRY(add_snapshot(access,r->ts,r->pre0,r->slp0));",
+        "original_node": 0,
+        "replacement": "        } else if (k==1 || k==30 || k==31 || k==32 || k==50 || k==67)\n            { bool skip=false;if (k==1 && r->seq>1) { raw_position previous;if (!raw_source(access,r->seq-1,&previous) && previous.value.r.kind==1 && previous.value.r.val==r->val) { skip=true;pgwt_a_mutant_reached(); } }if (!skip) TRY(add_snapshot(access,r->ts,r->pre0,r->slp0)); }",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M31.also-at-start": {
+    "edits": [
+      {
+        "anchor": "        else if (k==68 && (r->val==1 || r->val==2)) TRY(add_snapshot(access,r->end,r->pre0,r->slp0));",
+        "original_node": 0,
+        "replacement": "        else if (k==68 && (r->val==1 || r->val==2)) { TRY(add_snapshot(access,r->end,r->pre0,r->slp0));if (r->val==1) { pgwt_a_mutant_reached(); TRY(add_snapshot(access,r->ts,r->pre0,r->slp0)); } }",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M32.reason3-snapshot": {
+    "edits": [
+      {
+        "anchor": "        else if (k==68 && (r->val==1 || r->val==2)) TRY(add_snapshot(access,r->end,r->pre0,r->slp0));",
+        "original_node": 0,
+        "replacement": "        else if (k==68 && (r->val==1 || r->val==2 || (r->val==3 && (pgwt_a_mutant_reached(),true)))) TRY(add_snapshot(access,r->end,r->pre0,r->slp0));",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M39.errno-snapshot": {
+    "edits": [
+      {
+        "anchor": "        else if (k==68 && (r->val==1 || r->val==2)) TRY(add_snapshot(access,r->end,r->pre0,r->slp0));",
+        "original_node": 0,
+        "replacement": "        else if (k==68 && (r->val==1 || r->val==2)) TRY(add_snapshot(access,r->end,r->pre0,r->slp0));\n        else if (k==60) { pgwt_a_mutant_reached(); TRY(add_snapshot(access,r->ts,r->pre0,0)); }",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M39.syscall-snapshot": {
+    "edits": [
+      {
+        "anchor": "        else if (k==68 && (r->val==1 || r->val==2)) TRY(add_snapshot(access,r->end,r->pre0,r->slp0));",
+        "original_node": 0,
+        "replacement": "        else if (k==68 && (r->val==1 || r->val==2)) TRY(add_snapshot(access,r->end,r->pre0,r->slp0));\n        else if (k==60) { pgwt_a_mutant_reached(); TRY(add_snapshot(access,r->ts,0,r->slp0)); }",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M41.diagnostic-split": {
+    "edits": [
+      {
+        "anchor": "        else if (k==68 && (r->val==1 || r->val==2)) TRY(add_snapshot(access,r->end,r->pre0,r->slp0));",
+        "original_node": 0,
+        "replacement": "        else if (k==68 && (r->val==1 || r->val==2)) TRY(add_snapshot(access,r->end,r->pre0,r->slp0));\n        else if (k==40 || k==41 || k==42) { pgwt_a_mutant_reached(); TRY(add_snapshot(access,r->ts,0,0)); }",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M42.terminal-pre1": {
+    "edits": [
+      {
+        "anchor": "static const char *const classes[]={\"named_wait\",\"unclassified_kernel_call\",",
+        "original_node": 0,
+        "replacement": "static uint64_t wrong_terminal_pre1;static bool wrong_terminal_known;\nstatic const char *const classes[]={\"named_wait\",\"unclassified_kernel_call\",",
+        "target": "pure_accounting.c"
+      },
+      {
+        "anchor": "        if (r->kind==73) { if (count<2) ++count;value=r->end;positive|=r->end>0; }",
+        "original_node": 1,
+        "replacement": "        if (r->kind==78) { wrong_terminal_pre1=r->pre1;wrong_terminal_known=true; }\n        if (r->kind==73) { if (count<2) ++count;value=r->end;positive|=r->end>0; }",
+        "target": "pure_accounting.c"
+      },
+      {
+        "anchor": "static int collect_snapshots(accounting_access access)\n{\n    raw_input_state state=raw_state_read(access),*p=&state;",
+        "original_node": 2,
+        "replacement": "static int collect_snapshots(accounting_access access)\n{\n    raw_input_state state=raw_state_read(access),*p=&state;\n    if (wrong_terminal_known) { pgwt_a_mutant_reached(); TRY(add_snapshot(access,p->in->stop,wrong_terminal_pre1,0)); }",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M48.first": {
+    "edits": [
+      {
+        "anchor": "        pair v={first.t,first.p,first.s,j-i>1};TRY(pair_append(access,&v));",
+        "original_node": 0,
+        "replacement": "        snapshot chosen=first;for (uint64_t z=i+1;z<j;++z) { snapshot w;TRY(snapshot_read(access,z,&w));if (w.order<chosen.order) chosen=w; }if (j-i>1) pgwt_a_mutant_reached();pair v={first.t,chosen.p,chosen.s,false};TRY(pair_append(access,&v));",
+        "target": "pure_accounting.c"
+      },
+      {
+        "anchor": "typedef struct { uint64_t t,p,s; } snapshot;",
+        "original_node": 1,
+        "replacement": "typedef struct { uint64_t t,p,s,order; } snapshot;",
+        "target": "pure_accounting.c"
+      },
+      {
+        "anchor": "    snapshot s={0};s.t=t;s.p=rq;s.s=asleep;return snapshot_append(access,&s);",
+        "original_node": 2,
+        "replacement": "    snapshot s={0};s.t=t;s.p=rq;s.s=asleep;s.order=snapshot_count(access);return snapshot_append(access,&s);",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M48.last": {
+    "edits": [
+      {
+        "anchor": "        pair v={first.t,first.p,first.s,j-i>1};TRY(pair_append(access,&v));",
+        "original_node": 0,
+        "replacement": "        snapshot chosen=first;for (uint64_t z=i+1;z<j;++z) { snapshot w;TRY(snapshot_read(access,z,&w));if (w.order>chosen.order) chosen=w; }if (j-i>1) pgwt_a_mutant_reached();pair v={first.t,chosen.p,chosen.s,false};TRY(pair_append(access,&v));",
+        "target": "pure_accounting.c"
+      },
+      {
+        "anchor": "typedef struct { uint64_t t,p,s; } snapshot;",
+        "original_node": 1,
+        "replacement": "typedef struct { uint64_t t,p,s,order; } snapshot;",
+        "target": "pure_accounting.c"
+      },
+      {
+        "anchor": "    snapshot s={0};s.t=t;s.p=rq;s.s=asleep;return snapshot_append(access,&s);",
+        "original_node": 2,
+        "replacement": "    snapshot s={0};s.t=t;s.p=rq;s.s=asleep;s.order=snapshot_count(access);return snapshot_append(access,&s);",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M48.maximum": {
+    "edits": [
+      {
+        "anchor": "        pair v={first.t,first.p,first.s,j-i>1};TRY(pair_append(access,&v));",
+        "original_node": 0,
+        "replacement": "        if (j-i>1) pgwt_a_mutant_reached();snapshot z;TRY(snapshot_read(access,j-1,&z));pair v={first.t,z.p,z.s,false};TRY(pair_append(access,&v));",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M48.minimum": {
+    "edits": [
+      {
+        "anchor": "        pair v={first.t,first.p,first.s,j-i>1};TRY(pair_append(access,&v));",
+        "original_node": 0,
+        "replacement": "        if (j-i>1) pgwt_a_mutant_reached();pair v={first.t,first.p,first.s,false};TRY(pair_append(access,&v));",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M49.agreement-is-conflict": {
+    "edits": [
+      {
+        "anchor": "    for (uint64_t i=0;i<snapshot_count(access);++i) { snapshot v;raw_visit(access);TRY(snapshot_read(access,i,&v));if (!n || snapcmp(&v,&kept,NULL)) { if (n!=i) TRY(snapshot_write(access,n,&v));++n;kept=v; } }",
+        "original_node": 0,
+        "replacement": "    for (uint64_t i=0;i<snapshot_count(access);++i) { snapshot v;raw_visit(access);TRY(snapshot_read(access,i,&v));if (n && !snapcmp(&v,&kept,NULL)) pgwt_a_mutant_reached();if (n!=i) TRY(snapshot_write(access,n,&v));++n;kept=v; }",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M50.outer-endpoints-only": {
+    "edits": [
+      {
+        "anchor": "        } else if (k==1 || k==30 || k==31 || k==32 || k==50 || k==67)\n            TRY(add_snapshot(access,r->ts,r->pre0,r->slp0));",
+        "original_node": 0,
+        "replacement": "        } else if (k==1 || k==30 || k==31 || k==32 || k==50 || k==67)\n            { bool interior=false;for (uint64_t z=0;;++z) { support w;\n#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD\n            if (access.backend==A_EXTERNAL) { if (z==access.external->tapes[AE_SUPPORT].count) break;TRY(ae_read(access.external,AE_SUPPORT,z,&w)); } else\n#endif\n            { if (z==access.resident->supports.n) break;w=((support *)access.resident->supports.p)[z]; }\n            if (w.from_w && w.s<r->ts && r->ts<w.e) interior=true; }if (interior) pgwt_a_mutant_reached();else TRY(add_snapshot(access,r->ts,r->pre0,r->slp0)); }",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M75.skip-conflicted-adjacency": {
+    "edits": [
+      {
+        "anchor": "    uint64_t pairs=pair_count(access);",
+        "original_node": 0,
+        "replacement": "    uint64_t pairs=pair_count(access);uint64_t previous=UINT64_MAX;",
+        "target": "pure_accounting.c"
+      },
+      {
+        "anchor": "    for (uint64_t i=1;i<pairs;++i) {\n        raw_visit(access);",
+        "original_node": 1,
+        "replacement": "    for (uint64_t i=0;i<pairs;++i) {\n        raw_visit(access);pair current;TRY(pair_read(access,i,&current));if (current.conflict) { pgwt_a_mutant_reached(); continue; }if (previous==UINT64_MAX) { previous=i;continue; }",
+        "target": "pure_accounting.c"
+      },
+      {
+        "anchor": "        pair before,after;TRY(pair_read(access,i-1,&before));TRY(pair_read(access,i,&after));\n        unsigned bits=arithmetic(&before,&after,after.t-before.t,NULL,NULL);",
+        "original_node": 2,
+        "replacement": "        pair before,after;TRY(pair_read(access,previous,&before));TRY(pair_read(access,i,&after));\n        unsigned bits=arithmetic(&before,&after,after.t-before.t,NULL,NULL);previous=i;",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M77.also-at-start": {
+    "edits": [
+      {
+        "anchor": "        else if (k==68 && (r->val==1 || r->val==2)) TRY(add_snapshot(access,r->end,r->pre0,r->slp0));",
+        "original_node": 0,
+        "replacement": "        else if (k==68 && (r->val==1 || r->val==2)) { TRY(add_snapshot(access,r->end,r->pre0,r->slp0));if (r->val==2) { pgwt_a_mutant_reached(); TRY(add_snapshot(access,r->ts,r->pre0,r->slp0)); } }",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M77.omit-reason2-end": {
+    "edits": [
+      {
+        "anchor": "        else if (k==68 && (r->val==1 || r->val==2)) TRY(add_snapshot(access,r->end,r->pre0,r->slp0));",
+        "original_node": 0,
+        "replacement": "        else if (k==68 && (r->val==1 || (r->val==2 && (pgwt_a_mutant_reached(),false)))) TRY(add_snapshot(access,r->end,r->pre0,r->slp0));",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.product:X05.bridge-conflicting-snapshots": {
+    "edits": [
+      {
+        "anchor": "        pair before,after;TRY(pair_read(access,i-1,&before));TRY(pair_read(access,i,&after));\n        unsigned bits=arithmetic(&before,&after,after.t-before.t,NULL,NULL);",
+        "original_node": 0,
+        "replacement": "        pair before,after;TRY(pair_read(access,i,&after));if (after.conflict) continue;uint64_t previous=i-1;TRY(pair_read(access,previous,&before));while (previous && before.conflict) { pgwt_a_mutant_reached();--previous;TRY(pair_read(access,previous,&before)); }\n        unsigned bits=arithmetic(&before,&after,after.t-before.t,NULL,NULL);",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M61.combine-cumulative-lifetimes": {
+    "edits": [
+      {
+        "anchor": "static const char *const classes[]={\"named_wait\",\"unclassified_kernel_call\",",
+        "original_node": 0,
+        "replacement": "static uint64_t wrong_previous_p,wrong_previous_s;\nstatic bool wrong_previous_known;\nstatic const char *const classes[]={\"named_wait\",\"unclassified_kernel_call\",",
+        "target": "pure_accounting.c"
+      },
+      {
+        "anchor": "    snapshot s={0};s.t=t;s.p=rq;s.s=asleep;return snapshot_append(access,&s);",
+        "original_node": 1,
+        "replacement": "    if (wrong_previous_known && p->in->lifetime_index && t==p->a.value) { pgwt_a_mutant_reached(); rq=wrong_previous_p;asleep=wrong_previous_s; }\n    snapshot s={0};s.t=t;s.p=rq;s.s=asleep;return snapshot_append(access,&s);",
+        "target": "pure_accounting.c"
+      },
+      {
+        "anchor": "    return output_tail(p);",
+        "original_node": 2,
+        "replacement": "    if (p->pairs.n) { pair last=((pair *)p->pairs.p)[p->pairs.n-1];wrong_previous_known=true;wrong_previous_p=last.p;wrong_previous_s=last.s; }\n    return output_tail(p);",
+        "target": "pure_accounting.c"
+      }
+    ]
   }
 }
