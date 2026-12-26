@@ -109,6 +109,17 @@ elif name == 'ssh':
         sys.exit(0)
     if "python3 - '" in command:
         directory = Path((base / 'directory').read_text())
+        if scenario == 'dead' and not (base / 'seen').exists() and not (base / 'not-ready').exists():
+            # A start handshake, not a retry (#1061): the death is injected on
+            # the first poll after the worker runs, however slowly it started
+            # in real time; the fake-clock ceiling allows only four polls.
+            deadline = time.monotonic() + 5
+            while not (directory / 'ready').exists():
+                if time.monotonic() >= deadline:
+                    record('worker not ready within 5s')
+                    (base / 'not-ready').touch()
+                    break
+                time.sleep(0.005)
         if (directory / '.box-check.pid').exists():
             shutil.copyfile(directory / '.box-check.pid', base / 'worker.pid')
         count_file = base / 'poll-count'
@@ -237,7 +248,8 @@ def require(condition, message):
         raise AssertionError(message)
 
 
-def run_case(source, *, give_up=False, run_rc=0, build_rc=0, ephemeral=False, scenario='', blocked_poll=False):
+def run_case(source, *, give_up=False, run_rc=0, build_rc=0, ephemeral=False, scenario='', blocked_poll=False,
+             worker_stall=0):
     with tempfile.TemporaryDirectory(prefix='pgwt-detached-') as temp:
         base = Path(temp)
         local = base / 'local'
@@ -272,6 +284,9 @@ def run_case(source, *, give_up=False, run_rc=0, build_rc=0, ephemeral=False, sc
 import fcntl
 import os
 from pathlib import Path
+import time
+# A real-time stall of the worker's start, before run_all touches ready.
+time.sleep(float(os.environ['WORKER_STALL']))
 with open(Path(os.environ['FIXTURE']) / 'lock', 'w') as other:
     try:
         fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -302,7 +317,7 @@ raise SystemExit(int(os.environ['BUILD_RC']))
                    PGWT_BOX_RUN_SECONDS='2' if scenario == 'stuck-poll' else '40' if scenario in ('dead', 'ceiling') else '14400',
                    FAIL_POLLS='100' if give_up else '0' if scenario else '2',
                    SCENARIO=scenario, BLOCK_POLL='1' if blocked_poll else '0',
-                   RUN_RC=str(run_rc), BUILD_RC=str(build_rc))
+                   RUN_RC=str(run_rc), BUILD_RC=str(build_rc), WORKER_STALL=str(worker_stall))
         env.pop('PGWT_BOX_UBUNTU', None)
         proc = None
         directory = None
@@ -345,7 +360,9 @@ raise SystemExit(int(os.environ['BUILD_RC']))
                             'pid startup bound diagnostic: ' + output)
                 return scenario + ': exit=1; fast failure; directory removed'
             if scenario == 'dead':
-                require((base / 'worker-killed').exists(), 'worker death not exercised')
+                detail = re.sub(r'x{100,}', '<payload>', output) + '\nCALLS:\n' + calls
+                require(not (base / 'not-ready').exists(), 'fixture worker never became ready: ' + detail)
+                require((base / 'worker-killed').exists(), 'worker death not exercised: ' + detail)
                 require(proc.returncode == 77, 'worker-death exit mapping: ' + output)
                 require(len(fatals) == 1 and 'worker disappeared without an exit file' in fatals[0],
                         'worker-death diagnostic: ' + output)
@@ -482,6 +499,95 @@ sys.argv = ['-', '0']
                 'exit re-read lost published status or final log bytes: ' + repr(result.stdout))
 
 
+TERM_SEAMS = {
+    # Inside the timed wait's Popen._try_wait, while the lock is held.
+    'inside the wait lock': '''original = subprocess.Popen._try_wait
+def term_inside_wait(self, flags):
+    subprocess.Popen._try_wait = original
+    assert self._waitpid_lock.locked(), 'seam outside the wait lock'
+    Path('term-sent').touch()
+    os.kill(os.getpid(), signal.SIGTERM)
+    return original(self, flags)
+subprocess.Popen._try_wait = term_inside_wait
+''',
+    # Just after the timed wait acquires the lock, before its try: a raising
+    # handler leaves the lock held for good.
+    'after the lock acquire': '''class TermAfterAcquire:
+    def __init__(self, lock):
+        self.lock = lock
+        self.armed = True
+    def acquire(self, *args, **kwargs):
+        acquired = self.lock.acquire(*args, **kwargs)
+        if acquired and self.armed:
+            self.armed = False
+            Path('term-sent').touch()
+            os.kill(os.getpid(), signal.SIGTERM)
+        return acquired
+    def release(self):
+        self.lock.release()
+    def locked(self):
+        return self.lock.locked()
+    def __enter__(self):
+        self.acquire()
+        return self
+    def __exit__(self, *exc):
+        self.release()
+init = subprocess.Popen.__init__
+def lock_seam(self, *args, **kwargs):
+    init(self, *args, **kwargs)
+    self._waitpid_lock = TermAfterAcquire(self._waitpid_lock)
+subprocess.Popen.__init__ = lock_seam
+''',
+}
+
+
+def assert_term_inside_wait(source, seam):
+    # Deliver SIGTERM to bounded_ssh at its worst points (#1061), from inside
+    # Popen's timed wait, so no timing race is needed. The wrapper must stop
+    # its child group and exit 143 within 10s.
+    programs = re.findall(r"bounded_ssh\(\) \{\n    python3 -c '(.*?)' \"\$@\" <&0 &\n", source, re.S)
+    require(len(programs) == 1, 'missing/ambiguous bounded_ssh program')
+    with tempfile.TemporaryDirectory(prefix='pgwt-bounded-term-') as temp:
+        base = Path(temp)
+        harness = '''import os
+from pathlib import Path
+import signal
+import subprocess
+spawn = subprocess.Popen.__init__
+def record_child(self, *args, **kwargs):
+    spawn(self, *args, **kwargs)
+    Path('child.pid').write_text(str(self.pid))
+subprocess.Popen.__init__ = record_child
+''' + TERM_SEAMS[seam]
+        proc = subprocess.Popen([sys.executable, '-c', harness + programs[0], '30', 'sleep', '30'],
+                                cwd=base, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            try:
+                out, err = proc.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
+                raise AssertionError('bounded_ssh SIGTERM hang: no exit within 10s of SIGTERM ' + seam) from None
+            require((base / 'term-sent').exists(), 'SIGTERM ' + seam + ' not delivered')
+            require(proc.returncode == 143 and not out and not err,
+                    'bounded_ssh SIGTERM ' + seam + ' exit: rc=%d %r' % (proc.returncode, err))
+            try:
+                os.killpg(int((base / 'child.pid').read_text()), 0)
+            except ProcessLookupError:
+                pass
+            else:
+                raise AssertionError('bounded_ssh SIGTERM ' + seam + ' left its child group running')
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+            if (base / 'child.pid').exists():
+                try:
+                    os.killpg(int((base / 'child.pid').read_text()), signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
+
 if len(sys.argv) == 4 and sys.argv[2] == '--check-only':
     print('PASS: ' + run_case(Path(sys.argv[3]).read_text()))
     sys.exit(0)
@@ -493,6 +599,7 @@ print('PASS: ' + run_case(original, give_up=True))
 print('PASS: ' + run_case(original, give_up=True, ephemeral=True))
 print('PASS: ' + run_case(original, scenario='dead'))
 print('PASS: ' + run_case(original, scenario='dead', ephemeral=True))
+print('PASS: worker start stalled 1.2s: ' + run_case(original, scenario='dead', worker_stall=1.2))
 print('PASS: ' + run_case(original, scenario='launch-failure'))
 print('PASS: ' + run_case(original, scenario='no-pid'))
 print('PASS: ' + run_case(original, scenario='ceiling'))
@@ -512,6 +619,32 @@ except AssertionError as error:
     print('PASS: mutant exit re-read replaced with running rejected: exit re-read lost published status')
 else:
     raise AssertionError('mutant survived: exit re-read replaced with running')
+for seam in TERM_SEAMS:
+    assert_term_inside_wait(original, seam)
+    print('PASS: bounded_ssh SIGTERM ' + seam + ': exit=143; child group stopped')
+term_mutants = [
+    # The pre-#1061 handler: it kills the group, then waits under the lock.
+    ('SIGTERM handler waits under the wait lock', mutation(
+        'def stop(signum, frame):\n    signal.signal(signal.SIGTERM, signal.SIG_IGN)\n    raise Stop\n',
+        'def stop(signum, frame):\n    if child is not None:\n        try:\n'
+        '            os.killpg(child.pid, signal.SIGKILL)\n        except ProcessLookupError:\n'
+        '            pass\n        child.wait()\n    sys.exit(128 + signum)\n'),
+     'inside the wait lock'),
+    # Reaping with Popen.wait after the raise needs the lock the raise leaked.
+    ('reap with Popen.wait after SIGTERM', mutation(
+        '        try:\n            os.waitpid(child.pid, 0)\n        except ChildProcessError:\n            pass\n',
+        '        child.wait()\n'),
+     'after the lock acquire'),
+]
+for name, source, seam in term_mutants:
+    try:
+        assert_term_inside_wait(source, seam)
+    except AssertionError as error:
+        intended = 'bounded_ssh SIGTERM hang: no exit within 10s of SIGTERM ' + seam
+        require(intended in str(error), f'{name}: wrong failure: {error}')
+        print(f'PASS: mutant {name} rejected: {intended}')
+    else:
+        raise AssertionError('mutant survived: ' + name)
 mutants = [
     ('no retry', mutation('    delay=$backoff', '    exit 255\n    delay=$backoff'), False,
      'completion exit mapping'),
@@ -563,5 +696,5 @@ for name, source, options, intended in new_mutants:
         print(f'PASS: mutant {name} rejected: {intended}')
     else:
         raise AssertionError('mutant survived: ' + name)
-print('OK: detached box-check host tests (12 mutants rejected)')
+print('OK: detached box-check host tests (14 mutants rejected)')
 PY
