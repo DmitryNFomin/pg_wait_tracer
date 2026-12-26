@@ -614,6 +614,133 @@ def a2a_controls(work):
             raise AssertionError('S-for-candidate control survived: ' + name)
 
 
+def a2b_controls(work):
+    """Fault the shared event constructor, endpoints and event authority.
+
+    X01.lost-endpoint, whose fault lies in endpoints, must reach, execute and
+    fail its original named assertion on the external consumer route. Three
+    further faults, one inside add_event and two inside collect_events, change
+    only boundary roles. The query result does not carry roles, so they are
+    asserted on the boundary items of the prepared stream by P3's existing
+    check of stamps and roles; the query result must stay equal. S
+    substitutions fail UNREACHED, the check that rejects an unmutated response
+    first.
+    """
+    oa = module(HERE / 'ordinary_accounting.py', 'a2b_ordinary')
+    consumer = module(HERE / 'consumer_accounting.py', 'a2b_consumer')
+    p3 = module(ROOT / 'tests/test_pipeline_p3.py', 'a2b_p3')
+    manifest_path = ROOT / 'tests/pipeline_p3/mutants.py'
+    candidate = oa.revision('HEAD')
+    assert oa.show(candidate, 'tests/pipeline_p3/mutants.py') == manifest_path.read_bytes()
+    source = oa.show(candidate, 'src/core/pure_accounting.c').decode()
+    assert source == (CORE / 'pure_accounting.c').read_text()
+    manifest = module(manifest_path, 'a2b_manifest')
+    definitions = {d['name']: d for d in manifest.MUTANTS + manifest.PRODUCT}
+    fixtures = {p.stem: json.loads(p.read_text()) for p in
+                sorted((ROOT / 'contracts/pure-accounting-v1/scenarios').glob('*.json'))}
+    refs = p3.references()
+    roles_assertion = 'all evidence boundaries and roles'
+    barrier = ('        raw r;raw_visit(access);TRY(raw_read(access,RAW_ARRIVAL,i,&r));'
+               'if (barrier(&r.r)) TRY(add_event(access,r.r.ts,0,0,8));')
+    mask = '        interval m;raw_visit(access);TRY(interval_read(masks,i,&m));TRY(endpoints(access,m.s,m.e,i,4,3,4));'
+    controls = (
+        # v1 "lost endpoint": the end event of a support is retyped.
+        dict(definitions['X01.lost-endpoint'], serves='lost-endpoint'),
+        # v1 "roles": the snapshot-pair role is dropped inside add_event.
+        # Witness 4 has a pair at its window start (roles 1|2|16).
+        dict(name='A2b.drop-pair-role', witness=4, field=roles_assertion, serves='roles',
+             before='    return event_append(access,t,index,type,roles);',
+             after='    if (roles==16) { pgwt_a_mutant_reached();roles=0; }\n'
+                   '    return event_append(access,t,index,type,roles);'),
+        # v1 "equal stamps": a barrier event that shares its stamp with a
+        # support endpoint is dropped from the group. Witness 38 has a barrier
+        # at a support and mask endpoint (roles 2|4|8).
+        dict(name='A2b.drop-shared-stamp-barrier', witness=38, field=roles_assertion, serves='equal-stamps',
+             before=barrier,
+             after='        raw r;raw_visit(access);TRY(raw_read(access,RAW_ARRIVAL,i,&r));if (barrier(&r.r)) { '
+                   'bool shared=false;for (uint64_t z=0;z<support_count(access);++z) { support q;'
+                   'TRY(support_read(access,z,&q));if (q.s==r.r.ts || q.e==r.r.ts) shared=true; }'
+                   'if (shared && r.r.ts>=p->a.value && r.r.ts<=p->b) pgwt_a_mutant_reached();'
+                   'else TRY(add_event(access,r.r.ts,0,0,8)); }'),
+        # v1 "original mask endpoints": events taken as a union index would
+        # give them, which drops a zero-length original mask. Witness 37 has
+        # a zero-length loss inside its window (roles 2|4|8|16).
+        dict(name='A2b.union-drops-empty-mask', witness=37, field=roles_assertion, serves='original-mask-endpoints',
+             before=mask,
+             after='        interval m;raw_visit(access);TRY(interval_read(masks,i,&m));'
+                   'if (m.s>=m.e && m.s>=p->a.value && m.s<=p->b) { pgwt_a_mutant_reached();continue; }'
+                   'TRY(endpoints(access,m.s,m.e,i,4,3,4));'),
+    )
+    bodies = {'add_event': 'static int add_event(accounting_access access,uint64_t t,uint64_t index,'
+                           'unsigned type,unsigned roles)\n{',
+              'endpoints': 'static int endpoints(accounting_access access,uint64_t s,uint64_t e,uint64_t idx,'
+                           'unsigned begin,unsigned end,unsigned role)\n{',
+              'collect_events': 'static int collect_events(accounting_access access)\n{'}
+
+    def roles_decision(definition, wanted, fixture, clean, actual):
+        name = definition['name']
+        if clean['exec'] != 'OK' or p3.difference(wanted, clean['result']):
+            raise p3.Infrastructure(name + ' bad baseline (not a kill)')
+        p3.check_prepared(fixture, clean['prepared'], refs)
+        if actual['exec'] != 'OK':
+            raise p3.Infrastructure(name + ' unrelated execution refusal (not a kill)')
+        if actual['stats']['mutant_reached'] is not True:
+            raise p3.Infrastructure(name + ' UNREACHED (not a kill)')
+        p3.equal(wanted, actual['result'], name + ' query result unchanged')
+        try:
+            p3.check_prepared(fixture, actual['prepared'], refs)
+        except AssertionError as error:
+            if not str(error).startswith(roles_assertion + ' '):
+                raise
+            print(name + ' KILLED witness=' + str(definition['witness']) + ' assertion=' + roles_assertion +
+                  ' difference=' + str(error)[len(roles_assertion) + 1:], flush=True)
+        else:
+            raise AssertionError(name + ' SURVIVED')
+
+    print('A2B_CANDIDATE commit=' + candidate, flush=True)
+    clean_binary = consumer.build(work / 'a2b-clean', candidate, external=True)
+    substitute = consumer.build(work / 'a2b-substitute', oa.PIN, external=False)
+    for definition in controls:
+        name = definition['name']
+        prepared = definition['field'] == roles_assertion
+        decide = ((lambda d, w, c, a: roles_decision(d, w, fixture, c, a)) if prepared else
+                  (lambda d, w, c, a: p3.mutation_decision(d, w, c, a)))
+        fixture = p3.witness(definition, fixtures)
+        wanted = p3.reference(fixture, refs)[2]
+        clean, _ = consumer.run(clean_binary, 'external', fixture, p3, inspect=prepared)
+        assert clean['exec'] == 'OK' and all(clean['checks'].values())
+        p3.equal(wanted, clean['result'], name + ' external baseline')
+        assert source.count(definition['before']) == 1, name + ' shared anchor'
+        changed = source.replace(definition['before'], definition['after'], 1)
+        functions = []
+        for function, anchor in bodies.items():
+            start = changed.index(anchor)
+            if 'pgwt_a_mutant_reached()' in changed[start:changed.index('\n}\n', start)]:
+                functions.append(function)
+        assert len(functions) == 1, name + ' fault outside one shared event function'
+        binary = consumer.build(work / ('a2b-' + name), candidate, changed,
+                                shared=work / 'a2b-clean', external=True)
+        actual, _ = consumer.run(binary, 'external', fixture, p3, inspect=prepared)
+        decide(definition, wanted, clean, actual)
+        assert all(actual['checks'].values()), name + ' unrelated invariant'
+        key = 'A:P3.product:' + name if name.startswith('X') else name
+        print('A2B_CONTROL RED key=' + key + ' serves=' + definition['serves'] + ' candidate=' + candidate +
+              ' function=' + functions[0] + ' witness=' + str(definition['witness']) +
+              ' route=external built=1 reached=1 execution=OK assertion=' + definition['field'], flush=True)
+        original, _ = consumer.run(substitute, 'batch', fixture, p3, inspect=prepared)
+        assert original['exec'] == 'OK' and all(original['checks'].values())
+        p3.equal(wanted, original['result'], name + ' S baseline')
+        try:
+            decide(definition, wanted, clean, original)
+        except p3.Infrastructure as error:
+            assert name + ' UNREACHED' in str(error), str(error)
+            print('A2B_CONTROL RED name=S-for-candidate key=' + key + ' candidate=' + candidate +
+                  ' assertion=UNREACHED source=S source_route=batch'
+                  ' substituted_route=external reason=UNREACHED', flush=True)
+        else:
+            raise AssertionError('S-for-candidate control survived: ' + name)
+
+
 def short_recordings(binary, scratch, directory):
     replay = module(ROOT / 'tests/pure_pipeline_load/replay.py', 'a_short_replay')
     before = MEMORY.listing(directory)
@@ -679,6 +806,7 @@ def main():
             a1b_controls(work, binary, sanitize=args.sanitize)
             a1c_controls(work)
             a2a_controls(work)
+            a2b_controls(work)
         if args.short_recordings:
             short_recordings(binary, scratch, args.short_recordings)
     if args.keep_build:
