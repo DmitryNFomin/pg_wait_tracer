@@ -236,6 +236,8 @@ static int ae_write(ae_prepare *,unsigned,uint64_t,const void *);
 static int ae_append(ae_prepare *,unsigned,const void *);
 static int ae_sorted(ae_prepare *,unsigned);
 static int ae_drop(ae_prepare *,ae_tape *);
+static int ae_seen(ae_prepare *,unsigned);
+static int ae_sequence(ae_prepare *,uint32_t,ae_raw *);
 #endif
 
 typedef enum { A_RESIDENT, A_EXTERNAL } accounting_backend;
@@ -594,12 +596,93 @@ static int read_raw(accounting_access access,pgwt_waits_cursor *c)
     return raw_indexes_release(access);
 }
 
+static inline int raw_arrival_write(accounting_access a,uint64_t rank,const raw *value)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) {
+        ae_raw v={*value,rank};return ae_write(a.external,AE_RAW,rank,&v);
+    }
+#endif
+    if (rank>SIZE_MAX || rank>=a.resident->raws.n) return -4;
+    ((raw *)a.resident->raws.p)[(size_t)rank]=*value;return 0;
+}
+/* Either typed output may be omitted; selection and row construction belong
+ * to the reducer, while this adapter only appends supplied descriptors. */
+static inline int raw_output_append(accounting_access a,const support *value,const pgwt_a_row *row)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) {
+        if (row) TRY(ae_append(a.external,AE_ROW,row));
+        return value ? ae_append(a.external,AE_SUPPORT,value):0;
+    }
+#endif
+    if (row) TRY(push(a.resident->m,&a.resident->rows,row));
+    return value ? push(a.resident->m,&a.resident->supports,value):0;
+}
+static inline int count_append(accounting_access a,const count *value)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_append(a.external,AE_COUNT,value);
+#endif
+    return push(a.resident->m,&a.resident->counts,value);
+}
+/* The reducer's scalar state travels in a bounded local descriptor. It is
+ * written back before the sink, the only nested call that may observe it.
+ * The retained adapter is the raw-free resident instance of the same state. */
+typedef struct {
+    const pgwt_waits_input *in;const pgwt_a_sink *sink;
+    uint64_t b,last_id,observations;bool have_id;unsigned quals;
+    bool retained_sources;pgwt_waits_optional retained_interruption;
+} observation_state;
+static inline observation_state observation_read(accounting_access a)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) {
+        ae_prepare *p=a.external;
+        return (observation_state){p->in,p->sink,p->b,p->last_observation,p->observations,
+            p->have_observation,p->quals,false,{false,0}};
+    }
+#endif
+    prepare *p=a.resident;
+    return (observation_state){p->in,p->sink,p->b,p->last_id,p->observations,p->have_id,p->quals,
+        p->retained_sources,p->retained_interruption};
+}
+static inline void observation_write(accounting_access a,const observation_state *v)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) {
+        ae_prepare *p=a.external;p->have_observation=v->have_id;p->last_observation=v->last_id;
+        p->observations=v->observations;p->quals=v->quals;return;
+    }
+#endif
+    prepare *p=a.resident;p->have_id=v->have_id;p->last_id=v->last_id;
+    p->observations=v->observations;p->quals=v->quals;
+}
+/* Provenance transport only. The resident buffer and per-source charge stay
+ * where they were; the external lookup records its join family. */
+static inline uint32_t *source_buffer(accounting_access a,uint32_t *local)
+{ return a.backend==A_RESIDENT ? a.resident->sources:local; }
+static inline void source_visit(accounting_access a)
+{ if (a.backend==A_RESIDENT) { VISIT(1); } }
+static inline int raw_source(accounting_access a,uint32_t seq,raw_position *out)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) {
+        TRY(ae_sequence(a.external,seq,out));return ae_seen(a.external,AE_JOIN);
+    }
+#endif
+    prepare *p=a.resident;raw *r=by_seq(p,seq);if (!r) return -4;
+    out->value=*r;out->rank=(uint64_t)(r-(raw *)p->raws.p);return 0;
+}
+
 /* R07/R17-R20. Consume every borrowed W field/provenance before callback
  * return. In particular membership alone marks a raw 62/63 conflict: an
- * anchor need not overlap the store fragment whose source set contains it. */
+ * anchor need not overlap the store fragment whose source set contains it.
+ * One reducer serves the resident, retained and external entry points. */
 static int observation(void *ctx,pgwt_waits_action action,const pgwt_waits_observation *o)
 {
-    prepare *p=ctx;
+    accounting_access access=*(const accounting_access *)ctx;
+    observation_state state=observation_read(access),*p=&state;
     if (action!=PGWT_WAITS_UPSERT || !o || !o->kind || !o->timing_source ||
         !o->ownership || !o->end_status || (!p->retained_sources && !o->source_seqs.read) ||
         (o->note_count && !o->notes) || (p->have_id && o->id<=p->last_id)) return -4;
@@ -608,15 +691,19 @@ static int observation(void *ctx,pgwt_waits_action action,const pgwt_waits_obser
     bool call_note=note(o,"call_overlap"),store_note=note(o,"store_call_overlap");
     if (call_note) p->quals|=1u<<1;
     if (store_note) p->quals|=1u<<5;
-    pgwt_waits_optional interrupted=p->retained_interruption;uint32_t previous=0;
+    pgwt_waits_optional interrupted=p->retained_interruption;uint32_t previous=0,local[64];
+    uint32_t *sources=source_buffer(access,local);
     for (uint64_t at=0;!p->retained_sources && at<o->source_seqs.count;) {
-        size_t got=0;TRY(o->source_seqs.read(o->source_seqs.ctx,at,p->sources,64,&got));
+        size_t got=0;TRY(o->source_seqs.read(o->source_seqs.ctx,at,sources,64,&got));
         if (!got || got>64 || got>o->source_seqs.count-at) return -4;
         for (size_t j=0;j<got;++j) {
-            VISIT(1);uint32_t seq=p->sources[j];if (seq<=previous) return -4;previous=seq;
-            raw *r=by_seq(p,seq);if (!r) return -4;
+            source_visit(access);uint32_t seq=sources[j];if (seq<=previous) return -4;previous=seq;
+            raw_position source;TRY(raw_source(access,seq,&source));raw *r=&source.value;
             if (((kernel && call_note) || (store && store_note)) &&
-                (r->r.kind==62 || r->r.kind==63)) r->conflict=true;
+                (r->r.kind==62 || r->r.kind==63)) {
+                raw current;TRY(raw_read(access,RAW_ARRIVAL,source.rank,&current));
+                current.conflict=true;TRY(raw_arrival_write(access,source.rank,&current));
+            }
             if (barrier(&r->r) && r->r.ts>=o->observed_at &&
                 (!interrupted.present || r->r.ts<interrupted.value)) interrupted=opt(r->r.ts);
         }
@@ -644,9 +731,9 @@ static int observation(void *ctx,pgwt_waits_action action,const pgwt_waits_obser
     /* Stop-before-observation diagnostics can have an empty uncertain
      * support without an occupation cause; they never enter the sweep. */
     if (s.uncertain && s.cause<0 && s.s<s.e) return -4;
-    TRY(push(p->m,&p->supports,&s));
+    TRY(raw_output_append(access,&s,NULL));
     if (s.word.known) {
-        pgwt_a_row row={classes[0],NULL,s.word};TRY(push(p->m,&p->rows,&row));
+        pgwt_a_row row={classes[0],NULL,s.word};TRY(raw_output_append(access,NULL,&row));
     }
     count c={0};c.observation=o->id;c.word=s.word;bool has_count=true;
     if ((eq(o->kind,"completed_kernel_call") || eq(o->kind,"store_wait")) && eq(o->end_status,"observed")) {
@@ -659,12 +746,14 @@ static int observation(void *ctx,pgwt_waits_action action,const pgwt_waits_obser
     else if (loss_end) { c.t=s.e;c.category=3; }
     else has_count=false;
     /* Each count links its original support by equal observation ID; no
-     * window or boundary filtering happens during preparation. */
-    if (has_count) TRY(push(p->m,&p->counts,&c));
+     * window or boundary filtering happens during preparation. The complete
+     * count stream is appended in reducer order on every backend. */
+    if (has_count) TRY(count_append(access,&c));
     pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;
     item.observation_id=opt(o->id);item.value.observation=*o;
     if (p->observations==UINT64_MAX) return -4;
-    ++p->observations;return emit(p,&item);
+    ++p->observations;observation_write(access,p);
+    return p->sink->emit(p->sink->ctx,&item);
 }
 
 static int raw_start_cmp(const void *a,const void *b,void *ctx)
@@ -713,16 +802,6 @@ static inline int raw_start_read(accounting_access a,uint64_t index,raw_position
     out->rank=((size_t *)a.resident->heap.p)[(size_t)index];
     return raw_read(a,RAW_ARRIVAL,out->rank,&out->value);
 }
-static inline int raw_arrival_write(accounting_access a,uint64_t rank,const raw *value)
-{
-#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
-    if (a.backend==A_EXTERNAL) {
-        ae_raw v={*value,rank};return ae_write(a.external,AE_RAW,rank,&v);
-    }
-#endif
-    if (rank>SIZE_MAX || rank>=a.resident->raws.n) return -4;
-    ((raw *)a.resident->raws.p)[(size_t)rank]=*value;return 0;
-}
 static inline int raw_start_clear(accounting_access a,bool release_index)
 {
 #if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
@@ -731,19 +810,6 @@ static inline int raw_start_clear(accounting_access a,bool release_index)
     (void)release_index;
 #endif
     a.resident->heap.n=0;return 0;
-}
-/* Either typed output may be omitted; selection and row construction belong
- * to the reducer, while this adapter only appends supplied descriptors. */
-static inline int raw_output_append(accounting_access a,const support *value,const pgwt_a_row *row)
-{
-#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
-    if (a.backend==A_EXTERNAL) {
-        if (row) TRY(ae_append(a.external,AE_ROW,row));
-        return value ? ae_append(a.external,AE_SUPPORT,value):0;
-    }
-#endif
-    if (row) TRY(push(a.resident->m,&a.resident->rows,row));
-    return value ? push(a.resident->m,&a.resident->supports,value):0;
 }
 /* R07/R22 narrow fallback only: mark a raw call if an earlier positive span
  * extends across its start or the next positive span begins before its end.
@@ -1070,7 +1136,8 @@ static int prepare_inner(prepare *p,pgwt_waits_cursor *cursor,const pgwt_a_waits
     item.value.life.a=p->a;item.value.life.b=p->b;
     item.value.life.ends_at_exit=p->in->exit_stamp.present && p->in->exit_stamp.value<=p->in->stop;
     TRY(emit(p,&item));
-    pgwt_waits_sink sink={p,observation};pgwt_waits_result result={PGWT_STREAM_INTERNAL_ERROR,NULL};
+    accounting_access access=resident_raw_access(p);
+    pgwt_waits_sink sink={&access,observation};pgwt_waits_result result={PGWT_STREAM_INTERNAL_ERROR,NULL};
     TRY(feed->replay(feed->ctx,&sink,&result));
     TRY(raw_support_phase(resident_raw_access(p),&result));TRY(collect_snapshots(p));
     /* Events must capture every original mask endpoint before the mask
@@ -1128,7 +1195,9 @@ int pgwt_accounting_prepare(const pgwt_waits_input *in,pgwt_waits_cursor *cursor
     return rc;
 }
 /* P6 uses the same W-to-support/count reducer after W has validated and
- * indexed provenance. The interruption is the original barrier, not a cut. */
+ * indexed provenance. The interruption is the original barrier, not a cut.
+ * This export carries at most one count: a reduction with more is refused
+ * before any output is published, and its temporary storage is released. */
 static int retained_ignore(void *ctx,const pgwt_a_item *item)
 { (void)ctx;(void)item;return 0; }
 int pgwt_accounting_retained_observation(const pgwt_waits_input *in,
@@ -1140,7 +1209,9 @@ int pgwt_accounting_retained_observation(const pgwt_waits_input *in,
     pgwt_a_sink sink={NULL,retained_ignore};p.sink=&sink;
     p.retained_sources=true;p.retained_interruption=interruption;
     p.supports.width=sizeof(support);p.counts.width=sizeof(count);p.rows.width=sizeof(pgwt_a_row);
-    int rc=observation(&p,PGWT_WAITS_UPSERT,o);
+    accounting_access access=resident_raw_access(&p);
+    int rc=observation(&access,PGWT_WAITS_UPSERT,o);
+    if (!rc && p.counts.n>1) rc=-4;
     if (!rc) {
         support *v=p.supports.p;
         memset(support_out,0,sizeof(*support_out));support_out->tag=PGWT_A_SUPPORT;
@@ -2345,56 +2416,6 @@ static int ae_sequence(ae_prepare *p,uint32_t seq,ae_raw *out)
         AE_TRY(ae_read(p,AE_SEQUENCE,begin+i,&p->sequence_cache[i]));
     return 0;
 }
-static int ae_observation(void *ctx,pgwt_waits_action action,const pgwt_waits_observation *o)
-{
-    ae_prepare *p=ctx;
-    if (action!=PGWT_WAITS_UPSERT || !o || !o->kind || !o->timing_source ||
-        !o->ownership || !o->end_status || !o->source_seqs.read ||
-        (o->note_count && !o->notes) || (p->have_observation && o->id<=p->last_observation)) return -4;
-    p->have_observation=true;p->last_observation=o->id;
-    bool kernel=eq(o->timing_source,"kernel_call"),store=eq(o->timing_source,"store_probe");
-    bool call_note=note(o,"call_overlap"),store_note=note(o,"store_call_overlap");
-    if (call_note) p->quals|=1u<<1;
-    if (store_note) p->quals|=1u<<5;
-    pgwt_waits_optional interruption={false,0};uint32_t previous=0;
-    for (uint64_t at=0;at<o->source_seqs.count;) {
-        uint32_t sources[64];size_t got=0;
-        AE_TRY(o->source_seqs.read(o->source_seqs.ctx,at,sources,64,&got));
-        if (!got || got>64 || got>o->source_seqs.count-at) return -4;
-        for (size_t j=0;j<got;++j) {
-            if (sources[j]<=previous) return -4;
-            previous=sources[j];ae_raw v;AE_TRY(ae_sequence(p,sources[j],&v));AE_TRY(ae_seen(p,AE_JOIN));
-            if (((kernel && call_note) || (store && store_note)) &&
-                (v.value.r.kind==62 || v.value.r.kind==63)) {
-                ae_raw original;AE_TRY(ae_read(p,AE_RAW,v.rank,&original));original.value.conflict=true;
-                AE_TRY(ae_write(p,AE_RAW,v.rank,&original));
-            }
-            if (barrier(&v.value.r) && v.value.r.ts>=o->observed_at &&
-                (!interruption.present || v.value.r.ts<interruption.value)) interruption=opt(v.value.r.ts);
-        }
-        at+=got;
-    }
-    /* This unchanged reducer owns W-to-support/count semantics. Its vectors
-     * hold one observation only and are released before the next callback. */
-    pgwt_a_item si,ci;bool has_count=false;
-    AE_TRY(pgwt_accounting_retained_observation(p->in,o,interruption,&p->env->config->memory,&si,&ci,&has_count));
-    support s={0};s.s=si.value.support.s;s.e=si.value.support.e;s.word=si.value.support.word;
-    s.cause=si.value.support.cause ? cause_index(si.value.support.cause):-1;
-    s.named=si.value.support.named;s.uncertain=si.value.support.uncertain;
-    s.unclassified=si.value.support.unclassified;s.from_w=true;s.observation=o->id;
-    AE_TRY(ae_append(p,AE_SUPPORT,&s));
-    if (s.word.known) { pgwt_a_row row={classes[0],NULL,s.word};AE_TRY(ae_append(p,AE_ROW,&row)); }
-    if (has_count) {
-        count c={0};c.t=ci.value.count.stamp;c.observation=o->id;c.word=ci.value.count.word;
-        while (c.category<6 && !eq(ci.value.count.category,categories[c.category])) ++c.category;
-        if (c.category==6) return -4;
-        AE_TRY(ae_append(p,AE_COUNT,&c));
-    }
-    if (p->observations==UINT64_MAX) return -4;
-    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations++;
-    item.observation_id=opt(o->id);item.value.observation=*o;
-    return p->sink->emit(p->sink->ctx,&item);
-}
 static int ae_snapshot(ae_prepare *p,uint64_t stamp,uint64_t rq,uint64_t asleep)
 {
     if (!p->a.present || stamp<p->a.value || stamp>p->b) return 0;
@@ -2696,7 +2717,8 @@ int pgwt_accounting_prepare_external(const pgwt_b_env *env,const pgwt_waits_inpu
             rc=sink->emit(sink->ctx,&item);
         }
         if (!rc) {
-            pgwt_waits_sink observations={p,ae_observation};pgwt_waits_result result={PGWT_STREAM_INTERNAL_ERROR,NULL};
+            accounting_access access=external_raw_access(p);
+            pgwt_waits_sink observations={&access,observation};pgwt_waits_result result={PGWT_STREAM_INTERNAL_ERROR,NULL};
             rc=feed->replay(feed->ctx,&observations,&result);
             if (!rc) rc=raw_support_phase(external_raw_access(p),&result);
         }

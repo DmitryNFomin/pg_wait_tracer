@@ -2721,5 +2721,477 @@
         "original_node": 0
       }
     ]
+  },
+  "A:P3.contract:M05.earlier-zero": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    if (store || eq(o->timing_source,\"point\")) s.s=o->observed_at;",
+        "replacement": "    if (store || eq(o->timing_source,\"point\")) { s.s=o->observed_at;if (store) for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (r->kind==1 && !r->val && r->ts<s.s) { pgwt_a_mutant_reached(); s.s=r->ts; } } }",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M06.drop-subrow-word": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (store && !o->start.present) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->word.known=false; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M06.invent-start": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    observation_state state=observation_read(access),*p=&state;",
+        "replacement": "    observation_state state=observation_read(access),*p=&state;\n    pgwt_waits_observation wrong=*o;\n    if (eq(o->timing_source,\"store_probe\") && !o->start.present) { pgwt_a_mutant_reached(); wrong.start=opt(o->observed_at);wrong.start_status=\"observed\";wrong.ownership=\"store\";if (o->end.present) wrong.duration_ns=opt(o->end.value-o->observed_at); } o=&wrong;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M08.redundant-completion": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    if (has_count) TRY(count_append(access,&c));",
+        "replacement": "    if (has_count) TRY(count_append(access,&c));\n    if (store && s.named && has_count) for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (r->kind==1 && r->val==o->word && r->ts>o->observed_at && r->ts<s.e) { pgwt_a_mutant_reached(); count extra=c;extra.t=r->ts;TRY(count_append(access,&extra)); } }",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M09.exit-as-close": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    observation_state state=observation_read(access),*p=&state;",
+        "replacement": "    observation_state state=observation_read(access),*p=&state;\n    pgwt_waits_observation wrong=*o;\n    if (eq(o->timing_source,\"store_probe\") && eq(o->end_status,\"unobserved_bounded\")) { pgwt_a_mutant_reached(); wrong.kind=\"store_wait\";wrong.end=o->end_upper;wrong.end_status=\"observed\";wrong.ownership=\"store\";wrong.duration_ns=opt(o->end_upper.value-o->start.value); } o=&wrong;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M10.complete-at-stop": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    observation_state state=observation_read(access),*p=&state;",
+        "replacement": "    observation_state state=observation_read(access),*p=&state;\n    pgwt_waits_observation wrong=*o;\n    if (eq(o->timing_source,\"store_probe\") && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); wrong.kind=\"store_wait\";wrong.end=opt(p->in->stop);wrong.end_status=\"observed\";wrong.ownership=\"store\";wrong.duration_ns=opt(p->in->stop-o->start.value); } o=&wrong;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M11.bound-as-return": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    if (has_count) TRY(count_append(access,&c));",
+        "replacement": "    if (eq(o->kind,\"end_not_observed\")) { pgwt_a_mutant_reached(); c.category=0; }\n    if (has_count) TRY(count_append(access,&c));",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M11.named-bound": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (eq(o->kind,\"end_not_observed\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->named=true;wrong->uncertain=false; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M12.double-disposition": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    if (has_count) TRY(count_append(access,&c));",
+        "replacement": "    if (has_count) TRY(count_append(access,&c));\n    if (eq(o->kind,\"end_not_observed\") && note(o,\"terminated\")) { pgwt_a_mutant_reached(); count extra=c;extra.category=0;TRY(count_append(access,&extra)); }",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M13.erase-known-word": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    observation_state state=observation_read(access),*p=&state;",
+        "replacement": "    observation_state state=observation_read(access),*p=&state;\n    pgwt_waits_observation wrong=*o;\n    if (eq(o->kind,\"open_at_stop\") && eq(o->timing_source,\"kernel_call\")) { pgwt_a_mutant_reached(); wrong.word_unknown=true;wrong.word_status=\"unknown\"; } o=&wrong;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M14.named-file-endpoints": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (eq(o->call_family,\"file\") && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->named=true;wrong->uncertain=false; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M15.ignore-ownership-count": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    if (has_count) TRY(count_append(access,&c));",
+        "replacement": "    if (eq(o->kind,\"completed_kernel_call\") && eq(o->ownership,\"unknown\")) { pgwt_a_mutant_reached(); c.category=0; }\n    if (has_count) TRY(count_append(access,&c));",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M15.ignore-ownership-occupation": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (eq(o->kind,\"completed_kernel_call\") && eq(o->ownership,\"unknown\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->named=true;wrong->uncertain=false; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M16.outside": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (eq(o->kind,\"unclassified_call\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->unclassified=false; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M16.word-zero": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    observation_state state=observation_read(access),*p=&state;",
+        "replacement": "    observation_state state=observation_read(access),*p=&state;\n    pgwt_waits_observation wrong=*o;\n    if (eq(o->kind,\"unclassified_call\")) { pgwt_a_mutant_reached(); wrong.kind=\"completed_kernel_call\";wrong.word_unknown=false;wrong.word=0;wrong.word_status=\"entry\"; } o=&wrong;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M17.drop-unclassified-count": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    if (has_count) TRY(count_append(access,&c));",
+        "replacement": "    if (eq(o->kind,\"unclassified_call\")) { pgwt_a_mutant_reached(); has_count=false; }\n    if (has_count) TRY(count_append(access,&c));",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M17.exclude-uncertainty": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (eq(o->kind,\"unclassified_call\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->uncertain=false; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M18.entry-stamp": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    if (has_count) TRY(count_append(access,&c));",
+        "replacement": "    if (eq(o->kind,\"completed_kernel_call\") && eq(o->word_status,\"exit\")) { pgwt_a_mutant_reached(); c.t=o->start.value; }\n    if (has_count) TRY(count_append(access,&c));",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M18.unknown-exit-word": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    observation_state state=observation_read(access),*p=&state;",
+        "replacement": "    observation_state state=observation_read(access),*p=&state;\n    pgwt_waits_observation wrong=*o;\n    if (eq(o->word_status,\"exit\")) { pgwt_a_mutant_reached(); wrong.word_unknown=true;wrong.word_status=\"unknown\";wrong.kind=\"unclassified_call\"; } o=&wrong;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M21.omit-row-point": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    if (has_count) TRY(count_append(access,&c));",
+        "replacement": "    if (eq(o->kind,\"point\")) { pgwt_a_mutant_reached(); has_count=false; }\n    if (has_count) TRY(count_append(access,&c));",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M21.point-at-exit": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    if (has_count) TRY(count_append(access,&c));",
+        "replacement": "    if (eq(o->kind,\"point\")) { pgwt_a_mutant_reached(); c.t=p->b; }\n    if (has_count) TRY(count_append(access,&c));",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M21.point-duration": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (eq(o->kind,\"point\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->e=wrong->s+1;wrong->named=true; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M23.per-episode": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    if (has_count) TRY(count_append(access,&c));",
+        "replacement": "    if (eq(o->kind,\"completed_kernel_call\") && o->episode!=o->id) { pgwt_a_mutant_reached(); has_count=false; }\n    if (has_count) TRY(count_append(access,&c));",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M24.substitute-latch-word": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    observation_state state=observation_read(access),*p=&state;",
+        "replacement": "    observation_state state=observation_read(access),*p=&state;\n    pgwt_waits_observation wrong=*o;\n    if (eq(o->kind,\"completed_kernel_call\")) { pgwt_a_mutant_reached(); for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (r->kind==32 && r->val) wrong.word=r->val; } } o=&wrong;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M25.drop-orphan-point": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    if (has_count) TRY(count_append(access,&c));",
+        "replacement": "    if (eq(o->kind,\"point\") && !o->no_kernel_wait) { pgwt_a_mutant_reached(); has_count=false; }\n    if (has_count) TRY(count_append(access,&c));",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M26.complete-bound": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    if (has_count) TRY(count_append(access,&c));",
+        "replacement": "    if (eq(o->kind,\"end_not_observed\")) { pgwt_a_mutant_reached(); c.category=0; }\n    if (has_count) TRY(count_append(access,&c));",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M28.call-priority": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (store || kernel) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->uncertain=false;wrong->named=kernel && !o->word_unknown; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M28.store-priority": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (store || kernel) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->uncertain=false;wrong->named=store && !o->word_unknown; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M34.restore-before-loss": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (eq(o->kind,\"completed_kernel_call\") && eq(o->ownership,\"unknown\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->uncertain=false;wrong->named=true; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M71.thread-hits-as-waits": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "static const char *const classes[]={\"named_wait\",\"unclassified_kernel_call\",",
+        "replacement": "static uint64_t wrong_thread_hits;\nstatic const char *const classes[]={\"named_wait\",\"unclassified_kernel_call\",",
+        "original_node": 0
+      },
+      {
+        "target": "pure_accounting.c",
+        "anchor": "        if (r->kind==73) { if (count<2) ++count;value=r->end;positive|=r->end>0; }",
+        "replacement": "        if (r->kind==73) { if (count<2) ++count;value=r->end;positive|=r->end>0; }\n        if (r->kind==77) wrong_thread_hits+=r->end;",
+        "original_node": 1
+      },
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    if (has_count) TRY(count_append(access,&c));",
+        "replacement": "    if (has_count) TRY(count_append(access,&c));\n    if (wrong_thread_hits && s.word.known && has_count) { pgwt_a_mutant_reached(); count extra=c;extra.t=p->in->stop;extra.category=0;for (uint64_t z=0;z<wrong_thread_hits;++z) TRY(count_append(access,&extra));wrong_thread_hits=0; }",
+        "original_node": 2
+      }
+    ]
+  },
+  "A:P3.contract:M73.barrier-end-for-disposition": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    else if (loss_end) { c.t=s.e;c.category=3; }",
+        "replacement": "    else if (loss_end) { c.t=s.e;c.category=3;for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (barrier(r) && r->ts==s.e) { pgwt_a_mutant_reached(); c.t=r->end;break; } } }",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M79.complete-open": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    if (has_count) TRY(count_append(access,&c));",
+        "replacement": "    if (kernel && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); c.category=0; }\n    if (has_count) TRY(count_append(access,&c));",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M79.erase-open-word": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (kernel && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->word.known=false; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M79.open-is-named": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (kernel && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->uncertain=false;wrong->named=true; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M83.guess-flag256-word": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    observation_state state=observation_read(access),*p=&state;",
+        "replacement": "    observation_state state=observation_read(access),*p=&state;\n    pgwt_waits_observation wrong=*o;\n    if (eq(o->timing_source,\"kernel_call\") && o->word_unknown) { pgwt_a_mutant_reached(); wrong.word_unknown=false;wrong.word=83886081; } o=&wrong;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M83.open-over-conflict": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (kernel && eq(o->ownership,\"unknown\") && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->cause=4; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M84.omit-open-disposition": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    if (has_count) TRY(count_append(access,&c));",
+        "replacement": "    if (store && !o->start.present && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); has_count=false; }\n    if (has_count) TRY(count_append(access,&c));",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M84.open-over-start-unknown": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (store && !o->start.present && eq(o->kind,\"open_at_stop\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->cause=4; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M89.bounded-over-conflict": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (kernel && eq(o->ownership,\"unknown\") && eq(o->end_status,\"unobserved_bounded\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->cause=3; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M89.erase-unanimous-word": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (kernel && eq(o->ownership,\"unknown\")) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->word.known=false; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M90.start-unknown-over-loss": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    TRY(raw_output_append(access,&s,NULL));\n    if (s.word.known) {",
+        "replacement": "    support stored=s;if (loss_end && store && !o->start.present) { pgwt_a_mutant_reached(); support *wrong=&stored; wrong->cause=2; }\n    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M91.mutate-waits-runtime": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    ++p->observations;observation_write(access,p);",
+        "replacement": "    ++p->observations;observation_write(access,p);pgwt_a_mutant_reached();((pgwt_waits_observation *)(void *)o)->episode^=1;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.product:X04.excluded-anchor-membership": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "                (r->r.kind==62 || r->r.kind==63)) {\n                raw current;TRY(raw_read(access,RAW_ARRIVAL,source.rank,&current));\n                current.conflict=true;TRY(raw_arrival_write(access,source.rank,&current));\n            }",
+        "replacement": "                (r->r.kind==62 || r->r.kind==63)) { pgwt_a_mutant_reached();uint64_t end=o->end.present ? o->end.value:o->end_upper.present ? o->end_upper.value:p->in->stop;if (r->r.end>o->observed_at && r->r.ts<end) {\n                raw current;TRY(raw_read(access,RAW_ARRIVAL,source.rank,&current));\n                current.conflict=true;TRY(raw_arrival_write(access,source.rank,&current));\n            } }",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:U4.external:A.W_order": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "return p->sink->emit(p->sink->ctx,&item);",
+        "replacement": "return pgwt_a_external_reorder(p->sink,&item);",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:U4.external:A.lost_sources": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "item.observation_id=opt(o->id);item.value.observation=*o;",
+        "replacement": "item.observation_id=opt(o->id);item.value.observation=*o;item.value.observation.source_seqs.count=0;pgwt_a_external_mutant_reached();",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M90.loss-is-end-bound": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    observation_state state=observation_read(access),*p=&state;",
+        "replacement": "    observation_state state=observation_read(access),*p=&state;\n    pgwt_waits_observation wrong=*o;\n    if (eq(o->timing_source,\"store_probe\") && eq(o->end_status,\"unobserved\")) { pgwt_a_mutant_reached(); if (raw_count(access,RAW_ARRIVAL)) { wrong.end_status=\"unobserved_bounded\";for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (barrier(r) && r->ts>=o->observed_at) { wrong.end_upper=opt(r->end);break; } } } } o=&wrong;",
+        "original_node": 0
+      }
+    ]
   }
 }

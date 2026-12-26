@@ -14,9 +14,17 @@ def patch(name, witness, field, before, after, filename='pure_accounting.c', pro
                                                   before=before, after=after, filename=filename))
 
 
-OBS = '    prepare *p=ctx;'
-SUPPORT = '    pgwt_a_item item={0};item.tag=PGWT_A_OBSERVATION;item.id=p->observations;'
-COUNT = '    if (has_count) TRY(push(p->m,&p->counts,&c));'
+OBS = '    observation_state state=observation_read(access),*p=&state;'
+# The shared reducer appends the support, then its row and count, in S's order.
+# A support change edits a copy of the stored support descriptor only, so the
+# row and count are still derived from the unchanged support, as in S, where
+# the fault rewrote the stored support after the row and count were built.
+SUPPORT = ('    TRY(raw_output_append(access,&s,NULL));\n'
+           '    if (s.word.known) {')
+COUNT = '    if (has_count) TRY(count_append(access,&c));'
+# Typed arrival-order raw scan, the shared equivalent of the resident array loop.
+RAW_SCAN = ('for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;'
+            'TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;')
 POST_MASK = '    TRY(collect_events(p));TRY(output_supports(p));'
 
 
@@ -27,7 +35,8 @@ def reinterpret(name, witness, field, condition, change):
 
 def support_change(name, witness, condition, change):
     patch(name, witness, 'classes', SUPPORT,
-          '    if (' + condition + ') { ' + HIT + ' support *wrong=&((support *)p->supports.p)[p->supports.n-1]; ' + change + ' }\n' + SUPPORT)
+          '    support stored=s;if (' + condition + ') { ' + HIT + ' support *wrong=&stored; ' + change + ' }\n'
+          '    TRY(raw_output_append(access,&stored,NULL));\n    if (s.word.known) {')
 
 
 def count_change(name, witness, condition, change):
@@ -83,7 +92,7 @@ patch('M04.omit-outside', 4, 'classes', '            TRY(contribution(&row->f,le
 patch('M05.earlier-zero', 5, 'classes',
       '    if (store || eq(o->timing_source,"point")) s.s=o->observed_at;',
       '    if (store || eq(o->timing_source,"point")) { s.s=o->observed_at;'
-      'if (store) for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r;'
+      'if (store) ' + RAW_SCAN +
       'if (r->kind==1 && !r->val && r->ts<s.s) { ' + HIT + ' s.s=r->ts; } } }')
 reinterpret('M06.invent-start', 6, 'classes', 'eq(o->timing_source,"store_probe") && !o->start.present',
             'wrong.start=opt(o->observed_at);wrong.start_status="observed";wrong.ownership="store";'
@@ -99,9 +108,9 @@ patch('M07.merge-counts', 7, 'counts',
       'query_row *row=find_row(q,life,key);\n                if (row) { ' + HIT + ' row=&((query_row *)q->rows.p)[life->begin]; }'
       '\n                if (!row) return -4;\n                TRY(add(&row->counts[category],num(1)));')
 patch('M08.redundant-completion', 8, 'counts', COUNT,
-      COUNT + '\n    if (store && s.named && has_count) for (size_t z=0;z<p->raws.n;++z) { '
-      'const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r;if (r->kind==1 && r->val==o->word && r->ts>o->observed_at && r->ts<s.e) { '
-      + HIT + ' count extra=c;extra.t=r->ts;TRY(push(p->m,&p->counts,&extra)); } }')
+      COUNT + '\n    if (store && s.named && has_count) ' + RAW_SCAN +
+      'if (r->kind==1 && r->val==o->word && r->ts>o->observed_at && r->ts<s.e) { '
+      + HIT + ' count extra=c;extra.t=r->ts;TRY(count_append(access,&extra)); } }')
 patch('M08.discard-boundary', 8, 'scheduler',
       '        } else if (k==1 || k==30 || k==31 || k==32 || k==50 || k==67)\n'
       '            TRY(add_snapshot(p,r->ts,r->pre0,r->slp0));',
@@ -122,7 +131,7 @@ count_change('M11.bound-as-return', 11, 'eq(o->kind,"end_not_observed")', 'c.cat
 support_change('M11.named-bound', 11, 'eq(o->kind,"end_not_observed")', 'wrong->named=true;wrong->uncertain=false;')
 patch('M12.double-disposition', 12, 'counts', COUNT,
       COUNT + '\n    if (eq(o->kind,"end_not_observed") && note(o,"terminated")) { ' + HIT +
-      ' count extra=c;extra.category=0;TRY(push(p->m,&p->counts,&extra)); }')
+      ' count extra=c;extra.category=0;TRY(count_append(access,&extra)); }')
 patch('M13.require-predecessor', 13, 'coverage',
       '    TRY(read_raw(resident_raw_access(p),cursor));',
       '    TRY(read_raw(resident_raw_access(p),cursor));if (p->raws.n==1 && ((raw *)p->raws.p)[0].r.kind==53) { '
@@ -160,8 +169,7 @@ raw_counts('M22.every-raw32', 22, 'r->kind==32')
 count_change('M23.per-episode', 23, 'eq(o->kind,"completed_kernel_call") && o->episode!=o->id', 'has_count=false;')
 raw_counts('M24.attached-latch-point', 24, 'r->kind==32 && r->val')
 reinterpret('M24.substitute-latch-word', 24, 'classes', 'eq(o->kind,"completed_kernel_call")',
-            'for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r;'
-            'if (r->kind==32 && r->val) wrong.word=r->val; }')
+            RAW_SCAN + 'if (r->kind==32 && r->val) wrong.word=r->val; }')
 count_change('M25.drop-orphan-point', 25, 'eq(o->kind,"point") && !o->no_kernel_wait', 'has_count=false;')
 count_change('M26.complete-bound', 26, 'eq(o->kind,"end_not_observed")', 'c.category=0;')
 raw_counts('M26.consumed-marker', 26, 'r->kind==32 && r->val')
@@ -324,11 +332,16 @@ patch('X03.stale-heap-end', 7, 'classes',
       'support *s=&sup[ev[j].index];bool insert=type==2;s->active=insert;',
       'support *s=&sup[ev[j].index];bool insert=type==2;'
       'if (!insert && s->named) pgwt_a_mutant_reached();s->active=insert || s->named;', product=True)
+# The membership conflict is the assignment together with its re-read and
+# explicit write-back; the fault restricts both to an overlapping anchor.
+CONFLICT_MARK = ('                raw current;TRY(raw_read(access,RAW_ARRIVAL,source.rank,&current));\n'
+                 '                current.conflict=true;TRY(raw_arrival_write(access,source.rank,&current));\n'
+                 '            }')
 patch('X04.excluded-anchor-membership', 'anchor', 'classes',
-      '                (r->r.kind==62 || r->r.kind==63)) r->conflict=true;',
+      '                (r->r.kind==62 || r->r.kind==63)) {\n' + CONFLICT_MARK,
       '                (r->r.kind==62 || r->r.kind==63)) { pgwt_a_mutant_reached();'
       'uint64_t end=o->end.present ? o->end.value:o->end_upper.present ? o->end_upper.value:p->in->stop;'
-      'if (r->r.end>o->observed_at && r->r.ts<end) r->conflict=true; }', product=True)
+      'if (r->r.end>o->observed_at && r->r.ts<end) {\n' + CONFLICT_MARK + ' }', product=True)
 patch('X05.bridge-conflicting-snapshots', 75, 'qualifications',
       '        unsigned bits=arithmetic(&pairs[i-1],&pairs[i],pairs[i].t-pairs[i-1].t,NULL,NULL);',
       '        if (pairs[i].conflict) continue;size_t previous=i-1;'
@@ -525,7 +538,7 @@ patch('M71.thread-hits-as-waits', 71, 'counts',
       ['static uint64_t wrong_thread_hits;\nstatic const char *const classes[]={"named_wait","unclassified_kernel_call",',
        WAKE_SCAN+'\n        if (r->kind==77) wrong_thread_hits+=r->end;',
        COUNT+'\n    if (wrong_thread_hits && s.word.known && has_count) { '+HIT+' count extra=c;extra.t=p->in->stop;extra.category=0;'
-       'for (uint64_t z=0;z<wrong_thread_hits;++z) TRY(push(p->m,&p->counts,&extra));wrong_thread_hits=0; }'])
+       'for (uint64_t z=0;z<wrong_thread_hits;++z) TRY(count_append(access,&extra));wrong_thread_hits=0; }'])
 patch('M71.fabricate-thread-lifetimes', 71, 'lifetimes',
       '    for (size_t i=0;i<stream->lifetime_count;++i) {\n        const pgwt_stream_lifetime *life=&stream->lifetimes[i];',
       '    size_t wrong_threads=0;for (size_t z=0;z<stream->run_record_count;++z) if (stream->run_records[z].kind==77) ++wrong_threads;'
@@ -550,8 +563,7 @@ patch('M73.barrier-end-for-support', 73, 'counts',
 patch('M73.barrier-end-for-disposition', 73, 'counts',
       '    else if (loss_end) { c.t=s.e;c.category=3; }',
       '    else if (loss_end) { c.t=s.e;c.category=3;'
-      'for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r;'
-      'if (barrier(r) && r->ts==s.e) { '+HIT+' c.t=r->end;break; } } }')
+      + RAW_SCAN + 'if (barrier(r) && r->ts==s.e) { '+HIT+' c.t=r->end;break; } } }')
 patch('M74.closed-address-edge', 74, 'qualifications',
       'if (current.e<=t) l=mid+1;else r=mid;',
       'pgwt_a_mutant_reached();if (current.e<t) l=mid+1;else r=mid;')
@@ -634,16 +646,17 @@ clone('M89.sum-overlapping-supports', 'M27.sum-supports', 89)
 support_change('M90.start-unknown-over-loss', 90, 'loss_end && store && !o->start.present', 'wrong->cause=2;')
 reinterpret('M90.loss-is-end-bound', 90, 'classes',
             'eq(o->timing_source,"store_probe") && eq(o->end_status,"unobserved")',
-            'wrong.end_status="unobserved_bounded";'
-            'for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r;'
-            'if (barrier(r) && r->ts>=o->observed_at) { wrong.end_upper=opt(r->end);break; } }')
+            # The bound comes from the original barrier record. The raw-free
+            # retained descriptor has no raw record and is left unchanged.
+            'if (raw_count(access,RAW_ARRIVAL)) { wrong.end_status="unobserved_bounded";'
+            + RAW_SCAN + 'if (barrier(r) && r->ts>=o->observed_at) { wrong.end_upper=opt(r->end);break; } } }')
 patch('M91.mutate-stream-runtime', 2, 'input_unchanged',
       '    if (!rc) rc=literal(&a->output,"]");',
       '    if (!rc && stream->lifetime_count && stream->lifetimes[0].observation_count) { '+HIT+
       'stream->lifetimes[0].observations[0].val^=1; }\n    if (!rc) rc=literal(&a->output,"]");', filename='driver.c')
 patch('M91.mutate-waits-runtime', 2, 'input_unchanged',
-      '    ++p->observations;return emit(p,&item);',
-      '    ++p->observations;pgwt_a_mutant_reached();((pgwt_waits_observation *)(void *)o)->episode^=1;return emit(p,&item);')
+      '    ++p->observations;observation_write(access,p);',
+      '    ++p->observations;observation_write(access,p);pgwt_a_mutant_reached();((pgwt_waits_observation *)(void *)o)->episode^=1;')
 
 NOT_EXPRESSED.append(dict(name='M61.delivery-order', witness=61,
     reason='The adapter supplies S-resolved lifetime records and W observations. '

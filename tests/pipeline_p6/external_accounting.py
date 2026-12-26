@@ -281,10 +281,16 @@ def kills(work, *, sanitize=False):
         'A.W_order': ('return p->sink->emit(p->sink->ctx,&item);',
                       'return pgwt_a_external_reorder(p->sink,&item);'),
     }
+    # A1c retargets these two to the emission of the shared observation
+    # reducer; their anchors no longer exist in the external section.
+    shared = {'A.lost_sources', 'A.W_order'}
     for name, patch in mutations.items():
         directory = work / name
         directory.mkdir()
-        binary = build(directory, sanitize=sanitize, mutant=patch)
+        if name in shared:
+            binary = build(directory, sanitize=sanitize, shared_mutant=patch)
+        else:
+            binary = build(directory, sanitize=sanitize, mutant=patch)
         scratch = directory / 'scratch'
         scratch.mkdir()
         text = command(binary, ['--identity', 64, 202612027, scratch, 4096, 2], expected=1)
@@ -292,7 +298,8 @@ def kills(work, *, sanitize=False):
         line = next(line for line in text.splitlines() if line.startswith('A_IDENTITY'))
         assert 'old_execution=0 new_execution=0' in line and 'differences=0' not in line, line
         assert not list(scratch.iterdir())
-        print(f'A_KILL PASS name={name} candidate={candidate} reached=1 assertion=complete_ordered_identity execution=1', flush=True)
+        scope = ' function=observation' if name in shared else ''
+        print(f'A_KILL PASS name={name} candidate={candidate}{scope} reached=1 assertion=complete_ordered_identity execution=1', flush=True)
 
 
 def a1a_controls(work):
@@ -456,6 +463,77 @@ def a1b_controls(work, baseline_binary, *, sanitize=False):
               ' function=raw_support_phase route=external built=1 reached=1 assertion=FEED_RESULT_MATCH', flush=True)
 
 
+def a1c_controls(work):
+    """Fault the shared observation reducer on its original P3 witnesses.
+
+    Each key's recipe is applied to the committed candidate and must reach
+    the shared reducer on the external consumer route, execute and fail its
+    original named assertion. S substitutions fail UNREACHED, the check that
+    rejects an unmutated response before sensitivity is compared.
+    """
+    oa = module(HERE / 'ordinary_accounting.py', 'a1c_ordinary')
+    consumer = module(HERE / 'consumer_accounting.py', 'a1c_consumer')
+    p3 = module(ROOT / 'tests/test_pipeline_p3.py', 'a1c_p3')
+    manifest_path = ROOT / 'tests/pipeline_p3/mutants.py'
+    candidate = oa.revision('HEAD')
+    assert oa.show(candidate, 'tests/pipeline_p3/mutants.py') == manifest_path.read_bytes()
+    source = oa.show(candidate, 'src/core/pure_accounting.c').decode()
+    assert source == (CORE / 'pure_accounting.c').read_text()
+    manifest = module(manifest_path, 'a1c_manifest')
+    definitions = {d['name']: d for d in manifest.MUTANTS + manifest.PRODUCT}
+    fixtures = {p.stem: json.loads(p.read_text()) for p in
+                sorted((ROOT / 'contracts/pure-accounting-v1/scenarios').glob('*.json'))}
+    refs = p3.references()
+    # The keys that were not killed externally before the reducer was shared,
+    # and M91's input-immutability assertion.
+    names = ('M05.earlier-zero', 'M08.redundant-completion', 'M12.double-disposition',
+             'M24.substitute-latch-word', 'M71.thread-hits-as-waits',
+             'M73.barrier-end-for-disposition', 'M73.barrier-end-for-support',
+             'M90.loss-is-end-bound', 'M91.mutate-waits-runtime', 'X04.excluded-anchor-membership')
+    print('A1C_CANDIDATE commit=' + candidate, flush=True)
+    clean_binary = consumer.build(work / 'a1c-clean', candidate, external=True)
+    substitute = consumer.build(work / 'a1c-substitute', oa.PIN, external=False)
+    for name in names:
+        definition = definitions[name]
+        fixture = p3.witness(definition, fixtures)
+        wanted = p3.reference(fixture, refs)[2]
+        clean, _ = consumer.run(clean_binary, 'external', fixture, p3)
+        assert clean['exec'] == 'OK' and all(clean['checks'].values())
+        p3.equal(wanted, clean['result'], name + ' external baseline')
+        changed = source
+        befores = definition['before'] if isinstance(definition['before'], list) else [definition['before']]
+        afters = definition['after'] if isinstance(definition['after'], list) else [definition['after']]
+        for before, after in zip(befores, afters):
+            assert changed.count(before) == 1, name + ' shared anchor'
+            changed = changed.replace(before, after, 1)
+        anchor = 'static int observation(void *ctx,pgwt_waits_action action,const pgwt_waits_observation *o)\n{'
+        start = changed.index(anchor)
+        body = changed[start:changed.index('\n}\n', start)]
+        assert 'pgwt_a_mutant_reached()' in body, name + ' fault outside the shared reducer'
+        binary = consumer.build(work / ('a1c-' + name), candidate, changed,
+                                shared=work / 'a1c-clean', external=True)
+        actual, _ = consumer.run(binary, 'external', fixture, p3)
+        p3.mutation_decision(definition, wanted, clean, actual)
+        field = definition['field']
+        assert all(v for k, v in actual['checks'].items() if not (field == 'input_unchanged' and k == field)), \
+            name + ' unrelated invariant'
+        print('A1C_CONTROL RED key=A:' + ('P3.product:' if name.startswith('X') else 'P3.contract:') + name +
+              ' candidate=' + candidate + ' function=observation route=external built=1 reached=1'
+              ' execution=OK assertion=' + field, flush=True)
+        original, _ = consumer.run(substitute, 'batch', fixture, p3)
+        assert original['exec'] == 'OK' and all(original['checks'].values())
+        p3.equal(wanted, original['result'], name + ' S baseline')
+        try:
+            p3.mutation_decision(definition, wanted, clean, original)
+        except p3.Infrastructure as error:
+            assert name + ' UNREACHED' in str(error), str(error)
+            print('A1C_CONTROL RED name=S-for-candidate key=' + name + ' candidate=' + candidate +
+                  ' assertion=UNREACHED source=S source_route=batch'
+                  ' substituted_route=external reason=UNREACHED', flush=True)
+        else:
+            raise AssertionError('S-for-candidate control survived: ' + name)
+
+
 def short_recordings(binary, scratch, directory):
     replay = module(ROOT / 'tests/pure_pipeline_load/replay.py', 'a_short_replay')
     before = MEMORY.listing(directory)
@@ -519,6 +597,7 @@ def main():
             kills(work, sanitize=args.sanitize)
             a1a_controls(work)
             a1b_controls(work, binary, sanitize=args.sanitize)
+            a1c_controls(work)
         if args.short_recordings:
             short_recordings(binary, scratch, args.short_recordings)
     if args.keep_build:

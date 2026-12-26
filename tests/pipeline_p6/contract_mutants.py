@@ -178,8 +178,22 @@ def waits_suite(work, compiler, p2, p3, only=None):
           ' load_start='+str(load)+' load_end='+str(os.getloadavg()), flush=True)
 
 
+# Every hard-coded port below rewrites a fixed text. A port whose text is
+# absent is an infrastructure error naming the mutant and that text, never a
+# silent no-op that would let an unported recipe report a verdict.
+RAW_COUNT_PORTS = ('M19.raw62-count', 'M22.every-raw32', 'M24.attached-latch-point',
+                   'M26.consumed-marker', 'M70.invent-completion', 'M70.invent-unclassified')
+
+
+def port(p3, mutant, text, old, new):
+    if old not in text:
+        raise p3.Infrastructure('AM retained PORT_TEXT_MISSING mutant=' + mutant + ' text=' + repr(old))
+    return text.replace(old, new)
+
+
 def accounting_build(directory, compiler, p3, definition=None):
-    p6_adapter = (Path(__file__).with_name('adapter.c')).read_text().replace(
+    mutant = definition['name'] if definition else 'clean'
+    p6_adapter = port(p3, mutant, (Path(__file__).with_name('adapter.c')).read_text(),
         '#include "../pipeline_p3/driver.c"', '#include "p3_driver.c"')
     # This route qualifies the stored representation and the complete A query.
     # The ordinary P6 rig separately checks full/range/project consistency. A
@@ -233,20 +247,20 @@ void pgwt_p6_contract_observation(const pgwt_waits_observation *before,
     if (memcmp(before,after,sizeof(*before))) p6_contract_mutated_input=true;
 }
 ''' + p6_adapter
-    p6_driver = p6_driver.replace('        reached = false;',
+    p6_driver = port(p3, mutant, p6_driver, '        reached = false;',
         '        reached = false;p6_contract_mutated_input=false;')
-    p6_driver = p6_driver.replace('saved == stream_hash(&stream) && (!a || a->raw.w_unchanged);',
+    p6_driver = port(p3, mutant, p6_driver, 'saved == stream_hash(&stream) && (!a || a->raw.w_unchanged);',
         'saved == stream_hash(&stream) && (!a || a->raw.w_unchanged) && !p6_contract_mutated_input;')
     shutil.copyfile(directory/'driver.c', directory/'p3_driver.c')
     shutil.copyfile(directory/'adapter.c', directory/'p3_adapter.c')
     path = directory/'p3_driver.c'
-    path.write_text(path.read_text().replace('#include "adapter.c"', '#include "p3_adapter.c"'))
+    path.write_text(port(p3, mutant, path.read_text(), '#include "adapter.c"', '#include "p3_adapter.c"'))
     (directory/'driver.c').write_text(p6_driver)
     (directory/'adapter.c').write_text(p6_adapter)
     for helper in ('concurrency.c', 'io_retry.c'):
         shutil.copyfile(Path(__file__).with_name(helper), directory/helper)
     life = (ROOT/'src/core/pure_life.c').read_text()
-    life = life.replace('#include "pure_accounting.h"', '''#include "pure_accounting.h"
+    life = port(p3, mutant, life, '#include "pure_accounting.h"', '''#include "pure_accounting.h"
 void pgwt_p6_contract_observation(const pgwt_waits_observation *,const pgwt_waits_observation *);''')
     anchor = '            LTRY(sink->emit(sink->ctx, PGWT_WAITS_UPSERT, &item.value.observation));'
     p3.equal(1, life.count(anchor), 'AM borrowed W observation scope anchor')
@@ -346,7 +360,11 @@ def accounting_suite(work, compiler, p3, only=None):
         for edit in [definition]+definition.get('extra', []):
             target = destination/edit.get('filename', 'pure_accounting.c')
             if target.name == 'request_adapter.py':
-                source = (ROOT/'tests/test_pipeline_p3.py').read_text().replace(
+                source = (ROOT/'tests/test_pipeline_p3.py').read_text()
+                if 'ROOT = Path(__file__).resolve().parents[1]' not in source:
+                    raise p3.Infrastructure('AM retained PORT_TEXT_MISSING mutant=' + definition['name'] +
+                                            ' text=' + repr('ROOT = Path(__file__).resolve().parents[1]'))
+                source = source.replace(
                     'ROOT = Path(__file__).resolve().parents[1]', 'ROOT = Path('+repr(str(ROOT))+')', 1)
             else:
                 source = target.read_text()
@@ -389,7 +407,7 @@ def accounting_suite(work, compiler, p3, only=None):
             if definition['name'] == 'M20.raw63-named' and edit is definition:
                 # The same erroneous raw-to-wait classification must retain
                 # the named catalog's support reference in the indexed view.
-                after = after.replace('s.named=true;',
+                after = port(p3, definition['name'], after, 's.named=true;',
                     's.named=true;s.from_w=true;s.observation=v.r.seq;')
             if definition['name'] == 'M28.restore-remainders' and edit is definition:
                 # Retain the same wrong remainder classification, but insert
@@ -402,9 +420,11 @@ def accounting_suite(work, compiler, p3, only=None):
                 # Empty opened generations are not predecessor lifetimes.
                 # Carry this deliberate gap-allocation fault only between
                 # nonempty lifetime evaluations, as in its contract witness.
-                if isinstance(after, list):
-                    after = [part.replace('wrong_previous_b=p->b;',
-                        'if (p->a.present) wrong_previous_b=p->b;') for part in after]
+                if not isinstance(after, list) or sum(part.count('wrong_previous_b=p->b;') for part in after) != 1:
+                    raise p3.Infrastructure('AM retained PORT_TEXT_MISSING mutant=' + definition['name'] +
+                                            ' text=' + repr('wrong_previous_b=p->b;'))
+                after = [part.replace('wrong_previous_b=p->b;',
+                    'if (p->a.present) wrong_previous_b=p->b;') for part in after]
             pairs = zip(before, after) if isinstance(before, list) else [(before, after)]
             if definition['name'] == 'M66.extend-boundary' and edit is definition:
                 pairs = []
@@ -417,7 +437,11 @@ def accounting_suite(work, compiler, p3, only=None):
                 replacement = re.sub(
                     r'([A-Za-z_][A-Za-z_0-9]*(?:(?:->|\.)[A-Za-z_][A-Za-z_0-9]*)*)\.known\s*=\s*false;',
                     r'\1=(pgwt_a_word){false,0};', replacement)
-                if 'count extra={0};' in replacement and 'extra.observation=r->seq;' in replacement:
+                if definition['name'] in RAW_COUNT_PORTS:
+                    for text in ('count extra={0};', 'extra.observation=r->seq;'):
+                        if text not in replacement:
+                            raise p3.Infrastructure('AM retained PORT_TEXT_MISSING mutant=' +
+                                                    definition['name'] + ' text=' + repr(text))
                     # A fabricated raw completion also needs the zero-duration
                     # support its invented named catalog entry refers to. The
                     # native catalog guard stays intact; no W object changes.
@@ -448,6 +472,20 @@ def accounting_suite(work, compiler, p3, only=None):
             target.write_text(source)
         return accounting_build(destination, compiler, p3, definition)
 
+    # Fail-closed port control: remove one port's expected text from a copy
+    # of its real recipe. The suite must report the infrastructure error that
+    # names the mutant and text, before any build or verdict.
+    probe = dict(next(d for d in definitions.MUTANTS if d['name'] == 'M62.allocate-reuse-gap'))
+    probe['after'] = [part.replace('wrong_previous_b=p->b;', 'wrong_previous_b=p->b+0;') for part in probe['after']]
+    try:
+        mutate(directory/'port-control', probe, None)
+    except p3.Infrastructure as error:
+        p3.require('PORT_TEXT_MISSING mutant=M62.allocate-reuse-gap' in str(error) and
+                   'wrong_previous_b=p->b;' in str(error), 'AM retained port control assertion: ' + str(error))
+        print('AM_RETAINED_CONTROL RED name=port-text-absent mutant=M62.allocate-reuse-gap'
+              ' assertion=PORT_TEXT_MISSING verdict=none', flush=True)
+    else:
+        raise p3.Infrastructure('AM retained port control survived: absent port text produced a build')
     try:
         p3.mutate = mutate
         selected = [d for d in definitions.MUTANTS if not only or d['name'] == only]
