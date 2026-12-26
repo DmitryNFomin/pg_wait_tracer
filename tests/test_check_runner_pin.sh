@@ -756,31 +756,39 @@ def guard(workflow, launcher, shared):
     assert 'cleanup_gate_cell.py "$PGWT_CI_CELL"' in job, 'cell-scoped cancellation cleanup'
 
 
-def guard_el8(workflow):
-    jobs = re.findall(r'(?ms)^  box-tier-el8:\n(.*?)(?=^  [\w-]+:|\Z)', workflow)
-    assert len(jobs) == 1, 'missing/ambiguous box-tier-el8 job'
-    job = jobs[0]
-    assert '    needs: changed_files' in job, 'EL8 changed-files dependency'
-    assert "    if: ${{ github.event_name != 'pull_request' || needs.changed_files.outputs.src_changed == 'true' }}" in job, 'EL8 src PR/non-PR gating'
-    assert "github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-24.04' || fromJSON('[\"self-hosted\",\"gate-box-el8\"]')" in job, 'EL8 fork-safe runner selection'
-    assert '          OS: el8' in job and 'PGWT_EXPECT_PHASE_PROBES: "0"' in job, 'EL8 kernel capabilities'
-    # All remaining steps, locks, cleanup, summaries and artifacts must have
-    # the same behavior as the existing Ubuntu tier.
-    ubuntu = re.findall(r'(?ms)^  box-tier-ubuntu:\n(.*?)(?=^  [\w-]+:|\Z)', workflow)[0]
-    normal = job.replace('box-tier-el8', 'box-tier-ubuntu').replace('gate-box-el8', 'gate-box').replace('OS: el8', 'OS: ubuntu').replace('PGWT_EXPECT_PHASE_PROBES: "0"', 'PGWT_EXPECT_PHASE_PROBES: "1"').replace('provision-runner.sh el8', 'provision-runner.sh ubuntu').replace('### EL8 full box tier', '### Ubuntu full box tier')
-    assert normal[normal.index('    runs-on:'):] == ubuntu[ubuntu.index('    runs-on:'):], 'EL8 full-tier behavior diverged'
+def guard_no_el8(workflows):
+    # The EL8 box tier left CI on 2026-12-25: EL8 is outside the MVP scope by
+    # owner decision (#1007 comment 8069935012). No workflow may carry the
+    # box-tier-el8 job or select the gate-box-el8 runner pool; the EL8 code
+    # and `make box-check OS=el8` stay in the tree, outside the gates.
+    assert workflows and 'ci.yml' in workflows, 'no workflow files read'
+    for name, text in workflows.items():
+        assert not re.search(r'(?m)^  box-tier-el8:', text), name + ': box-tier-el8 job present'
+        for line in re.findall(r'(?m)^[ \t]*runs-on:.*$', text):
+            assert not re.search(r'(^|[^\w-])gate-box-el8([^\w-]|$)', line), name + ': runs-on targets gate-box-el8: ' + line.strip()
 
 
-guard_el8(workflow)
-for old, new in (("needs.changed_files.outputs.src_changed == 'true'", "false"),
-                 ('PGWT_EXPECT_PHASE_PROBES: "0"', 'PGWT_EXPECT_PHASE_PROBES: "1"'),
-                 ('gate-box-el8', 'gate-box')):
+workflows = {p.name: p.read_text() for p in sorted((root / '.github/workflows').glob('*.y*ml'))}
+guard_no_el8(workflows)
+ubuntu_pool = 'fromJSON(\'["self-hosted","gate-box"]\')'
+el8_pool = 'fromJSON(\'["self-hosted","gate-box-el8"]\')'
+assert ubuntu_pool in workflow, 'Ubuntu pool expression not found; EL8 controls would be vacuous'
+readded = ("  box-tier-el8:\n    name: box-tier-el8\n"
+           "    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-24.04' || "
+           + el8_pool + " }}\n    steps:\n      - run: true\n")
+el8_controls = [
+    ('re-added box-tier-el8 job on its own pool', dict(workflows, **{'ci.yml': workflow + '\n' + readded})),
+    ('box-tier-el8 job name on the Ubuntu pool', dict(workflows, **{'ci.yml': workflow + '\n' + readded.replace(el8_pool, ubuntu_pool)})),
+    ('Ubuntu gate jobs moved to the EL8 pool', dict(workflows, **{'ci.yml': workflow.replace(ubuntu_pool, el8_pool)})),
+    ('EL8 pool in another workflow file', dict(workflows, **{'extra.yml': 'jobs:\n  other:\n    runs-on: [self-hosted, gate-box-el8]\n'})),
+]
+for what, mutant in el8_controls:
     try:
-        guard_el8(workflow.replace(old, new))
+        guard_no_el8(mutant)
     except AssertionError:
         continue
-    raise AssertionError('EL8 workflow mutant survived: ' + old)
-print('PASS: EL8 src/event gating, fork safety, phase expectation, shared behavior; 3 mutants red')
+    raise AssertionError('EL8 workflow control survived: ' + what)
+print(f'PASS: no workflow has box-tier-el8 or targets gate-box-el8; {len(el8_controls)} EL8 controls red')
 
 
 guard(workflow, launcher, shared)
@@ -843,35 +851,56 @@ else
     report false 'full box tier workflow and shared entry point'
 fi
 
-# The real pin guard, not a parallel assertion, rejects both pool swaps.
-for direction in el8-to-ubuntu ubuntu-to-el8; do
-    repo="$tmpdir/pool-$direction"
-    write_good "$repo"
-    if [[ "$direction" == el8-to-ubuntu ]]; then
-        cat >> "$repo/.github/workflows/ci.yml" <<'YML'
-  box-tier-el8:
-    runs-on: [self-hosted, gate-box]
-YML
-        expect_fail "$repo" 'box-tier-el8 must target gate-box-el8' 'EL8 job in Ubuntu pool mutant'
-    else
-        cat >> "$repo/.github/workflows/ci.yml" <<'YML'
-  box-tier-ubuntu:
-    runs-on: [self-hosted, gate-box-el8]
-YML
-        expect_fail "$repo" "must not target gate-box-el8" 'Ubuntu job in EL8 pool mutant'
-    fi
-done
-repo="$tmpdir/pool-good"
+# The real pin guard, not a parallel assertion: since 2026-12-25 (#1007
+# comment 8069935012, EL8 outside the MVP scope) no job in any workflow may
+# target the gate-box-el8 pool, including a re-added box-tier-el8 job.
+repo="$tmpdir/pool-el8-readded"
 write_good "$repo"
 cat >> "$repo/.github/workflows/ci.yml" <<'YML'
   box-tier-el8:
     runs-on: [self-hosted, gate-box-el8]
 YML
+expect_fail "$repo" "job 'box-tier-el8' must not target gate-box-el8" 'EL1 re-added box-tier-el8 on the EL8 pool is refused'
+
+repo="$tmpdir/pool-ubuntu-to-el8"
+write_good "$repo"
+cat >> "$repo/.github/workflows/ci.yml" <<'YML'
+  box-tier-ubuntu:
+    runs-on: [self-hosted, gate-box-el8]
+YML
+expect_fail "$repo" "job 'box-tier-ubuntu' must not target gate-box-el8" 'EL2 Ubuntu job in EL8 pool mutant'
+
+repo="$tmpdir/pool-el8-ternary"
+write_good "$repo"
+cat >> "$repo/.github/workflows/ci.yml" <<'YML'
+  gate:
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-24.04' || fromJSON('["self-hosted","gate-box-el8"]') }}
+YML
+expect_fail "$repo" "job 'gate' must not target gate-box-el8" 'EL3 EL8 pool in the fork-safe ternary (the removed job form)'
+
+repo="$tmpdir/pool-el8-other-file"
+write_good "$repo"
+cat > "$repo/.github/workflows/nightly.yml" <<'YML'
+jobs:
+  cell:
+    runs-on: [self-hosted, linux, gate-box-el8]
+YML
+expect_fail "$repo" "nightly.yml:3 job 'cell' must not target gate-box-el8" 'EL4 EL8 pool in a second workflow file'
+
+# Near miss: the Ubuntu pool with a comment naming the EL8 label is not a
+# target (the comment is stripped outside an expression), so the rule does
+# not fire on prose.
+repo="$tmpdir/pool-el8-comment"
+write_good "$repo"
+cat >> "$repo/.github/workflows/ci.yml" <<'YML'
+  ubuntu-gate:
+    runs-on: [self-hosted, gate-box]   # was gate-box-el8 before 2026-12-25
+YML
 run_guard "$repo" env
 if [[ "$code" == 0 ]]; then
-    report true 'separate EL8 and Ubuntu pools accepted'
+    report true 'EL5 Ubuntu pool with an EL8 label only in a comment accepted (exit 0)'
 else
-    report false "separate EL8 and Ubuntu pools: $out"
+    report false "EL5 Ubuntu pool with an EL8 label only in a comment: exit $code: $out"
 fi
 
 echo "runner-pin guard self-test: $((tests_run - tests_failed))/$tests_run passed"

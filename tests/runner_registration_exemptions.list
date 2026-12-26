@@ -5,8 +5,10 @@
 # otherwise a box-check "green" proves nothing about a ci_smoke-only gate
 # (issue #433), and every on-disk candidate test must have a runner. This
 # list applies to BOTH the ci_smoke reconciliation and the orphan scan.
-# box-tier-el8 uses the same box-tier.sh / run_all.sh membership as Ubuntu;
-# its runner-label/registration controls run in test_check_runner_registration.sh.
+# The EL8 CI job (box-tier-el8) was removed on 2026-12-25 (EL8 is outside
+# the MVP scope, #1007 comment 8069935012); `make box-check OS=el8` still uses
+# the same box-tier.sh / run_all.sh membership as Ubuntu, and the EL8
+# runner-label/provisioning controls still run in test_check_runner_registration.sh.
 # A deliberate exception or recorded registration gap goes here, one per line:
 #
 #   filename|reason
