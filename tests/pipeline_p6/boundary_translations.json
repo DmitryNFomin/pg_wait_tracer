@@ -3528,8 +3528,124 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "AE_TRY(heap_clean(external_raw_access(p)));",
+        "anchor": "TRY(heap_clean(access));",
         "replacement": "pgwt_a_external_mutant_reached();(void)&heap_clean;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M04.bridge-gap": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "            } else s.row.class_name=unclassified ? classes[1]:classes[3];",
+        "replacement": "            } else { s.row.class_name=unclassified ? classes[1]:classes[3];if (!unclassified) for (uint64_t z=0;z<support_count(access);++z) { support wrong;TRY(support_read(access,z,&wrong));if (wrong.named) { pgwt_a_mutant_reached();s.row.class_name=classes[0];s.row.word=wrong.word;break; } } }",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M27.sum-supports": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "            TRY(segment_append(access,&s));",
+        "replacement": "            { size_t total=0;for (unsigned z=0;z<5;++z) total+=active_causes[z];if (!active_masks && total>1) { pgwt_a_mutant_reached();TRY(segment_append(access,&s)); } }\n            TRY(segment_append(access,&s));",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M27.choose-conflicting-word": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "                uint64_t value=0;if (distinct==1) TRY(word_read(access,word_xor,&value));",
+        "replacement": "                uint64_t value=0;if (distinct==1) TRY(word_read(access,word_xor,&value));\n                if (distinct>1) for (uint64_t z=0;z<support_count(access);++z) { support wrong;TRY(support_read(access,z,&wrong));if (wrong.active && wrong.uncertain) { pgwt_a_mutant_reached();value=wrong.word.known ? (uint64_t)wrong.word.value+1:0;break; } }",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M28.restore-remainders": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "                TRY(row_append(access,&s.row));",
+        "replacement": "                TRY(row_append(access,&s.row));{ size_t total=0;for (unsigned z=0;z<5;++z) total+=active_causes[z];if (total==1 && s.row.word.known) { pgwt_a_mutant_reached();s.row.class_name=classes[0];s.row.cause=NULL; } }",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M30.loss-overlay": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "            if (active_masks) s.row.class_name=classes[4];",
+        "replacement": "            if (active_masks && (pgwt_a_mutant_reached(),false)) s.row.class_name=classes[4];",
+        "original_node": 0
+      },
+      {
+        "target": "pure_accounting.c",
+        "anchor": "            TRY(segment_append(access,&s));",
+        "replacement": "            TRY(segment_append(access,&s));\n            if (active_masks) { segment overlay=s;overlay.row=(pgwt_a_row){classes[4],NULL,{false,0}};overlay.reasons|=1;TRY(segment_append(access,&overlay)); }",
+        "original_node": 1
+      }
+    ]
+  },
+  "A:P3.contract:M33.sum-mask-lengths": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "            TRY(segment_append(access,&s));",
+        "replacement": "            if (active_masks>1) { pgwt_a_mutant_reached();TRY(segment_append(access,&s)); }\n            TRY(segment_append(access,&s));",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M42.carry-forward": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "    raw_visit(access);*found=l<pair_count(access) && out->t==t;return 0;",
+        "replacement": "    raw_visit(access);*found=l<pair_count(access) && out->t==t;if (!*found && l) { pgwt_a_mutant_reached();TRY(pair_read(access,l-1,out));*found=true; }return 0;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.product:X02.word-multiplicity": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "                    uint64_t index;size_t count;TRY(word_index_read(access,&s,&index));TRY(word_count_read(access,index,&count));bool was=count!=0;TRY(multiplicity(&count,insert));",
+        "replacement": "                    uint64_t index;size_t count;TRY(word_index_read(access,&s,&index));TRY(word_count_read(access,index,&count));bool was=count!=0;pgwt_a_mutant_reached();count=insert ? 1:0;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.product:X03.stale-heap-end": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "                support s;TRY(support_read(access,ev.index,&s));bool insert=type==2;s.active=insert;",
+        "replacement": "                support s;TRY(support_read(access,ev.index,&s));bool insert=type==2;if (!insert && s.named) pgwt_a_mutant_reached();s.active=insert || s.named;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.product:X06.coalesced-boundaries": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "            TRY(segment_append(access,&s));",
+        "replacement": "            { uint64_t n=segment_count(access);segment previous={0};if (n) TRY(segment_transfer(access,n-1,&previous,NULL));if (n && !rowcmp(&previous.row,&s.row,NULL)) { pgwt_a_mutant_reached();previous.e=s.e;previous.cpu+=s.cpu;previous.rq+=s.rq;previous.asleep+=s.asleep;previous.reasons|=s.reasons;TRY(segment_transfer(access,n-1,NULL,&previous)); } else TRY(segment_append(access,&s)); }",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M89.sum-overlapping-supports": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "            TRY(segment_append(access,&s));",
+        "replacement": "            { size_t total=0;for (unsigned z=0;z<5;++z) total+=active_causes[z];if (!active_masks && total>1) { pgwt_a_mutant_reached();TRY(segment_append(access,&s)); } }\n            TRY(segment_append(access,&s));",
         "original_node": 0
       }
     ]

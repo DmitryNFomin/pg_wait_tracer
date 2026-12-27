@@ -275,7 +275,7 @@ def kills(work, *, sanitize=False):
                        'item.tag=PGWT_A_SUPPORT;item.id=i+1;pgwt_a_external_mutant_reached();'),
         'A.endpoint': ('item.value.support.s=v.s;item.value.support.e=v.e;',
                        'item.value.support.s=v.s+1;item.value.support.e=v.e;pgwt_a_external_mutant_reached();'),
-        'A.winner': ('AE_TRY(heap_clean(external_raw_access(p)));', 'pgwt_a_external_mutant_reached();(void)&heap_clean;'),
+        'A.winner': ('TRY(heap_clean(access));', 'pgwt_a_external_mutant_reached();(void)&heap_clean;'),
         'A.lost_sources': ('item.observation_id=opt(o->id);item.value.observation=*o;',
                            'item.observation_id=opt(o->id);item.value.observation=*o;item.value.observation.source_seqs.count=0;pgwt_a_external_mutant_reached();'),
         'A.W_order': ('return p->sink->emit(p->sink->ctx,&item);',
@@ -283,7 +283,7 @@ def kills(work, *, sanitize=False):
     }
     # A1c retargets these two to the emission of the shared observation
     # reducer; their anchors no longer exist in the external section.
-    shared = {'A.lost_sources', 'A.W_order'}
+    shared = {'A.lost_sources', 'A.W_order', 'A.winner'}
     for name, patch in mutations.items():
         directory = work / name
         directory.mkdir()
@@ -298,7 +298,8 @@ def kills(work, *, sanitize=False):
         line = next(line for line in text.splitlines() if line.startswith('A_IDENTITY'))
         assert 'old_execution=0 new_execution=0' in line and 'differences=0' not in line, line
         assert not list(scratch.iterdir())
-        scope = ' function=observation' if name in shared else ''
+        scope = (' function=sweep' if name == 'A.winner' else
+                 ' function=observation' if name in shared else '')
         print(f'A_KILL PASS name={name} candidate={candidate}{scope} reached=1 assertion=complete_ordered_identity execution=1', flush=True)
 
 
@@ -838,6 +839,79 @@ def a3a_controls(work):
               flush=True)
 
 
+def a3b_controls(work):
+    """Fault each A3b authority where its original answer changes.
+
+    Wide totals need add's upper limbs; witness 3 has nonzero opening counters;
+    witness 42 lacks an exact endpoint pair; witness 89 has overlapping causes.
+    These expose truncation, closing totals, carry-forward and duplicate segments.
+    The frozen gate still owns the complete 24-key, 113-witness comparison.
+    """
+    oa = module(HERE / 'ordinary_accounting.py', 'a3b_ordinary')
+    consumer = module(HERE / 'consumer_accounting.py', 'a3b_consumer')
+    p3 = module(ROOT / 'tests/test_pipeline_p3.py', 'a3b_p3')
+    manifest = module(ROOT / 'tests/pipeline_p3/mutants.py', 'a3b_manifest')
+    candidate = oa.revision('HEAD')
+    source = oa.show(candidate, 'src/core/pure_accounting.c').decode()
+    assert source == (CORE / 'pure_accounting.c').read_text()
+    recipe_path = HERE / 'boundary_translations.json'
+    assert oa.show(candidate, str(recipe_path.relative_to(ROOT))) == recipe_path.read_bytes()
+    definitions = {d['name']: d for d in manifest.MUTANTS + manifest.PRODUCT}
+    fixtures = {p.stem: json.loads(p.read_text()) for p in
+                sorted((ROOT / 'contracts/pure-accounting-v1/scenarios').glob('*.json'))}
+    refs = p3.references()
+    clean_dir = work / 'a3b-clean'
+    clean_binary = consumer.build(clean_dir, candidate, external=True)
+    for name, function in (('X07.truncated-sums', 'add'), ('M03.closing-values', 'arithmetic'),
+                           ('M42.carry-forward', 'find_pair'), ('M89.sum-overlapping-supports', 'sweep')):
+        definition = definitions[name]
+        fixture = p3.witness(definition, fixtures)
+        wanted = p3.reference(fixture, refs)[2]
+        before, after = definition['before'], definition['after']
+        assert source.count(before) == 1, name + ' shared anchor'
+        start = source.index('static int ' + function + '(') if function != 'arithmetic' else source.index('static unsigned arithmetic(')
+        end = source.index('\n}', start)
+        assert start < source.index(before) < end, name + ' fault outside authority'
+        binary = consumer.build(work / ('a3b-' + name), candidate, source.replace(before, after, 1),
+                                shared=clean_dir, external=True)
+        clean, _ = consumer.run(clean_binary, 'external', fixture, p3)
+        actual, _ = consumer.run(binary, 'external', fixture, p3)
+        p3.mutation_decision(definition, wanted, clean, actual)
+        assert all(actual['checks'].values()), name + ' unrelated invariant'
+        key = 'A:P3.' + ('product:' if name.startswith('X') else 'contract:') + name
+        print('A3B_CONTROL RED key=' + key + ' candidate=' + candidate + ' function=' + function +
+              ' witness=' + str(definition['witness']) + ' route=external built=1 reached=1 execution=OK assertion=' +
+              definition['field'], flush=True)
+
+
+def a3b_retained_winner_control(work):
+    """Skip the shared cleanup on the retained-region family at every macro."""
+    oa = module(HERE / 'ordinary_accounting.py', 'a3b_retained_ordinary')
+    candidate = oa.revision('HEAD')
+    source = oa.show(candidate, 'src/core/pure_accounting.c').decode()
+    anchor = 'TRY(heap_clean(access));'
+    oa.require(source.count(anchor) == 1, 'A3B_RETAINED_WINNER_UNIQUE_ANCHOR')
+    changed = source.replace(anchor, 'pgwt_a_external_mutant_reached();(void)&heap_clean;', 1)
+    for macro in ('unset', '0', '1'):
+        clean_dir = work / ('a3b-winner-clean-' + macro)
+        clean = oa.build(clean_dir, candidate=candidate, macro=macro)
+        mutant = oa.build(work / ('a3b-winner-mutant-' + macro), candidate=candidate, macro=macro,
+                          accounting=changed, shared=clean_dir)
+        with tempfile.TemporaryDirectory(prefix='pgwt-a3b-winner-') as name:
+            arguments = ['--family', 'retained_region', name, 64, 0, 202612026]
+            clean_rc, _ = oa.run_binary(clean, arguments)
+            mutant_rc, lines = oa.run_binary(mutant, arguments)
+            values = [oa.fields(line) for line in lines]
+            affected = [v for v in values if int(v['hits']) > 0 and int(v['differences']) > 0 and
+                        v['old_execution'] == v['new_execution'] == '0']
+            oa.require(clean_rc == 0 and mutant_rc == 1 and affected, 'complete_ordered_A retained_region A.winner')
+            v = affected[0]
+            print('A3B_RETAINED_WINNER RED candidate=' + candidate + ' macro=' + macro +
+                  ' function=sweep route=retained_region assertion=complete_ordered_A clean_rc=' + str(clean_rc) +
+                  ' mutant_rc=' + str(mutant_rc) + ' hits=' + v['hits'] + ' differences=' + v['differences'] +
+                  ' old_execution=' + v['old_execution'] + ' new_execution=' + v['new_execution'], flush=True)
+
+
 def short_recordings(binary, scratch, directory):
     replay = module(ROOT / 'tests/pure_pipeline_load/replay.py', 'a_short_replay')
     before = MEMORY.listing(directory)
@@ -905,6 +979,8 @@ def main():
             a2a_controls(work)
             a2b_controls(work)
             a3a_controls(work)
+            a3b_controls(work)
+            a3b_retained_winner_control(work)
         if args.short_recordings:
             short_recordings(binary, scratch, args.short_recordings)
     if args.keep_build:
