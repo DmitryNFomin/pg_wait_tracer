@@ -725,6 +725,8 @@ root = Path(sys.argv[1]).resolve()
 workflow = (root / '.github/workflows/ci.yml').read_text()
 launcher = (root / 'scripts/box-check.sh').read_text()
 shared = (root / 'scripts/box-tier.sh').read_text()
+PROVEN_IF = ("${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/master' && "
+             "needs.proven_tree.result == 'success' && needs.proven_tree.outputs.tier_proven == 'true') }}")
 
 
 def guard(workflow, launcher, shared):
@@ -732,7 +734,13 @@ def guard(workflow, launcher, shared):
     assert len(jobs) == 1, 'missing/ambiguous box-tier-ubuntu job'
     job = jobs[0]
     assert re.search(r'^    timeout-minutes: 210$', job, re.M), 'tier timeout'
-    assert not re.search(r'^    (?:if|needs|concurrency):', job, re.M), 'tier must always run; inherit workflow concurrency'
+    assert not re.search(r'^    concurrency:', job, re.M), 'tier must inherit workflow concurrency'
+    # The tier always runs, with ONE exception (#1007, owner decision
+    # 2026-12-26): a push to master whose tree proven-tree proved on its
+    # pull request. That exact condition is the only one permitted; the
+    # wiring itself is guarded by scripts/check-ci-proven-tree-wiring.py.
+    assert [n.strip() for n in re.findall(r'^    needs:(.*)$', job, re.M)] == ['proven_tree'], 'tier may need only proven_tree'
+    assert [c.strip() for c in re.findall(r'^    if:(.*)$', job, re.M)] == [PROVEN_IF], 'tier must always run except the proven-tree skip (#1007)'
     assert "cancel-in-progress: ${{ github.event_name == 'pull_request'" in workflow, 'PR cancellation'
     assert "github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-24.04' || fromJSON('[\"self-hosted\",\"gate-box\"]')" in job, 'fork-safe runner selection'
     steps = re.split(r'^      - ', job, flags=re.M)[1:]
@@ -802,7 +810,10 @@ controls = [
     (workflow, launcher.replace('bash scripts/box-tier.sh', 'bash scripts/box-build.sh'), shared),
     (workflow, launcher, shared.replace('--require-live', '')),
     (workflow.replace('          set -o pipefail', '          set +o pipefail'), launcher, shared),
+    (workflow.replace('    if: ' + PROVEN_IF, "    if: ${{ github.event_name != 'push' }}"), launcher, shared),
+    (workflow.replace('    if: ' + PROVEN_IF, '    if: ' + PROVEN_IF.replace('!cancelled() && ', '')), launcher, shared),
 ]
+assert workflow.count('    if: ' + PROVEN_IF) == 1, 'proven-tree controls would not apply'
 # Explicitly verify pipefail, rather than accepting the word in set +o.
 for index, (wf, launch, helper) in enumerate(controls):
     try:

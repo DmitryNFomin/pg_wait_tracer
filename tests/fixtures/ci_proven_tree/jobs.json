@@ -1,0 +1,1023 @@
+{
+ "jobs": [
+  {
+   "conclusion": "success",
+   "id": 160593811676,
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "name": "core-status",
+   "run_attempt": 1,
+   "runner_name": "GitHub Actions 1000011835",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Run core status (plain and sanitizers)",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Record core-status provenance",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Upload core-status evidence",
+     "number": 5
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 10
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 11
+    }
+   ]
+  },
+  {
+   "conclusion": "success",
+   "id": 160593811851,
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "name": "build-and-unit",
+   "run_attempt": 1,
+   "runner_name": "GitHub Actions 1000011836",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Install build dependencies",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Build (BPF tracer + pgwt-server)",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Build C unit tests",
+     "number": 5
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/setup-python@v5",
+     "number": 6
+    },
+    {
+     "conclusion": "success",
+     "name": "Install Python test dependencies (pillow, numpy)",
+     "number": 7
+    },
+    {
+     "conclusion": "success",
+     "name": "Run C unit tests",
+     "number": 8
+    },
+    {
+     "conclusion": "success",
+     "name": "Run synthetic data tests",
+     "number": 9
+    },
+    {
+     "conclusion": "success",
+     "name": "Run web UI builder unit tests (Node, no browser \u2014 Phase B3)",
+     "number": 10
+    },
+    {
+     "conclusion": "success",
+     "name": "Bridge integration test (Go client \u2194 real pgwt-server \u2014 T6)",
+     "number": 11
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/setup-python@v5",
+     "number": 21
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 22
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 23
+    }
+   ]
+  },
+  {
+   "conclusion": "success",
+   "id": 160593811918,
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "name": "changed-files",
+   "run_attempt": 1,
+   "runner_name": "GitHub Actions 1000011837",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Kill guard self-test",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Contract guard",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Classify the change (src/ vs web+tests+tooling vs docs-only)",
+     "number": 5
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 10
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 11
+    }
+   ]
+  },
+  {
+   "conclusion": "success",
+   "id": 160593811924,
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "name": "web-ui",
+   "run_attempt": 1,
+   "runner_name": "GitHub Actions 1000011838",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/setup-python@v5",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Install Playwright + websockets",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Run web UI tests (mock server)",
+     "number": 5
+    },
+    {
+     "conclusion": "success",
+     "name": "Run pilot route with required browser",
+     "number": 6
+    },
+    {
+     "conclusion": "success",
+     "name": "Run web UI chaos tests (adversarial mock \u2014 Phase B2)",
+     "number": 7
+    },
+    {
+     "conclusion": "success",
+     "name": "Waterfall drilled-readout fold check (issue",
+     "number": 8
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Upload failure artifacts (screenshots + console tails)",
+     "number": 9
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/setup-python@v5",
+     "number": 17
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 18
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 19
+    }
+   ]
+  },
+  {
+   "conclusion": "success",
+   "id": 160593811942,
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "name": "full-check",
+   "run_attempt": 1,
+   "runner_name": "GitHub Actions 1000011840",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/setup-python@v5",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/setup-node@v4",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/setup-go@v5",
+     "number": 5
+    },
+    {
+     "conclusion": "success",
+     "name": "Install portable build and browser dependencies",
+     "number": 6
+    },
+    {
+     "conclusion": "success",
+     "name": "Prepare shared Codex clone root",
+     "number": 7
+    },
+    {
+     "conclusion": "success",
+     "name": "Run full check and require its full-mode verdict",
+     "number": 8
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/setup-go@v5",
+     "number": 13
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/setup-node@v4",
+     "number": 14
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/setup-python@v5",
+     "number": 15
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 16
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 17
+    }
+   ]
+  },
+  {
+   "conclusion": "success",
+   "id": 160593811946,
+   "labels": [
+    "self-hosted",
+    "gate-box"
+   ],
+   "name": "box-tier-ubuntu",
+   "run_attempt": 1,
+   "runner_name": "pgwt-gate",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Refuse fork PR (gate checks need a maintainer to re-host)",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Reclaim workspace ownership (previous job may have left root-owned files)",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Ensure gate-box lock file is writable",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 5
+    },
+    {
+     "conclusion": "success",
+     "name": "Build and run full box tier (single lock hold)",
+     "number": 6
+    },
+    {
+     "conclusion": "success",
+     "name": "Reap this cell's processes after cancellation",
+     "number": 7
+    },
+    {
+     "conclusion": "success",
+     "name": "Summarize full box tier",
+     "number": 8
+    },
+    {
+     "conclusion": "success",
+     "name": "Upload full box tier evidence",
+     "number": 9
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 18
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 19
+    }
+   ]
+  },
+  {
+   "conclusion": "success",
+   "id": 160593811991,
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "name": "protocol-drift",
+   "run_attempt": 1,
+   "runner_name": "GitHub Actions 1000011839",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Install build dependencies (server only, no BPF)",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Build pgwt-server + trace generator",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Run protocol drift test (real server vs mock)",
+     "number": 5
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 10
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 11
+    }
+   ]
+  },
+  {
+   "conclusion": "success",
+   "id": 160593812187,
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "name": "snapshots",
+   "run_attempt": 1,
+   "runner_name": "GitHub Actions 1000011841",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "success",
+     "name": "Initialize containers",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/setup-python@v5",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Install Playwright + Pillow + numpy + websockets",
+     "number": 5
+    },
+    {
+     "conclusion": "success",
+     "name": "Print chromium revision (for baseline provenance)",
+     "number": 6
+    },
+    {
+     "conclusion": "success",
+     "name": "Compare visual snapshots against baselines",
+     "number": 7
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Upload snapshot diffs on failure",
+     "number": 8
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Upload failure artifacts (screenshots + console tails)",
+     "number": 9
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Generate baselines (--update-snapshots)",
+     "number": 10
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Upload generated baselines",
+     "number": 11
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/setup-python@v5",
+     "number": 20
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 21
+    },
+    {
+     "conclusion": "success",
+     "name": "Stop containers",
+     "number": 22
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 23
+    }
+   ]
+  },
+  {
+   "conclusion": "skipped",
+   "id": 160593812907,
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "name": "mode4-hunt",
+   "run_attempt": 1,
+   "runner_name": null,
+   "status": "completed",
+   "steps": []
+  },
+  {
+   "conclusion": "success",
+   "id": 160593954493,
+   "labels": [
+    "self-hosted",
+    "gate-box-el8"
+   ],
+   "name": "box-tier-el8",
+   "run_attempt": 1,
+   "runner_name": "pgwt-gate-el8",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Refuse fork PR (gate checks need a maintainer to re-host)",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Reclaim workspace ownership (previous job may have left root-owned files)",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Ensure gate-box lock file is writable",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 5
+    },
+    {
+     "conclusion": "success",
+     "name": "Build and run full box tier (single lock hold)",
+     "number": 6
+    },
+    {
+     "conclusion": "success",
+     "name": "Reap this cell's processes after cancellation",
+     "number": 7
+    },
+    {
+     "conclusion": "success",
+     "name": "Summarize full box tier",
+     "number": 8
+    },
+    {
+     "conclusion": "success",
+     "name": "Upload full box tier evidence",
+     "number": 9
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 18
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 19
+    }
+   ]
+  },
+  {
+   "conclusion": "success",
+   "id": 160593954501,
+   "labels": [
+    "self-hosted",
+    "gate-box"
+   ],
+   "name": "capture-smoke (PG 16)",
+   "run_attempt": 1,
+   "runner_name": "pgwt-gate",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Refuse fork PR (gate checks need a maintainer to re-host)",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Determine whether this capture cell is needed",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Reclaim workspace ownership (previous job may have left root-owned files)",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Ensure gate-box lock file is writable",
+     "number": 5
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 6
+    },
+    {
+     "conclusion": "success",
+     "name": "Detect pre-provisioned gate box",
+     "number": 7
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Refuse: gate-box job needs the provisioning marker (no install-from-scratch fallback)",
+     "number": 8
+    },
+    {
+     "conclusion": "success",
+     "name": "Resolve gate-box PostgreSQL port + bpftool, build, and run capture smoke (single lock hold)",
+     "number": 9
+    },
+    {
+     "conclusion": "success",
+     "name": "Reap this cell's processes after cancellation",
+     "number": 10
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 20
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 21
+    }
+   ]
+  },
+  {
+   "conclusion": "success",
+   "id": 160593954504,
+   "labels": [
+    "self-hosted",
+    "gate-box"
+   ],
+   "name": "capture-smoke (PG 17)",
+   "run_attempt": 1,
+   "runner_name": "pgwt-gate",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Refuse fork PR (gate checks need a maintainer to re-host)",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Determine whether this capture cell is needed",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Reclaim workspace ownership (previous job may have left root-owned files)",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Ensure gate-box lock file is writable",
+     "number": 5
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 6
+    },
+    {
+     "conclusion": "success",
+     "name": "Detect pre-provisioned gate box",
+     "number": 7
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Refuse: gate-box job needs the provisioning marker (no install-from-scratch fallback)",
+     "number": 8
+    },
+    {
+     "conclusion": "success",
+     "name": "Resolve gate-box PostgreSQL port + bpftool, build, and run capture smoke (single lock hold)",
+     "number": 9
+    },
+    {
+     "conclusion": "success",
+     "name": "Reap this cell's processes after cancellation",
+     "number": 10
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 20
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 21
+    }
+   ]
+  },
+  {
+   "conclusion": "success",
+   "id": 160593954525,
+   "labels": [
+    "self-hosted",
+    "gate-box"
+   ],
+   "name": "capture-smoke (PG 13)",
+   "run_attempt": 1,
+   "runner_name": "pgwt-gate",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Refuse fork PR (gate checks need a maintainer to re-host)",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Determine whether this capture cell is needed",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Reclaim workspace ownership (previous job may have left root-owned files)",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Ensure gate-box lock file is writable",
+     "number": 5
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 6
+    },
+    {
+     "conclusion": "success",
+     "name": "Detect pre-provisioned gate box",
+     "number": 7
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Refuse: gate-box job needs the provisioning marker (no install-from-scratch fallback)",
+     "number": 8
+    },
+    {
+     "conclusion": "success",
+     "name": "Resolve gate-box PostgreSQL port + bpftool, build, and run capture smoke (single lock hold)",
+     "number": 9
+    },
+    {
+     "conclusion": "success",
+     "name": "Reap this cell's processes after cancellation",
+     "number": 10
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 20
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 21
+    }
+   ]
+  },
+  {
+   "conclusion": "success",
+   "id": 160593954526,
+   "labels": [
+    "self-hosted",
+    "gate-box"
+   ],
+   "name": "sampled-overhead (PG 17)",
+   "run_attempt": 1,
+   "runner_name": "pgwt-gate",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Refuse fork PR (gate checks need a maintainer to re-host)",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Determine whether sampled-overhead is needed",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Reclaim workspace ownership (previous job may have left root-owned files)",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Ensure gate-box lock file is writable",
+     "number": 5
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 6
+    },
+    {
+     "conclusion": "success",
+     "name": "Record start time (for wall-time measurement)",
+     "number": 7
+    },
+    {
+     "conclusion": "success",
+     "name": "Record runner capacity",
+     "number": 8
+    },
+    {
+     "conclusion": "success",
+     "name": "Detect pre-provisioned gate box",
+     "number": 9
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Refuse: gate-box job needs the provisioning marker (no install-from-scratch fallback)",
+     "number": 10
+    },
+    {
+     "conclusion": "success",
+     "name": "Resolve gate-box PostgreSQL port + bpftool, build, and gate sampled overhead (single lock hold)",
+     "number": 11
+    },
+    {
+     "conclusion": "success",
+     "name": "Upload sampled-overhead data",
+     "number": 12
+    },
+    {
+     "conclusion": "success",
+     "name": "Report sampled-overhead wall time",
+     "number": 13
+    },
+    {
+     "conclusion": "success",
+     "name": "Reap this cell's processes after cancellation",
+     "number": 14
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 28
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 29
+    }
+   ]
+  },
+  {
+   "conclusion": "success",
+   "id": 160593954530,
+   "labels": [
+    "self-hosted",
+    "gate-box"
+   ],
+   "name": "capture-smoke (PG 18)",
+   "run_attempt": 1,
+   "runner_name": "pgwt-gate",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Refuse fork PR (gate checks need a maintainer to re-host)",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Determine whether this capture cell is needed",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Reclaim workspace ownership (previous job may have left root-owned files)",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Ensure gate-box lock file is writable",
+     "number": 5
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 6
+    },
+    {
+     "conclusion": "success",
+     "name": "Detect pre-provisioned gate box",
+     "number": 7
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Refuse: gate-box job needs the provisioning marker (no install-from-scratch fallback)",
+     "number": 8
+    },
+    {
+     "conclusion": "success",
+     "name": "Resolve gate-box PostgreSQL port + bpftool, build, and run capture smoke (single lock hold)",
+     "number": 9
+    },
+    {
+     "conclusion": "success",
+     "name": "Reap this cell's processes after cancellation",
+     "number": 10
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 20
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 21
+    }
+   ]
+  },
+  {
+   "conclusion": "skipped",
+   "id": 160619107061,
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "name": "ledger (report only)",
+   "run_attempt": 1,
+   "runner_name": null,
+   "status": "completed",
+   "steps": []
+  }
+ ],
+ "total_count": 16
+}

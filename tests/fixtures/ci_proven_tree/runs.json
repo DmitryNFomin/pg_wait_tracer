@@ -1,0 +1,61 @@
+{
+ "total_count": 4,
+ "workflow_runs": [
+  {
+   "conclusion": "startup_failure",
+   "event": "pull_request_target",
+   "head_repository": {
+    "full_name": "DmitryNFomin/pg_wait_tracer"
+   },
+   "head_sha": "c0ce6444d9dbf751f50a5a619607d8a46b91d656",
+   "id": 51966280292,
+   "name": "board-labels",
+   "path": ".github/workflows/board-labels.yml",
+   "pull_requests": [],
+   "run_attempt": 1,
+   "status": "completed"
+  },
+  {
+   "conclusion": "startup_failure",
+   "event": "pull_request_target",
+   "head_repository": {
+    "full_name": "DmitryNFomin/pg_wait_tracer"
+   },
+   "head_sha": "c0ce6444d9dbf751f50a5a619607d8a46b91d656",
+   "id": 51951600028,
+   "name": "board-labels",
+   "path": ".github/workflows/board-labels.yml",
+   "pull_requests": [],
+   "run_attempt": 1,
+   "status": "completed"
+  },
+  {
+   "conclusion": "success",
+   "event": "pull_request",
+   "head_repository": {
+    "full_name": "DmitryNFomin/pg_wait_tracer"
+   },
+   "head_sha": "c0ce6444d9dbf751f50a5a619607d8a46b91d656",
+   "id": 51941774956,
+   "name": "CI",
+   "path": ".github/workflows/ci.yml",
+   "pull_requests": [],
+   "run_attempt": 1,
+   "status": "completed"
+  },
+  {
+   "conclusion": "startup_failure",
+   "event": "pull_request_target",
+   "head_repository": {
+    "full_name": "DmitryNFomin/pg_wait_tracer"
+   },
+   "head_sha": "c0ce6444d9dbf751f50a5a619607d8a46b91d656",
+   "id": 51941772784,
+   "name": "board-labels",
+   "path": ".github/workflows/board-labels.yml",
+   "pull_requests": [],
+   "run_attempt": 1,
+   "status": "completed"
+  }
+ ]
+}

@@ -1,0 +1,19 @@
+[
+ {
+  "base": {
+   "ref": "master",
+   "repo": {
+    "full_name": "DmitryNFomin/pg_wait_tracer"
+   }
+  },
+  "head": {
+   "repo": {
+    "full_name": "DmitryNFomin/pg_wait_tracer"
+   },
+   "sha": "c0ce6444d9dbf751f50a5a619607d8a46b91d656"
+  },
+  "merge_commit_sha": "5c4526e54d18d4b6ed1028ec5f0f0144a39d9f17",
+  "merged_at": "2026-12-26T15:11:51Z",
+  "number": 1063
+ }
+]
