@@ -1,0 +1,35 @@
+box-check: source verification tree-hash=65e120880cc66f2ab8cfc1a159da09d0f4c9fced synced-tree-hash=65e120880cc66f2ab8cfc1a159da09d0f4c9fced
+box-check: build cache reset (built-from=missing tree-hash=65e120880cc66f2ab8cfc1a159da09d0f4c9fced; unconditional)
+rm -rf build pg_wait_tracer pgwt-server
+rm -f include/vmlinux.h include/pg_wait_tracer.skel.h
+make[1]: Leaving directory '/opt/actions-runner/_work/pg_wait_tracer/pg_wait_tracer/tests'
+  GO       web/pgwt (version 9e7ed68)
+  DONE     web/pgwt
+box-check: commit=9e7ed689108f665c940e04386074bd5656476e6c tree-hash=65e120880cc66f2ab8cfc1a159da09d0f4c9fced built-from=65e120880cc66f2ab8cfc1a159da09d0f4c9fced
+Auto-detected postmaster PID 2281512 (PostgreSQL 18)
+PGPORT=5418 (read from postmaster.pid for PID 2281512)
+105 checks, 0 failed
+33 checks, 0 failed
+progress: 1798293584.972 s, 1643.7 tps, lat 4.831 ms stddev 2.245, 0 failed
+progress: 1798293589.971 s, 1704.7 tps, lat 4.689 ms stddev 1.845, 0 failed
+progress: 1798293594.971 s, 1808.0 tps, lat 4.421 ms stddev 2.008, 0 failed
+progress: 1798293599.971 s, 1846.0 tps, lat 4.329 ms stddev 1.638, 0 failed
+progress: 1798293604.971 s, 1547.6 tps, lat 5.162 ms stddev 1.875, 0 failed
+════════════════════════════════════════
+  verify_waterfall_fold — SKIPPED (opt-in: set PGWT_RUN_WEB_UI=1 (make check + ci.yml's web-ui job already cover this))
+════════════════════════════════════════
+
+════════════════════════════════════════
+  test_web_ui_snapshots — SKIPPED (opt-in: set PGWT_RUN_SNAPSHOTS=1 (CI snapshots job is authoritative))
+════════════════════════════════════════
+  Live UI smoke: overall=PASS
+
+════════════════════════════════════════
+  SUMMARY
+════════════════════════════════════════
+  Executed: 248 (passed 247, failed 0, refused 0, known-failing 1 (1 xpass)), skipped 5, excluded 3, total 256
+  Mode:     --require-live (live-section skips counted as failures)
+
+  Known-failing: test_init_hint_recovery (issue #959, UNEXPECTED PASS)
+RUN_ALL_SUMMARY {"excluded": 3, "executed": 248, "failed": 0, "failed_tests": [], "issues": [959], "kernel": "6.8", "known_failing": [{"exit": 0, "issue": 959, "test": "test_init_hint_recovery", "xpass": true}], "known_failing_count": 1, "ok": true, "os": "ubuntu", "passed": 247, "refused": 0, "skipped": 5, "status": "PASS", "total": 256, "xpass": 1}
+PASS with 1 known-failing (issues: #959)

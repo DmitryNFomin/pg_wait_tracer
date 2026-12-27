@@ -1,0 +1,33 @@
+{
+ "artifacts": [
+  {
+   "expired": false,
+   "expires_at": "2027-03-26T11:33:47Z",
+   "id": 17916515918,
+   "name": "box-tier-ubuntu-51941774956-1",
+   "size_in_bytes": 306015
+  },
+  {
+   "expired": false,
+   "expires_at": "2027-03-26T11:33:47Z",
+   "id": 17916179374,
+   "name": "sampled-overhead",
+   "size_in_bytes": 9409
+  },
+  {
+   "expired": false,
+   "expires_at": "2027-03-26T11:33:47Z",
+   "id": 17913309453,
+   "name": "box-tier-el8-51941774956-1",
+   "size_in_bytes": 305303
+  },
+  {
+   "expired": false,
+   "expires_at": "2027-03-26T11:33:47Z",
+   "id": 17912393109,
+   "name": "core-status-9e7ed689108f665c940e04386074bd5656476e6c-1",
+   "size_in_bytes": 287191
+  }
+ ],
+ "total_count": 4
+}

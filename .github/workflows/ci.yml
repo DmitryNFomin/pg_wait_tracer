@@ -15,6 +15,20 @@
 #   protocol-drift  — same JSON-line commands against the real pgwt-server
 #                     (trace fixture generated in CI, nothing committed) and
 #                     against the mock; response schemas must match
+#   proven-tree     — hosted; on a push to master, decides whether this exact
+#                     tree already passed box-tier-ubuntu (tier_proven) and all
+#                     four capture-smoke cells (smoke_proven) on its pull
+#                     request's run (scripts/ci-proven-tree.py; #1007)
+#
+# What master's push run proves (#1007, owner decision 2026-12-26): when
+# proven-tree succeeds and prints tier_proven=true / smoke_proven=true, the push
+# run SKIPS box-tier-ubuntu / the capture-smoke cells; the proof is the pull
+# request's attempt-1 gate-box run of the same tree (its step summary names the pull
+# request, run id and tree hash). Every other case -- not proven, the decision
+# job failed, was skipped or printed nothing -- runs them exactly as before.
+# sampled-overhead always runs on push (the tag checklist cites it). The daily
+# `schedule` run below is the ONLY repeat sample of master's tree on the gate box; a red daily
+# run shows only in the Actions tab unless something reads it.
 name: CI
 
 on:
@@ -29,6 +43,16 @@ on:
   # branch-protected target (master), so filtering here is redundant with
   # branch protection and GitHub does not require it.
   merge_group:
+  # DAILY FULL MASTER RUN (#1007, owner decision 2026-12-26). The ONE place the
+  # time of day lives: 02:30 UTC (nightly.yml runs at 03:17 on hosted runners
+  # only, so nothing else scheduled wants the gate box then). GitHub runs a
+  # schedule on the default branch's head. With event `schedule`, the
+  # changed-files step leaves the file list empty, which classifies as a full
+  # change (every capture-smoke cell and sampled-overhead on the gate box);
+  # proven-tree prints not-proven for any event but push, so box-tier-ubuntu
+  # and the capture-smoke cells always run here.
+  schedule:
+    - cron: "30 2 * * *"
   # Manual trigger used to (re)generate the B4 visual-snapshot baselines IN CI
   # — the only environment whose chromium/font rendering matches the gating
   # compare. `update_snapshots: true` runs the snapshot suite with
@@ -492,10 +516,68 @@ jobs:
           PGWT_BRIDGE_TEST_REQUIRE: "1"
         run: cd web && go test -race ./...
 
+  proven_tree:
+    # Proven-tree decision (#1007, owner decision 2026-12-26). Runs on EVERY
+    # event so the jobs that need it never inherit a skip from it; the script
+    # prints tier_proven=false / smoke_proven=false without any API call for
+    # anything but a push to refs/heads/master, and otherwise reads (read-only
+    # token) the merged pull request, its one attempt-1 pull_request run of
+    # this workflow, that run's jobs/steps and its box-tier-ubuntu log, and
+    # says "proven" only when every condition was positively read. It writes
+    # both outputs in one final write; a crash, a non-zero exit or the step
+    # timeout writes nothing, and an empty output never equals 'true'.
+    #
+    # THE TRAP this wiring stays out of: a job whose `needs` job failed or was
+    # skipped is itself skipped unless its `if` has a status function, and a
+    # skipped required job reports success on a pull request. So every job
+    # that needs proven_tree has a job-level `if: !cancelled() && ...` (never
+    # always(), which would start superseded pull request jobs after a cancel)
+    # and skips ONLY on the literal conjunction
+    #   github.event_name == 'push' && github.ref == 'refs/heads/master' &&
+    #   needs.proven_tree.result == 'success' &&
+    #   needs.proven_tree.outputs.<name> == 'true'
+    # A skipped job takes no runner, so a proven push run holds no gate-box
+    # slot. Guarded statically by scripts/check-ci-proven-tree-wiring.py.
+    name: proven-tree
+    runs-on: ubuntu-24.04   # PINNED, not ubuntu-latest - see RUNNER IMAGE PIN at the top of this file
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      tier_proven: ${{ steps.decide.outputs.tier_proven }}
+      smoke_proven: ${{ steps.decide.outputs.smoke_proven }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Decide whether this push's tree was proven on its pull request
+        id: decide
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TREE=$(git rev-parse 'HEAD^{tree}')
+          python3 scripts/ci-proven-tree.py \
+            --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --tree "$TREE" \
+            --event "$GITHUB_EVENT_NAME" --ref "$GITHUB_REF" \
+            --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+
   box-tier-ubuntu:
     name: box-tier-ubuntu
-    # Always run the full tier, including tooling/docs PRs. Fork code never
-    # reaches a gate box: the hosted refusal reports failure rather than skip.
+    # Run the full tier on every event, including tooling/docs PRs, with ONE
+    # exception: a push to master whose tree proven-tree proved on its pull
+    # request (tier_proven == 'true'), with the decision job successful, skips
+    # the job (#1007; see proven_tree).
+    # Decision job failed, cancelled alone, skipped or printed nothing -> the
+    # conjunction is false even with true outputs; `!cancelled()` keeps the
+    # job running unless the whole workflow was cancelled.
+    # Fork code never reaches a gate box: the hosted refusal reports failure
+    # rather than skip.
+    needs: proven_tree
+    if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.result == 'success' && needs.proven_tree.outputs.tier_proven == 'true') }}
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-24.04' || fromJSON('["self-hosted","gate-box"]') }}
     env:
       PGWT_CI_CELL: ${{ github.run_id }}-${{ github.run_attempt }}-box-tier-ubuntu
@@ -872,7 +954,17 @@ jobs:
     # hold /tmp/pgwt-box-check.lock for 45-80 min each and queueing behind
     # them is the design (a 15-min bound turned master red on 2026-09-18).
     name: capture-smoke (PG ${{ matrix.pg }})
-    needs: changed_files
+    needs: [changed_files, proven_tree]
+    # Proven-tree skip (#1007; see proven_tree): on a push to master whose
+    # tree proven-tree proved on its pull request for all four cells
+    # (smoke_proven == 'true'), with the decision job successful, every cell
+    # skips; in every other case the cells run exactly as before. The success
+    # term prevents trusting true outputs from a failed or skipped proven_tree;
+    # `!cancelled()` stops the cells on workflow cancellation.
+    # `needs.changed_files.result ==
+    # 'success'` keeps today's behaviour when changed-files fails (the cells
+    # were skipped by the implicit success() then, and still are).
+    if: ${{ !cancelled() && needs.changed_files.result == 'success' && !(github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.proven_tree.result == 'success' && needs.proven_tree.outputs.smoke_proven == 'true') }}
     # NOTE: unlike sampled-overhead below, this job's runs-on deliberately
     # keeps the ORIGINAL fork-PR-only ternary (no needs.changed_files
     # indirection) rather than also gating on job-level "needed", even
