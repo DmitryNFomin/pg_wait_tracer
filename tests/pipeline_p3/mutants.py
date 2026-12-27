@@ -25,7 +25,7 @@ COUNT = '    if (has_count) TRY(count_append(access,&c));'
 # Typed arrival-order raw scan, the shared equivalent of the resident array loop.
 RAW_SCAN = ('for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;'
             'TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;')
-POST_MASK = '    TRY(collect_events(p));TRY(output_supports(p));'
+POST_MASK = '    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(p));'
 
 
 def reinterpret(name, witness, field, condition, change):
@@ -326,8 +326,8 @@ for choice in ('first', 'last', 'minimum', 'maximum'):
 NOT_EXPRESSED = []
 
 patch('X01.lost-endpoint', 4, 'classes',
-      '        TRY(add_event(p,lo(e,b),idx,end,e<=b ? role:0));',
-      '        TRY(add_event(p,lo(e,b),idx,end==1 ? (pgwt_a_mutant_reached(),0):end,e<=b ? role:0));', product=True)
+      '        TRY(add_event(access,lo(e,b),idx,end,e<=b ? role:0));',
+      '        TRY(add_event(access,lo(e,b),idx,end==1 ? (pgwt_a_mutant_reached(),0):end,e<=b ? role:0));', product=True)
 patch('X02.word-multiplicity', 89, 'classes',
       'size_t index=s->word_index;bool was=wc[index]!=0;TRY(multiplicity(&wc[index],insert));',
       'size_t index=s->word_index;bool was=wc[index]!=0;pgwt_a_mutant_reached();wc[index]=insert ? 1:0;', product=True)

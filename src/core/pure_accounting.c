@@ -1011,52 +1011,193 @@ static int eventcmp(const void *a,const void *b,void *ctx)
     const event *x=a,*y=b;(void)ctx;int c=CMP(x->t,y->t);if (c) return c;
     c=CMP(x->type,y->type);return c ? c:CMP(x->index,y->index);
 }
-static int add_event(prepare *p,uint64_t t,size_t index,unsigned type,unsigned roles)
+/* Event, word and support transport only: reads copy into caller-owned
+ * descriptors and writes are explicit. The window guard, which records give
+ * events, endpoint clipping and roles, which supports give a word, keep-first
+ * word deduplication and the word lookup are decided by add_event, endpoints
+ * and collect_events. Each backend keeps its own event and word sort. */
+static inline int event_append(accounting_access a,uint64_t t,uint64_t index,unsigned type,unsigned roles)
 {
-    if (!p->a.present || t<p->a.value || t>p->b) return 0;
-    event e={t,index,type,roles};return push(p->m,&p->events,&e);
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) {
+        ae_event v={t,index,type,roles};return ae_append(a.external,AE_EVENT,&v);
+    }
+#endif
+    if (index>SIZE_MAX) return -4;
+    event e={t,(size_t)index,type,roles};return push(a.resident->m,&a.resident->events,&e);
 }
-static int endpoints(prepare *p,uint64_t s,uint64_t e,size_t idx,unsigned begin,unsigned end,unsigned role)
+static inline int event_sort(accounting_access a)
 {
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_sorted(a.external,AE_EVENT);
+#endif
+    prepare *p=a.resident;
+    PGWT_REBUILD_SORT("A.eventcmp:&p->events", (&p->events)->n, (&p->events)->width, (&p->events)->n ? 1 : 0, 0);sort(&p->events,eventcmp,NULL);
+    return 0;
+}
+static inline uint64_t support_count(accounting_access a)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return a.external->tapes[AE_SUPPORT].count;
+#endif
+    return a.resident->supports.n;
+}
+static inline int support_read(accounting_access a,uint64_t rank,support *out)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_read(a.external,AE_SUPPORT,rank,out);
+#endif
+    if (rank>SIZE_MAX || rank>=a.resident->supports.n) return -4;
+    *out=((support *)a.resident->supports.p)[(size_t)rank];return 0;
+}
+static inline int support_write(accounting_access a,uint64_t rank,const support *value)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_write(a.external,AE_SUPPORT,rank,value);
+#endif
+    if (rank>SIZE_MAX || rank>=a.resident->supports.n) return -4;
+    ((support *)a.resident->supports.p)[(size_t)rank]=*value;return 0;
+}
+static inline interval_access mask_intervals(accounting_access a)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return external_intervals(a.external,AE_MASK);
+#endif
+    return resident_intervals(&a.resident->masks);
+}
+static inline uint64_t word_count(accounting_access a)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return a.external->tapes[AE_WORD].count;
+#endif
+    return a.resident->words.n;
+}
+static inline int word_append(accounting_access a,const uint64_t *v)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_append(a.external,AE_WORD,v);
+#endif
+    return push(a.resident->m,&a.resident->words,v);
+}
+static inline int word_read(accounting_access a,uint64_t rank,uint64_t *out)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_read(a.external,AE_WORD,rank,out);
+#endif
+    if (rank>SIZE_MAX || rank>=a.resident->words.n) return -4;
+    *out=((uint64_t *)a.resident->words.p)[(size_t)rank];return 0;
+}
+static inline int word_write(accounting_access a,uint64_t rank,const uint64_t *value)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_write(a.external,AE_WORD,rank,value);
+#endif
+    if (rank>SIZE_MAX || rank>=a.resident->words.n) return -4;
+    ((uint64_t *)a.resident->words.p)[(size_t)rank]=*value;return 0;
+}
+static inline int word_sort(accounting_access a)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_sorted(a.external,AE_WORD);
+#endif
+    prepare *p=a.resident;
+    PGWT_REBUILD_SORT("A.u64cmp:&p->words", (&p->words)->n, (&p->words)->width, (&p->words)->n ? 1 : 0, 0);sort(&p->words,u64cmp,NULL);
+    return 0;
+}
+/* One zero multiplicity per kept word: the external route appends it while
+ * deduplicating; the resident route sizes its counts once afterwards. */
+static inline int word_count_append(accounting_access a)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) { uint64_t z=0;return ae_append(a.external,AE_WORD_COUNT,&z); }
+#endif
+    (void)a;return 0;
+}
+static inline int word_dictionary_resize(accounting_access a,uint64_t n)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) {
+        a.external->tapes[AE_WORD].count=n;
+#ifdef PGWT_A_EXTERNAL_TEST
+        pgwt_a_external_dictionary(n);
+#endif
+        return 0;
+    }
+#endif
+    prepare *p=a.resident;
+    if (n>p->words.n) return -4;
+    p->words.n=(size_t)n;TRY(reserve(p->m,&p->word_counts,(size_t)n));p->word_counts.n=(size_t)n;
+    if (n) memset(p->word_counts.p,0,(size_t)n*sizeof(size_t));
+    return 0;
+}
+/* The resident sweep reads each uncertain support's stored word index; the
+ * external sweep looks the word up per event (ae_word_index). This policy
+ * selects whether collect_events runs its index pass, never what it means. */
+typedef enum { WORD_INDEX_STORED, WORD_INDEX_LOOKUP } word_index_policy;
+static inline word_index_policy word_index_traversal(accounting_access a)
+{ return a.backend==A_EXTERNAL ? WORD_INDEX_LOOKUP:WORD_INDEX_STORED; }
+/* The one event constructor for every preparation: the window guard, then
+ * the event appended in construction order. */
+static int add_event(accounting_access access,uint64_t t,uint64_t index,unsigned type,unsigned roles)
+{
+    raw_input_state state=raw_state_read(access),*p=&state;
+    if (!p->a.present || t<p->a.value || t>p->b) return 0;
+    return event_append(access,t,index,type,roles);
+}
+static int endpoints(accounting_access access,uint64_t s,uint64_t e,uint64_t idx,unsigned begin,unsigned end,unsigned role)
+{
+    raw_input_state state=raw_state_read(access),*p=&state;
     if (!p->a.present) return 0;
     uint64_t a=p->a.value,b=p->b;
     if (hi(s,a)<lo(e,b)) {
-        TRY(add_event(p,hi(s,a),idx,begin,s>=a ? role:0));
-        TRY(add_event(p,lo(e,b),idx,end,e<=b ? role:0));
+        TRY(add_event(access,hi(s,a),idx,begin,s>=a ? role:0));
+        TRY(add_event(access,lo(e,b),idx,end,e<=b ? role:0));
     } else {
-        TRY(add_event(p,s,0,0,role));TRY(add_event(p,e,0,0,role));
+        TRY(add_event(access,s,0,0,role));TRY(add_event(access,e,0,0,role));
     }
     return 0;
 }
-static int collect_events(prepare *p)
+/* One event and word authority for the resident, retained-region and
+ * external preparations. Events are appended after any already present,
+ * sorted by the backend, and words are reduced keep-first. The scalar state
+ * is read once; no nested call writes it. Raw input is reached only through
+ * the typed access: the retained region has no raw records. */
+static int collect_events(accounting_access access)
 {
+    raw_input_state state=raw_state_read(access),*p=&state;
     if (!p->a.present) return 0;
-    TRY(add_event(p,p->a.value,0,0,1));TRY(add_event(p,p->b,0,0,1));
-    support *s=p->supports.p;
-    for (size_t i=0;i<p->supports.n;++i) {
-        VISIT(0);
-        TRY(endpoints(p,s[i].s,s[i].e,i,2,1,2));
-        uint64_t w=s[i].word.known ? (uint64_t)s[i].word.value+1:0;
-        if (s[i].uncertain) TRY(push(p->m,&p->words,&w));
+    TRY(add_event(access,p->a.value,0,0,1));TRY(add_event(access,p->b,0,0,1));
+    for (uint64_t i=0;i<support_count(access);++i) {
+        support s;raw_visit(access);TRY(support_read(access,i,&s));
+        TRY(endpoints(access,s.s,s.e,i,2,1,2));
+        uint64_t w=s.word.known ? (uint64_t)s.word.value+1:0;
+        if (s.uncertain) TRY(word_append(access,&w));
     }
-    interval *m=p->masks.p;
-    for (size_t i=0;i<p->masks.n;++i) { VISIT(0);TRY(endpoints(p,m[i].s,m[i].e,i,4,3,4)); }
-    raw *r=p->raws.p;
-    for (size_t i=0;i<p->raws.n;++i) { VISIT(0);if (barrier(&r[i].r)) TRY(add_event(p,r[i].r.ts,0,0,8)); }
-    pair *sp=p->pairs.p;
-    for (size_t i=0;i<p->pairs.n;++i) { VISIT(0);TRY(add_event(p,sp[i].t,0,0,16)); }
-    PGWT_REBUILD_SORT("A.eventcmp:&p->events", (&p->events)->n, (&p->events)->width, (&p->events)->n ? 1 : 0, 0);sort(&p->events,eventcmp,NULL);PGWT_REBUILD_SORT("A.u64cmp:&p->words", (&p->words)->n, (&p->words)->width, (&p->words)->n ? 1 : 0, 0);sort(&p->words,u64cmp,NULL);
-    uint64_t *w=p->words.p;size_t n=0;
-    for (size_t i=0;i<p->words.n;++i) { VISIT(0);if (!n || w[i]!=w[n-1]) w[n++]=w[i]; }
-    p->words.n=n;TRY(reserve(p->m,&p->word_counts,n));p->word_counts.n=n;
-    if (n) memset(p->word_counts.p,0,n*sizeof(size_t));
-    for (size_t i=0;i<p->supports.n;++i) {
-        VISIT(0);
-        if (!s[i].uncertain) continue;
-        uint64_t value=s[i].word.known ? (uint64_t)s[i].word.value+1:0;size_t l=0,h=n;
-        while (l<h) { size_t mid=l+(h-l)/2;VISIT(0);if (w[mid]<value) l=mid+1;else h=mid; }
+    interval_access masks=mask_intervals(access);
+    for (uint64_t i=0;i<interval_count(masks);++i) {
+        interval m;raw_visit(access);TRY(interval_read(masks,i,&m));TRY(endpoints(access,m.s,m.e,i,4,3,4));
+    }
+    for (uint64_t i=0;i<raw_count(access,RAW_ARRIVAL);++i) {
+        raw r;raw_visit(access);TRY(raw_read(access,RAW_ARRIVAL,i,&r));if (barrier(&r.r)) TRY(add_event(access,r.r.ts,0,0,8));
+    }
+    for (uint64_t i=0;i<pair_count(access);++i) {
+        pair sp;raw_visit(access);TRY(pair_read(access,i,&sp));TRY(add_event(access,sp.t,0,0,16));
+    }
+    TRY(event_sort(access));TRY(word_sort(access));
+    uint64_t n=0,previous=0,total=word_count(access);
+    for (uint64_t i=0;i<total;++i) {
+        uint64_t value;raw_visit(access);TRY(word_read(access,i,&value));
+        if (!n || value!=previous) { TRY(word_write(access,n,&value));++n;previous=value;TRY(word_count_append(access)); }
+    }
+    TRY(word_dictionary_resize(access,n));
+    if (word_index_traversal(access)==WORD_INDEX_LOOKUP) return 0;
+    for (uint64_t i=0;i<support_count(access);++i) {
+        support s;raw_visit(access);TRY(support_read(access,i,&s));
+        if (!s.uncertain) continue;
+        uint64_t value=s.word.known ? (uint64_t)s.word.value+1:0,l=0,h=n;
+        while (l<h) { uint64_t mid=l+(h-l)/2,w;raw_visit(access);TRY(word_read(access,mid,&w));if (w<value) l=mid+1;else h=mid; }
         if (l==n) return -4;
-        s[i].word_index=l;
+        s.word_index=(size_t)l;TRY(support_write(access,i,&s));
     }
     return 0;
 }
@@ -1226,7 +1367,7 @@ static int prepare_inner(prepare *p,pgwt_waits_cursor *cursor,const pgwt_a_waits
     TRY(raw_support_phase(resident_raw_access(p),&result));TRY(collect_snapshots(resident_raw_access(p)));
     /* Events must capture every original mask endpoint before the mask
      * buffer is reused as a union index by output_supports. */
-    TRY(collect_events(p));TRY(output_supports(p));
+    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(p));
     release(p->m,&p->raws);release(p->m,&p->seqs);release(p->m,&p->masks);
     PGWT_REBUILD_PHASE("A_prepare", 0, 0);
     PGWT_REBUILD_PHASE("A_sweep", 0, 1);
@@ -1342,14 +1483,14 @@ int pgwt_accounting_retained_region(pgwt_a_cursor *evidence,pgwt_a_window region
             snapshot v={0};v.t=item.value.snapshot.stamp;v.p=item.value.snapshot.p;v.s=item.value.snapshot.s;
             rc=push(memory,&p.snapshots,&v);
         } else if (item.tag==PGWT_A_BOUNDARY)
-            rc=add_event(&p,item.value.boundary.stamp,0,0,item.value.boundary.roles);
+            rc=add_event(resident_raw_access(&p),item.value.boundary.stamp,0,0,item.value.boundary.roles);
     }
     snapshot *sp=p.snapshots.p;
     for (size_t i=0;i<p.snapshots.n && !rc;) {
         size_t j=i+1;while (j<p.snapshots.n && sp[j].t==sp[i].t) { VISIT(0);++j; }
         pair v={sp[i].t,sp[i].p,sp[i].s,j-i>1};rc=push(memory,&p.pairs,&v);i=j;
     }
-    if (!rc) rc=collect_events(&p);
+    if (!rc) rc=collect_events(resident_raw_access(&p));
     /* The local left edge is an existing genuine boundary, not a new LIFE
      * envelope edge. Right is the actual candidate envelope end. */
     event *events=p.events.p;
@@ -2426,9 +2567,9 @@ static int ae_order(const void *a,const void *b,void *ctx)
         return intervalcmp(&x.i,&y.i,NULL);
     if (family==AE_SNAPSHOT) return snapcmp(&x.snap,&y.snap,NULL);
     if (family==AE_EVENT) {
-        int c=AE_CMP(x.event_value.t,y.event_value.t);
-        if (!c) c=AE_CMP(x.event_value.type,y.event_value.type);
-        return c ? c:AE_CMP(x.event_value.index,y.event_value.index);
+        event l={x.event_value.t,(size_t)x.event_value.index,x.event_value.type,x.event_value.roles};
+        event r={y.event_value.t,(size_t)y.event_value.index,y.event_value.type,y.event_value.roles};
+        return eventcmp(&l,&r,NULL);
     }
     if (family==AE_COUNT) return countcmp(&x.count_value,&y.count_value,NULL);
     if (family==AE_ROW) return rowcmp(&x.row,&y.row,NULL);
@@ -2499,57 +2640,6 @@ static int ae_sequence(ae_prepare *p,uint32_t seq,ae_raw *out)
     for (size_t i=0;i<p->sequence_cached;++i)
         AE_TRY(ae_read(p,AE_SEQUENCE,begin+i,&p->sequence_cache[i]));
     return 0;
-}
-static int ae_event_add(ae_prepare *p,uint64_t stamp,uint64_t index,unsigned type,unsigned roles)
-{
-    if (!p->a.present || stamp<p->a.value || stamp>p->b) return 0;
-    ae_event v={stamp,index,type,roles};return ae_append(p,AE_EVENT,&v);
-}
-static int ae_endpoints(ae_prepare *p,uint64_t s,uint64_t e,uint64_t idx,unsigned begin,unsigned end,unsigned role)
-{
-    if (!p->a.present) return 0;
-    if (hi(s,p->a.value)<lo(e,p->b)) {
-        AE_TRY(ae_event_add(p,hi(s,p->a.value),idx,begin,s>=p->a.value ? role:0));
-        return ae_event_add(p,lo(e,p->b),idx,end,e<=p->b ? role:0);
-    }
-    AE_TRY(ae_event_add(p,s,0,0,role));return ae_event_add(p,e,0,0,role);
-}
-static int ae_events(ae_prepare *p)
-{
-    for (uint64_t i=0;i<p->tapes[AE_MASK].count;++i) {
-        interval v;AE_TRY(ae_read(p,AE_MASK,i,&v));AE_TRY(ae_append(p,AE_UNION,&v));
-    }
-    if (!p->a.present) return union_intervals(external_intervals(p,AE_UNION));
-    AE_TRY(ae_event_add(p,p->a.value,0,0,1));AE_TRY(ae_event_add(p,p->b,0,0,1));
-    for (uint64_t i=0;i<p->tapes[AE_SUPPORT].count;++i) {
-        support s;AE_TRY(ae_read(p,AE_SUPPORT,i,&s));AE_TRY(ae_endpoints(p,s.s,s.e,i,2,1,2));
-        if (s.uncertain) { uint64_t w=s.word.known ? (uint64_t)s.word.value+1:0;AE_TRY(ae_append(p,AE_WORD,&w)); }
-    }
-    for (uint64_t i=0;i<p->tapes[AE_MASK].count;++i) {
-        interval v;AE_TRY(ae_read(p,AE_MASK,i,&v));AE_TRY(ae_endpoints(p,v.s,v.e,i,4,3,4));
-    }
-    for (uint64_t i=0;i<p->tapes[AE_RAW].count;++i) {
-        ae_raw v;AE_TRY(ae_read(p,AE_RAW,i,&v));
-        if (barrier(&v.value.r)) AE_TRY(ae_event_add(p,v.value.r.ts,0,0,8));
-    }
-    for (uint64_t i=0;i<p->tapes[AE_PAIR].count;++i) {
-        pair v;AE_TRY(ae_read(p,AE_PAIR,i,&v));AE_TRY(ae_event_add(p,v.t,0,0,16));
-    }
-    AE_TRY(ae_sorted(p,AE_EVENT));AE_TRY(ae_sorted(p,AE_WORD));
-    uint64_t unique=0,previous=0;bool have=false;
-    uint64_t original=p->tapes[AE_WORD].count;
-    for (uint64_t i=0;i<original;++i) {
-        uint64_t value;AE_TRY(ae_read(p,AE_WORD,i,&value));
-        if (!have || value!=previous) {
-            AE_TRY(ae_write(p,AE_WORD,unique++,&value));previous=value;have=true;
-            uint64_t z=0;AE_TRY(ae_append(p,AE_WORD_COUNT,&z));
-        }
-    }
-    p->tapes[AE_WORD].count=unique;
-#ifdef PGWT_A_EXTERNAL_TEST
-    pgwt_a_external_dictionary(unique);
-#endif
-    return union_intervals(external_intervals(p,AE_UNION));
 }
 static int ae_output_supports(ae_prepare *p)
 {
@@ -2766,7 +2856,14 @@ int pgwt_accounting_prepare_external(const pgwt_b_env *env,const pgwt_waits_inpu
             if (!rc) rc=raw_support_phase(external_raw_access(p),&result);
         }
         if (!rc) rc=collect_snapshots(external_raw_access(p));
-        if (!rc) rc=ae_events(p);
+        /* External storage around the shared event construction: the original
+         * masks are copied to the union tape before any event is appended, and
+         * the union index is built after the word work. */
+        for (uint64_t i=0;!rc && i<p->tapes[AE_MASK].count;++i) {
+            interval v;rc=ae_read(p,AE_MASK,i,&v);if (!rc) rc=ae_append(p,AE_UNION,&v);
+        }
+        if (!rc) rc=collect_events(external_raw_access(p));
+        if (!rc) rc=union_intervals(external_intervals(p,AE_UNION));
         if (!rc) rc=ae_output_supports(p);
         if (!rc) {
             const unsigned done[]={AE_RAW,AE_SEQUENCE,AE_MASK,AE_UNION};
