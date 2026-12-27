@@ -275,7 +275,7 @@ def kills(work, *, sanitize=False):
                        'item.tag=PGWT_A_SUPPORT;item.id=i+1;pgwt_a_external_mutant_reached();'),
         'A.endpoint': ('item.value.support.s=v.s;item.value.support.e=v.e;',
                        'item.value.support.s=v.s+1;item.value.support.e=v.e;pgwt_a_external_mutant_reached();'),
-        'A.winner': ('AE_TRY(ae_heap_clean(p));', 'pgwt_a_external_mutant_reached();(void)&ae_heap_clean;'),
+        'A.winner': ('AE_TRY(heap_clean(external_raw_access(p)));', 'pgwt_a_external_mutant_reached();(void)&heap_clean;'),
         'A.lost_sources': ('item.observation_id=opt(o->id);item.value.observation=*o;',
                            'item.observation_id=opt(o->id);item.value.observation=*o;item.value.observation.source_seqs.count=0;pgwt_a_external_mutant_reached();'),
         'A.W_order': ('return p->sink->emit(p->sink->ctx,&item);',
@@ -741,6 +741,103 @@ def a2b_controls(work):
             raise AssertionError('S-for-candidate control survived: ' + name)
 
 
+def a3a_controls(work):
+    """Fault each shared heap/multiplicity authority on its frozen witness.
+
+    Witness 7 expires a named winner. Its native heap fixture also exposes
+    reversed insertion priority, which ordinary preparation does not expose.
+    Witness 33 has overlapping loss extents, so omitting decrements changes
+    classes. Word-count mutation equivalence is measured separately on the
+    zero-length-loss and empty-barrier witnesses by the frozen boundary gate.
+    """
+    oa = module(HERE / 'ordinary_accounting.py', 'a3a_ordinary')
+    consumer = module(HERE / 'consumer_accounting.py', 'a3a_consumer')
+    p3 = module(ROOT / 'tests/test_pipeline_p3.py', 'a3a_p3')
+    candidate = oa.revision('HEAD')
+    source = oa.show(candidate, 'src/core/pure_accounting.c').decode()
+    assert source == (CORE / 'pure_accounting.c').read_text()
+    path = HERE / 'boundary_translations.json'
+    assert oa.show(candidate, str(path.relative_to(ROOT))) == path.read_bytes()
+    translations = json.loads(path.read_text())
+    fixtures = {p.stem: json.loads(p.read_text()) for p in
+                sorted((ROOT / 'contracts/pure-accounting-v1/scenarios').glob('*.json'))}
+    refs = p3.references()
+    controls = (
+        ('heap-retain-expired', 'heap_clean', 7, 'classes', 'expired-winner,stale-active-support'),
+        ('heap-reverse-priority', 'heap_add', 7, 'segment', 'reversed-priority'),
+        ('multiplicity-decrement', 'multiplicity', 33, 'classes', 'omitted-decrement,overlapping-masks'),
+    )
+    print('A3A_CANDIDATE commit=' + candidate, flush=True)
+    clean_dir = work / 'a3a-clean'
+    clean_binary = consumer.build(clean_dir, candidate, external=True)
+    substitute = consumer.build(work / 'a3a-substitute', oa.PIN, external=False)
+    for name, function, witness, field, serves in controls:
+        key = 'A:G1.supplementary:' + name
+        definition = dict(name=name, witness=witness, field=field)
+        fixture = p3.witness(definition, fixtures)
+        if field == 'segment':
+            # The consumer object itself depends on heap_fixture. Never share
+            # an ordinary consumer object with this native segment fixture.
+            oracle = consumer.build(work / 'a3a-heap-oracle', oa.PIN,
+                                    external=False, heap_fixture=True)
+            shared = None
+            edit, = translations[key]['edits']
+            before, after = edit['anchor'], edit['replacement']
+        else:
+            oracle = substitute
+            shared = clean_dir
+            if function == 'multiplicity':
+                before = 'if (!*n) return -4;--*n;'
+                after = 'if (!*n) return -4;pgwt_a_mutant_reached();'
+            else:
+                edit, = translations[key]['edits']
+                before, after = edit['anchor'], edit['replacement']
+        assert source.count(before) == 1, name + ' shared anchor'
+        start = source.index('static int ' + function + '(')
+        end = source.index('\n}', start) if function != 'multiplicity' else source.index('\n/*', start)
+        assert start < source.index(before) < end, name + ' fault outside authority'
+        binary = consumer.build(work / ('a3a-' + name), candidate, source.replace(before, after, 1),
+                                shared=shared, external=True, heap_fixture=field == 'segment')
+        if field == 'segment':
+            row = dict(original_assertion=field, witness=witness, heap_fixture=True)
+            measured = consumer.measure(binary, 'external', fixture, row, p3, refs,
+                                        work / 'a3a-heap-measure', oracle=oracle)
+            def decide(value):
+                oa.require(value['execution_ok'] and value['input_unchanged'] and value['source_token_equal'],
+                           name + ' unrelated invariant (not a kill)')
+                oa.require(value['reached'], name + ' UNREACHED (not a kill)')
+                oa.require(value['killed'] and value['original_named_difference'], name + ' SURVIVED segment')
+            decide(measured)
+            print(name + ' KILLED witness=7 assertion=segment', flush=True)
+            original = consumer.measure(oracle, 'batch', fixture, row, p3, refs,
+                                        work / 'a3a-heap-substitute', oracle=oracle)
+            try:
+                decide(original)
+            except RuntimeError as error:
+                assert name + ' UNREACHED' in str(error), str(error)
+            else:
+                raise AssertionError('S-for-candidate control survived: ' + name)
+        else:
+            wanted = p3.reference(fixture, refs)[2]
+            clean, _ = consumer.run(clean_binary, 'external', fixture, p3)
+            actual, _ = consumer.run(binary, 'external', fixture, p3)
+            p3.mutation_decision(definition, wanted, clean, actual)
+            assert all(actual['checks'].values()), name + ' unrelated invariant'
+            original, _ = consumer.run(substitute, 'batch', fixture, p3)
+            try:
+                p3.mutation_decision(definition, wanted, clean, original)
+            except p3.Infrastructure as error:
+                assert name + ' UNREACHED' in str(error), str(error)
+            else:
+                raise AssertionError('S-for-candidate control survived: ' + name)
+        print('A3A_CONTROL RED key=' + key + ' serves=' + serves + ' candidate=' + candidate +
+              ' function=' + function + ' witness=' + str(witness) +
+              ' route=external built=1 reached=1 execution=OK assertion=' + field, flush=True)
+        print('A3A_CONTROL RED name=S-for-candidate key=' + key + ' candidate=' + candidate +
+              ' assertion=UNREACHED source=S source_route=batch substituted_route=external reason=UNREACHED',
+              flush=True)
+
+
 def short_recordings(binary, scratch, directory):
     replay = module(ROOT / 'tests/pure_pipeline_load/replay.py', 'a_short_replay')
     before = MEMORY.listing(directory)
@@ -807,6 +904,7 @@ def main():
             a1c_controls(work)
             a2a_controls(work)
             a2b_controls(work)
+            a3a_controls(work)
         if args.short_recordings:
             short_recordings(binary, scratch, args.short_recordings)
     if args.keep_build:
