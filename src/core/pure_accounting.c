@@ -1201,26 +1201,78 @@ static int collect_events(accounting_access access)
     }
     return 0;
 }
-static int heap_add(prepare *p,size_t value)
+/* Heap transport only. Ordering, child selection and activity decisions live
+ * in heap_add and heap_clean; resident storage keeps its raw-index reuse. */
+static inline uint64_t heap_count(accounting_access a)
 {
-    TRY(push(p->m,&p->heap,&value));size_t *h=p->heap.p,i=p->heap.n-1;
-    while (i) { size_t parent=(i-1)/2;VISIT(0);if (h[parent]<=value) break;
-        h[i]=h[parent];i=parent; }
-    h[i]=value;return 0;
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return a.external->tapes[AE_HEAP].count;
+#endif
+    return a.resident->heap.n;
 }
-static void heap_clean(prepare *p)
+static inline int heap_append(accounting_access a,uint64_t value)
 {
-    size_t *h=p->heap.p;support *s=p->supports.p;
-    while (p->heap.n && !s[h[0]].active) {
-        VISIT(0);size_t value=h[--p->heap.n],i=0;
-        while (i<p->heap.n/2) {
-            size_t child=i*2+1;VISIT(0);
-            if (child+1<p->heap.n && h[child+1]<h[child]) ++child;
-            if (h[child]>=value) break;
-            h[i]=h[child];i=child;
-        }
-        if (p->heap.n) h[i]=value;
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_append(a.external,AE_HEAP,&value);
+#endif
+    if (value>SIZE_MAX) return -4;
+    size_t v=(size_t)value;return push(a.resident->m,&a.resident->heap,&v);
+}
+static inline int heap_read(accounting_access a,uint64_t rank,uint64_t *out)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_read(a.external,AE_HEAP,rank,out);
+#endif
+    if (rank>SIZE_MAX || rank>=a.resident->heap.n) return -4;
+    *out=((size_t *)a.resident->heap.p)[(size_t)rank];return 0;
+}
+static inline int heap_write(accounting_access a,uint64_t rank,uint64_t value)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_write(a.external,AE_HEAP,rank,&value);
+#endif
+    if (rank>SIZE_MAX || rank>=a.resident->heap.n || value>SIZE_MAX) return -4;
+    ((size_t *)a.resident->heap.p)[(size_t)rank]=(size_t)value;return 0;
+}
+static inline void heap_shorten(accounting_access a)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) { --a.external->tapes[AE_HEAP].count;return; }
+#endif
+    --a.resident->heap.n;
+}
+static int heap_add(accounting_access access,uint64_t value)
+{
+    TRY(heap_append(access,value));uint64_t i=heap_count(access)-1,leaf=i;
+    while (i) {
+        uint64_t parent=(i-1)/2,parent_value;raw_visit(access);
+        TRY(heap_read(access,parent,&parent_value));
+        if (parent_value<=value) break;
+        TRY(heap_write(access,i,parent_value));i=parent;
     }
+    return i==leaf ? 0:heap_write(access,i,value);
+}
+static int heap_clean(accounting_access access)
+{
+    while (heap_count(access)) {
+        uint64_t root;TRY(heap_read(access,0,&root));
+        support winner;TRY(support_read(access,root,&winner));
+        if (winner.active) break;
+        raw_visit(access);uint64_t value;TRY(heap_read(access,heap_count(access)-1,&value));
+        heap_shorten(access);uint64_t i=0;
+        while (i<heap_count(access)/2) {
+            uint64_t child=i*2+1,child_value;raw_visit(access);
+            TRY(heap_read(access,child,&child_value));
+            if (child+1<heap_count(access)) {
+                uint64_t right;TRY(heap_read(access,child+1,&right));
+                if (right<child_value) { ++child;child_value=right; }
+            }
+            if (child_value>=value) break;
+            TRY(heap_write(access,i,child_value));i=child;
+        }
+        if (heap_count(access)) TRY(heap_write(access,i,value));
+    }
+    return 0;
 }
 static int multiplicity(size_t *n,bool insert)
 { if (insert) { if (*n==SIZE_MAX) return -4;++*n; } else { if (!*n) return -4;--*n; }return 0; }
@@ -1246,14 +1298,14 @@ static int sweep(prepare *p)
                     bool now=wc[index]!=0;
                     if (was!=now) { TRY(multiplicity(&distinct,now));word_xor^=index; }
                 }
-                if (s->named && insert) TRY(heap_add(p,ev[j].index));
+                if (s->named && insert) TRY(heap_add(resident_raw_access(p),ev[j].index));
                 if (s->unclassified) TRY(multiplicity(&unclassified,insert));
             }
         }
         pgwt_a_item item={0};item.tag=PGWT_A_BOUNDARY;item.id=boundary_id++;
         item.value.boundary.stamp=ev[at].t;item.value.boundary.roles=roles;TRY(emit(p,&item));
         if (end<p->events.n) {
-            segment s={0};s.s=ev[at].t;s.e=ev[end].t;heap_clean(p);
+            segment s={0};s.s=ev[at].t;s.e=ev[end].t;TRY(heap_clean(resident_raw_access(p)));
             if (active_masks) s.row.class_name=classes[4];
             else if (distinct) {
                 s.row.class_name=classes[2];
@@ -2679,38 +2731,6 @@ static int ae_word_index(ae_prepare *p,pgwt_a_word word,uint64_t *out)
     if (left==p->tapes[AE_WORD].count) return -4;
     *out=left;return 0;
 }
-/* Named support ranks live in a disk heap. Inactive roots are removed at
- * every boundary, so even a long chain has no history-sized resident state. */
-static int ae_heap_push(ae_prepare *p,uint64_t value)
-{
-    uint64_t index=p->tapes[AE_HEAP].count,leaf=index;AE_TRY(ae_append(p,AE_HEAP,&value));
-    while (index) {
-        uint64_t parent=(index-1)/2,other;AE_TRY(ae_read(p,AE_HEAP,parent,&other));
-        if (other<=value) break;
-        AE_TRY(ae_write(p,AE_HEAP,index,&other));index=parent;
-    }
-    return index==leaf ? 0:ae_write(p,AE_HEAP,index,&value);
-}
-static int ae_heap_clean(ae_prepare *p)
-{
-    ae_tape *heap=&p->tapes[AE_HEAP];
-    while (heap->count) {
-        uint64_t root;AE_TRY(ae_read(p,AE_HEAP,0,&root));support s;AE_TRY(ae_read(p,AE_SUPPORT,root,&s));
-        if (s.active) break;
-        uint64_t value;AE_TRY(ae_read(p,AE_HEAP,heap->count-1,&value));--heap->count;uint64_t i=0;
-        while (i<heap->count/2) {
-            uint64_t child=i*2+1,cv;AE_TRY(ae_read(p,AE_HEAP,child,&cv));
-            if (child+1<heap->count) {
-                uint64_t right;AE_TRY(ae_read(p,AE_HEAP,child+1,&right));
-                if (right<cv) { ++child;cv=right; }
-            }
-            if (cv>=value) break;
-            AE_TRY(ae_write(p,AE_HEAP,i,&cv));i=child;
-        }
-        if (heap->count) AE_TRY(ae_write(p,AE_HEAP,i,&value));
-    }
-    return 0;
-}
 static int ae_find_pair(ae_prepare *p,uint64_t stamp,pair *out,bool *found)
 {
     /* Sweep queries are monotone, with each right endpoint repeated as the
@@ -2742,13 +2762,13 @@ static int ae_sweep(ae_prepare *p)
                     uint64_t index,n;AE_TRY(ae_word_index(p,s.word,&index));
                     if (index<64) n=p->word_cache[index];else AE_TRY(ae_read(p,AE_WORD_COUNT,index,&n));
                     bool was=n!=0;
-                    if (insert) { if (n==UINT64_MAX) return -4;++n; }
-                    else { if (!n) return -4;--n; }
+                    if (n>SIZE_MAX) return -4;
+                    size_t count=(size_t)n;AE_TRY(multiplicity(&count,insert));n=count;
                     if (index<64) p->word_cache[index]=n;else AE_TRY(ae_write(p,AE_WORD_COUNT,index,&n));
                     AE_TRY(ae_seen(p,AE_WORD_COUNT));bool now=n!=0;
                     if (was!=now) { AE_TRY(multiplicity(&distinct,now));word_xor^=index; }
                 }
-                if (s.named && insert) AE_TRY(ae_heap_push(p,ev.index));
+                if (s.named && insert) AE_TRY(heap_add(external_raw_access(p),ev.index));
                 if (s.unclassified) AE_TRY(multiplicity(&unclassified,insert));
             }
             ++end;
@@ -2757,7 +2777,7 @@ static int ae_sweep(ae_prepare *p)
         item.value.boundary.stamp=first.t;item.value.boundary.roles=roles;
         AE_TRY(p->sink->emit(p->sink->ctx,&item));
         if (end<p->tapes[AE_EVENT].count) {
-            AE_TRY(ae_read(p,AE_EVENT,end,&next));segment v={0};v.s=first.t;v.e=next.t;AE_TRY(ae_heap_clean(p));
+            AE_TRY(ae_read(p,AE_EVENT,end,&next));segment v={0};v.s=first.t;v.e=next.t;AE_TRY(heap_clean(external_raw_access(p)));
             if (masks) v.row.class_name=classes[4];
             else if (distinct) {
                 v.row.class_name=classes[2];

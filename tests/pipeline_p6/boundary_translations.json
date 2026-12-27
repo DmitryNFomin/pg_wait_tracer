@@ -3503,5 +3503,35 @@
         "target": "pure_accounting.c"
       }
     ]
+  },
+  "A:G1.supplementary:heap-retain-expired": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "if (winner.active) break;",
+        "replacement": "if (winner.active || (pgwt_a_mutant_reached(),true)) break;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:G1.supplementary:heap-reverse-priority": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "if (parent_value<=value) break;",
+        "replacement": "if ((pgwt_a_mutant_reached(),parent_value>=value)) break;",
+        "original_node": 0
+      }
+    ]
+  },
+  "A:U4.external:A.winner": {
+    "edits": [
+      {
+        "target": "pure_accounting.c",
+        "anchor": "AE_TRY(heap_clean(external_raw_access(p)));",
+        "replacement": "pgwt_a_external_mutant_reached();(void)&heap_clean;",
+        "original_node": 0
+      }
+    ]
   }
 }
