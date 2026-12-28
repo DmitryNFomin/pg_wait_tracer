@@ -283,7 +283,7 @@ def kills(work, *, sanitize=False):
     }
     # A1c retargets these two to the emission of the shared observation
     # reducer; their anchors no longer exist in the external section.
-    shared = {'A.lost_sources', 'A.W_order', 'A.winner'}
+    shared = {'A.lost_sources', 'A.W_order', 'A.winner', 'A.identity', 'A.endpoint'}
     for name, patch in mutations.items():
         directory = work / name
         directory.mkdir()
@@ -299,6 +299,7 @@ def kills(work, *, sanitize=False):
         assert 'old_execution=0 new_execution=0' in line and 'differences=0' not in line, line
         assert not list(scratch.iterdir())
         scope = (' function=sweep' if name == 'A.winner' else
+                 ' function=output_supports' if name in ('A.identity', 'A.endpoint') else
                  ' function=observation' if name in shared else '')
         print(f'A_KILL PASS name={name} candidate={candidate}{scope} reached=1 assertion=complete_ordered_identity execution=1', flush=True)
 
@@ -884,6 +885,61 @@ def a3b_controls(work):
               definition['field'], flush=True)
 
 
+def a4a_controls(work):
+    """Fault both shared authorities against independent counts answers.
+
+    Witness 35 has a positive-duration completion crossing a mask, so erasing
+    its stamp loses that completion. Witness 86 has a zero-duration completion
+    inside a mask, so extending its support incorrectly reclassifies it.
+    """
+    oa = module(HERE / 'ordinary_accounting.py', 'a4a_ordinary')
+    consumer = module(HERE / 'consumer_accounting.py', 'a4a_consumer')
+    p3 = module(ROOT / 'tests/test_pipeline_p3.py', 'a4a_p3')
+    manifest = module(ROOT / 'tests/pipeline_p3/mutants.py', 'a4a_manifest')
+    candidate = oa.revision('HEAD')
+    source = oa.show(candidate, 'src/core/pure_accounting.c').decode()
+    assert source == (CORE / 'pure_accounting.c').read_text()
+    recipe_path = ROOT / 'tests/pipeline_p3/mutants.py'
+    assert oa.show(candidate, str(recipe_path.relative_to(ROOT))) == recipe_path.read_bytes()
+    definitions = {d['name']: d for d in manifest.MUTANTS}
+    fixtures = {p.stem: json.loads(p.read_text()) for p in
+                sorted((ROOT / 'contracts/pure-accounting-v1/scenarios').glob('*.json'))}
+    refs = p3.references()
+    clean_dir = work / 'a4a-clean'
+    clean_binary = consumer.build(clean_dir, candidate, external=True)
+    substitute = consumer.build(work / 'a4a-substitute', PIN, external=False)
+    for name, function in (('M86.zero-support-inside-mask', 'masked'),
+                           ('M35.erase-completion', 'output_supports')):
+        definition = definitions[name]
+        fixture = p3.witness(definition, fixtures)
+        wanted = p3.reference(fixture, refs)[2]
+        before, after = definition['before'], definition['after']
+        assert source.count(before) == 1, name + ' shared anchor'
+        start = source.index('static int ' + function + '(')
+        end = source.index('\n}', start)
+        assert start < source.index(before) < end, name + ' fault outside authority'
+        binary = consumer.build(work / ('a4a-' + name), candidate, source.replace(before, after, 1),
+                                shared=clean_dir, external=True)
+        clean, _ = consumer.run(clean_binary, 'external', fixture, p3)
+        actual, _ = consumer.run(binary, 'external', fixture, p3)
+        p3.mutation_decision(definition, wanted, clean, actual)
+        assert all(actual['checks'].values()), name + ' unrelated invariant'
+        key = 'A:P3.contract:' + name
+        print('A4A_CONTROL RED key=' + key + ' candidate=' + candidate + ' function=' + function +
+              ' witness=' + str(definition['witness']) + ' route=external built=1 reached=1 execution=OK assertion=' +
+              definition['field'], flush=True)
+        original, _ = consumer.run(substitute, 'batch', fixture, p3)
+        try:
+            p3.mutation_decision(definition, wanted, clean, original)
+        except p3.Infrastructure as error:
+            assert name + ' UNREACHED' in str(error), str(error)
+            print('A4A_CONTROL RED name=S-for-candidate key=' + key + ' candidate=' + candidate +
+                  ' assertion=UNREACHED source=S source_route=batch substituted_route=external reason=' +
+                  str(error), flush=True)
+        else:
+            raise AssertionError('S-for-candidate control survived: ' + name)
+
+
 def a3b_retained_winner_control(work):
     """Skip the shared cleanup on the retained-region family at every macro."""
     oa = module(HERE / 'ordinary_accounting.py', 'a3b_retained_ordinary')
@@ -981,6 +1037,7 @@ def main():
             a3a_controls(work)
             a3b_controls(work)
             a3b_retained_winner_control(work)
+            a4a_controls(work)
         if args.short_recordings:
             short_recordings(binary, scratch, args.short_recordings)
     if args.keep_build:

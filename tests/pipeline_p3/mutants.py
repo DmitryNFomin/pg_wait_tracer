@@ -25,7 +25,7 @@ COUNT = '    if (has_count) TRY(count_append(access,&c));'
 # Typed arrival-order raw scan, the shared equivalent of the resident array loop.
 RAW_SCAN = ('for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;'
             'TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;')
-POST_MASK = '    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(p));'
+POST_MASK = '    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));'
 
 
 def reinterpret(name, witness, field, condition, change):
@@ -197,11 +197,11 @@ patch('M32.reason3-snapshot', 'reason3-end', 'scheduler', ADDRESS_SNAPSHOT,
 patch('M33.sum-mask-lengths', 33, 'classes', '            TRY(segment_append(access,&s));', '            if (active_masks>1) { pgwt_a_mutant_reached();TRY(segment_append(access,&s)); }\n            TRY(segment_append(access,&s));')
 support_change('M34.restore-before-loss', 34, 'eq(o->kind,"completed_kernel_call") && eq(o->ownership,"unknown")',
                'wrong->uncertain=false;wrong->named=true;')
-MASK_COUNT = '        if (masked(&p->masks,s[j].s,s[j].e)) c[i].category=5;'
+MASK_COUNT = '        TRY(masked(union_masks,v.s,v.e,&intersects));\n        if (intersects) { c[i].category=5;TRY(count_write(access,rank,&c[i])); }'
 patch('M35.keep-named', 35, 'counts', MASK_COUNT,
-      '        if (masked(&p->masks,s[j].s,s[j].e)) pgwt_a_mutant_reached();')
+      '        TRY(masked(union_masks,v.s,v.e,&intersects));\n        if (intersects) { pgwt_a_mutant_reached();TRY(count_write(access,rank,&c[i])); }')
 patch('M35.erase-completion', 35, 'counts', MASK_COUNT,
-      '        if (masked(&p->masks,s[j].s,s[j].e)) { ' + HIT + ' c[i].t=UINT64_MAX; }')
+      '        TRY(masked(union_masks,v.s,v.e,&intersects));\n        if (intersects) { pgwt_a_mutant_reached();c[i].t=UINT64_MAX;TRY(count_write(access,rank,&c[i])); }')
 patch('M35.query-clipped-mask', 35, 'counts',
       '            if (category<0) return -4;',
       '            if (category<0) return -4;'
@@ -489,7 +489,7 @@ patch('M66.extend-boundary', 66, 'coverage',
 patch('M66.post-boundary-count', 'post-boundary', 'counts', SELECT,
       'if ((pgwt_a_mutant_reached(),t<q->window.l) || t>=q->window.r) continue;')
 patch('M67.require-duration', 67, 'counts', MASK_COUNT,
-      '        if (s[j].s==s[j].e) { '+HIT+' c[i].t=UINT64_MAX; }\n'+MASK_COUNT)
+      '        if (v.s==v.e) { pgwt_a_mutant_reached();c[i].t=UINT64_MAX;TRY(count_write(access,rank,&c[i])); }\n        TRY(masked(union_masks,v.s,v.e,&intersects));\n        if (intersects) { c[i].category=5;TRY(count_write(access,rank,&c[i])); }')
 patch('M67.require-envelope-occupation', 67, 'counts', SELECT,
       'if ((pgwt_a_mutant_reached(),!life->a.present || life->a.value>=life->b) || t<q->window.l || t>=q->window.r || t>life->b) continue;')
 patch('M68.drop-interior-snapshot', 68, 'scheduler', POINT_SNAP,
@@ -617,8 +617,8 @@ patch('M85.independent-lifetime-only', 85, 'counts', ROW_COUNT_ADD,
 clone('M85.all-on-one-word', 'M07.merge-counts', 85)
 patch('M85.one-completion-per-word', 85, 'counts', ROW_COUNT_ADD,
       '                if (category==0 && !zero(row->counts[0])) pgwt_a_mutant_reached();else TRY(add(&row->counts[category],num(1)));')
-patch('M86.zero-support-inside-mask', 86, 'counts', '    if (s>=e) return false;',
-      '    if (s==e) { '+HIT+' ++e; }if (s>e) return false;')
+patch('M86.zero-support-inside-mask', 86, 'counts', '    *out=false;if (s>=e) return 0;',
+      '    *out=false;if (s==e) { pgwt_a_mutant_reached();++e; }if (s>e) return 0;')
 patch('M87.require-W-for-raw-conflict', 87, 'classes',
       '            r->conflict=true;p->quals|=1u<<1;\n'
       '            TRY(raw_arrival_write(access,current.rank,r));',

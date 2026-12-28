@@ -3447,9 +3447,9 @@
   "A:P3.contract:M19.raw62-count": {
     "edits": [
       {
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(p));",
+        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
         "original_node": 0,
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(p));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==62) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->end;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=0;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
+        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==62) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->end;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=0;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
         "target": "pure_accounting.c"
       }
     ]
@@ -3457,9 +3457,9 @@
   "A:P3.contract:M22.every-raw32": {
     "edits": [
       {
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(p));",
+        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
         "original_node": 0,
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(p));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==32) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
+        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==32) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
         "target": "pure_accounting.c"
       }
     ]
@@ -3467,9 +3467,9 @@
   "A:P3.contract:M24.attached-latch-point": {
     "edits": [
       {
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(p));",
+        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
         "original_node": 0,
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(p));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==32 && r->val) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
+        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==32 && r->val) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
         "target": "pure_accounting.c"
       }
     ]
@@ -3477,9 +3477,9 @@
   "A:P3.contract:M26.consumed-marker": {
     "edits": [
       {
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(p));",
+        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
         "original_node": 0,
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(p));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==32 && r->val) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
+        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==32 && r->val) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
         "target": "pure_accounting.c"
       }
     ]
@@ -3487,9 +3487,9 @@
   "A:P3.contract:M70.invent-completion": {
     "edits": [
       {
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(p));",
+        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
         "original_node": 0,
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(p));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==67) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->end;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=0;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
+        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==67) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->end;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=0;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
         "target": "pure_accounting.c"
       }
     ]
@@ -3497,9 +3497,9 @@
   "A:P3.contract:M70.invent-unclassified": {
     "edits": [
       {
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(p));",
+        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
         "original_node": 0,
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(p));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==67) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=2;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
+        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==67) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=2;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
         "target": "pure_accounting.c"
       }
     ]
@@ -3647,6 +3647,86 @@
         "anchor": "            TRY(segment_append(access,&s));",
         "replacement": "            { size_t total=0;for (unsigned z=0;z<5;++z) total+=active_causes[z];if (!active_masks && total>1) { pgwt_a_mutant_reached();TRY(segment_append(access,&s)); } }\n            TRY(segment_append(access,&s));",
         "original_node": 0
+      }
+    ]
+  },
+  "A:P3.contract:M35.erase-completion": {
+    "edits": [
+      {
+        "anchor": "        TRY(masked(union_masks,v.s,v.e,&intersects));\n        if (intersects) { c[i].category=5;TRY(count_write(access,rank,&c[i])); }",
+        "original_node": 0,
+        "replacement": "        TRY(masked(union_masks,v.s,v.e,&intersects));\n        if (intersects) { pgwt_a_mutant_reached();c[i].t=UINT64_MAX;TRY(count_write(access,rank,&c[i])); }",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M35.keep-named": {
+    "edits": [
+      {
+        "anchor": "        TRY(masked(union_masks,v.s,v.e,&intersects));\n        if (intersects) { c[i].category=5;TRY(count_write(access,rank,&c[i])); }",
+        "original_node": 0,
+        "replacement": "        TRY(masked(union_masks,v.s,v.e,&intersects));\n        if (intersects) { pgwt_a_mutant_reached();TRY(count_write(access,rank,&c[i])); }",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M67.require-duration": {
+    "edits": [
+      {
+        "anchor": "        TRY(masked(union_masks,v.s,v.e,&intersects));\n        if (intersects) { c[i].category=5;TRY(count_write(access,rank,&c[i])); }",
+        "original_node": 0,
+        "replacement": "        if (v.s==v.e) { pgwt_a_mutant_reached();c[i].t=UINT64_MAX;TRY(count_write(access,rank,&c[i])); }\n        TRY(masked(union_masks,v.s,v.e,&intersects));\n        if (intersects) { c[i].category=5;TRY(count_write(access,rank,&c[i])); }",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M78.erase-unattributed-completion": {
+    "edits": [
+      {
+        "anchor": "        TRY(masked(union_masks,v.s,v.e,&intersects));\n        if (intersects) { c[i].category=5;TRY(count_write(access,rank,&c[i])); }",
+        "original_node": 0,
+        "replacement": "        TRY(masked(union_masks,v.s,v.e,&intersects));\n        if (intersects) { pgwt_a_mutant_reached();c[i].t=UINT64_MAX;TRY(count_write(access,rank,&c[i])); }",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M78.masked-named-completion": {
+    "edits": [
+      {
+        "anchor": "        TRY(masked(union_masks,v.s,v.e,&intersects));\n        if (intersects) { c[i].category=5;TRY(count_write(access,rank,&c[i])); }",
+        "original_node": 0,
+        "replacement": "        TRY(masked(union_masks,v.s,v.e,&intersects));\n        if (intersects) { pgwt_a_mutant_reached();TRY(count_write(access,rank,&c[i])); }",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:P3.contract:M86.zero-support-inside-mask": {
+    "edits": [
+      {
+        "anchor": "    *out=false;if (s>=e) return 0;",
+        "original_node": 0,
+        "replacement": "    *out=false;if (s==e) { pgwt_a_mutant_reached();++e; }if (s>e) return 0;",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:U4.external:A.identity": {
+    "edits": [
+      {
+        "anchor": "item.tag=PGWT_A_SUPPORT;item.id=i;",
+        "original_node": 0,
+        "replacement": "item.tag=PGWT_A_SUPPORT;item.id=i+1;pgwt_a_external_mutant_reached();",
+        "target": "pure_accounting.c"
+      }
+    ]
+  },
+  "A:U4.external:A.endpoint": {
+    "edits": [
+      {
+        "anchor": "item.value.support.s=v.s;item.value.support.e=v.e;",
+        "original_node": 0,
+        "replacement": "item.value.support.s=v.s+1;item.value.support.e=v.e;pgwt_a_external_mutant_reached();",
+        "target": "pure_accounting.c"
       }
     ]
   }
