@@ -83,10 +83,7 @@ patch('M02.apportion', 2, 'scheduler',
        'TRY(add(&f->asleep,num(item->value.segment.asleep*length/(item->value.segment.e-item->value.segment.s))));'])
 patch('M03.closing-values', 3, 'scheduler', '    uint64_t dp=b->p-a->p,ds=b->s-a->s;',
       '    pgwt_a_mutant_reached();uint64_t dp=b->p,ds=b->s;')
-patch('M04.bridge-gap', 4, 'classes', '            } else s.row.class_name=unclassified ? classes[1]:classes[3];',
-      '            } else { s.row.class_name=unclassified ? classes[1]:classes[3];'
-      'if (!unclassified) for (size_t z=0;z<p->supports.n;++z) if (sup[z].named) { '
-      + HIT + ' s.row.class_name=classes[0];s.row.word=sup[z].word;break; } }')
+patch('M04.bridge-gap', 4, 'classes', '            } else s.row.class_name=unclassified ? classes[1]:classes[3];', '            } else { s.row.class_name=unclassified ? classes[1]:classes[3];if (!unclassified) for (uint64_t z=0;z<support_count(access);++z) { support wrong;TRY(support_read(access,z,&wrong));if (wrong.named) { pgwt_a_mutant_reached();s.row.class_name=classes[0];s.row.word=wrong.word;break; } } }')
 patch('M04.omit-outside', 4, 'classes', '            TRY(contribution(&row->f,length,bits,item));',
       '            if (eq(key.class_name,classes[3])) { ' + HIT + ' } else TRY(contribution(&row->f,length,bits,item));')
 patch('M05.earlier-zero', 5, 'classes',
@@ -175,33 +172,21 @@ count_change('M25.drop-orphan-point', 25, 'eq(o->kind,"point") && !o->no_kernel_
 count_change('M26.complete-bound', 26, 'eq(o->kind,"end_not_observed")', 'c.category=0;')
 raw_counts('M26.consumed-marker', 26, 'r->kind==32 && r->val')
 SEGMENT_PUSH = '            TRY(push(p->m,&p->segments,&s));'
-patch('M27.sum-supports', 27, 'classes', SEGMENT_PUSH,
-      '            { size_t total=0;for (unsigned z=0;z<5;++z) total+=active_causes[z];'
-      'if (!active_masks && total>1) { ' + HIT + ' TRY(push(p->m,&p->segments,&s)); } }\n' + SEGMENT_PUSH)
+patch('M27.sum-supports', 27, 'classes', '            TRY(segment_append(access,&s));', '            { size_t total=0;for (unsigned z=0;z<5;++z) total+=active_causes[z];if (!active_masks && total>1) { pgwt_a_mutant_reached();TRY(segment_append(access,&s)); } }\n            TRY(segment_append(access,&s));')
 WORD_SELECT = '                uint64_t value=distinct==1 ? ((uint64_t *)p->words.p)[word_xor]:0;'
-patch('M27.choose-conflicting-word', 27, 'classes', WORD_SELECT,
-      WORD_SELECT + '\n                if (distinct>1) for (size_t z=0;z<p->supports.n;++z) '
-      'if (sup[z].active && sup[z].uncertain) { ' + HIT + ' value=sup[z].word.known ? (uint64_t)sup[z].word.value+1:0;break; }')
+patch('M27.choose-conflicting-word', 27, 'classes', '                uint64_t value=0;if (distinct==1) TRY(word_read(access,word_xor,&value));', '                uint64_t value=0;if (distinct==1) TRY(word_read(access,word_xor,&value));\n                if (distinct>1) for (uint64_t z=0;z<support_count(access);++z) { support wrong;TRY(support_read(access,z,&wrong));if (wrong.active && wrong.uncertain) { pgwt_a_mutant_reached();value=wrong.word.known ? (uint64_t)wrong.word.value+1:0;break; } }')
 support_change('M28.store-priority', 28, 'store || kernel',
                'wrong->uncertain=false;wrong->named=store && !o->word_unknown;')
 support_change('M28.call-priority', 28, 'store || kernel',
                'wrong->uncertain=false;wrong->named=kernel && !o->word_unknown;')
-patch('M28.restore-remainders', 28, 'classes',
-      '                TRY(push(p->m,&p->rows,&s.row));',
-      '                TRY(push(p->m,&p->rows,&s.row));'
-      '{ size_t total=0;for (unsigned z=0;z<5;++z) total+=active_causes[z];'
-      'if (total==1 && s.row.word.known) { ' + HIT + ' s.row.class_name=classes[0];s.row.cause=NULL; } }')
+patch('M28.restore-remainders', 28, 'classes', '                TRY(row_append(access,&s.row));', '                TRY(row_append(access,&s.row));{ size_t total=0;for (unsigned z=0;z<5;++z) total+=active_causes[z];if (total==1 && s.row.word.known) { pgwt_a_mutant_reached();s.row.class_name=classes[0];s.row.cause=NULL; } }')
 patch('M29.exclude-raw-remainder', 29, 'classes',
       '        s.uncertain=v.conflict;s.cause=s.uncertain ? 0:-1;',
       '        if (v.conflict) pgwt_a_mutant_reached();s.uncertain=false;s.cause=-1;')
 SNAP_SPAN = 'if (k==20 || k==22 || k==53 || k==54 || k==62 || k==63 || k==66) {'
 patch('M30.counter-snapshots', 30, 'scheduler', SNAP_SPAN,
       'if (k==20 || k==22 || k==53 || k==54 || k==62 || k==63 || k==66 || (k==61 && (pgwt_a_mutant_reached(),true))) {')
-patch('M30.loss-overlay', 30, 'classes',
-      ['            if (active_masks) s.row.class_name=classes[4];', SEGMENT_PUSH],
-      ['            if (active_masks && (pgwt_a_mutant_reached(),false)) s.row.class_name=classes[4];',
-       SEGMENT_PUSH + '\n            if (active_masks) { segment overlay=s;overlay.row=(pgwt_a_row){classes[4],NULL,{false,0}};'
-       'overlay.reasons|=1;TRY(push(p->m,&p->segments,&overlay)); }'])
+patch('M30.loss-overlay', 30, 'classes', ['            if (active_masks) s.row.class_name=classes[4];', '            TRY(segment_append(access,&s));'], ['            if (active_masks && (pgwt_a_mutant_reached(),false)) s.row.class_name=classes[4];', '            TRY(segment_append(access,&s));\n            if (active_masks) { segment overlay=s;overlay.row=(pgwt_a_row){classes[4],NULL,{false,0}};overlay.reasons|=1;TRY(segment_append(access,&overlay)); }'])
 ADDRESS_SNAPSHOT = '        else if (k==68 && (r->val==1 || r->val==2)) TRY(add_snapshot(access,r->end,r->pre0,r->slp0));'
 patch('M31.also-at-start', 31, 'scheduler', ADDRESS_SNAPSHOT,
       '        else if (k==68 && (r->val==1 || r->val==2)) { TRY(add_snapshot(access,r->end,r->pre0,r->slp0));'
@@ -209,8 +194,7 @@ patch('M31.also-at-start', 31, 'scheduler', ADDRESS_SNAPSHOT,
 patch('M32.reason3-snapshot', 'reason3-end', 'scheduler', ADDRESS_SNAPSHOT,
       '        else if (k==68 && (r->val==1 || r->val==2 || (r->val==3 && (pgwt_a_mutant_reached(),true)))) '
       'TRY(add_snapshot(access,r->end,r->pre0,r->slp0));')
-patch('M33.sum-mask-lengths', 33, 'classes', SEGMENT_PUSH,
-      '            if (active_masks>1) { ' + HIT + ' TRY(push(p->m,&p->segments,&s)); }\n' + SEGMENT_PUSH)
+patch('M33.sum-mask-lengths', 33, 'classes', '            TRY(segment_append(access,&s));', '            if (active_masks>1) { pgwt_a_mutant_reached();TRY(segment_append(access,&s)); }\n            TRY(segment_append(access,&s));')
 support_change('M34.restore-before-loss', 34, 'eq(o->kind,"completed_kernel_call") && eq(o->ownership,"unknown")',
                'wrong->uncertain=false;wrong->named=true;')
 MASK_COUNT = '        if (masked(&p->masks,s[j].s,s[j].e)) c[i].category=5;'
@@ -252,10 +236,7 @@ patch('M40.scheduler-envelope', 40, 'coverage', EVIDENCE_CASE,
       '    if (k==40 || k==41 || k==42) { ' + HIT + ' return true; }\n' + EVIDENCE_CASE)
 patch('M41.diagnostic-split', 41, 'scheduler', ADDRESS_SNAPSHOT,
       ADDRESS_SNAPSHOT + '\n        else if (k==40 || k==41 || k==42) { ' + HIT + ' TRY(add_snapshot(access,r->ts,0,0)); }')
-patch('M42.carry-forward', 42, 'scheduler',
-      '    VISIT(0);return l<p->pairs.n && v[l].t==t ? &v[l]:NULL;',
-      '    VISIT(0);if (l<p->pairs.n && v[l].t==t) return &v[l];'
-      'if (l) { ' + HIT + ' return &v[l-1]; }return NULL;')
+patch('M42.carry-forward', 42, 'scheduler', '    raw_visit(access);*found=l<pair_count(access) && out->t==t;return 0;', '    raw_visit(access);*found=l<pair_count(access) && out->t==t;if (!*found && l) { pgwt_a_mutant_reached();TRY(pair_read(access,l-1,out));*found=true; }return 0;')
 patch('M42.terminal-pre1', 42, 'scheduler',
       ['static const char *const classes[]={"named_wait","unclassified_kernel_call",',
        '        if (r->kind==73) { if (count<2) ++count;value=r->end;positive|=r->end>0; }',
@@ -328,13 +309,8 @@ NOT_EXPRESSED = []
 patch('X01.lost-endpoint', 4, 'classes',
       '        TRY(add_event(access,lo(e,b),idx,end,e<=b ? role:0));',
       '        TRY(add_event(access,lo(e,b),idx,end==1 ? (pgwt_a_mutant_reached(),0):end,e<=b ? role:0));', product=True)
-patch('X02.word-multiplicity', 89, 'classes',
-      'size_t index=s->word_index;bool was=wc[index]!=0;TRY(multiplicity(&wc[index],insert));',
-      'size_t index=s->word_index;bool was=wc[index]!=0;pgwt_a_mutant_reached();wc[index]=insert ? 1:0;', product=True)
-patch('X03.stale-heap-end', 7, 'classes',
-      'support *s=&sup[ev[j].index];bool insert=type==2;s->active=insert;',
-      'support *s=&sup[ev[j].index];bool insert=type==2;'
-      'if (!insert && s->named) pgwt_a_mutant_reached();s->active=insert || s->named;', product=True)
+patch('X02.word-multiplicity', 89, 'classes', '                    uint64_t index;size_t count;TRY(word_index_read(access,&s,&index));TRY(word_count_read(access,index,&count));bool was=count!=0;TRY(multiplicity(&count,insert));', '                    uint64_t index;size_t count;TRY(word_index_read(access,&s,&index));TRY(word_count_read(access,index,&count));bool was=count!=0;pgwt_a_mutant_reached();count=insert ? 1:0;', product=True)
+patch('X03.stale-heap-end', 7, 'classes', '                support s;TRY(support_read(access,ev.index,&s));bool insert=type==2;s.active=insert;', '                support s;TRY(support_read(access,ev.index,&s));bool insert=type==2;if (!insert && s.named) pgwt_a_mutant_reached();s.active=insert || s.named;', product=True)
 # The membership conflict is the assignment together with its re-read and
 # explicit write-back; the fault restricts both to an overlapping anchor.
 CONFLICT_MARK = ('                raw current;TRY(raw_read(access,RAW_ARRIVAL,source.rank,&current));\n'
@@ -354,11 +330,7 @@ patch('X05.bridge-conflicting-snapshots', 75, 'qualifications',
       'TRY(pair_read(access,previous,&before));'
       'while (previous && before.conflict) { pgwt_a_mutant_reached();--previous;TRY(pair_read(access,previous,&before)); }\n'
       '        unsigned bits=arithmetic(&before,&after,after.t-before.t,NULL,NULL);', product=True)
-patch('X06.coalesced-boundaries', 68, 'scheduler', SEGMENT_PUSH,
-      '            if (p->segments.n && !rowcmp(&((segment *)p->segments.p)[p->segments.n-1].row,&s.row,NULL)) {'
-      + HIT + ' segment *previous=&((segment *)p->segments.p)[p->segments.n-1];'
-      'previous->e=s.e;previous->cpu+=s.cpu;previous->rq+=s.rq;previous->asleep+=s.asleep;previous->reasons|=s.reasons;'
-      '} else TRY(push(p->m,&p->segments,&s));', product=True)
+patch('X06.coalesced-boundaries', 68, 'scheduler', '            TRY(segment_append(access,&s));', '            { uint64_t n=segment_count(access);segment previous={0};if (n) TRY(segment_transfer(access,n-1,&previous,NULL));if (n && !rowcmp(&previous.row,&s.row,NULL)) { pgwt_a_mutant_reached();previous.e=s.e;previous.cpu+=s.cpu;previous.rq+=s.rq;previous.asleep+=s.asleep;previous.reasons|=s.reasons;TRY(segment_transfer(access,n-1,NULL,&previous)); } else TRY(segment_append(access,&s)); }', product=True)
 patch('X07.truncated-sums', 'wide', 'scheduler', '    *a=out; return 0;',
       '    if (out.v[1] || out.v[2] || out.v[3]) pgwt_a_mutant_reached();'
       'out.v[1]=out.v[2]=out.v[3]=0;*a=out;return 0;', product=True)
