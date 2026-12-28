@@ -504,12 +504,17 @@ static int union_intervals(interval_access v)
     if (have) { TRY(interval_write(v,n,&previous));++n; }
     return interval_resize(v,n);
 }
-static bool masked(vector *v,uint64_t s,uint64_t e)
+static int masked(interval_access masks,uint64_t s,uint64_t e,bool *out)
 {
-    if (s>=e) return false;
-    interval *p=v->p;size_t l=0,r=v->n;
-    while (l<r) { size_t mid=l+(r-l)/2;VISIT(0);if (p[mid].e<=s) l=mid+1;else r=mid; }
-    VISIT(0);return l<v->n && p[l].s<e;
+    *out=false;if (s>=e) return 0;
+    uint64_t left=0,right=interval_count(masks);interval v;
+    while (left<right) {
+        uint64_t mid=left+(right-left)/2;interval_visit(masks);TRY(interval_read(masks,mid,&v));
+        if (v.e<=s) left=mid+1;else right=mid;
+    }
+    interval_visit(masks);
+    if (left<interval_count(masks)) { TRY(interval_read(masks,left,&v));*out=v.s<e; }
+    return 0;
 }
 static int inside(interval_access v,uint64_t t,bool *out)
 {
@@ -1086,6 +1091,39 @@ static inline interval_access mask_intervals(accounting_access a)
 #endif
     return resident_intervals(&a.resident->masks);
 }
+static inline interval_access completion_intervals(accounting_access a)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return external_intervals(a.external,AE_UNION);
+#endif
+    return resident_intervals(&a.resident->masks);
+}
+static inline uint64_t count_count(accounting_access a)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return a.external->tapes[AE_COUNT].count;
+#endif
+    return a.resident->counts.n;
+}
+static inline int count_read(accounting_access a,uint64_t rank,count *out)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) return ae_read(a.external,AE_COUNT,rank,out);
+#endif
+    if (rank>SIZE_MAX || rank>=a.resident->counts.n) return -4;
+    *out=((count *)a.resident->counts.p)[(size_t)rank];return 0;
+}
+static inline int count_write(accounting_access a,uint64_t rank,const count *value)
+{
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (a.backend==A_EXTERNAL) {
+        if (rank>=a.external->tapes[AE_COUNT].count) return -4;
+        return ae_write(a.external,AE_COUNT,rank,value);
+    }
+#endif
+    if (rank>SIZE_MAX || rank>=a.resident->counts.n) return -4;
+    ((count *)a.resident->counts.p)[(size_t)rank]=*value;return 0;
+}
 static inline uint64_t word_count(accounting_access a)
 {
 #if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
@@ -1476,34 +1514,41 @@ static int countcmp(const void *a,const void *b,void *ctx)
     const count *x=a,*y=b;(void)ctx;int c=CMP(x->t,y->t);if (c) return c;
     c=CMP(x->observation,y->observation);return c ? c:strcmp(categories[x->category],categories[y->category]);
 }
-static int output_supports(prepare *p)
+static int output_supports(accounting_access access,bool union_ready)
 {
-    support *s=p->supports.p;
-    for (size_t i=0;i<p->supports.n;++i) {
-        VISIT(0);
+    for (uint64_t i=0;i<support_count(access);++i) {
+        raw_visit(access);support v;TRY(support_read(access,i,&v));
         pgwt_a_item item={0};item.tag=PGWT_A_SUPPORT;item.id=i;
-        if (s[i].from_w) item.observation_id=opt(s[i].observation);else item.raw_ordinal=opt(s[i].ordinal);
-        item.value.support.s=s[i].s;item.value.support.e=s[i].e;item.value.support.word=s[i].word;
-        item.value.support.cause=s[i].cause<0 ? NULL:causes[s[i].cause];
-        item.value.support.named=s[i].named;item.value.support.uncertain=s[i].uncertain;
-        item.value.support.unclassified=s[i].unclassified;TRY(emit(p,&item));
+        if (v.from_w) item.observation_id=opt(v.observation);else item.raw_ordinal=opt(v.ordinal);
+        item.value.support.s=v.s;item.value.support.e=v.e;item.value.support.word=v.word;
+        item.value.support.cause=v.cause<0 ? NULL:causes[v.cause];
+        item.value.support.named=v.named;item.value.support.uncertain=v.uncertain;
+        item.value.support.unclassified=v.unclassified;TRY(item_emit(access,&item));
     }
-    interval *m=p->masks.p;
-    for (size_t i=0;i<p->masks.n;++i) {
-        VISIT(0);
-        pgwt_a_item item={0};item.tag=PGWT_A_MASK;item.id=i;item.raw_ordinal=opt(m[i].ordinal);
-        item.value.mask.s=m[i].s;item.value.mask.e=m[i].e;TRY(emit(p,&item));
+    interval_access masks=mask_intervals(access);
+    for (uint64_t i=0;i<interval_count(masks);++i) {
+        raw_visit(access);interval v;TRY(interval_read(masks,i,&v));
+        pgwt_a_item item={0};item.tag=PGWT_A_MASK;item.id=i;item.raw_ordinal=opt(v.ordinal);
+        item.value.mask.s=v.s;item.value.mask.e=v.e;TRY(item_emit(access,&item));
     }
     /* Reuse the now-emitted originals to build the completion intersection
      * index. Support geometry and count decisions are still original, never
      * envelope/window-clipped (R17). */
-    TRY(union_intervals(resident_intervals(&p->masks)));count *c=p->counts.p;size_t j=0;
-    for (size_t i=0;i<p->counts.n;++i) {
-        VISIT(0);
+    interval_access union_masks=completion_intervals(access);
+    if (!union_ready) TRY(union_intervals(union_masks));
+    uint64_t j=0;count current={0};count *c=&current;const size_t i=0;bool intersects=false;
+    for (uint64_t rank=0;rank<count_count(access);++rank) {
+        raw_visit(access);TRY(count_read(access,rank,&current));
         if (c[i].category!=0) continue;
-        while (j<p->supports.n && (!s[j].from_w || s[j].observation<c[i].observation)) { VISIT(0);++j; }
-        if (j==p->supports.n || s[j].observation!=c[i].observation) return -4;
-        if (masked(&p->masks,s[j].s,s[j].e)) c[i].category=5;
+        support v={0};
+        while (j<support_count(access)) {
+            TRY(support_read(access,j,&v));
+            if (v.from_w && v.observation>=c[i].observation) break;
+            raw_visit(access);++j;
+        }
+        if (j==support_count(access) || v.observation!=c[i].observation) return -4;
+        TRY(masked(union_masks,v.s,v.e,&intersects));
+        if (intersects) { c[i].category=5;TRY(count_write(access,rank,&c[i])); }
     }
     return 0;
 }
@@ -1559,7 +1604,7 @@ static int prepare_inner(prepare *p,pgwt_waits_cursor *cursor,const pgwt_a_waits
     TRY(raw_support_phase(resident_raw_access(p),&result));TRY(collect_snapshots(resident_raw_access(p)));
     /* Events must capture every original mask endpoint before the mask
      * buffer is reused as a union index by output_supports. */
-    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(p));
+    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));
     release(p->m,&p->raws);release(p->m,&p->seqs);release(p->m,&p->masks);
     PGWT_REBUILD_PHASE("A_prepare", 0, 0);
     PGWT_REBUILD_PHASE("A_sweep", 0, 1);
@@ -2795,17 +2840,6 @@ static int ae_sorted(ae_prepare *p,unsigned family)
     if (p->sorter) { int closed=pgwt_sort_close(p->sorter);p->sorter=NULL;if (!rc) rc=closed; }
     return rc;
 }
-static int ae_intersects(ae_prepare *p,uint64_t s,uint64_t e,bool *out)
-{
-    *out=false;if (s>=e) return 0;
-    uint64_t left=0,right=p->tapes[AE_UNION].count;interval v;
-    while (left<right) {
-        uint64_t mid=left+(right-left)/2;AE_TRY(ae_read(p,AE_UNION,mid,&v));
-        if (v.e<=s) left=mid+1;else right=mid;
-    }
-    if (left<p->tapes[AE_UNION].count) { AE_TRY(ae_read(p,AE_UNION,left,&v));*out=v.s<e; }
-    return 0;
-}
 static int ae_sequence(ae_prepare *p,uint32_t seq,ae_raw *out)
 {
     /* A fixed read-through block accelerates local provenance episodes.
@@ -2831,34 +2865,6 @@ static int ae_sequence(ae_prepare *p,uint32_t seq,ae_raw *out)
     p->sequence_cached=available<64 ? (size_t)available:64;
     for (size_t i=0;i<p->sequence_cached;++i)
         AE_TRY(ae_read(p,AE_SEQUENCE,begin+i,&p->sequence_cache[i]));
-    return 0;
-}
-static int ae_output_supports(ae_prepare *p)
-{
-    for (uint64_t i=0;i<p->tapes[AE_SUPPORT].count;++i) {
-        support v;AE_TRY(ae_read(p,AE_SUPPORT,i,&v));pgwt_a_item item={0};item.tag=PGWT_A_SUPPORT;item.id=i;
-        if (v.from_w) item.observation_id=opt(v.observation);else item.raw_ordinal=opt(v.ordinal);
-        item.value.support.s=v.s;item.value.support.e=v.e;item.value.support.word=v.word;
-        item.value.support.cause=v.cause<0 ? NULL:causes[v.cause];item.value.support.named=v.named;
-        item.value.support.uncertain=v.uncertain;item.value.support.unclassified=v.unclassified;
-        AE_TRY(p->sink->emit(p->sink->ctx,&item));
-    }
-    for (uint64_t i=0;i<p->tapes[AE_MASK].count;++i) {
-        interval v;AE_TRY(ae_read(p,AE_MASK,i,&v));pgwt_a_item item={0};item.tag=PGWT_A_MASK;item.id=i;
-        item.raw_ordinal=opt(v.ordinal);item.value.mask.s=v.s;item.value.mask.e=v.e;
-        AE_TRY(p->sink->emit(p->sink->ctx,&item));
-    }
-    uint64_t j=0;
-    for (uint64_t i=0;i<p->tapes[AE_COUNT].count;++i) {
-        count c;AE_TRY(ae_read(p,AE_COUNT,i,&c));if (c.category!=0) continue;
-        support s={0};
-        while (j<p->tapes[AE_SUPPORT].count) {
-            AE_TRY(ae_read(p,AE_SUPPORT,j,&s));if (s.from_w && s.observation>=c.observation) break;++j;
-        }
-        if (j==p->tapes[AE_SUPPORT].count || s.observation!=c.observation) return -4;
-        bool intersects;AE_TRY(ae_intersects(p,s.s,s.e,&intersects));
-        if (intersects) { c.category=5;AE_TRY(ae_write(p,AE_COUNT,i,&c)); }
-    }
     return 0;
 }
 static int ae_word_index(ae_prepare *p,pgwt_a_word word,uint64_t *out)
@@ -2950,7 +2956,7 @@ int pgwt_accounting_prepare_external(const pgwt_b_env *env,const pgwt_waits_inpu
         }
         if (!rc) rc=collect_events(external_raw_access(p));
         if (!rc) rc=union_intervals(external_intervals(p,AE_UNION));
-        if (!rc) rc=ae_output_supports(p);
+        if (!rc) rc=output_supports(external_raw_access(p),true);
         if (!rc) {
             const unsigned done[]={AE_RAW,AE_SEQUENCE,AE_MASK,AE_UNION};
             for (unsigned i=0;!rc && i<sizeof(done)/sizeof(done[0]);++i) rc=ae_drop(p,&p->tapes[done[i]]);
