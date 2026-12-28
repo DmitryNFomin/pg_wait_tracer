@@ -2853,8 +2853,8 @@
     "[\"P6.retained-AM\",\"P6.retained-AM/M13.require-predecessor\",\"recipe-482\"]": [
       {
         "target": "src/core/pure_accounting.c",
-        "anchor": "    TRY(read_raw(resident_raw_access(p),cursor));",
-        "replacement": "    TRY(read_raw(resident_raw_access(p),cursor));if (p->raws.n==1 && ((raw *)p->raws.p)[0].r.kind==53) { pgwt_a_mutant_reached(); p->a.present=false; }",
+        "anchor": "    TRY(read_raw(access,cursor));",
+        "replacement": "    TRY(read_raw(access,cursor));if (raw_count(access,RAW_ARRIVAL)==1) { raw sole;TRY(raw_read(access,RAW_ARRIVAL,0,&sole));if (sole.r.kind==53) { pgwt_a_mutant_reached();raw_input_state wrong=raw_state_read(access);wrong.a.present=false;raw_state_write(access,&wrong); } }",
         "original_node": 3889,
         "replacement_limit": 1
       },
@@ -4273,8 +4273,8 @@
     "[\"P6.retained-AM\",\"P6.retained-AM/M19.raw62-count\",\"recipe-493\"]": [
       {
         "target": "src/core/pure_accounting.c",
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==62) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->end;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=0;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row));\n    bool has_word=false;\n    for (size_t z=0;z<p->supports.n;++z) {\n        const support *prior=&((support *)p->supports.p)[z];\n        if (prior->from_w && prior->word.known && prior->word.value==extra.word.value) has_word=true;\n    }\n    if (!has_word) {\n        support fabricated={0};fabricated.s=fabricated.e=extra.t;\n        fabricated.observation=extra.observation;fabricated.word=extra.word;\n        fabricated.cause=-1;fabricated.named=fabricated.from_w=true;\n        TRY(push(p->m,&p->supports,&fabricated));\n        pgwt_a_item view={0};view.tag=PGWT_A_SUPPORT;view.id=p->supports.n-1;\n        view.observation_id=opt(extra.observation);view.value.support.s=view.value.support.e=extra.t;\n        view.value.support.word=extra.word;view.value.support.named=true;\n        TRY(emit(p,&view));\n    }\n } }",
+        "anchor": "    TRY(output_supports(access,union_ready));",
+        "replacement": "    TRY(output_supports(access,union_ready));\n    for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (r->kind==62) { pgwt_a_mutant_reached();count extra={0};extra.t=r->end;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=0;TRY(count_append(access,&extra));pgwt_a_row row={classes[0],NULL,extra.word};if (access.backend!=A_RESIDENT) { TRY(row_append(access,&row)); } else { prepare *p=access.resident;TRY(push(p->m,&p->rows,&row));\n    bool has_word=false;\n    for (size_t z=0;z<p->supports.n;++z) {\n        const support *prior=&((support *)p->supports.p)[z];\n        if (prior->from_w && prior->word.known && prior->word.value==extra.word.value) has_word=true;\n    }\n    if (!has_word) {\n        support fabricated={0};fabricated.s=fabricated.e=extra.t;\n        fabricated.observation=extra.observation;fabricated.word=extra.word;\n        fabricated.cause=-1;fabricated.named=fabricated.from_w=true;\n        TRY(push(p->m,&p->supports,&fabricated));\n        pgwt_a_item view={0};view.tag=PGWT_A_SUPPORT;view.id=p->supports.n-1;\n        view.observation_id=opt(extra.observation);view.value.support.s=view.value.support.e=extra.t;\n        view.value.support.word=extra.word;view.value.support.named=true;\n        TRY(emit(p,&view));\n    }\n } } }",
         "original_node": 4362,
         "replacement_limit": 1
       },
@@ -4983,8 +4983,8 @@
     "[\"P6.retained-AM\",\"P6.retained-AM/M22.every-raw32\",\"recipe-499\"]": [
       {
         "target": "src/core/pure_accounting.c",
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==32) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row));\n    bool has_word=false;\n    for (size_t z=0;z<p->supports.n;++z) {\n        const support *prior=&((support *)p->supports.p)[z];\n        if (prior->from_w && prior->word.known && prior->word.value==extra.word.value) has_word=true;\n    }\n    if (!has_word) {\n        support fabricated={0};fabricated.s=fabricated.e=extra.t;\n        fabricated.observation=extra.observation;fabricated.word=extra.word;\n        fabricated.cause=-1;fabricated.named=fabricated.from_w=true;\n        TRY(push(p->m,&p->supports,&fabricated));\n        pgwt_a_item view={0};view.tag=PGWT_A_SUPPORT;view.id=p->supports.n-1;\n        view.observation_id=opt(extra.observation);view.value.support.s=view.value.support.e=extra.t;\n        view.value.support.word=extra.word;view.value.support.named=true;\n        TRY(emit(p,&view));\n    }\n } }",
+        "anchor": "    TRY(output_supports(access,union_ready));",
+        "replacement": "    TRY(output_supports(access,union_ready));\n    for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (r->kind==32) { pgwt_a_mutant_reached();count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(count_append(access,&extra));pgwt_a_row row={classes[0],NULL,extra.word};if (access.backend!=A_RESIDENT) { TRY(row_append(access,&row)); } else { prepare *p=access.resident;TRY(push(p->m,&p->rows,&row));\n    bool has_word=false;\n    for (size_t z=0;z<p->supports.n;++z) {\n        const support *prior=&((support *)p->supports.p)[z];\n        if (prior->from_w && prior->word.known && prior->word.value==extra.word.value) has_word=true;\n    }\n    if (!has_word) {\n        support fabricated={0};fabricated.s=fabricated.e=extra.t;\n        fabricated.observation=extra.observation;fabricated.word=extra.word;\n        fabricated.cause=-1;fabricated.named=fabricated.from_w=true;\n        TRY(push(p->m,&p->supports,&fabricated));\n        pgwt_a_item view={0};view.tag=PGWT_A_SUPPORT;view.id=p->supports.n-1;\n        view.observation_id=opt(extra.observation);view.value.support.s=view.value.support.e=extra.t;\n        view.value.support.word=extra.word;view.value.support.named=true;\n        TRY(emit(p,&view));\n    }\n } } }",
         "original_node": 4620,
         "replacement_limit": 1
       },
@@ -5267,8 +5267,8 @@
     "[\"P6.retained-AM\",\"P6.retained-AM/M24.attached-latch-point\",\"recipe-501\"]": [
       {
         "target": "src/core/pure_accounting.c",
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==32 && r->val) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row));\n    bool has_word=false;\n    for (size_t z=0;z<p->supports.n;++z) {\n        const support *prior=&((support *)p->supports.p)[z];\n        if (prior->from_w && prior->word.known && prior->word.value==extra.word.value) has_word=true;\n    }\n    if (!has_word) {\n        support fabricated={0};fabricated.s=fabricated.e=extra.t;\n        fabricated.observation=extra.observation;fabricated.word=extra.word;\n        fabricated.cause=-1;fabricated.named=fabricated.from_w=true;\n        TRY(push(p->m,&p->supports,&fabricated));\n        pgwt_a_item view={0};view.tag=PGWT_A_SUPPORT;view.id=p->supports.n-1;\n        view.observation_id=opt(extra.observation);view.value.support.s=view.value.support.e=extra.t;\n        view.value.support.word=extra.word;view.value.support.named=true;\n        TRY(emit(p,&view));\n    }\n } }",
+        "anchor": "    TRY(output_supports(access,union_ready));",
+        "replacement": "    TRY(output_supports(access,union_ready));\n    for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (r->kind==32 && r->val) { pgwt_a_mutant_reached();count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(count_append(access,&extra));pgwt_a_row row={classes[0],NULL,extra.word};if (access.backend!=A_RESIDENT) { TRY(row_append(access,&row)); } else { prepare *p=access.resident;TRY(push(p->m,&p->rows,&row));\n    bool has_word=false;\n    for (size_t z=0;z<p->supports.n;++z) {\n        const support *prior=&((support *)p->supports.p)[z];\n        if (prior->from_w && prior->word.known && prior->word.value==extra.word.value) has_word=true;\n    }\n    if (!has_word) {\n        support fabricated={0};fabricated.s=fabricated.e=extra.t;\n        fabricated.observation=extra.observation;fabricated.word=extra.word;\n        fabricated.cause=-1;fabricated.named=fabricated.from_w=true;\n        TRY(push(p->m,&p->supports,&fabricated));\n        pgwt_a_item view={0};view.tag=PGWT_A_SUPPORT;view.id=p->supports.n-1;\n        view.observation_id=opt(extra.observation);view.value.support.s=view.value.support.e=extra.t;\n        view.value.support.word=extra.word;view.value.support.named=true;\n        TRY(emit(p,&view));\n    }\n } } }",
         "original_node": 4706,
         "replacement_limit": 1
       },
@@ -5835,8 +5835,8 @@
     "[\"P6.retained-AM\",\"P6.retained-AM/M26.consumed-marker\",\"recipe-505\"]": [
       {
         "target": "src/core/pure_accounting.c",
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==32 && r->val) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row));\n    bool has_word=false;\n    for (size_t z=0;z<p->supports.n;++z) {\n        const support *prior=&((support *)p->supports.p)[z];\n        if (prior->from_w && prior->word.known && prior->word.value==extra.word.value) has_word=true;\n    }\n    if (!has_word) {\n        support fabricated={0};fabricated.s=fabricated.e=extra.t;\n        fabricated.observation=extra.observation;fabricated.word=extra.word;\n        fabricated.cause=-1;fabricated.named=fabricated.from_w=true;\n        TRY(push(p->m,&p->supports,&fabricated));\n        pgwt_a_item view={0};view.tag=PGWT_A_SUPPORT;view.id=p->supports.n-1;\n        view.observation_id=opt(extra.observation);view.value.support.s=view.value.support.e=extra.t;\n        view.value.support.word=extra.word;view.value.support.named=true;\n        TRY(emit(p,&view));\n    }\n } }",
+        "anchor": "    TRY(output_supports(access,union_ready));",
+        "replacement": "    TRY(output_supports(access,union_ready));\n    for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (r->kind==32 && r->val) { pgwt_a_mutant_reached();count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(count_append(access,&extra));pgwt_a_row row={classes[0],NULL,extra.word};if (access.backend!=A_RESIDENT) { TRY(row_append(access,&row)); } else { prepare *p=access.resident;TRY(push(p->m,&p->rows,&row));\n    bool has_word=false;\n    for (size_t z=0;z<p->supports.n;++z) {\n        const support *prior=&((support *)p->supports.p)[z];\n        if (prior->from_w && prior->word.known && prior->word.value==extra.word.value) has_word=true;\n    }\n    if (!has_word) {\n        support fabricated={0};fabricated.s=fabricated.e=extra.t;\n        fabricated.observation=extra.observation;fabricated.word=extra.word;\n        fabricated.cause=-1;fabricated.named=fabricated.from_w=true;\n        TRY(push(p->m,&p->supports,&fabricated));\n        pgwt_a_item view={0};view.tag=PGWT_A_SUPPORT;view.id=p->supports.n-1;\n        view.observation_id=opt(extra.observation);view.value.support.s=view.value.support.e=extra.t;\n        view.value.support.word=extra.word;view.value.support.named=true;\n        TRY(emit(p,&view));\n    }\n } } }",
         "original_node": 4878,
         "replacement_limit": 1
       },
@@ -9590,8 +9590,8 @@
       },
       {
         "target": "src/core/pure_accounting.c",
-        "anchor": "    return output_tail(p);",
-        "replacement": "    if (p->pairs.n) { pair last=((pair *)p->pairs.p)[p->pairs.n-1];wrong_previous_known=true;wrong_previous_p=last.p;wrong_previous_s=last.s; }\n    return output_tail(p);",
+        "anchor": "    TRY(prepare_release(access,2));\n    return output_tail(access,stream_rows);",
+        "replacement": "    bool wrong_save=pair_count(access)!=0;pair wrong_last={0};if (wrong_save) TRY(pair_read(access,pair_count(access)-1,&wrong_last));\n    TRY(prepare_release(access,2));\n    if (wrong_save) { wrong_previous_known=true;wrong_previous_p=wrong_last.p;wrong_previous_s=wrong_last.s; }\n    return output_tail(access,stream_rows);",
         "original_node": 7690,
         "replacement_limit": 1
       },
@@ -9739,8 +9739,8 @@
       },
       {
         "target": "src/core/pure_accounting.c",
-        "anchor": "    TRY(read_raw(resident_raw_access(p),cursor));",
-        "replacement": "    TRY(read_raw(resident_raw_access(p),cursor));if (p->in->lifetime_index && p->a.present && wrong_previous_b<p->a.value) { pgwt_a_mutant_reached(); p->a=opt(wrong_previous_b); }if (p->a.present) wrong_previous_b=p->b;",
+        "anchor": "    TRY(read_raw(access,cursor));",
+        "replacement": "    TRY(read_raw(access,cursor));{ raw_input_state wrong_state=raw_state_read(access),*p=&wrong_state;if (p->in->lifetime_index && p->a.present && wrong_previous_b<p->a.value) { pgwt_a_mutant_reached(); p->a=opt(wrong_previous_b); }if (p->a.present) wrong_previous_b=p->b;raw_state_write(access,p); }",
         "original_node": 7778,
         "replacement_limit": 1
       },
@@ -9881,8 +9881,8 @@
     "[\"P6.retained-AM\",\"P6.retained-AM/M65.exit-from-zero\",\"recipe-576\"]": [
       {
         "target": "src/core/pure_accounting.c",
-        "anchor": "    TRY(read_raw(resident_raw_access(p),cursor));",
-        "replacement": "    TRY(read_raw(resident_raw_access(p),cursor));if (p->raws.n==1 && ((raw *)p->raws.p)[0].r.kind==50) { pgwt_a_mutant_reached(); p->a=opt(0); }",
+        "anchor": "    TRY(read_raw(access,cursor));",
+        "replacement": "    TRY(read_raw(access,cursor));if (raw_count(access,RAW_ARRIVAL)==1) { raw sole;TRY(raw_read(access,RAW_ARRIVAL,0,&sole));if (sole.r.kind==50) { pgwt_a_mutant_reached();raw_input_state wrong=raw_state_read(access);wrong.a=opt(0);raw_state_write(access,&wrong); } }",
         "original_node": 7951,
         "replacement_limit": 1
       },
@@ -10307,8 +10307,8 @@
     "[\"P6.retained-AM\",\"P6.retained-AM/M70.invent-completion\",\"recipe-587\"]": [
       {
         "target": "src/core/pure_accounting.c",
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==67) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->end;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=0;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row));\n    bool has_word=false;\n    for (size_t z=0;z<p->supports.n;++z) {\n        const support *prior=&((support *)p->supports.p)[z];\n        if (prior->from_w && prior->word.known && prior->word.value==extra.word.value) has_word=true;\n    }\n    if (!has_word) {\n        support fabricated={0};fabricated.s=fabricated.e=extra.t;\n        fabricated.observation=extra.observation;fabricated.word=extra.word;\n        fabricated.cause=-1;fabricated.named=fabricated.from_w=true;\n        TRY(push(p->m,&p->supports,&fabricated));\n        pgwt_a_item view={0};view.tag=PGWT_A_SUPPORT;view.id=p->supports.n-1;\n        view.observation_id=opt(extra.observation);view.value.support.s=view.value.support.e=extra.t;\n        view.value.support.word=extra.word;view.value.support.named=true;\n        TRY(emit(p,&view));\n    }\n } }",
+        "anchor": "    TRY(output_supports(access,union_ready));",
+        "replacement": "    TRY(output_supports(access,union_ready));\n    for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (r->kind==67) { pgwt_a_mutant_reached();count extra={0};extra.t=r->end;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=0;TRY(count_append(access,&extra));pgwt_a_row row={classes[0],NULL,extra.word};if (access.backend!=A_RESIDENT) { TRY(row_append(access,&row)); } else { prepare *p=access.resident;TRY(push(p->m,&p->rows,&row));\n    bool has_word=false;\n    for (size_t z=0;z<p->supports.n;++z) {\n        const support *prior=&((support *)p->supports.p)[z];\n        if (prior->from_w && prior->word.known && prior->word.value==extra.word.value) has_word=true;\n    }\n    if (!has_word) {\n        support fabricated={0};fabricated.s=fabricated.e=extra.t;\n        fabricated.observation=extra.observation;fabricated.word=extra.word;\n        fabricated.cause=-1;fabricated.named=fabricated.from_w=true;\n        TRY(push(p->m,&p->supports,&fabricated));\n        pgwt_a_item view={0};view.tag=PGWT_A_SUPPORT;view.id=p->supports.n-1;\n        view.observation_id=opt(extra.observation);view.value.support.s=view.value.support.e=extra.t;\n        view.value.support.word=extra.word;view.value.support.named=true;\n        TRY(emit(p,&view));\n    }\n } } }",
         "original_node": 8430,
         "replacement_limit": 1
       },
@@ -10449,8 +10449,8 @@
     "[\"P6.retained-AM\",\"P6.retained-AM/M70.invent-unclassified\",\"recipe-588\"]": [
       {
         "target": "src/core/pure_accounting.c",
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==67) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=2;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row));\n    bool has_word=false;\n    for (size_t z=0;z<p->supports.n;++z) {\n        const support *prior=&((support *)p->supports.p)[z];\n        if (prior->from_w && prior->word.known && prior->word.value==extra.word.value) has_word=true;\n    }\n    if (!has_word) {\n        support fabricated={0};fabricated.s=fabricated.e=extra.t;\n        fabricated.observation=extra.observation;fabricated.word=extra.word;\n        fabricated.cause=-1;fabricated.named=fabricated.from_w=true;\n        TRY(push(p->m,&p->supports,&fabricated));\n        pgwt_a_item view={0};view.tag=PGWT_A_SUPPORT;view.id=p->supports.n-1;\n        view.observation_id=opt(extra.observation);view.value.support.s=view.value.support.e=extra.t;\n        view.value.support.word=extra.word;view.value.support.named=true;\n        TRY(emit(p,&view));\n    }\n } }",
+        "anchor": "    TRY(output_supports(access,union_ready));",
+        "replacement": "    TRY(output_supports(access,union_ready));\n    for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (r->kind==67) { pgwt_a_mutant_reached();count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=2;TRY(count_append(access,&extra));pgwt_a_row row={classes[0],NULL,extra.word};if (access.backend!=A_RESIDENT) { TRY(row_append(access,&row)); } else { prepare *p=access.resident;TRY(push(p->m,&p->rows,&row));\n    bool has_word=false;\n    for (size_t z=0;z<p->supports.n;++z) {\n        const support *prior=&((support *)p->supports.p)[z];\n        if (prior->from_w && prior->word.known && prior->word.value==extra.word.value) has_word=true;\n    }\n    if (!has_word) {\n        support fabricated={0};fabricated.s=fabricated.e=extra.t;\n        fabricated.observation=extra.observation;fabricated.word=extra.word;\n        fabricated.cause=-1;fabricated.named=fabricated.from_w=true;\n        TRY(push(p->m,&p->supports,&fabricated));\n        pgwt_a_item view={0};view.tag=PGWT_A_SUPPORT;view.id=p->supports.n-1;\n        view.observation_id=opt(extra.observation);view.value.support.s=view.value.support.e=extra.t;\n        view.value.support.word=extra.word;view.value.support.named=true;\n        TRY(emit(p,&view));\n    }\n } } }",
         "original_node": 8473,
         "replacement_limit": 1
       },
@@ -15276,8 +15276,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(read_raw(resident_raw_access(p),cursor));",
-        "replacement": "    TRY(read_raw(resident_raw_access(p),cursor));if (p->raws.n==1 && ((raw *)p->raws.p)[0].r.kind==53) { pgwt_a_mutant_reached(); p->a.present=false; }",
+        "anchor": "    TRY(read_raw(access,cursor));",
+        "replacement": "    TRY(read_raw(access,cursor));if (raw_count(access,RAW_ARRIVAL)==1) { raw sole;TRY(raw_read(access,RAW_ARRIVAL,0,&sole));if (sole.r.kind==53) { pgwt_a_mutant_reached();raw_input_state wrong=raw_state_read(access);wrong.a.present=false;raw_state_write(access,&wrong); } }",
         "original_node": 0
       }
     ]
@@ -15342,8 +15342,8 @@
       },
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(read_raw(resident_raw_access(p),cursor));",
-        "replacement": "    TRY(read_raw(resident_raw_access(p),cursor));if (p->in->lifetime_index && p->a.present && wrong_previous_b<p->a.value) { pgwt_a_mutant_reached(); p->a=opt(wrong_previous_b); }wrong_previous_b=p->b;",
+        "anchor": "    TRY(read_raw(access,cursor));",
+        "replacement": "    TRY(read_raw(access,cursor));{ raw_input_state wrong_state=raw_state_read(access),*p=&wrong_state;if (p->in->lifetime_index && p->a.present && wrong_previous_b<p->a.value) { pgwt_a_mutant_reached(); p->a=opt(wrong_previous_b); }wrong_previous_b=p->b;raw_state_write(access,p); }",
         "original_node": 1
       }
     ]
@@ -15352,8 +15352,8 @@
     "edits": [
       {
         "target": "pure_accounting.c",
-        "anchor": "    TRY(read_raw(resident_raw_access(p),cursor));",
-        "replacement": "    TRY(read_raw(resident_raw_access(p),cursor));if (p->raws.n==1 && ((raw *)p->raws.p)[0].r.kind==50) { pgwt_a_mutant_reached(); p->a=opt(0); }",
+        "anchor": "    TRY(read_raw(access,cursor));",
+        "replacement": "    TRY(read_raw(access,cursor));if (raw_count(access,RAW_ARRIVAL)==1) { raw sole;TRY(raw_read(access,RAW_ARRIVAL,0,&sole));if (sole.r.kind==50) { pgwt_a_mutant_reached();raw_input_state wrong=raw_state_read(access);wrong.a=opt(0);raw_state_write(access,&wrong); } }",
         "original_node": 0
       }
     ]
@@ -16163,9 +16163,9 @@
         "target": "pure_accounting.c"
       },
       {
-        "anchor": "    return output_tail(p);",
+        "anchor": "    TRY(prepare_release(access,2));\n    return output_tail(access,stream_rows);",
         "original_node": 2,
-        "replacement": "    if (p->pairs.n) { pair last=((pair *)p->pairs.p)[p->pairs.n-1];wrong_previous_known=true;wrong_previous_p=last.p;wrong_previous_s=last.s; }\n    return output_tail(p);",
+        "replacement": "    bool wrong_save=pair_count(access)!=0;pair wrong_last={0};if (wrong_save) TRY(pair_read(access,pair_count(access)-1,&wrong_last));\n    TRY(prepare_release(access,2));\n    if (wrong_save) { wrong_previous_known=true;wrong_previous_p=wrong_last.p;wrong_previous_s=wrong_last.s; }\n    return output_tail(access,stream_rows);",
         "target": "pure_accounting.c"
       }
     ]
@@ -16183,9 +16183,9 @@
   "A:P3.contract:M19.raw62-count": {
     "edits": [
       {
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
+        "anchor": "    TRY(output_supports(access,union_ready));",
         "original_node": 0,
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==62) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->end;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=0;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
+        "replacement": "    TRY(output_supports(access,union_ready));\n    for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (r->kind==62) { pgwt_a_mutant_reached();count extra={0};extra.t=r->end;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=0;TRY(count_append(access,&extra));pgwt_a_row row={classes[0],NULL,extra.word};if (access.backend!=A_RESIDENT) { TRY(row_append(access,&row)); } else { prepare *p=access.resident;TRY(push(p->m,&p->rows,&row)); } } }",
         "target": "pure_accounting.c"
       }
     ]
@@ -16193,9 +16193,9 @@
   "A:P3.contract:M22.every-raw32": {
     "edits": [
       {
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
+        "anchor": "    TRY(output_supports(access,union_ready));",
         "original_node": 0,
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==32) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
+        "replacement": "    TRY(output_supports(access,union_ready));\n    for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (r->kind==32) { pgwt_a_mutant_reached();count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(count_append(access,&extra));pgwt_a_row row={classes[0],NULL,extra.word};if (access.backend!=A_RESIDENT) { TRY(row_append(access,&row)); } else { prepare *p=access.resident;TRY(push(p->m,&p->rows,&row)); } } }",
         "target": "pure_accounting.c"
       }
     ]
@@ -16203,9 +16203,9 @@
   "A:P3.contract:M24.attached-latch-point": {
     "edits": [
       {
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
+        "anchor": "    TRY(output_supports(access,union_ready));",
         "original_node": 0,
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==32 && r->val) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
+        "replacement": "    TRY(output_supports(access,union_ready));\n    for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (r->kind==32 && r->val) { pgwt_a_mutant_reached();count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(count_append(access,&extra));pgwt_a_row row={classes[0],NULL,extra.word};if (access.backend!=A_RESIDENT) { TRY(row_append(access,&row)); } else { prepare *p=access.resident;TRY(push(p->m,&p->rows,&row)); } } }",
         "target": "pure_accounting.c"
       }
     ]
@@ -16213,9 +16213,9 @@
   "A:P3.contract:M26.consumed-marker": {
     "edits": [
       {
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
+        "anchor": "    TRY(output_supports(access,union_ready));",
         "original_node": 0,
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==32 && r->val) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
+        "replacement": "    TRY(output_supports(access,union_ready));\n    for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (r->kind==32 && r->val) { pgwt_a_mutant_reached();count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=1;TRY(count_append(access,&extra));pgwt_a_row row={classes[0],NULL,extra.word};if (access.backend!=A_RESIDENT) { TRY(row_append(access,&row)); } else { prepare *p=access.resident;TRY(push(p->m,&p->rows,&row)); } } }",
         "target": "pure_accounting.c"
       }
     ]
@@ -16223,9 +16223,9 @@
   "A:P3.contract:M70.invent-completion": {
     "edits": [
       {
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
+        "anchor": "    TRY(output_supports(access,union_ready));",
         "original_node": 0,
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==67) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->end;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=0;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
+        "replacement": "    TRY(output_supports(access,union_ready));\n    for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (r->kind==67) { pgwt_a_mutant_reached();count extra={0};extra.t=r->end;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=0;TRY(count_append(access,&extra));pgwt_a_row row={classes[0],NULL,extra.word};if (access.backend!=A_RESIDENT) { TRY(row_append(access,&row)); } else { prepare *p=access.resident;TRY(push(p->m,&p->rows,&row)); } } }",
         "target": "pure_accounting.c"
       }
     ]
@@ -16233,9 +16233,9 @@
   "A:P3.contract:M70.invent-unclassified": {
     "edits": [
       {
-        "anchor": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));",
+        "anchor": "    TRY(output_supports(access,union_ready));",
         "original_node": 0,
-        "replacement": "    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; if (r->kind==67) { pgwt_a_mutant_reached(); count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=2;TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }",
+        "replacement": "    TRY(output_supports(access,union_ready));\n    for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (r->kind==67) { pgwt_a_mutant_reached();count extra={0};extra.t=r->ts;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=2;TRY(count_append(access,&extra));pgwt_a_row row={classes[0],NULL,extra.word};if (access.backend!=A_RESIDENT) { TRY(row_append(access,&row)); } else { prepare *p=access.resident;TRY(push(p->m,&p->rows,&row)); } } }",
         "target": "pure_accounting.c"
       }
     ]
