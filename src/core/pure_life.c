@@ -3,6 +3,9 @@
  * Batch W/A remain the semantic authority for capped rebuilds. */
 #define _POSIX_C_SOURCE 200809L
 #include "pure_accounting.h"
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+#include "pure_life_build.h"
+#endif
 /* Internal reducer calls keep the outer call's pages. The exported boundaries
  * below drain their working set once, after the complete operation succeeds or
  * fails; helper calls do not repeatedly evict/reopen the same files. */
@@ -96,7 +99,12 @@ static int life_batch(const char *reason)
 static bool life_departure(const char *reason)
 { PGWT_LIFE_ROUTE(reason);return true; }
 #define LIFE_FIXED 65536u
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+#define LIFE_TAGS ((unsigned)PGWT_LB_TAGS)
+#else
 #define LIFE_TAGS 10u
+#endif
+_Static_assert(LIFE_TAGS == 10u, "old LIFE_TAGS");
 #define LIFE_NOTES 25u
 /* Private W stage boundary; the public batch entry remains unchanged. */
 extern int pgwt_waits_evaluate_retained(const pgwt_waits_input *, pgwt_waits_cursor *,
@@ -775,15 +783,33 @@ typedef struct {
     uint64_t cow_begin[LIFE_TAGS + 3u], cow_end[LIFE_TAGS + 3u];
 } life_manifest;
 typedef struct { uint64_t s, e, id, maximum; } life_index;
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+#define COW_BASE PGWT_LB_COW_BASE
+#define COW_TREES ((unsigned)PGWT_LB_TREES)
+#define COW_SUPPORT ((unsigned)PGWT_LB_COW_SUPPORT)
+#define COW_MASK ((unsigned)PGWT_LB_COW_MASK)
+#define COW_COUNT ((unsigned)PGWT_LB_COW_COUNT)
+#else
 #define COW_BASE (UINT64_C(1) << 63)
 #define COW_TREES (LIFE_TAGS + 3u)
 #define COW_SUPPORT LIFE_TAGS
 #define COW_MASK (LIFE_TAGS + 1u)
 #define COW_COUNT (LIFE_TAGS + 2u)
+#endif
+_Static_assert(COW_TREES == 13u, "old COW_TREES");
+_Static_assert(COW_SUPPORT == 10u, "old COW_SUPPORT");
+_Static_assert(COW_MASK == 11u, "old COW_MASK");
+_Static_assert(COW_COUNT == 12u, "old COW_COUNT");
+_Static_assert(COW_BASE == UINT64_C(0x8000000000000000), "old COW_BASE");
 typedef struct {
     uint64_t key[4], value, left, right, count, weight, s, e, maximum, left_count, positive_maximum;
     uint32_t height, reserved;
 } cow_node;
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+_Static_assert(PGWT_LB_COUNT_CATEGORIES == 6u, "old count categories");
+_Static_assert(sizeof(life_index) == sizeof(pgwt_lb_index), "index stride");
+_Static_assert(sizeof(cow_node) == sizeof(pgwt_lb_node), "node stride");
+#endif
 typedef struct { uint64_t stamp, p, s, count;bool present; } life_pair;
 typedef struct {
     uint64_t key, value, left, right, count;
@@ -797,6 +823,9 @@ typedef struct {
     unsigned depth;
 } node_iterator;
 typedef struct life_tape {
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    pgwt_life_config build_config;
+#endif
     life_file data, sources, indexes, cow, updates;
     life_manifest manifest;
     const void *token;
@@ -854,6 +883,9 @@ static int tape_open(life_tape *t, const pgwt_life_config *c, const void *token)
 {
     memset(t, 0, sizeof(*t));
     t->token = token;
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    t->build_config = *c;
+#endif
     t->manifest.magic = UINT64_C(0x504757544c494631);
     LTRY(file_open(&t->data, c));
     LTRY(file_open(&t->sources, c));
@@ -1032,6 +1064,58 @@ static void index_sort(life_index *v, size_t n)
         index_sift(v, 0, end);
     }
 }
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+static pgwt_b_env life_lb_env(const pgwt_life_config *config)
+{
+    pgwt_b_env env = {config, build_disk_owner, build_disk_reporter};
+    return env;
+}
+static int life_lb_item(void *ctx, pgwt_a_tag tag, uint64_t rank, pgwt_a_item *item)
+{
+    return tape_item(ctx, (unsigned)tag, rank, item);
+}
+static int life_lb_word_code(void *ctx, const char *name, uint32_t *code)
+{
+    (void)ctx;
+    return word_code(name, code);
+}
+static int life_lb_index_emit(void *ctx, unsigned stream, uint64_t offset,
+                              const pgwt_lb_index *entry)
+{
+    life_tape *t = ctx;
+    (void)stream;
+    life_index copy = {entry->s, entry->e, entry->id, entry->maximum};
+    LTRY(file_seek(&t->indexes, offset));
+    return file_write(&t->indexes, &copy, sizeof(copy));
+}
+static int life_lb_index_layout(life_tape *t, const pgwt_lb_layout *layout)
+{
+    for (unsigned tag = PGWT_A_OBSERVATION; tag <= PGWT_A_COUNT; ++tag)
+        t->manifest.index_begin[tag] = layout->begin[tag];
+    t->manifest.raw_support_begin = layout->begin[10];
+    t->manifest.raw_support_count = layout->count[10];
+    t->manifest.observation_support_begin = layout->begin[11];
+    t->manifest.observation_support_count = layout->count[11];
+    t->manifest.count_view_begin = layout->begin[12];
+    t->manifest.count_view_count = layout->count[12];
+    return 0;
+}
+static int tape_build_indexes(life_tape *t)
+{
+    pgwt_b_env env = life_lb_env(&t->build_config);
+    pgwt_lb_items items = {0};
+    items.ctx = t;
+    memcpy(items.counts, t->manifest.counts, sizeof(items.counts));
+    items.read = life_lb_item;
+    items.word_code = life_lb_word_code;
+    pgwt_lb_sink sink = {t, NULL, life_lb_index_emit, NULL};
+    pgwt_lb_layout layout;
+    LTRY(pgwt_life_build_indexes(&env, &items, t->waits != NULL,
+                                 t->indexes.position, &sink, &layout));
+    LTRY(file_flush(&t->indexes));
+    return life_lb_index_layout(t, &layout);
+}
+#else
 static uint64_t index_maxima(life_index *v, size_t begin, size_t end)
 {
     if (begin == end) return 0;
@@ -1180,6 +1264,7 @@ static int tape_build_indexes(life_tape *t)
     PGWT_REBUILD_PHASE("tape_build_indexes", t->waits != NULL, 0);
     return 0;
 }
+#endif
 static int tape_sources(void *ctx, uint64_t index, uint32_t *out, size_t capacity, size_t *got)
 {
     life_tape *t = ctx;
@@ -1322,6 +1407,9 @@ static int tape_next(void *ctx, pgwt_a_item *item, bool *eof)
 }
 
 typedef struct { pgwt_stream_record record; uint64_t ordinal; } life_raw;
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+_Static_assert(sizeof(life_raw) == sizeof(pgwt_lb_raw), "raw stride");
+#endif
 /* Mandatory raw tape payload; numerical/provenance indexes are later growth. */
 size_t pgwt_life_build_stage_record_bytes(void) { return sizeof(life_raw); }
 static int raw_by_sequence(pgwt_waits_machine *, uint32_t, life_raw *);
@@ -1823,6 +1911,51 @@ static int raw_next(void *ctx, pgwt_stream_record *record, uint64_t *ordinal, bo
     *eof = false;
     return 0;
 }
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+/* A private ordinal cursor never changes the replay position in the machine. */
+typedef struct {
+    life_file *file;
+    uint64_t base, count, next;
+} life_lb_cursor;
+static int life_lb_cursor_rewind(void *ctx)
+{
+    life_lb_cursor *c = ctx;
+    c->next = 0;
+    return 0;
+}
+static int life_lb_cursor_next(void *ctx, pgwt_stream_record *record,
+                               uint64_t *ordinal, bool *eof)
+{
+    life_lb_cursor *c = ctx;
+    *eof = c->next == c->count;
+    if (*eof) return 0;
+    uint64_t offset;
+    LTRY(offset_at(c->base, c->next, sizeof(life_raw), &offset));
+    life_raw raw;
+    LTRY(file_read_at(c->file, offset, &raw, sizeof(raw)));
+    *record = raw.record;
+    *ordinal = raw.ordinal;
+    ++c->next;
+    return 0;
+}
+static int life_lb_raw_emit(void *ctx, const pgwt_lb_raw *raw)
+{
+    pgwt_waits_machine *m = ctx;
+    life_raw copy = {raw->record, raw->ordinal};
+    return file_write(&m->ordinals, &copy, sizeof(copy));
+}
+static int raw_ordinal_index(pgwt_waits_machine *m)
+{
+    pgwt_b_env env = life_lb_env(&m->config);
+    life_lb_cursor c = {&m->raw, sizeof(life_raw_manifest), m->raw_count, 0};
+    pgwt_waits_cursor cursor = {&c, life_lb_cursor_rewind, life_lb_cursor_next};
+    pgwt_lb_sink sink = {m, life_lb_raw_emit, NULL, NULL};
+    uint64_t count;
+    LTRY(pgwt_life_build_ordinals(&env, &cursor, &sink, &count));
+    if (count != m->raw_count) return -4;
+    return file_flush(&m->ordinals);
+}
+#else
 static bool raw_less(life_raw a, life_raw b)
 {
     PGWT_LIFE_WORK(L_CONTROL, 1);
@@ -1878,6 +2011,7 @@ static int raw_ordinal_index(pgwt_waits_machine *m)
     m->config.memory.release(m->config.memory.ctx, v, n * sizeof(*v));
     return rc;
 }
+#endif
 static int waits_emit(void *ctx, pgwt_waits_action action, const pgwt_waits_observation *o)
 {
     pgwt_waits_machine *m = ctx;
@@ -2113,9 +2247,15 @@ int pgwt_waits_machine_rebuild(const pgwt_life_config *c, const pgwt_waits_input
     PGWT_REBUILD_PHASE("W_evaluate", 0, 0);
     if (!rc && (result.verdict != in->upstream || result.source_token != in->source_token)) rc = -4;
     if (!rc) rc = tape_seal(&m->observations);
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+#else
     PGWT_REBUILD_PHASE("raw_ordinal_index", 0, 1);
+#endif
     if (!rc) rc = raw_ordinal_index(m);
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+#else
     PGWT_REBUILD_PHASE("raw_ordinal_index", 0, 0);
+#endif
     if (!rc) m->observation_count = m->observations.manifest.counts[PGWT_A_OBSERVATION];
     if (!rc && !m->first_store_seen) rc = rebuild_read_group(m, &m->latest_read);
     if (!rc && !m->first_store_seen) rc = rebuild_read_group(m, &m->previous_read);
@@ -3077,8 +3217,12 @@ static int cow_key(life_tape *, const pgwt_a_item *, unsigned, uint64_t [4]);
 static int cow_a_observation(life_tape *, uint64_t, uint64_t, pgwt_a_item *);
 static unsigned cow_tag(unsigned tree)
 {
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    return (unsigned)pgwt_lb_tree_tag(tree);
+#else
     return tree == COW_SUPPORT ? PGWT_A_SUPPORT : tree == COW_MASK ? PGWT_A_MASK :
         tree == COW_COUNT ? PGWT_A_COUNT : tree;
+#endif
 }
 static int cow_cmp(const uint64_t a[4], const uint64_t b[4])
 {
@@ -3569,6 +3713,90 @@ static int cow_manifest(life_tape *t)
     return file_flush(file);
 }
 #define COW_RAW_KEY UINT32_C(0x80000000)
+_Static_assert(COW_RAW_KEY == UINT32_C(0x80000000), "old private raw flag");
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+static int life_lb_cow_key(void *ctx, unsigned tree, const pgwt_a_item *item,
+                            const pgwt_lb_raw *raw, uint64_t key[4])
+{
+    life_tape *t = ctx;
+    bool joined = (item->tag == PGWT_A_SUPPORT || item->tag == PGWT_A_MASK) &&
+        !item->observation_id.present;
+    if (joined != (raw != NULL)) return -4;
+    if (raw) {
+        if (!item->raw_ordinal.present || item->raw_ordinal.value != raw->ordinal)
+            return -4;
+        t->key_ordinal = raw->ordinal;
+        t->key_sequence = raw->record.seq;
+        t->key_kind = raw->record.kind;
+        t->key_ready = true;
+    }
+    return cow_key(t, item, tree, key);
+}
+static int life_lb_node_emit(void *ctx, unsigned tree, uint64_t offset,
+                             const pgwt_lb_node *node)
+{
+    life_tape *t = ctx;
+    (void)tree;
+    cow_node copy;
+    memset(&copy, 0, sizeof(copy));
+    memcpy(copy.key, node->key, sizeof(copy.key));
+    copy.value = node->value;
+    copy.left = node->left;
+    copy.right = node->right;
+    copy.count = node->count;
+    copy.weight = node->weight;
+    copy.s = node->s;
+    copy.e = node->e;
+    copy.maximum = node->maximum;
+    copy.left_count = node->left_count;
+    copy.positive_maximum = node->positive_maximum;
+    copy.height = node->height;
+    copy.reserved = node->reserved;
+    LTRY(file_seek(&t->cow, offset));
+    return file_write(&t->cow, &copy, sizeof(copy));
+}
+static int life_lb_cow_layout(life_tape *t, const pgwt_lb_layout *layout)
+{
+    uint64_t ends[COW_TREES];
+    for (unsigned tree = 0; tree < COW_TREES; ++tree) {
+        LTRY(offset_at(layout->begin[tree], layout->count[tree],
+                       sizeof(cow_node), &ends[tree]));
+    }
+    for (unsigned tree = 0; tree < COW_TREES; ++tree) {
+        t->manifest.cow_begin[tree] = layout->begin[tree];
+        t->manifest.cow_end[tree] = ends[tree];
+        t->roots[tree] = layout->root[tree];
+    }
+    return 0;
+}
+/* The caller owns opening both files and reserving the null-link word. */
+static int life_lb_cow_build(life_tape *t, uint64_t base)
+{
+    pgwt_b_env env = life_lb_env(&t->build_config);
+    pgwt_lb_items items = {0};
+    items.ctx = t;
+    memcpy(items.counts, t->manifest.counts, sizeof(items.counts));
+    items.read = life_lb_item;
+    items.word_code = life_lb_word_code;
+    items.cow_key = life_lb_cow_key;
+    life_lb_cursor c = {t->waits ? &t->waits->ordinals : NULL,
+                        0, t->waits ? t->waits->raw_count : 0, 0};
+    pgwt_waits_cursor cursor = {&c, life_lb_cursor_rewind, life_lb_cursor_next};
+    pgwt_lb_sink sink = {t, NULL, NULL, life_lb_node_emit};
+    pgwt_lb_layout layout;
+    LTRY(pgwt_life_build_cow(&env, &items, &cursor, base, &sink, &layout));
+    LTRY(file_flush(&t->cow));
+    return life_lb_cow_layout(t, &layout);
+}
+static int cow_build(life_tape *t)
+{
+    LTRY(file_open(&t->cow, &t->build_config));
+    LTRY(file_open(&t->updates, &t->build_config));
+    uint64_t reserved = 0;
+    LTRY(file_write(&t->cow, &reserved, sizeof(reserved)));
+    return life_lb_cow_build(t, t->cow.position);
+}
+#else
 static int cow_node_cmp(const void *av, const void *bv)
 {
     const cow_node *a = av, *b = bv;
@@ -3721,6 +3949,7 @@ static int cow_build(life_tape *t)
     }
     return file_flush(&t->cow);
 }
+#endif
 
 static bool stamp_final(const pgwt_waits_machine *m, uint64_t stamp)
 {
