@@ -6,6 +6,7 @@ The oracle is extracted only from S, never from a working-tree source. Migration
 identity supplements the existing independent P2/P3/P6 gates; it is not truth.
 """
 import argparse
+import copy
 from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -54,10 +55,84 @@ def module(path, name):
 MEMORY = module(HERE / 'rebuild_memory.py', 'u2_memory')
 
 
-def anchor_counts(overrides=None, *, echo=True, catalog=None):
-    rows = []
+def manifests(*, baseline=False):
+    result = {}
+    for track in (2, 3, 6):
+        relative = f'tests/pipeline_p{track}/mutants.py'
+        if baseline:
+            namespace = {'__name__': f'u2_S_mutants_{track}'}
+            source = subprocess.check_output(['git', 'show', S + ':' + relative], cwd=ROOT)
+            exec(compile(source, S + ':' + relative, 'exec'), namespace)
+        else:
+            namespace = vars(module(ROOT / relative, f'u2_mutants_{track}'))
+        result[track] = {key: value for key, value in namespace.items()
+                         if not key.startswith('__') and isinstance(value, (list, tuple, dict))}
+    return result
+
+
+def recipe_identities(live):
+    identities = set()
+    for track, roots in live.items():
+        seen = set()
+
+        def visit(value):
+            if not isinstance(value, (dict, list, tuple)) or id(value) in seen:
+                return
+            seen.add(id(value))
+            if isinstance(value, dict):
+                if 'name' in value:
+                    identities.add((track, value['name']))
+                children = value.values()
+            else:
+                children = value
+            for child in children:
+                visit(child)
+
+        visit(roots)
+    return identities
+
+
+def recipe_population(live, *, echo=True):
+    required = recipe_identities(manifests(baseline=True))
+    current = recipe_identities(live)
+    missing = required - current
+    require(not missing, 'RECIPE_POPULATION ' + ' '.join(
+        f'missing=P{track}:{name}' for track, name in sorted(missing)) +
+        f' required={len(required)} missing_count={len(missing)} live={len(current)} baseline={S}')
+    if echo:
+        print(f'RECIPE_POPULATION PASS baseline={S} required={len(required)} missing=0 live={len(current)}', flush=True)
+    return required, current
+
+
+def translation_pairs():
+    content = (HERE / 'boundary_translations.json').read_bytes()
+    table = json.loads(content)
+    pairs = [(edit['target'], edit['anchor']) for key, record in table.items()
+             if key != '__inventory__' for edit in record['edits']]
+    return pairs, hashlib.sha256(content).hexdigest()
+
+
+def anchor_decision(relative, anchor, old, new, pairs):
+    member = (Path(relative).name, anchor) in pairs
+    if old == new:
+        return 's_equal'
+    if (relative in ('src/core/pure_waits.c', 'src/core/pure_accounting.c') and
+            old == 0 and new == 1 and member):
+        return 'translated'
+    raise AssertionError(f'ANCHOR_COUNT file={relative} anchor={anchor!r} old={old} new={new} '
+                         f'member={int(member)} wanted={old} actual={new}')
+
+
+def anchor_counts(overrides=None, *, echo=True, catalog=None, live=None, translations=None):
+    live = manifests() if live is None else live
+    # Guard identities before enumeration: deleting or renaming a live recipe
+    # must not silently reduce the anchor population being checked.
+    recipe_population(live, echo=echo)
+    committed_pairs, translations_digest = translation_pairs()
+    pairs = committed_pairs if translations is None else translations
+    rows, counts = [], defaultdict(int)
+    baselines = {}
     for track, default in ((2, 'pure_waits.c'), (3, 'pure_accounting.c'), (6, 'pure_life.c')):
-        mutants = module(ROOT / f'tests/pipeline_p{track}/mutants.py', f'u2_mutants_{track}')
         seen = set()
 
         def visit(value):
@@ -77,14 +152,16 @@ def anchor_counts(overrides=None, *, echo=True, catalog=None):
                             path = matches[0] if len(matches) == 1 else None
                         if path is None:
                             continue  # Non-C/generated adapter anchors have their own runner.
-                        relative = str(path.relative_to(ROOT))
-                        baseline = subprocess.check_output(['git', 'show', S + ':' + relative], cwd=ROOT).decode()
+                        relative = path.relative_to(ROOT).as_posix()
+                        if relative not in baselines:
+                            baselines[relative] = subprocess.check_output(
+                                ['git', 'show', S + ':' + relative], cwd=ROOT).decode()
                         candidate = (overrides or {}).get(relative, path.read_text())
-                        old, new = baseline.count(anchor), candidate.count(anchor)
-                        require(old == new, f'ANCHOR_COUNT P{track} {relative} wanted={old} actual={new} anchor={anchor!r}')
+                        old, new = baselines[relative].count(anchor), candidate.count(anchor)
+                        counts[anchor_decision(relative, anchor, old, new, pairs)] += 1
                         rows.append((track, relative, hashlib.sha256(anchor.encode()).hexdigest(), old, new))
                         if catalog is not None:
-                            catalog.append((relative, anchor, old))
+                            catalog.append((relative, anchor, old, new))
                 for key, child in value.items():
                     if key not in ('before', 'after'):
                         visit(child)
@@ -92,43 +169,181 @@ def anchor_counts(overrides=None, *, echo=True, catalog=None):
                 for child in value:
                     visit(child)
 
-        for value in vars(mutants).values():
-            if isinstance(value, (list, tuple, dict)):
-                visit(value)
+        visit(live[track])
     digest = hashlib.sha256(json.dumps(sorted(rows), separators=(',', ':')).encode()).hexdigest()
     if echo:
-        print(f'MUTANT_ANCHORS baseline={S} entries={len(rows)} before_sha256={digest} after_sha256={digest} unchanged=1', flush=True)
+        print(f'MUTANT_ANCHORS PASS baseline={S} entries={len(rows)} s_equal={counts["s_equal"]} '
+              f'translated={counts["translated"]} inventory_sha256={digest} '
+              f'translations_sha256={translations_digest}', flush=True)
     return rows
+
+
+def expect_anchor_failure(call, relative, anchor, old, new, member):
+    try:
+        call()
+    except AssertionError as error:
+        message = str(error)
+        require(message == (f'ANCHOR_COUNT file={relative} anchor={anchor!r} old={old} new={new} '
+                            f'member={member} wanted={old} actual={new}'),
+                'unrelated anchor-control failure: ' + message)
+        return message
+    raise AssertionError('ANCHOR_CONTROL SURVIVED ' + relative + ' ' + repr(anchor))
 
 
 def anchor_controls():
     catalog = []
     anchor_counts(echo=False, catalog=catalog)
-    relative, anchor, _ = next(row for row in catalog if row[2] == 1)
+    pairs, _ = translation_pairs()
+    relative, anchor, old, new = next(row for row in catalog
+        if row[0] == 'src/core/pure_life.c' and row[2:] == (1, 1))
     original = (ROOT / relative).read_text()
-    for name, changed in (
-            ('changed-line', original.replace(anchor, '/* removed anchor control */', 1)),
-            ('duplicate-anchor', original + '\n' + anchor + '\n')):
-        # Model the wrapper having committed the changed file: HEAD and the
-        # candidate now contain identical mutant bytes. A HEAD-baselined check
-        # would survive this control; S must still reject it.
+    member = int((Path(relative).name, anchor) in pairs)
+    for name, actual in (('changed-line', 0), ('duplicate-anchor', 2)):
+        print(f'ANCHOR_PRECONDITION {name} file={relative} anchor={anchor!r} old={old} new={new} '
+              f'member={member} baseline={S}', flush=True)
+        changed = (original.replace(anchor, '/* removed anchor control */', 1) if actual == 0
+                   else original + '\n' + anchor + '\n')
+        # Model a committed mutant, while recording every baseline requested.
         original_show = subprocess.check_output
+        revisions = []
 
         def committed_show(command, *args, **kwargs):
-            if command == ['git', 'show', 'HEAD:' + relative]:
-                return changed.encode()
+            if command[:2] == ['git', 'show']:
+                revision, _, path = command[2].partition(':')
+                revisions.append(revision)
+                if revision == 'HEAD' and path == relative:
+                    return changed if kwargs.get('text') or kwargs.get('encoding') else changed.encode()
             return original_show(command, *args, **kwargs)
 
         subprocess.check_output = committed_show
         try:
-            anchor_counts({relative: changed}, echo=False)
-        except AssertionError as error:
-            require(str(error).startswith('ANCHOR_COUNT '), 'unrelated anchor-control failure')
-            print(f'ANCHOR_CONTROL {name} RED committed_HEAD=mutant assertion={error}', flush=True)
-        else:
-            raise AssertionError('ANCHOR_CONTROL ' + name + ' SURVIVED')
+            error = expect_anchor_failure(lambda: anchor_counts({relative: changed}, echo=False),
+                                          relative, anchor, 1, actual, member)
+            require(revisions and all(revision == S for revision in revisions),
+                    'ANCHOR_CONTROL baseline revisions ' + repr(revisions))
+            print(f'ANCHOR_CONTROL {name} RED committed_HEAD=mutant git_show_revs=S n={len(revisions)} '
+                  f'assertion={error}', flush=True)
         finally:
             subprocess.check_output = original_show
+
+    relative, anchor, old, new = next(row for row in catalog if row[2:] == (0, 1))
+    pair = (Path(relative).name, anchor)
+    matches = pairs.count(pair)
+    require(matches > 0, 'unrecorded-retarget missing precondition')
+    print(f'ANCHOR_PRECONDITION unrecorded-retarget file={relative} anchor={anchor!r} '
+          f'old={old} new={new} table_matches={matches}', flush=True)
+    without = [value for value in pairs if value != pair]
+    require(without.count(pair) == 0, 'unrecorded-retarget removal')
+    error = expect_anchor_failure(lambda: anchor_counts(echo=False, translations=without),
+                                  relative, anchor, 0, 1, 0)
+    print('ANCHOR_CONTROL unrecorded-retarget RED old=0 new=1 table_matches=0 assertion=' + error, flush=True)
+
+    live = manifests()
+    required, current = recipe_population(live, echo=False)
+    key, definition = next((key, value) for key, value in live[6].items()
+                           if isinstance(value, dict) and 'name' in value)
+    identity = (6, definition['name'])
+    require(identity in required and identity in current, 'recipe-control missing precondition')
+    for name in ('deleted-live-recipe', 'renamed-live-recipe'):
+        print(f'ANCHOR_PRECONDITION {name} required={len(required)} live={len(current)} '
+              f'identity=P6:{identity[1]} present=1 anchors=clean', flush=True)
+        changed = copy.deepcopy(live)
+        if name == 'deleted-live-recipe':
+            del changed[6][key]
+            wanted_live = len(current) - 1
+        else:
+            replacement = identity[1] + '-H2-renamed'
+            require((6, replacement) not in current, 'recipe-control replacement already present')
+            changed[6][key]['name'] = replacement
+            wanted_live = len(current)
+        changed_ids = recipe_identities(changed)
+        require(len(changed_ids) == wanted_live and required - changed_ids == {identity},
+                'recipe-control injection population')
+        try:
+            anchor_counts(echo=False, live=changed)
+        except AssertionError as error:
+            expected = (f'RECIPE_POPULATION missing=P6:{identity[1]} required={len(required)} '
+                        f'missing_count=1 live={wanted_live} baseline={S}')
+            require(str(error) == expected, 'unrelated recipe-control failure: ' + str(error))
+            print(f'ANCHOR_CONTROL {name} RED assertion={error}', flush=True)
+        else:
+            raise AssertionError('ANCHOR_CONTROL ' + name + ' SURVIVED')
+
+    original = (ROOT / relative).read_text()
+    print(f'ANCHOR_PRECONDITION exception-bounds trial=translated-duplicate file={relative} '
+          f'anchor={anchor!r} old={old} new={new} member=1', flush=True)
+    error = expect_anchor_failure(
+        lambda: anchor_counts({relative: original + '\n' + anchor + '\n'}, echo=False),
+        relative, anchor, 0, 2, 1)
+    print('ANCHOR_CONTROL exception-bounds RED trial=translated-duplicate assertion=' + error, flush=True)
+    adapter_anchor = next(text for target, text in pairs if target == 'adapter.c')
+    wrong_path = 'tests/pipeline_p2/adapter.c'
+    print(f'ANCHOR_PRECONDITION exception-bounds trial=wrong-path file={wrong_path} '
+          f'anchor={adapter_anchor!r} table_matches={pairs.count(("adapter.c", adapter_anchor))} '
+          'old=0 new=1 member=1 allowed_path=0', flush=True)
+    path_error = expect_anchor_failure(
+        lambda: anchor_decision(wrong_path, adapter_anchor, 0, 1, pairs),
+        wrong_path, adapter_anchor, 0, 1, 1)
+    # One changed character, with membership measured before exercising the rule.
+    near = ('!' if anchor[0] != '!' else '?') + anchor[1:]
+    require(len(near) == len(anchor) and sum(a != b for a, b in zip(anchor, near)) == 1 and
+            (Path(relative).name, near) not in pairs, 'near-match injection precondition')
+    print(f'ANCHOR_PRECONDITION exception-bounds trial=near-match file={relative} anchor={near!r} '
+          'old=0 new=1 member=0 character_differences=1', flush=True)
+    near_error = expect_anchor_failure(lambda: anchor_decision(relative, near, 0, 1, pairs),
+                                       relative, near, 0, 1, 0)
+    print(f'ANCHOR_CONTROL exception-bounds RED trials=wrong-path,near-match '
+          f'path_assertion={path_error} near_assertion={near_error}', flush=True)
+
+
+def oracle_namespace(objects, *, echo=True):
+    unrenamed = []
+    for obj in objects:
+        output = subprocess.check_output(['nm', '-g', str(obj)], text=True)
+        for line in output.splitlines():
+            fields = line.split()
+            if not fields:
+                continue
+            name = fields[-1]
+            if sys.platform == 'darwin' and name.startswith('_'):
+                name = name[1:]
+            if name.startswith('pgwt_'):
+                unrenamed.append(f'ORACLE_SYMBOL_UNRENAMED object={obj.name} name={name}')
+    require(not unrenamed, '\n'.join(unrenamed))
+    if echo:
+        print(f'ORACLE_NAMESPACE objects={len(objects)} unrenamed={len(unrenamed)} PASS', flush=True)
+
+
+def oracle_namespace_control(work, reuse):
+    oracle_namespace(reuse['oracle_objects'], echo=False)
+    symbol = 'pgwt_accounting_live_clone'
+    lines = reuse['namespace'].read_text().splitlines(keepends=True)
+    mappings = [line for line in lines if line.split() ==
+                ['#pragma', 'redefine_extname', symbol, 'p6_old_' + symbol]]
+    require(len(mappings) == 1, 'oracle-symbol control mapping count ' + str(len(mappings)))
+    selected = ('old_pure_accounting', 'old_life')
+    print(f'ANCHOR_PRECONDITION unrenamed-oracle-symbol clean_check=PASS objects={len(reuse["oracle_objects"])} '
+          f'namespace_line_count={len(mappings)} symbol={symbol} recompile={",".join(selected)}', flush=True)
+    directory = work / 'namespace-control'
+    directory.mkdir()
+    namespace = directory / 'namespace.h'
+    namespace.write_text(''.join(line for line in lines if line != mappings[0]))
+    errors = []
+    for name in selected:
+        obj = directory / (name + '.o')
+        command = [str(namespace) if part == str(reuse['namespace']) else
+                   str(obj) if part == str(work / (name + '.o')) else part
+                   for part in reuse['oracle_commands'][name]]
+        subprocess.run(command, check=True, timeout=300)
+        try:
+            oracle_namespace([obj], echo=False)
+        except AssertionError as error:
+            expected = f'ORACLE_SYMBOL_UNRENAMED object={obj.name} name={symbol}'
+            require(str(error) == expected, 'unrelated oracle-symbol control failure: ' + str(error))
+            errors.append(str(error))
+        else:
+            raise AssertionError('ANCHOR_CONTROL unrenamed-oracle-symbol SURVIVED ' + obj.name)
+    print('ANCHOR_CONTROL unrenamed-oracle-symbol RED assertion=' + ' ; '.join(errors), flush=True)
 
 
 def build(work, *, sanitize=False, source=None, reuse=None):
@@ -162,17 +377,23 @@ def build(work, *, sanitize=False, source=None, reuse=None):
                         '#define PGWT_LB_FAMILY(e,n,t,c,b) p6_lb_family(e,n,t,c,b)\n'
                         'void p6_lb_mutant_reached(void);\n')
         objects = []
+        oracle_commands = {}
 
         def compile_one(name, path, extra=()):
             obj = work / (name + '.o')
             command = compiler + flags + list(extra) + ['-c', str(path), '-o', str(obj)]
             subprocess.run(command, check=True, timeout=300)
             objects.append(obj)
+            if name.startswith('old_'):
+                oracle_commands[name] = command
 
         for name in ('pure_stream', 'pure_waits', 'pure_accounting', 'pure_sort'):
             compile_one('old_' + name, oracle / (name + '.c'), ['-include', str(namespace)])
         compile_one('old_life', HERE / 'external_life_build.c', ['-include', str(namespace),
                     '-DP6_OLD_LIFE_WRAPPER', '-DP6_PINNED_LIFE="' + str(oracle / 'pure_life.c') + '"'])
+        oracle_objects = objects.copy()
+        require(len(oracle_objects) == 5, 'oracle object population')
+        oracle_namespace(oracle_objects)
         compile_one('runtime', HERE / 'external_life_build.c', ['-DP6_RUNTIME_WRAPPER',
                     '-DP6_RUNTIME_SOURCE="' + str(HERE / 'rebuild_memory_runtime.c') + '"'])
         compile_one('driver', HERE / 'external_life_build.c', ['-DPGWT_P6_EXTERNAL_BUILD=1'])
@@ -181,7 +402,10 @@ def build(work, *, sanitize=False, source=None, reuse=None):
                                 '#define _POSIX_C_SOURCE 200809L\n#include "rebuild_memory_product.h"\n'
                                 '#include ' + json.dumps(str(CORE / 'pure_sort.c')) + '\n')
         compile_one('sort', sort_wrapper, ['-DPGWT_SORT_TEST', '-include', str(hook)])
-        reuse = dict(objects=objects, hooks=hook, flags=flags, compiler=compiler, sanitize=sanitize)
+        reuse = dict(objects=objects, hooks=hook, flags=flags, compiler=compiler, sanitize=sanitize,
+                     oracle_objects=oracle_objects, namespace=namespace, oracle_commands=oracle_commands)
+    else:
+        oracle_namespace(reuse['oracle_objects'])
     wrapper = work / 'life-product.c'
     wrapper.write_text('#include "rebuild_memory_product.h"\n#include ' +
                        json.dumps(str(source or CORE / 'pure_life_build.c')) + '\n')
@@ -207,7 +431,7 @@ def build(work, *, sanitize=False, source=None, reuse=None):
             require('pgwt_life_build_' not in symbols and 'pgwt_sort_' not in symbols, 'disabled external guard')
         print('EXTERNAL_GUARD unset=disabled explicit_zero=disabled PASS', flush=True)
     actual_sanitize = reuse['sanitize']
-    print('STRICT_C11 clang PASS sanitizer=' + str(int(actual_sanitize)) +
+    print('STRICT_C11 ' + shlex.join(reuse['compiler']) + ' PASS sanitizer=' + str(int(actual_sanitize)) +
           ' flags="-std=c11 -Wall -Wextra -Werror -pedantic' +
           (' -fsanitize=address,undefined -fno-omit-frame-pointer' if actual_sanitize else '') + '"', flush=True)
     return binary, reuse
@@ -565,11 +789,13 @@ def main():
         before = anchor_counts()
         if args.anchor_controls:
             anchor_controls()
-        if args.anchors and not any((args.build_only, args.identity, args.matrix, args.controls, args.faults, args.mutants, args.short_recordings, args.reach, args.scale_identity)):
+        if args.anchors and not any((args.build_only, args.identity, args.matrix, args.controls, args.faults, args.mutants, args.short_recordings, args.reach, args.scale_identity, args.anchor_controls)):
             return 0
         with tempfile.TemporaryDirectory(prefix='pgwt-p6-r2u2-') as name:
             work = Path(name)
             binary, reuse = build(work, sanitize=args.sanitize)
+            if args.anchor_controls:
+                oracle_namespace_control(work, reuse)
             scratch = work / 'scratch'
             scratch.mkdir()
             if args.identity:

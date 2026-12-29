@@ -163,38 +163,6 @@ def parse_inventory(text):
     return values
 
 
-def anchors():
-    old = subprocess.check_output(['git', 'show', PIN + ':src/core/pure_waits.c'], cwd=ROOT).decode()
-    new = (CORE / 'pure_waits.c').read_text()
-    rows = []
-    for track in ('pipeline_p2', 'pipeline_p3', 'pipeline_p6'):
-        definitions = module(ROOT / 'tests' / track / 'mutants.py', 'u3_' + track)
-        seen = set()
-        def visit(value):
-            if id(value) in seen:
-                return
-            seen.add(id(value))
-            if isinstance(value, dict):
-                before = value.get('before', [])
-                before = [before] if isinstance(before, str) else before
-                for anchor in list(before) + [pair[0] for pair in value.get('edits', [])]:
-                    if isinstance(anchor, str) and anchor in old:
-                        rows.append((track, value.get('name'), old.count(anchor), new.count(anchor)))
-                for item in value.values():
-                    visit(item)
-            elif isinstance(value, (list, tuple)):
-                for item in value:
-                    visit(item)
-        for value in vars(definitions).values():
-            visit(value)
-    require(rows and all(a == b for _, _, a, b in rows), 'mutant-anchor counts changed ' + repr([r for r in rows if r[2] != r[3]]))
-    # Default code itself, including all declarations, is byte-identical.
-    start = new.index('#include "pure_waits.h"')
-    require(new[start:start + len(old)] == old, 'existing W code changed')
-    print(f'MUTANT_ANCHORS PASS definitions={len(rows)} before={sum(r[2] for r in rows)}'
-          f' after={sum(r[3] for r in rows)} differences=0 additive=byte_identical', flush=True)
-
-
 def smoke(binary, scratch):
     for shape in range(len(SHAPES)):
         text = run(binary, scratch, '--identity', 128, shape, 4096, 2)
@@ -558,7 +526,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--build-only', action='store_true')
     parser.add_argument('--smoke', action='store_true')
-    parser.add_argument('--anchors', action='store_true')
     parser.add_argument('--generated', type=int)
     parser.add_argument('--seed', type=int, default=202612026)
     parser.add_argument('--jobs', type=int, choices=(1, 4), default=1)
@@ -575,11 +542,9 @@ def main():
         parser.error('--identity-scale requires --scale')
     if args.controls and not args.scale:
         parser.error('--controls requires --scale')
-    if not any((args.build_only, args.smoke, args.anchors, args.generated is not None, args.scale, args.injections, args.kills, args.short_recordings)):
+    if not any((args.build_only, args.smoke, args.generated is not None, args.scale, args.injections, args.kills, args.short_recordings)):
         parser.error('select an explicit qualification mode')
     try:
-        if args.anchors:
-            anchors()
         if args.build_only or args.smoke or args.generated is not None or args.scale or args.injections or args.kills or args.short_recordings:
             with tempfile.TemporaryDirectory(prefix='pgwt-p6-u3-') as name:
                 work = Path(name)
