@@ -940,6 +940,125 @@ def a4a_controls(work):
             raise AssertionError('S-for-candidate control survived: ' + name)
 
 
+def a4b_controls(work):
+    """Expose duplicate candidates and word attribution on witness 85.
+
+    A scratch probe records the row count at unique_rows entry, each row
+    emission and each word-bearing count emission. The repeated candidates
+    make accepting duplicates observable; the count words make erasure visible.
+    """
+    oa = module(HERE / 'ordinary_accounting.py', 'a4b_ordinary')
+    candidate = oa.revision('HEAD')
+    source = oa.show(candidate, 'src/core/pure_accounting.c').decode()
+    assert source == (CORE / 'pure_accounting.c').read_text()
+    recipe_path = ROOT / 'tests/pipeline_p3/mutants.py'
+    assert oa.show(candidate, str(recipe_path.relative_to(ROOT))) == recipe_path.read_bytes()
+    fixture_path = ROOT / 'contracts/pure-accounting-v1/scenarios/85-counts-by-word.json'
+    witness = ('85-counts-by-word', oa.packet(json.loads(fixture_path.read_text())))
+    unique = '        if (!n || rowcmp(&v,&kept,NULL)) {'
+    countout = '        item.value.count.word=v.word;TRY(item_emit(access,&item));'
+    patches = (
+        ('unique_rows', unique,
+         '        if (!n || (pgwt_a_mutant_reached(),rowcmp(&v,&kept,NULL),true)) {'),
+        ('output_tail', countout,
+         '        item.value.count.word=(pgwt_a_word){false,0};pgwt_a_mutant_reached();TRY(item_emit(access,&item));'),
+    )
+    probe = '''static void a4b_probe(const char *name,uint64_t value)
+{
+    const char *path=getenv("PGWT_A4B_PROBE");
+    if (!path) abort();
+    FILE *f=fopen(path,"a");if (!f) abort();
+    fprintf(f,"%s=%" PRIu64 "\\n",name,value);if (fclose(f)) abort();
+}
+'''
+    declaration = 'static const char *const classes[]='
+    assert source.count(declaration) == 1
+    measured = source.replace(declaration, probe + declaration, 1)
+    anchor = '    TRY(row_sort(access));uint64_t n=0;pgwt_a_row kept={0};'
+    assert measured.count(anchor) == 1
+    measured = measured.replace(anchor,
+        '    a4b_probe("candidates",row_count(access));\n' + anchor, 1)
+    anchor = '    pgwt_a_item item={0};item.tag=PGWT_A_ROW;item.id=id;item.value.row=*row;'
+    assert measured.count(anchor) == 1
+    measured = measured.replace(anchor,
+        '    a4b_probe("emitted_rows",1);\n' + anchor, 1)
+    assert measured.count(countout) == 1
+    measured = measured.replace(countout,
+        '        a4b_probe("word_bearing_counts",v.word.known ? 1:0);\n' + countout, 1)
+    clean_dir = work / 'a4b-clean'
+    clean = oa.build(clean_dir, candidate=candidate, macro='1', reach=True)
+    instrumented = oa.build(work / 'a4b-probe', candidate=candidate, macro='1', reach=True,
+                            accounting=measured, shared=clean_dir)
+    substitute = oa.build(work / 'a4b-substitute', candidate=PIN, macro='0', reach=True)
+    preconditions = {}
+    for route in ('batch', 'external'):
+        path = work / ('a4b-preconditions-' + route + '.txt')
+        previous = os.environ.get('PGWT_A4B_PROBE')
+        os.environ['PGWT_A4B_PROBE'] = str(path)
+        try:
+            oa.compare_corpus(instrumented, [witness], jobs=1, routes=(route,), families=False)
+        finally:
+            if previous is None:
+                del os.environ['PGWT_A4B_PROBE']
+            else:
+                os.environ['PGWT_A4B_PROBE'] = previous
+        counts = dict(candidates=0, emitted_rows=0, word_bearing_counts=0)
+        for line in path.read_text().splitlines():
+            name, value = line.split('=')
+            counts[name] += int(value)
+        assert counts['candidates'] > counts['emitted_rows'] > 0
+        assert counts['word_bearing_counts'] > 0
+        preconditions[route] = counts
+        oa.compare_corpus(clean, [witness], jobs=1, routes=(route,), families=False)
+    for function, before, after in patches:
+        assert source.count(before) == 1, function + ' shared anchor'
+        changed = source.replace(before, after, 1)
+        start = changed.index('static int ' + function + '(')
+        end = changed.index('\n}', start)
+        assert start < changed.index(after) < end, function + ' fault outside authority'
+        binary = oa.build(work / ('a4b-' + function), candidate=candidate, macro='1', reach=True,
+                          accounting=changed, shared=clean_dir)
+        assertion = 'A4B_AUTHORITY_SENSITIVITY ' + function
+
+        def sensitive(status, lines):
+            values = [oa.fields(line) for line in lines]
+            oa.require(status == 1 and values and
+                       all(v['old_execution'] == v['new_execution'] == '0' for v in values) and
+                       any(int(v['hits']) > 0 and int(v['differences']) > 0 for v in values),
+                       assertion)
+
+        for route in ('batch', 'external'):
+            counts = preconditions[route]
+            print('A4B_PRECONDITION candidate=' + candidate + ' function=' + function +
+                  ' witness=85-counts-by-word route=' + route +
+                  ''.join(' ' + name + '=' + str(value) for name, value in counts.items()) +
+                  ' candidates_gt_emitted=1 word_bearing_counts_positive=1 execution=OK'
+                  ' assertion=complete_ordered_A measurement=scratch-probe', flush=True)
+            with tempfile.TemporaryDirectory(prefix='pgwt-a4b-control-') as scratch:
+                status, lines = oa.run_binary(binary, ['--batch', route, scratch], witness[1])
+                sensitive(status, lines)
+            try:
+                oa.compare_corpus(binary, [witness], jobs=1, routes=(route,), families=False)
+            except oa.Difference as error:
+                assert str(error).startswith('complete_ordered_A:'), str(error)
+                print('A4B_CONTROL RED candidate=' + candidate + ' function=' + function +
+                      ' witness=85-counts-by-word route=' + route +
+                      ' built=1 reached=1 execution=OK assertion=complete_ordered_A', flush=True)
+            else:
+                raise AssertionError('A4b authority control survived: ' + function + '/' + route)
+            with tempfile.TemporaryDirectory(prefix='pgwt-a4b-substitute-') as scratch:
+                status, lines = oa.run_binary(substitute, ['--batch', 'batch', scratch], witness[1])
+                try:
+                    sensitive(status, lines)
+                except RuntimeError as error:
+                    assert str(error) == assertion, str(error)
+                    print('A4B_CONTROL RED name=S-for-candidate candidate=' + candidate +
+                          ' function=' + function + ' substituted_route=' + route +
+                          ' source=S source_route=batch assertion=' + assertion, flush=True)
+                else:
+                    raise AssertionError('A4b S-for-candidate control survived: ' + function)
+
+
 def a3b_retained_winner_control(work):
     """Skip the shared cleanup on the retained-region family at every macro."""
     oa = module(HERE / 'ordinary_accounting.py', 'a3b_retained_ordinary')
@@ -1038,6 +1157,7 @@ def main():
             a3b_controls(work)
             a3b_retained_winner_control(work)
             a4a_controls(work)
+            a4b_controls(work)
         if args.short_recordings:
             short_recordings(binary, scratch, args.short_recordings)
     if args.keep_build:

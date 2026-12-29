@@ -25,7 +25,7 @@ COUNT = '    if (has_count) TRY(count_append(access,&c));'
 # Typed arrival-order raw scan, the shared equivalent of the resident array loop.
 RAW_SCAN = ('for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;'
             'TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;')
-POST_MASK = '    TRY(collect_events(resident_raw_access(p)));TRY(output_supports(resident_raw_access(p),false));'
+POST_MASK = '    TRY(output_supports(access,union_ready));'
 
 
 def reinterpret(name, witness, field, condition, change):
@@ -45,14 +45,8 @@ def count_change(name, witness, condition, change):
 
 
 def raw_counts(name, witness, condition, category=1):
-    # Deliberately reconstruct counts from raw records after the normal W-only
-    # completion pass. This is the named prohibited interpretation, not a
-    # post-serialization JSON edit.
     patch(name, witness, 'counts', POST_MASK,
-          POST_MASK + '\n    for (size_t z=0;z<p->raws.n;++z) { const pgwt_stream_record *r=&((raw *)p->raws.p)[z].r; '
-          'if (' + condition + ') { ' + HIT + ' count extra={0};extra.t=' + ('r->end' if category == 0 else 'r->ts') + ';'
-          'extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=' + str(category) + ';'
-          'TRY(push(p->m,&p->counts,&extra));pgwt_a_row row={classes[0],NULL,extra.word};TRY(push(p->m,&p->rows,&row)); } }')
+          '    TRY(output_supports(access,union_ready));\n    for (uint64_t z=0;z<raw_count(access,RAW_ARRIVAL);++z) { raw witness;TRY(raw_read(access,RAW_ARRIVAL,z,&witness));const pgwt_stream_record *r=&witness.r;if (@condition@) { pgwt_a_mutant_reached();count extra={0};extra.t=@stamp@;extra.observation=r->seq;extra.word=(pgwt_a_word){true,r->val};extra.category=@category@;TRY(count_append(access,&extra));pgwt_a_row row={classes[0],NULL,extra.word};if (access.backend!=A_RESIDENT) { TRY(row_append(access,&row)); } else { prepare *p=access.resident;TRY(push(p->m,&p->rows,&row)); } } }'.replace('@condition@', condition).replace('@stamp@', 'r->end' if category == 0 else 'r->ts').replace('@category@', str(category)))
 
 
 # AM: all alternatives are enumerated explicitly, including alternatives for
@@ -131,9 +125,8 @@ patch('M12.double-disposition', 12, 'counts', COUNT,
       COUNT + '\n    if (eq(o->kind,"end_not_observed") && note(o,"terminated")) { ' + HIT +
       ' count extra=c;extra.category=0;TRY(count_append(access,&extra)); }')
 patch('M13.require-predecessor', 13, 'coverage',
-      '    TRY(read_raw(resident_raw_access(p),cursor));',
-      '    TRY(read_raw(resident_raw_access(p),cursor));if (p->raws.n==1 && ((raw *)p->raws.p)[0].r.kind==53) { '
-      + HIT + ' p->a.present=false; }')
+      '    TRY(read_raw(access,cursor));',
+      '    TRY(read_raw(access,cursor));if (raw_count(access,RAW_ARRIVAL)==1) { raw sole;TRY(raw_read(access,RAW_ARRIVAL,0,&sole));if (sole.r.kind==53) { pgwt_a_mutant_reached();raw_input_state wrong=raw_state_read(access);wrong.a.present=false;raw_state_write(access,&wrong); } }')
 reinterpret('M13.erase-known-word', 13, 'classes', 'eq(o->kind,"open_at_stop") && eq(o->timing_source,"kernel_call")',
             'wrong.word_unknown=true;wrong.word_status="unknown";')
 support_change('M14.named-file-endpoints', 14, 'eq(o->call_family,"file") && eq(o->kind,"open_at_stop")',
@@ -449,15 +442,8 @@ patch('M60.swap-reversed', 60, 'status', WINDOW_FIELDS,
       '        MUTANT_REACHED = True\n        return True, w[1], w[0]\n'+WINDOW_FIELDS, filename='request_adapter.py')
 
 patch('M61.combine-cumulative-lifetimes', 61, 'scheduler',
-      ['static const char *const classes[]={"named_wait","unclassified_kernel_call",',
-       SNAPSHOT_NEW,
-       '    return output_tail(p);'],
-      ['static uint64_t wrong_previous_p,wrong_previous_s;\nstatic bool wrong_previous_known;\n'
-       'static const char *const classes[]={"named_wait","unclassified_kernel_call",',
-       '    if (wrong_previous_known && p->in->lifetime_index && t==p->a.value) { '+HIT+
-       ' rq=wrong_previous_p;asleep=wrong_previous_s; }\n' + SNAPSHOT_NEW,
-       '    if (p->pairs.n) { pair last=((pair *)p->pairs.p)[p->pairs.n-1];wrong_previous_known=true;'
-       'wrong_previous_p=last.p;wrong_previous_s=last.s; }\n    return output_tail(p);'])
+      ['static const char *const classes[]={"named_wait","unclassified_kernel_call",', '    snapshot s={0};s.t=t;s.p=rq;s.s=asleep;return snapshot_append(access,&s);', '    TRY(prepare_release(access,2));\n    return output_tail(access,stream_rows);'],
+      ['static uint64_t wrong_previous_p,wrong_previous_s;\nstatic bool wrong_previous_known;\nstatic const char *const classes[]={"named_wait","unclassified_kernel_call",', '    if (wrong_previous_known && p->in->lifetime_index && t==p->a.value) { pgwt_a_mutant_reached(); rq=wrong_previous_p;asleep=wrong_previous_s; }\n    snapshot s={0};s.t=t;s.p=rq;s.s=asleep;return snapshot_append(access,&s);', '    bool wrong_save=pair_count(access)!=0;pair wrong_last={0};if (wrong_save) TRY(pair_read(access,pair_count(access)-1,&wrong_last));\n    TRY(prepare_release(access,2));\n    if (wrong_save) { wrong_previous_known=true;wrong_previous_p=wrong_last.p;wrong_previous_s=wrong_last.s; }\n    return output_tail(access,stream_rows);'])
 patch('M62.carry-zero-store', 62, 'counts',
       ['    size_t active=NONE,first=NONE; bool zero=false;',
        '    }\n}\n/* Provenance queries must not revisit ineligible stores'],
@@ -466,11 +452,8 @@ patch('M62.carry-zero-store', 62, 'counts',
        'if (zero) pgwt_a_mutant_reached();wrong_pid=in->pid;',
        '    }\n    wrong_zero=zero;\n}\n/* Provenance queries must not revisit ineligible stores'], filename='pure_waits.c')
 patch('M62.allocate-reuse-gap', 62, 'coverage',
-      ['static const char *const classes[]={"named_wait","unclassified_kernel_call",',
-       '    TRY(read_raw(resident_raw_access(p),cursor));'],
-      ['static uint64_t wrong_previous_b;\nstatic const char *const classes[]={"named_wait","unclassified_kernel_call",',
-       '    TRY(read_raw(resident_raw_access(p),cursor));if (p->in->lifetime_index && p->a.present && wrong_previous_b<p->a.value) { '
-       +HIT+' p->a=opt(wrong_previous_b); }wrong_previous_b=p->b;'])
+      ['static const char *const classes[]={"named_wait","unclassified_kernel_call",', '    TRY(read_raw(access,cursor));'],
+      ['static uint64_t wrong_previous_b;\nstatic const char *const classes[]={"named_wait","unclassified_kernel_call",', '    TRY(read_raw(access,cursor));{ raw_input_state wrong_state=raw_state_read(access),*p=&wrong_state;if (p->in->lifetime_index && p->a.present && wrong_previous_b<p->a.value) { pgwt_a_mutant_reached(); p->a=opt(wrong_previous_b); }wrong_previous_b=p->b;raw_state_write(access,p); }'])
 patch('M63.binary64-totals', 63, 'scheduler', DELTAS,
       '    pgwt_a_mutant_reached();uint64_t dp=(uint64_t)((double)b->p-(double)a->p),ds=(uint64_t)((double)b->s-(double)a->s);')
 CLIP = '            uint64_t left=hi(s,q->window.l),right=lo(e,q->window.r);if (left>=right) continue;'
@@ -481,8 +464,8 @@ patch('M64.binary64-stamps', 64, 'classes',
        '            pgwt_a_mutant_reached();uint64_t left=hi(wrong_round_stamp(s),wrong_round_stamp(q->window.l)),right=lo(wrong_round_stamp(e),wrong_round_stamp(q->window.r));if (left>=right) continue;'])
 patch('M64.boundary-overflow', 64, 'classes', CLIP,
       '            pgwt_a_mutant_reached();uint64_t left=hi(s,q->window.l),right=lo(e+1,q->window.r+1)-1;if (left>=right) continue;')
-patch('M65.exit-from-zero', 65, 'coverage', '    TRY(read_raw(resident_raw_access(p),cursor));',
-      '    TRY(read_raw(resident_raw_access(p),cursor));if (p->raws.n==1 && ((raw *)p->raws.p)[0].r.kind==50) { '+HIT+' p->a=opt(0); }')
+patch('M65.exit-from-zero', 65, 'coverage', '    TRY(read_raw(access,cursor));',
+      '    TRY(read_raw(access,cursor));if (raw_count(access,RAW_ARRIVAL)==1) { raw sole;TRY(raw_read(access,RAW_ARRIVAL,0,&sole));if (sole.r.kind==50) { pgwt_a_mutant_reached();raw_input_state wrong=raw_state_read(access);wrong.a=opt(0);raw_state_write(access,&wrong); } }')
 patch('M66.extend-boundary', 66, 'coverage',
       '        if (evidence(v.r.kind)) {',
       '        if (evidence(v.r.kind)) { if (v.r.ts>p->b) { '+HIT+' p->b=v.r.ts; }')
