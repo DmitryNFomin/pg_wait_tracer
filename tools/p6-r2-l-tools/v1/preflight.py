@@ -14,7 +14,7 @@ on success the last line is the specified record, computed from measurements):
   run        --id ID --expect N [--record FILE] -- COMMAND ARG...
   controls   (all of the above groups; needs every input) --tree --candidate --oracle --frozen --cc --out
              --am-baseline --log --stale-log
-Python 3.11, standard library only. Compiles only with -E -P or -fsyntax-only; never links or executes project C.
+Python 3.11, standard library only. Compiles only with -E -P or -c -o /dev/null (gcc gives no unused-static diagnostic under -fsyntax-only); never links or executes project C.
 """
 import argparse
 import base64
@@ -403,7 +403,7 @@ def preprocess_mutations(c_text, info):
 
 # ---------------------------------------------------------------- syntax
 def compile_syntax(cc, rec, candidate, mode, core):
-    argv = [cc] + STRICT + MODE_FLAGS[mode] + ['-I', core, '-fsyntax-only', candidate]
+    argv = [cc] + STRICT + MODE_FLAGS[mode] + ['-I', core, '-c', '-o', os.devnull, candidate]
     p = rec.run(argv)
     if p.returncode != 0:
         raise Fail('COMPILE', 'mode=%s exit=%d diagnostics=%d: %s' % (mode, p.returncode, p.item['diagnostics'],
@@ -499,10 +499,10 @@ def isolated_cell(cc, rec, base, family, fmt, fm, core, s_text, c_text, frozen):
         d, flags = isolated_dir(base, family, fmt, fm, core, text, frozen)
         src = os.path.join(d, 'pure_life.c')
         for mode, key in (('unset', 'unset'), ('0', 'zero'), ('1', 'one')):
-            p = rec.run([cc] + STRICT + flags + MODE_FLAGS[mode] + ['-I', d, '-fsyntax-only', src])
+            p = rec.run([cc] + STRICT + flags + MODE_FLAGS[mode] + ['-I', d, '-c', '-o', os.devnull, src])
             res['%s_%s' % (who, key)] = classify(p)
         # the separate core-include macro-1 syntax check
-        p = rec.run([cc] + STRICT + flags + MODE_FLAGS['1'] + ['-I', d, '-I', core, '-fsyntax-only', src])
+        p = rec.run([cc] + STRICT + flags + MODE_FLAGS['1'] + ['-I', d, '-I', core, '-c', '-o', os.devnull, src])
         res['%s_core_one' % who] = classify(p)
     return res
 

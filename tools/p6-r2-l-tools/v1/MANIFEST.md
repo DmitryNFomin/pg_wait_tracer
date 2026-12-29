@@ -8,7 +8,7 @@ Written 2026-12-28 for `DESIGN-P6-r2-L-r2-astra.md` section C (and records of B,
 |---|---|---|
 | strip.py | 41a85bbbc373cd98591548568c3d322d5bfe94cc0587666dd53aee1f538934b9 | L_TEXT_IDENTITY: byte-level proof that candidate minus guarded macro-1 branches minus the seven pins equals S |
 | anchors.py | 777f00dd648f004a08ae383c071dd1b9752b857d5c7d31dd9a50607abff7dc46 | L_ANCHORS: the frozen lifetime anchors each occur exactly once in the candidate |
-| preflight.py | e3ea50485d608e8638568bc0188052915eaa20a1932dc1fe12fb12777cae3406 | L_BIND, L_PREPROCESS, L_PREFLIGHT, L_ISOLATED, L_RETAINED, L_RUN, plus `controls` |
+| preflight.py | e86d287d6b9a4d6dbd9eb6472083afe5f84dc23942b0b7fb01fcda39f2f4d4b7 | L_BIND, L_PREPROCESS, L_PREFLIGHT, L_ISOLATED, L_RETAINED, L_RUN, plus `controls` |
 
 Test inputs (scratch, outside the deliverable): oracle S `<lead scratchpad>/Ltools/S.c` sha256 `1efccb59a422f190a35aac8a982b13b707309adbec9af7863290fbb1e7030d3a` (`git show ecdcb154...:src/core/pure_life.c`); scratch candidate `<lead scratchpad>/Ltools/cand.c` sha256 `3378f8a6344b95a2d0bab612e7de997803eeb881f0ae8a78f800e6b69babf55f` built by an unmodified copy of `L-scratch-fable/mk.py` (macro-1 bodies are stubs; `#else` arms are S bytes); "tree" `<lead scratchpad>/Ltools/tree` = `git archive c69838b8` of `src/core`, `tests/test_pipeline_p3.py`, `tests/pipeline_modes.py`, `tests/pipeline_p6/{contract_mutants.py,boundary_translations.json}`, `tests/pure_stream`, `tests/pipeline_p2`, `tests/pipeline_p3`, `contracts` (master M standing in for the qualified A4b tree); frozen bundle `~/pgwt-cache/p6-r2-g1b-root` (read only; no __pycache__ created in it).
 
@@ -400,3 +400,31 @@ strip.py cand.c S.c --controls               -> L_CONTROLS strip red=54 total=54
 ```
 
 Left open after the re-check, to be stated in the brief: an apostrophe in directive text inside a macro-1 branch (for example `#error don't`) is rejected; `bind` does not notice a changed tree file the receipt does not list; `retained` cannot tell a log made before the last C edit from one made after it, so the implementer must produce that log after the last edit and report the command's exit; the control line `AM_RETAINED_CONTROL RED name=port-text-absent` was confirmed in the source at c69838b8, not yet in a real log.
+
+## Version 4 (lead, 2026-12-29): `preflight.py` compiles for real instead of `-fsyntax-only`
+
+preflight.py sha256 is now `e86d287d6b9a4d6dbd9eb6472083afe5f84dc23942b0b7fb01fcda39f2f4d4b7` (version 3 was `e3ea50485d608e8638568bc0188052915eaa20a1932dc1fe12fb12777cae3406`). strip.py and anchors.py are unchanged.
+
+Found by the tool's own control on the first gcc run (gate box, gcc 13.3.0, 2026-12-29T03:56Z): `L_CONTROL syntax WERROR_UNUSED_STATIC NOT_RED got=passed`, then `L_PREFLIGHT FAIL assertion=CONTROLS`. gcc gives no unused-static-function diagnostic under `-fsyntax-only`, so the strict check was weaker on gcc than on Apple clang.
+
+Change, by the lead: the three compile calls (`syntax`, and the two of `isolated`) pass `-c -o /dev/null` (`os.devnull`) in place of `-fsyntax-only`, and the header comment says so. Nothing else changed. The tool still never links or executes project C. Choice 10 below ("`syntax`: flags …") now reads with `-c -o /dev/null`.
+
+Runs on the version 4 bytes, on master e7a683c4ecbf09ac520ffd6ce95ef6a78891f26c (tree 7cfc9f902745ae76cf6987061c07604491335e58) with the scratch candidate `cand.c` (sha256 3378f8a6344b95a2d0bab612e7de997803eeb881f0ae8a78f800e6b69babf55f); every command with `--controls`:
+
+```
+Mac, Apple clang 17.0.0 (record /private/tmp/pgwt-l1-pre/runs.txt)
+L_TEXT_IDENTITY PASS guards=14 pins=7
+L_ANCHORS lifetime=74 unique=74
+L_PREPROCESS PASS contexts=standalone,isolated-AM formatters=frozen,live modes=unset,0 nonassert_differences=0
+L_PREFLIGHT compiler=Apple-clang-17.0.0 modes=unset,0,1 diagnostics=0 PASS
+L_ISOLATED compiler=Apple-clang-17.0.0 family={WM,AM} formatter={raw,frozen,live} s_unset=PASS s_zero=PASS s_one=PASS unset=PASS zero=PASS one=MISSING_HEADER core_one=PASS   (six records)
+L_RETAINED PASS verdicts=170 differences=0   (on the lead's A4b qualification log)
+L_BIND PASS life=S am_verdicts=170 translations=adf06d7a0756ea684bb9903ade842f204a74f40775274629ac9ae67bca1074a5
+
+Gate box, Ubuntu 24.04, gcc 13.3.0, Python 3.12.3 (logs /private/tmp/pgwt-l1-pre/gcc-box/)
+L_CONTROL syntax WERROR_UNUSED_STATIC RED reason=COMPILE mode=unset
+L_PREFLIGHT compiler=gcc-13.3.0 modes=unset,0,1 diagnostics=0 PASS
+L_ISOLATED compiler=gcc-13.3.0 family={WM,AM} formatter={raw,frozen,live} s_unset=PASS s_zero=PASS s_one=PASS unset=PASS zero=PASS one=MISSING_HEADER core_one=PASS   (six records)
+```
+
+Not reviewed by a second agent: this three-call substitution. Its evidence is the control that was not RED before and is RED now on gcc, with every other control still RED on both compilers.
