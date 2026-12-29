@@ -327,6 +327,16 @@ run env CFLAGS="$core_cflags" python3 -B tests/pipeline_build_hooks.py --unit 6
 }
 slow_step "pipeline P6 build-hook clean tests and mutants (check_slow_35)" 'tests/pipeline_build_hooks.* tests/*pipeline*.py tests/pipeline_p6/* tests/pipeline_p3/* tests/pipeline_p2/* tests/pure_stream/* src/core/pure_stream.* src/core/pure_sort.* src/core/pure_normalize.* src/core/pure_waits.* src/core/pure_accounting.* src/core/pure_life.* scripts/check.sh' check_slow_35
 
+check_slow_36() {
+run python3 -B tests/pipeline_p6/external_compile_matrix.py
+}
+slow_step "P6 external compile matrix (check_slow_36)" 'src/core/* tests/pipeline_p6/* tests/pipeline_p2/* tests/pipeline_p3/* tests/pipeline_build_hooks.h tests/*pipeline*.py scripts/check.sh' check_slow_36
+
+check_slow_37() {
+run env CFLAGS="$core_cflags" python3 -B tests/pipeline_p6/external_life_build.py --anchors --anchor-controls --build-only
+}
+slow_step "P6 external life anchors and build (check_slow_37)" 'src/core/* tests/pipeline_p6/* tests/pipeline_p2/* tests/pipeline_p3/* tests/*pipeline*.py scripts/check.sh' check_slow_37
+
 # P8's portable tests: the checkpoint writer against the independent reader,
 # P5's C reader over every writer prefix, loader syntax/helpers and the
 # qualification harness self-test. Linux matrix/live qualification is lead-run

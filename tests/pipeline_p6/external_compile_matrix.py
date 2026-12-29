@@ -6,6 +6,7 @@ printed row names that context. No warnings are disabled. Objects and control
 sources live outside the checkout. CC may include compiler arguments.
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / 'tests/pipeline_p6'
 CORE = ROOT / 'src/core'
+S = 'ecdcb1546e0d12ee3e1993dde15e38b14a32f5b0'
 FLAGS = ['-std=c11', '-Wall', '-Wextra', '-Werror', '-pedantic', '-O1']
 
 
@@ -80,6 +82,27 @@ def contexts(work):
         raise AssertionError('MATRIX contract driver include')
     contract.write_text(contract_driver.replace('#include "adapter.c"', include(contract_adapter).strip(), 1))
     result[HERE / 'contract_waits.c'] = (contract, [], 'P2 retained adapter')
+    # Match consumer_accounting.build: candidate headers and frozen P3
+    # adapter/driver beside the consumer, so quoted includes cannot select P6.
+    consumer = work / 'consumer'
+    consumer.mkdir()
+    for path in CORE.glob('*.h'):
+        (consumer / path.name).write_bytes(path.read_bytes())
+    for name in ('adapter.c', 'driver.c'):
+        (consumer / name).write_bytes(subprocess.check_output(
+            ['git', 'show', f'{S}:tests/pipeline_p3/{name}'], cwd=ROOT))
+    source = consumer / 'consumer.c'
+    source.write_bytes((HERE / 'consumer_accounting.c').read_bytes())
+    result[HERE / 'consumer_accounting.c'] = (
+        source, ['-I' + str(consumer), '-DPGWT_ACCOUNTING_TEST'], 'staged pinned P3 consumer')
+    export = work / 'retained-export'
+    export.mkdir()
+    # retained_export.build_run writes bare candidate bytes (unlike the
+    # separate accounting object, which has a reach declaration prefix).
+    (export / 'candidate-accounting.c').write_bytes((CORE / 'pure_accounting.c').read_bytes())
+    source = export / 'export.c'
+    source.write_bytes((HERE / 'retained_export.c').read_bytes())
+    result[HERE / 'retained_export.c'] = (source, ['-I' + str(export)], 'staged retained export')
     return result
 
 
@@ -89,8 +112,51 @@ def compile_one(compiler, path, obj, extra=()):
     return command, subprocess.run(command, capture_output=True, text=True, timeout=300)
 
 
+def provenance(compiler, recipes):
+    source, extra, _ = recipes[HERE / 'consumer_accounting.c']
+    hashes = []
+    for name in ('adapter.c', 'driver.c'):
+        staged = hashlib.sha256((source.parent / name).read_bytes()).hexdigest()
+        frozen = hashlib.sha256(subprocess.check_output(
+            ['git', 'show', f'{S}:tests/pipeline_p3/{name}'], cwd=ROOT)).hexdigest()
+        if staged != frozen:
+            raise AssertionError('MATRIX_PROVENANCE ' + name)
+        hashes += [f'{name}_staged_sha256={staged}', f'{name}_S_sha256={frozen}']
+    command = compiler + FLAGS + ['-I' + str(CORE), '-I' + str(HERE)] + extra
+    command += ['-DPGWT_P6_EXTERNAL_BUILD=1', '-MM', str(source)]
+    result = subprocess.run(command, capture_output=True, text=True, timeout=300)
+    if result.returncode:
+        raise AssertionError('MATRIX_DEPENDENCIES ' + shlex.join(command) + '\n' + result.stderr)
+    dependencies = {Path(p).resolve() for p in shlex.split(result.stdout.replace('\\\n', ' ').split(':', 1)[1])}
+    expected = {(source.parent / name).resolve() for name in ('adapter.c', 'driver.c')}
+    if not expected <= dependencies or (HERE / 'driver.c').resolve() in dependencies:
+        raise AssertionError('MATRIX_DEPENDENCIES staged pair missing or P6 driver selected: ' + result.stdout)
+    print(f'COMPILE_PROVENANCE baseline={S} ' + ' '.join(hashes) +
+          ' dependencies=staged_pair p6_driver=absent PASS', flush=True)
+
+
 def controls(compiler, work, recipes):
     version = subprocess.check_output(compiler + ['--version'], text=True)
+    identity = version.splitlines()[0]
+
+    def clean(name, source, extra, anchor, count):
+        command, result = compile_one(compiler, source, work / (name + '.o'), extra)
+        actual = source.read_text().count(anchor)
+        if result.returncode or actual != count:
+            raise AssertionError(f'MATRIX_CONTROL_PRECONDITION {name} count={actual} ' +
+                                 shlex.join(command) + '\n' + result.stderr)
+        print(f'COMPILE_PRECONDITION {name} compiler={identity!r} clean_exit={result.returncode} '
+              f'anchor_count={actual} command={shlex.join(command)}', flush=True)
+        return command
+
+    def reject(name, source, extra, clean_command, markers, identifier=None):
+        command, result = compile_one(compiler, source, work / (name + '.o'), extra)
+        if (command != clean_command or result.returncode == 0 or
+                not any(marker in result.stderr for marker in markers) or
+                identifier is not None and identifier not in result.stderr):
+            raise AssertionError(f'MATRIX_CONTROL {name} wrong failure or survived: ' +
+                                 shlex.join(command) + '\n' + result.stderr)
+
     if 'clang' in version.lower():
         print('COMPILE_CONTROL misleading-indentation GCC_ONLY not_exercised compiler=clang', flush=True)
     else:
@@ -99,24 +165,38 @@ def controls(compiler, work, recipes):
         anchor = '    *total += count;'
         if driver.count(anchor) != 1:
             raise AssertionError('MATRIX misleading driver control anchor')
+        source.write_text(driver)
+        extra = recipes[HERE / 'ordinary_product.c'][1]
+        command = clean('misleading-indentation', source, extra, anchor, 1)
         source.write_text(driver.replace(anchor, '    if (count) *total += count; p0_batch++;', 1))
-        command, result = compile_one(compiler, source, work / 'misleading.o',
-                                      recipes[HERE / 'ordinary_product.c'][1])
-        if result.returncode == 0 or 'misleading-indentation' not in result.stderr:
-            raise AssertionError('MATRIX_MISLEADING_INDENTATION control survived: ' + shlex.join(command) +
-                                 '\n' + result.stderr)
+        reject('misleading-indentation', source, extra, command, ('misleading-indentation',))
         print('COMPILE_CONTROL misleading-indentation RED assertion=MATRIX_MISLEADING_INDENTATION', flush=True)
     source = work / 'empty.c'
     original = (CORE / 'pure_life_build.c').read_text()
     anchor = 'typedef int pgwt_p6_external_build_disabled;'
     if original.count(anchor) != 1:
         raise AssertionError('MATRIX disabled declaration control anchor')
+    source.write_text(original)
+    extra = ['-DPGWT_P6_EXTERNAL_BUILD=0']
+    command = clean('disabled-TU', source, extra, anchor, 1)
     source.write_text(original.replace(anchor, '', 1))
-    _, result = compile_one(compiler, source, work / 'empty.o', ['-DPGWT_P6_EXTERNAL_BUILD=0'])
     markers = ('empty translation unit', 'empty-translation-unit', 'at least one declaration')
-    if result.returncode == 0 or not any(marker in result.stderr for marker in markers):
-        raise AssertionError('MATRIX_DISABLED_TU control did not reject empty TU: ' + result.stderr)
+    reject('disabled-TU', source, extra, command, markers)
     print('COMPILE_CONTROL disabled-TU RED assertion=MATRIX_DISABLED_TU', flush=True)
+    for filename, name in (('consumer_accounting.c', 'consumer-accounting'),
+                           ('retained_export.c', 'retained-export')):
+        source, flags, label = recipes[HERE / filename]
+        extra = flags + ['-DPGWT_P6_EXTERNAL_BUILD=1']
+        identifier = 'p6_h2_staged_unused'
+        original = source.read_text()
+        command = clean(name, source, extra, identifier, 0)
+        print(f'COMPILE_PRECONDITION {name} context={label} macro=1 prior_identifier_count=0', flush=True)
+        try:
+            source.write_text(original + f'\nstatic int {identifier};\n')
+            reject(name, source, extra, command, ('unused-variable',), identifier)
+        finally:
+            source.write_text(original)
+        print(f'COMPILE_CONTROL {name} RED assertion=MATRIX_STAGED_WARNING', flush=True)
 
 
 def main():
@@ -128,6 +208,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix='pgwt-p6-compile-') as name:
             work = Path(name)
             recipes = contexts(work)
+            provenance(compiler, recipes)
             # Contexts shared by fragments compile once per setting, while
             # every file still has an explicit accounting row.
             cache = {}
@@ -143,6 +224,14 @@ def main():
                         cache[key] = True
                     passed += 1
                     print(f'COMPILE file={path.relative_to(ROOT)} macro={setting} context={label} PASS', flush=True)
+            for filename, variant in (('consumer_accounting.c', 'PGWT_G1_HEAP_FIXTURE'),
+                                      ('retained_export.c', 'PGWT_G1_MULTI')):
+                source, extra, _ = recipes[HERE / filename]
+                command, result = compile_one(compiler, source, work / (variant + '.o'),
+                    extra + ['-DPGWT_P6_EXTERNAL_BUILD=1', '-D' + variant + '=1'])
+                if result.returncode:
+                    raise AssertionError('MATRIX_BUILD ' + shlex.join(command) + '\n' + result.stderr)
+                print(f'COMPILE_EXTRA file=tests/pipeline_p6/{filename} variant={variant}=1 PASS', flush=True)
             controls(compiler, work, recipes)
             print(f'COMPILE_MATRIX PASS files={len(recipes)} settings=3 cells={passed} '
                   f'compiler={shlex.join(compiler)} elapsed_s={time.monotonic()-started:.3f}', flush=True)
