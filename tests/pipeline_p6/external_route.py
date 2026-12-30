@@ -6,7 +6,9 @@ immutable public stream transport, field serialization, reach, phase and work
 observers, and four successful-execution product controls. No gate registration.
 """
 import argparse
+from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import hashlib
 import importlib.util
 import itertools
@@ -18,6 +20,7 @@ import struct
 import subprocess
 import sys
 import time
+from threading import Lock
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
@@ -56,6 +59,83 @@ def sha(path):
         for chunk in iter(lambda: f.read(1048576), b''):
             h.update(chunk)
     return h.hexdigest()
+
+
+class Retention:
+    """Track batch directories from their creation until both cells are pruned."""
+    def __init__(self):
+        self.lock = Lock()
+        self.unpruned = set()
+        self.high_water = 0
+        self.pruned_cells = 0
+
+    def started(self, batch):
+        # Called under the same lock as the first cell's mkdir: workers cannot
+        # create another batch directory without updating the high-water mark.
+        self.unpruned.add(batch)
+        self.high_water = max(self.high_water, len(self.unpruned))
+
+    def prune(self, batch, directories):
+        removals = []
+        for directory in directories:
+            files = sorted(p for p in directory.rglob('*') if p.is_file() and p.name != 'execution.json')
+            record = dict(removed=[dict(name=str(p.relative_to(directory)), bytes=p.stat().st_size, sha256=sha(p)) for p in files])
+            # Both receipts are durable before either cell loses any evidence.
+            with (directory / 'receipt.json').open('w') as stream:
+                stream.write(json.dumps(record, indent=2)+'\n')
+                stream.flush()
+                os.fsync(stream.fileno())
+            removals.append((directory, files))
+        for directory, files in removals:
+            for path in files:
+                path.unlink()
+            for path in sorted((p for p in directory.rglob('*') if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+                path.rmdir()
+            self.pruned_cells += 1
+        with self.lock:
+            self.unpruned.remove(batch)
+
+
+class OperationRows:
+    """Keep the former stdout rows verbatim and summarize only those rows."""
+    def __init__(self):
+        self.reach = Counter()
+        self.phases = Counter()
+        self.vectors = 0
+        self.digest = hashlib.sha256()
+        self.minimum, self.maximum, self.total = {}, {}, {}
+
+    def record(self, streams, kind, line, fields):
+        for stream in streams:
+            stream.write(line+'\n')
+        if kind != 'R_WORK':
+            getattr(self, 'reach' if kind == 'R_REACH' else 'phases')[tuple(fields.items())] += 1
+            return
+        self.digest.update((line+'\n').encode('utf-8'))
+        # Scalar work fields, plus separately keyed family populations. IDs,
+        # case/lifetime numbers and unavailable values are not work counters.
+        values = {k: v for k, v in fields.items() if type(v) is int}
+        for family in ('wait_families', 'life_build_families'):
+            for event in fields[family]:
+                key = family+'.'+event['name']
+                if family == 'life_build_families':
+                    key += '.tree%d.begin%d' % (event['tree'], event['begin'])
+                values[key] = values.get(key, 0) + event['count']
+        for key in self.total.keys() | values.keys():
+            value = values.get(key, 0)
+            self.minimum[key] = min(self.minimum.get(key, 0 if self.vectors else value), value)
+            self.maximum[key] = max(self.maximum.get(key, value), value)
+            self.total[key] = self.total.get(key, 0) + value
+        self.vectors += 1
+
+    def report(self, work):
+        for kind, counts in (('R_REACH', self.reach), ('R_PHASES', self.phases)):
+            for fields, count in sorted(counts.items()):
+                print(kind+' '+' '.join(f'{k}={v}' for k, v in fields)+f' count={count}', flush=True)
+        if work:
+            print('R_WORK vectors=%d sha256=%s min=%s max=%s sum=%s' %
+                  (self.vectors, self.digest.hexdigest(), *(json.dumps(v, sort_keys=True, separators=(',', ':'))
+                    for v in (self.minimum, self.maximum, self.total))), flush=True)
 
 
 def replace_once(text, old, new):
@@ -219,9 +299,14 @@ class Build:
                       forbidden_accounting_macro=False, oracle_and_candidate_separate_links=True)
         (self.out / 'closure.json').write_text(json.dumps(record, indent=2)+'\n')
 
-    def execute(self, binary, input_path, label, action='run'):
+    def execute(self, binary, input_path, label, action='run', retention=None, batch=None):
         directory = self.out / label
-        directory.mkdir()
+        if retention is None:
+            directory.mkdir()
+        else:
+            with retention.lock:
+                directory.mkdir()
+                retention.started(batch)
         scratch = directory / 'scratch'
         scratch.mkdir()
         command = [str(binary), action, str(input_path), str(directory / 'canonical.txt'), str(directory / 'metrics.txt'), str(scratch)]
@@ -471,7 +556,7 @@ def check_sorters(operation):
     return len(handles), raw_events
 
 
-def check_run(data, declarations, *, phases, work, receipt):
+def check_run(data, declarations, *, phases, work, receipt, rows, streams):
     totals = dict(operations=0, rebuilds=0, phases=0, sorters=0, sort_events=0, waits=set(), observations=set(), accounting=set(),
                   trees=[set() for _ in range(13)], resume=set())
     previous = None
@@ -487,9 +572,10 @@ def check_run(data, declarations, *, phases, work, receipt):
         expected = [0, 1, 0, 2, 1] if name == 'open' else [1, 1, 1, 3, 1] if name.startswith('rebuild') else [0]*5
         require(op['entries'] == expected, f'EXTERNAL_REACH case={op["case"]} op={name} expected={expected} actual={op["entries"]}')
         if name == 'open' or name.startswith('rebuild') or name == 'continuation':
-            print('R_REACH case=%d lifetime=%d operation=%s execution=%d published=%d %s' %
+            rows.record(streams, 'R_REACH', 'R_REACH case=%d lifetime=%d operation=%s execution=%d published=%d %s' %
                   (op['case'], op['life'], name, op['execution'], op['publication'],
-                   ' '.join(f'{key}={value}' for key, value in zip(ENTRIES, op['entries']))), flush=True)
+                   ' '.join(f'{key}={value}' for key, value in zip(ENTRIES, op['entries']))),
+                dict(operation=name, execution=op['execution'], published=op['publication'], **dict(zip(ENTRIES, op['entries']))))
             require(op['publication'] == 1, 'OPERATION_PUBLICATION')
         for result in op['feed_results']:
             require(result[0] == 0 and result[1] == data['cases'][op['case']]['reason'] and result[2] == 1, 'ACCOUNTING_FEED_RESULT_TOKEN')
@@ -508,7 +594,8 @@ def check_run(data, declarations, *, phases, work, receipt):
             if name == 'rebuild-after-resume':
                 totals['resume'].add(op['case'])
             if phases:
-                print(f'R_PHASES case={op["case"]} lifetime={op["life"]} operation={name} balanced=1 rows={len(trace)//2} W_evaluate={int(op["active"])} inventory_equal=1', flush=True)
+                rows.record(streams, 'R_PHASES', f'R_PHASES case={op["case"]} lifetime={op["life"]} operation={name} balanced=1 rows={len(trace)//2} W_evaluate={int(op["active"])} inventory_equal=1',
+                            dict(operation=name, balanced=1, rows=len(trace)//2, W_evaluate=int(op['active']), inventory_equal=1))
             if work:
                 vector = dict(zip(('control', 'data', 'source', 'observation', 'io', 'seek', 'raw', 'output'), op['work']))
                 vector.update(wait_families=[e for e in op['events'] if e['kind'] == 'waits_family'],
@@ -516,8 +603,8 @@ def check_run(data, declarations, *, phases, work, receipt):
                               external_sorters=nsort, external_sort_events=nevents,
                               comparisons='unavailable', control_loops='unavailable', accounting_allocation_families='unavailable',
                               scratch_overlap='unavailable')
-                print('R_WORK case=%d lifetime=%d operation=%s vector=%s' %
-                      (op['case'], op['life'], name, json.dumps(vector, separators=(',', ':'))), flush=True)
+                rows.record(streams, 'R_WORK', 'R_WORK case=%d lifetime=%d operation=%s vector=%s' %
+                      (op['case'], op['life'], name, json.dumps(vector, separators=(',', ':'))), vector)
         if op['populations'] is not None and previous and previous['name'].startswith('rebuild'):
             _, observations, accounting, *trees = op['populations']
             if observations:
@@ -628,10 +715,11 @@ def main():
         print('R_BUILD_ONLY compile=0 link=0 behavioural_modes=0', flush=True)
         return 0
     batches, declarations = corpus(out, args.generated, args.seed)
+    retention, rows = Retention(), OperationRows()
 
     def run_batch(batch):
         require(sha(batch['path']) == batch['sha256'], 'INPUT_HASH_BEFORE')
-        oracle = build.execute(build.binaries['S'], batch['path'], 'S-' + batch['name'])
+        oracle = build.execute(build.binaries['S'], batch['path'], 'S-' + batch['name'], retention=retention, batch=batch['name'])
         require(sha(batch['path']) == batch['sha256'], 'INPUT_HASH_AFTER_ORACLE')
         candidate = build.execute(build.binaries['candidate'], batch['path'], 'candidate-' + batch['name'])
         require(sha(batch['path']) == batch['sha256'], 'INPUT_HASH_AFTER_CANDIDATE')
@@ -648,11 +736,17 @@ def main():
     totals = dict(operations=0, rebuilds=0, phases=0, sorters=0, sort_events=0, waits=set(), observations=set(), accounting=set(),
                   trees=[set() for _ in range(13)], resume=set())
     digest = hashlib.sha256()
-    completed, clean_completed = [], None
+    completed, clean_completed, retained_completed = [], None, None
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        for batch, directory, data in pool.map(run_batch, batches):
-            result = check_run(data, declarations, phases=args.phases, work=args.work,
-                               receipt=directory / 'observed.json')
+        remaining = iter(batches)
+        pending = deque(pool.submit(run_batch, batch) for batch in itertools.islice(remaining, args.jobs))
+        while pending:
+            batch, directory, data = pending.popleft().result()
+            oracle = out / ('S-' + batch['name'])
+            with ExitStack() as stack:
+                streams = [stack.enter_context((cell / 'checked-operation-rows.txt').open('w')) for cell in (oracle, directory)]
+                result = check_run(data, declarations, phases=args.phases, work=args.work,
+                                   receipt=directory / 'observed.json', rows=rows, streams=streams)
             for key in ('operations', 'rebuilds', 'phases', 'sorters', 'sort_events'):
                 totals[key] += result[key]
             for key in ('waits', 'observations', 'accounting', 'resume'):
@@ -665,6 +759,12 @@ def main():
             completed.append(batch['name'])
             if batch['name'] == 'completed-call':
                 clean_completed = data
+                retained_completed = (batch['name'], (oracle, directory))
+            else:
+                retention.prune(batch['name'], (oracle, directory))
+            following = next(remaining, None)
+            if following is not None:
+                pending.append(pool.submit(run_batch, following))
     for key in ('waits', 'observations', 'accounting', 'resume'):
         require(len(totals[key]) > 0, 'CORPUS_NONVACUOUS ' + key)
     require(all(totals['trees']), 'CORPUS_ALL_COW_TREES_NONEMPTY')
@@ -693,6 +793,15 @@ def main():
     (out / 'summary.json').write_text(json.dumps(dict(digest=digest.hexdigest(), elapsed=time.monotonic()-start,
         completed_modes={k: getattr(args, k) for k in ('build_only', 'identity', 'cases', 'controls', 'phases', 'work', 'probes', 'sanitize')},
         counts={k: (len(v) if isinstance(v, set) else [len(s) for s in v] if k == 'trees' else v) for k, v in totals.items()}), indent=2)+'\n')
+    # Completed-call is held until controls, probes, closure and summary have
+    # consumed their inputs. No cell is executed again to enable pruning.
+    retention.prune(*retained_completed)
+    rows.report(args.work)
+    kept_bytes = sum(p.stat().st_size for p in out.rglob('*') if p.is_file())
+    limit_bytes = 268435456
+    print(f'R_OUTPUT kept_bytes={kept_bytes} limit_bytes={limit_bytes} pruned_cells={retention.pruned_cells} max_unpruned_batches={retention.high_water}', flush=True)
+    require(kept_bytes <= limit_bytes, 'OUTPUT_LIMIT')
+    require(retention.high_water <= args.jobs + 1, 'UNPRUNED_BATCH_LIMIT')
     print('R_ROUTE PASS macro=1 differences=0 requested_modes_complete=1', flush=True)
     return 0
 
