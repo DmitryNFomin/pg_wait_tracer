@@ -157,7 +157,7 @@ class Build:
             text = replace_once(text, '        t->key_sequence = raw->record.seq;',
                                 '        ++l_key_raw;t->key_sequence = raw->record.seq;')
             text = replace_once(text, '    return cow_key(t, item, tree, key);',
-                                '    if (!raw) ++l_key_null;return cow_key(t, item, tree, key);')
+                                '    if (!raw) { ++l_key_null; }\n    return cow_key(t, item, tree, key);')
             text = replace_once(text, '            if (!t->key_ready || t->key_ordinal != item->raw_ordinal.value) {',
                 '            bool l_seeded_cache = t->key_ready && t->key_ordinal == item->raw_ordinal.value;\n'
                 '            if (!t->key_ready || t->key_ordinal != item->raw_ordinal.value) {')
@@ -236,6 +236,8 @@ def execute(binary, archive, first, last, output, scratch, *, constants=False, p
     require(stats['cases'] == last - first and stats['immutable'] == last - first, 'INPUT_IMMUTABLE')
     require(stats['tokens'] > 0, 'SOURCE_TOKENS')
     reach(stats, '1' if stats['external'] else 'unset')
+    result_successes(stats, output)
+    require(stats['success'] == stats['entries'], 'HISTORY_BUILD_SUCCESS')
     return stats
 
 
@@ -248,6 +250,12 @@ def compare(expected, actual):
 def rows(path, kind):
     with path.open() as stream:
         return [line.split() for line in stream if line.startswith(kind + ' ')]
+
+
+def result_successes(stats, path):
+    results = rows(path, 'RESULT')
+    require(stats['success'] == [sum(int(r[-1]) == 0 and r[1] == stage for r in results)
+                                 for stage in COUNTERS], 'RESULT_SUCCESS_COUNTS')
 
 
 def constants_check(path):
@@ -331,6 +339,7 @@ def identity(build, histories, seed, jobs):
             counts[key] += stats[key]
     require(sha(archive) == original, 'ARCHIVE_IMMUTABLE')
     census_check(totals, histories)
+    build.identity_census = (totals, histories)
     if histories == 4096 and seed == 202612026:
         require(digest.hexdigest() == IDENTITY_DIGEST, 'IDENTITY_DIGEST_STOP')
     print(f'L_IDENTITY histories={histories} seed={seed} jobs={jobs} differences=0 '
@@ -361,9 +370,7 @@ def named_dump(build, name, mode='1', *, binary=None, index_base=4096, tree_base
     require(sha(archive) == original, 'ARCHIVE_IMMUTABLE')
     print_child(stats,result,label or name+'-'+mode)
     reach(stats, mode)
-    results = rows(path, 'RESULT')
-    require(stats['success'] == [sum(int(r[-1]) == 0 and r[1] == stage for r in results)
-                                 for stage in COUNTERS], 'RESULT_SUCCESS_COUNTS')
+    result_successes(stats, path)
     return path, stats
 
 
@@ -411,9 +418,12 @@ def named_pair(build, name, *, index_base=4096, tree_base=0, probe=0, label=None
         actual, _, _ = relocated(new, 0)
         compare_named(expected, actual)
         require(links > 0 and nulls > 0, 'RELOCATION_LINK_POPULATION')
+        empty = {r[1] for r in rows(old, 'CL') if int(r[3]) == 0}
+        preserved = sum(r[1] in empty and r[2:5] == ['0', '0', '0'] for r in rows(new, 'CL'))
+        require(preserved == len(empty), 'RELOCATION_EMPTY_TREES')
         print(f'L_CASE id={label or name} class=relocated_identity requested_base={tree_base} '
               f'oracle_base={os["tree_base"]} delta={delta} relocated_links={links} '
-              f'null_links_preserved={nulls} result=PASS', flush=True)
+              f'null_links_preserved={nulls} empty_trees_preserved={preserved} result=PASS', flush=True)
     elif name in ('duplicate', 'unknown_category', 'absent_join'):
         expected = -3 if name == 'absent_join' else -4
         require(rows(old, 'RESULT') == rows(new, 'RESULT') and
@@ -429,6 +439,7 @@ def named_pair(build, name, *, index_base=4096, tree_base=0, probe=0, label=None
 
 
 def named_cases(build):
+    completed = []
     for name in ('all_tags', 'empty', 'permuted_high', 'duplicate', 'unknown_category',
                  'raw_join', 'absent_join', 'zero10', 'zero11', 'single_observation',
                  'point_count', 'intervals', 'both_links'):
@@ -456,9 +467,16 @@ def named_cases(build):
                             for r in rows(new,'NODE')), 'NAMED_JOIN_KIND')
         if name not in ('duplicate', 'unknown_category'):
             require(rows(new,'PHASE')[0][1:] == ['1','1'], 'INDEX_DETAIL_MODES')
+        completed.append(name)
     named_pair(build, 'all_tags', tree_base=4096, label='tree_base_4096')
+    completed.append('tree_base_4096')
     named_pair(build, 'all_tags', tree_base=2**32+4096, label='tree_base_high')
+    completed.append('tree_base_high')
     named_pair(build, 'all_tags', index_base=2**32+4096, label='index_base_high')
+    completed.append('index_base_high')
+    old, new, _, _ = named_pair(build, 'raw_join', tree_base=4096, label='tree_base_empty')
+    require(any(int(r[3]) == 0 for r in rows(old, 'CL')), 'RELOCATION_EMPTY_POPULATION')
+    completed.append('tree_base_empty')
     for witness,stage,fault,reason in (
         ('point_count',1,'invalid_null','S_would_dereference_NULL_category'),
         ('zero10',2,'invalid_identity','S_joins_ordinal_zero_but_candidate_rejects_missing_identity'),
@@ -468,10 +486,12 @@ def named_cases(build):
         require(f['rc'] == -4 and f['after']-f['arena_delta'] == f['before'] and
                 f['after_close'] == 0 and not f['residual'], 'CANDIDATE_INVALID_' + fault)
         print(f'L_CASE id={fault} class=candidate_only reason={reason} candidate_rc=-4 cleanup=PASS result=PASS',flush=True)
+        completed.append(fault)
     changed,st = named_dump(build,'single_observation',tree_base=2**63-1,label='base_overflow')
     require(int(rows(changed,'RESULT')[-1][-1]) == -4,'TREE_BASE_OVERFLOW')
     print('L_CASE id=base_overflow class=candidate_only reason=S_has_no_explicit_base_helper candidate_rc=-4 result=PASS',flush=True)
-    print('L_CASES named=21 common_smoke=1 result=PASS', flush=True)
+    completed.append('base_overflow')
+    print(f'L_CASES named={len(completed)} common_smoke=1 result=PASS', flush=True)
 
 
 def census(path):
@@ -511,9 +531,9 @@ def census(path):
     return c
 
 
-def census_check(c, histories):
+def census_check(c, histories, *, scope='identity'):
     enforced = histories >= 4096
-    print('L_CENSUS required_trees=0,1,2,3,4,5,6,7,8,9,10,11,12 '
+    print(f'L_CENSUS scope={scope} required_trees=0,1,2,3,4,5,6,7,8,9,10,11,12 '
           'required_streams_both_modes=1,2,3,4,5,6,7,10,11,12 '
           'raw_backed_trees=2,3,10,11 kind67_support_trees=2,10 kind60_mask_trees=3,11 '
           f'census_enforced={int(enforced)} counts=' + json.dumps(c, sort_keys=True, separators=(',',':')), flush=True)
@@ -976,6 +996,66 @@ def semantic_controls(build, archive, oracle, outputs, stats):
     return detected + 1
 
 
+def proof_controls(build, oracle, outputs):
+    detected = 0
+    # A shared rejection is legitimate for named cases, but cannot qualify a
+    # generated history. Use the same real archive through execute's plain dump
+    # route, where the complete three-builder plan still reaches the failed COW.
+    clean_codes = [int(r[-1]) for r in rows(oracle, 'RESULT')]
+    require(clean_codes and all(code == 0 for code in clean_codes), 'SUCCESS_CONTROL_CLEAN')
+    for path in outputs.values():
+        compare(oracle, path)
+    print('L_PRE control=HISTORY_SUCCESS routes=S,unset,0,1 differences=0 '
+          f'clean_result_codes={json.dumps(clean_codes,separators=(",",":"))} comparison_sensitivity=1', flush=True)
+    archive = named_archive(build, 'history_rejection')
+    failed, codes = [], []
+    for mode in ('S', 'unset', '0', '1'):
+        path = build.work / ('history-rejection-' + mode + '.dump')
+        try:
+            execute(build.binaries[mode], archive, 0, 1, path, build.work)
+        except AssertionError as error:
+            require(str(error) == 'HISTORY_BUILD_SUCCESS', 'HISTORY_SUCCESS_WRONG_ASSERTION ' + str(error))
+        else:
+            raise AssertionError('HISTORY_SUCCESS_SURVIVED ' + mode)
+        results = rows(path, 'RESULT')
+        require([r[1] for r in results] == ['ordinals', 'indexes', 'indexes', 'cow'] and
+                [int(r[-1]) for r in results] == [0, 0, 0, -3], 'HISTORY_SUCCESS_WRONG_REJECTION')
+        if failed:
+            require(rows(failed[0], 'RESULT') == results, 'HISTORY_SUCCESS_RETURN_CODES')
+        failed.append(path);codes.append(int(results[-1][-1]))
+    print('L_RED control=HISTORY_SUCCESS routes=S,unset,0,1 compiled=1 reached=1 '
+          f'rejected_builds={len(failed)} result_differences=0 comparison=return_codes_only generated_history_path=1 '
+          f'tree_return_codes={json.dumps(codes,separators=(",",":"))} assertion=HISTORY_BUILD_SUCCESS comparison_sensitivity=1', flush=True)
+    detected += 1
+
+    # Start with an enforced census measured from real generated dumps. Keep
+    # control-only selections valid by collecting that census when necessary.
+    if not hasattr(build, 'identity_census'):
+        identity(build, 4096, 202612026, 1)
+    clean, histories = build.identity_census
+    if histories < 4096:
+        identity(build, 4096, 202612026, 1)
+        clean, histories = build.identity_census
+    census_check(clean, histories, scope='control-clean')
+    changed = json.loads(json.dumps(clean))
+    tree = 0
+    before = clean['tree_nonempty'][tree]
+    require(before > 0, 'CENSUS_CONTROL_POPULATION')
+    changed['tree_nonempty'][tree] = 0
+    print(f'L_PRE control=CENSUS_REQUIRED route=python differences=0 histories={histories} '
+          f'required_tree={tree} clean_nonempty={before}', flush=True)
+    try:
+        census_check(changed, histories, scope='control-missing-tree')
+    except AssertionError as error:
+        require(str(error) == 'CENSUS_TREES', 'CENSUS_CONTROL_WRONG_ASSERTION ' + str(error))
+    else:
+        raise AssertionError('CENSUS_CONTROL_SURVIVED')
+    print(f'L_RED control=CENSUS_REQUIRED route=python reached=1 required_tree={tree} '
+          f'nonempty={changed["tree_nonempty"][tree]} removed_cases={before} assertion=CENSUS_TREES', flush=True)
+    detected += 1
+    return detected
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ('build-only', 'constants', 'identity', 'sanitize', 'controls', 'cases', 'failures'):
@@ -1016,6 +1096,7 @@ def main():
             semantic = semantic_controls(build, archive, oracle, outputs, stats)
             if args.control_set == 'all':
                 semantic += l2_controls(build)
+                semantic += proof_controls(build, oracle, outputs)
             print(f'L_CONTROLS control_set={args.control_set} compile_trials={trials} semantic={semantic} detected={trials+semantic}', flush=True)
         for mode in ('unset', '0', '1'):
             reach(stats[mode], mode)

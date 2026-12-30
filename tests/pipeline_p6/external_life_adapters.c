@@ -95,7 +95,7 @@ static int l_node(void *ctx, unsigned tree, uint64_t at, const pgwt_lb_node *v)
     l_site("after_callback");return rc;
 }
 extern unsigned l_invalid;
-uint64_t l_u2_calls[3], l_u2_success[3];
+extern uint64_t l_u2_calls[3], l_u2_success[3];
 static void l_result(unsigned n, int rc) { if (!rc) ++l_u2_success[n]; }
 int pgwt_life_build_ordinals(const pgwt_b_env *e, pgwt_waits_cursor *c,
                             const pgwt_lb_sink *s, uint64_t *n)
@@ -570,6 +570,8 @@ static void l_smoke(l_seed *seed, life_tape *t)
  * Names describe construction rules; none is inferred from corpus census. */
 static void l_named(l_seed *seed, life_tape *t, const char *name)
 {
+    /* Retain the smoke's source tokens but omit a raw record its masks join. */
+    if (!strcmp(name, "history_rejection")) { l_smoke(seed, t);--seed->count;return; }
     if (!strcmp(name, "all_tags")) { l_smoke(seed, t);return; }
     if (!strcmp(name, "empty")) return;
     if (!strcmp(name, "spill")) {
