@@ -5,6 +5,8 @@
 #include "pure_accounting.h"
 #if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
 #include "pure_life_build.h"
+#include "pure_waits_external.h"
+#include "pure_accounting_external.h"
 #endif
 /* Internal reducer calls keep the outer call's pages. The exported boundaries
  * below drain their working set once, after the complete operation succeeds or
@@ -2242,9 +2244,16 @@ int pgwt_waits_machine_rebuild(const pgwt_life_config *c, const pgwt_waits_input
     pgwt_waits_cursor cursor = {m, raw_rewind, raw_next};
     pgwt_waits_sink sink = {m, waits_emit};
     pgwt_waits_result result;
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (!rc) {
+        pgwt_b_env env = life_lb_env(&m->config);
+        rc = pgwt_waits_evaluate_external(&env, &m->input, &cursor, &sink, &result, &m->store_zero);
+    }
+#else
     PGWT_REBUILD_PHASE("W_evaluate", 0, 1);
     if (!rc) rc = pgwt_waits_evaluate_retained(&m->input, &cursor, &m->config.memory, &sink, &result, &m->store_zero);
     PGWT_REBUILD_PHASE("W_evaluate", 0, 0);
+#endif
     if (!rc && (result.verdict != in->upstream || result.source_token != in->source_token)) rc = -4;
     if (!rc) rc = tape_seal(&m->observations);
 #if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
@@ -2303,7 +2312,12 @@ static int life_prepare(pgwt_life *life)
     pgwt_a_waits feed = {m, waits_replay};
     pgwt_a_sink sink = {&life->accounting, tape_emit};
     pgwt_waits_result result;
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    pgwt_b_env env = life_lb_env(&m->config);
+    LTRY(pgwt_accounting_prepare_external(&env, &m->input, &cursor, &feed, &sink, &result));
+#else
     LTRY(pgwt_accounting_prepare(&m->input, &cursor, &feed, &m->config.memory, &sink, &result));
+#endif
     if (result.verdict != m->input.upstream || result.source_token != m->input.source_token) return -4;
     return tape_seal(&life->accounting);
 }

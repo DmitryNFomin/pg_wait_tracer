@@ -1,0 +1,705 @@
+#!/usr/bin/env python3
+"""R-a public lifetime route proof; scratch artifacts must live under --out.
+
+S is a migration oracle, not numerical truth. This runner owns both closures,
+immutable public stream transport, field serialization, reach, phase and work
+observers, and four successful-execution product controls. No gate registration.
+"""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import importlib.util
+import itertools
+import json
+import os
+from pathlib import Path
+import shlex
+import struct
+import subprocess
+import sys
+import time
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[2]
+CORE = ROOT / 'src/core'
+HERE = Path(__file__).parent
+DRIVER = Path(__file__).with_suffix('.c')
+S = 'ecdcb1546e0d12ee3e1993dde15e38b14a32f5b0'
+PRODUCT = ('pure_stream', 'pure_sort', 'pure_normalize', 'pure_waits', 'pure_accounting')
+ENTRIES = ('waits', 'accounting', 'ordinals', 'indexes', 'cow')
+
+
+def module(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    value = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(value)
+    return value
+
+
+L = module(HERE / 'external_life_adapters.py', 'route_adapter_mechanism')
+CASES = module(ROOT / 'tests/pipeline_p3/cases.py', 'route_immutable_cases')
+WIRE = module(ROOT / 'tests/pure_stream/cases.py', 'route_wire')
+PINS = dict(L.PINS, **{
+    'pure_normalize.c': 'd98b7fc08340a2cb402a75602899ad0f65041e0a8a329648c34f614ec64ff605',
+    'pure_normalize.h': '9629587deccae6de25367cff2c490a956f730d5ed105ad9fff9c8266edd84f25',
+})
+
+
+def require(ok, message):
+    if not ok:
+        raise AssertionError(message)
+
+
+def sha(path):
+    h = hashlib.sha256()
+    with Path(path).open('rb') as f:
+        for chunk in iter(lambda: f.read(1048576), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def replace_once(text, old, new):
+    require(text.count(old) == 1, 'MUTATION_ANCHOR ' + repr(old))
+    return text.replace(old, new, 1)
+
+
+def stage(identifier, phases, skip, persistent, temporary, release, live, operations=('rebuild',)):
+    return dict(id=identifier, phases=phases or 'unphased', operations=list(operations), skipped=skip,
+                on_error='Leave this stage, close its entered phases, skip subsequent stages; caller closes unpublished generation.',
+                persistent=persistent, temporary=temporary, release=release, simultaneously_live=live)
+
+
+# Versioned symbolic ownership, corrected by the lead's dispatch order. These
+# are source-level lifetimes; phase hooks do NOT prove scratch overlap.
+STAGE_INVENTORY = dict(version='R-a-1-lead-order', overlap_evidence='symbolic, not observed by phase hooks', stages=[
+    stage('initial-observation-open-seal-index', [('tape_build_indexes', 0)], 'Never skipped after machine allocation succeeds.',
+          ['raw', 'sequence', 'ordinals', 'hook4', 'nodes', 'source_roots', 'future_observations', 'future_raw', 'generations', 'observations.data/sources/indexes'],
+          ['empty index builder fixed workspace'], 'Builder return; persistent files on machine close.',
+          ['machine controls', 'empty observation tape', 'raw header', 'index workspace'], ('open', 'rebuild')),
+    stage('raw-sequence-source-retention', [], 'Empty cursor retains no records.',
+          ['raw records/header', 'positive sequence offsets', 'sequence/read/failure controls', 'hook4'], [],
+          'Persistent files and controls on machine close.', ['raw input cursor', 'machine files', 'retention controls']),
+    stage('external-waits', [('W_evaluate', 0)], 'No phase on upstream refusal or no lifetime; entry still called.',
+          ['observations.data/sources', 'source_roots', 'nodes', 'store_zero'],
+          ['W fixed workspace', 'raw/sequence/event/failure/support/extent/fragment/source-tree/anchor tapes', 'external sorters'],
+          'W x_cleanup and workspace release before W_evaluate end.', ['raw/sequence retention', 'W tapes and sorts', 'growing observations and provenance']),
+    stage('populated-observation-seal-index', [('tape_build_indexes', 0)], 'Still entered for zero observations.',
+          ['observation manifest', 'observation indexes'], ['U2 index/reduction sorters and fixed workspace'],
+          'U2 return before seal completes.', ['observation data/sources', 'raw/sequence', 'index sorter workspace']),
+    stage('raw-ordinals', [('raw_ordinal_index', 0)], 'Entered even for empty cursor.', ['ordinals'],
+          ['ordinal external sorter', 'U2 fixed workspace'], 'U2 return.', ['raw/sequence', 'observation tape/indexes', 'ordinal output', 'ordinal sorter']),
+    stage('read-groups-and-waits-publication', [], 'Read-group rebuilding skipped when first_store_seen or group absent/empty.',
+          ['latest/previous read groups', 'source nodes/roots', 'machine generation manifest'], ['bounded source reader/recursion'],
+          'Automatic reader on return; persistent files on close.', ['raw/ordinals', 'both read groups', 'observation sources', 'new source nodes']),
+    stage('accounting-tape-open', [], 'Only after machine rebuild succeeds.', ['accounting.data/sources/indexes'], [],
+          'On lifetime close.', ['published private waits generation', 'empty accounting tape'], ('open', 'rebuild')),
+    stage('external-accounting-through-replay', [('A_prepare', 0), ('A_sweep', 0), ('A_tail', 0)],
+          'No A phases on refusal/no lifetime. No empty accounting seal precedes this stage.',
+          ['accounting items and sources'], ['A fixed preparation/workspaces', 'A family tapes', 'external sorters'],
+          'prepare_release at stage boundaries; remaining tapes and workspace before active phase end.',
+          ['raw/ordinals', 'sealed waits data and indexes', 'unchanged waits_replay feed', 'A scratch tapes', 'growing accounting output'], ('open', 'rebuild')),
+    stage('accounting-seal-index', [('tape_build_indexes', 1)], 'Entered even for empty accounting output.',
+          ['accounting manifest and indexes'], ['U2 index/link/count-view/reduction sorters', 'U2 workspace'],
+          'U2 return.', ['sealed waits', 'accounting data/sources', 'index output', 'U2 workspace'], ('open', 'rebuild')),
+    stage('cow-trees-0-through-12', [('cow_build', i) for i in range(13)], 'Every tree phase entered; empty trees create no sorter.',
+          ['accounting.cow', 'accounting.updates', 'COW roots/layouts'], ['key/payload/join/reduction sorters', 'U2 fixed workspace'],
+          'Per-tree sorters before tree end; U2 workspace after last tree.',
+          ['raw ordinals', 'accounting data/indexes', 'growing COW nodes', 'current tree sorters'], ('open', 'rebuild')),
+    stage('catalogs-qualifications-manifest-live', [], 'Live accumulator skipped for finished/zero-W/refused/no-lifetime cuts.',
+          ['catalog weights', 'qualification counters', 'COW generation manifest', 'cumulative/trailing accumulators', 'numerical checkpoints'],
+          ['charged catalog row array', 'live construction workspace'], 'Catalog array on catalog return; accumulators/checkpoints on lifetime close.',
+          ['all sealed machine/accounting files', 'catalog row workspace', 'live accumulators/checkpoints'], ('open', 'rebuild')),
+])
+
+
+class Build:
+    def __init__(self, out, sanitize):
+        self.out, self.sanitize = out, sanitize
+        self.cc = shlex.split(os.environ.get('CC') or 'clang')
+        self.flags = ['-std=c11', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-pedantic']
+        if sanitize:
+            self.flags += ['-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-fno-omit-frame-pointer']
+        self.commands = []
+        self.oracle = out / 'S'
+        self.oracle.mkdir()
+        for name, pin in sorted(PINS.items()):
+            data = subprocess.check_output(['git', 'show', S + ':src/core/' + name], cwd=ROOT)
+            require(hashlib.sha256(data).hexdigest() == pin, 'ORACLE_PIN ' + name)
+            (self.oracle / name).write_bytes(data)
+        self.hooks = out / 'observer.h'
+        self.hooks.write_text('#include "rebuild_memory_hooks.h"\n'
+            'void r_phase(const char *, unsigned, int);\n'
+            'void r_work(unsigned, __UINT64_TYPE__);\n'
+            'void r_w_family(const char *, __UINT64_TYPE__);\n'
+            'void r_lb_family(const char *, unsigned, __UINT64_TYPE__, int);\n'
+            'void r_sort_event(unsigned, const void *, __UINT64_TYPE__, __SIZE_TYPE__);\n'
+            'void r_resident_sort(const char *, __UINT64_TYPE__, __SIZE_TYPE__, __UINT64_TYPE__, unsigned);\n'
+            '#undef PGWT_REBUILD_PHASE\n#define PGWT_REBUILD_PHASE(n,d,b) r_phase(n,d,b)\n'
+            '#undef PGWT_REBUILD_SORT\n#define PGWT_REBUILD_SORT(n,c,w,r,p) r_resident_sort(n,c,w,r,p)\n'
+            '#undef PGWT_REBUILD_SORT_EVENT\n#define PGWT_REBUILD_SORT_EVENT(e,s,c,w) r_sort_event(e,s,c,w)\n'
+            '#define PGWT_LIFE_WORK(k,n) r_work(k,n)\n'
+            '#define PGWT_P6_W_FAMILY(n,c) r_w_family(n,c)\n'
+            '#define PGWT_LB_FAMILY(e,n,t,c,b) r_lb_family(n,t,c,b)\n')
+        self.support = {}
+        self.binaries = {}
+        self.child_count = 0
+        self.version = self.invoke([*self.cc, '--version']).stdout.splitlines()[0]
+        for mode in ('S', 'candidate'):
+            self.binaries[mode] = self.route(mode)
+        self.receipt()
+
+    def invoke(self, argv):
+        start = time.monotonic()
+        p = subprocess.run(list(map(str, argv)), cwd=ROOT, capture_output=True, text=True, timeout=1800)
+        self.commands.append(dict(command=list(map(str, argv)), exit=p.returncode,
+                                  elapsed=time.monotonic()-start, stdout=p.stdout, stderr=p.stderr))
+        (self.out / 'commands.json').write_text(json.dumps(self.commands, indent=2)+'\n')
+        require(p.returncode == 0, 'BUILD_OR_LINK ' + shlex.join(map(str, argv)) + '\n' + p.stdout + p.stderr)
+        return p
+
+    def compile(self, source, obj, mode, extra=(), observe=True):
+        include = [self.oracle] if mode == 'S' else [CORE]
+        include += [HERE]
+        command = [*self.cc, *self.flags, *itertools.chain.from_iterable(('-I', str(p)) for p in include)]
+        if mode != 'S':
+            command += ['-DPGWT_P6_EXTERNAL_BUILD=1', '-DR_CANDIDATE']
+        if observe:
+            command += ['-include', str(self.hooks)]
+        command += [*extra, '-c', str(source), '-o', str(obj)]
+        p = self.invoke(command)
+        require(not p.stderr, 'COMPILER_DIAGNOSTIC ' + p.stderr)
+
+    def route(self, mode, name=None, life=None, diagnostic=False):
+        directory = self.out / (name or ('build-' + mode))
+        directory.mkdir()
+        if mode not in self.support:
+            source_dir = self.oracle if mode == 'S' else CORE
+            objects = []
+            for stem in (*PRODUCT, *(('pure_life_build',) if mode != 'S' else ())):
+                obj = directory / (stem + '.o')
+                self.compile(source_dir / (stem + '.c'), obj, mode)
+                objects.append(obj)
+            obj = directory / 'transport.o'
+            self.compile(DRIVER, obj, mode)
+            objects.append(obj)
+            obj = directory / 'memory-observer.o'
+            self.compile(HERE / 'rebuild_memory_runtime.c', obj, mode, observe=False)
+            objects.append(obj)
+            self.support[mode] = objects
+        source = directory / 'lifetime.c'
+        prefix = ''
+        if mode != 'S':
+            for real, wrapped in zip(('pgwt_waits_evaluate_external', 'pgwt_accounting_prepare_external',
+                                      'pgwt_life_build_ordinals', 'pgwt_life_build_indexes', 'pgwt_life_build_cow'),
+                                     ('r_entry_waits', 'r_entry_accounting', 'r_entry_ordinals', 'r_entry_indexes', 'r_entry_cow')):
+                prefix += '#define ' + real + ' ' + wrapped + '\n'
+        prefix += '#define R_LIFE_SOURCE ' + json.dumps(str(life or ((self.oracle if mode == 'S' else CORE) / 'pure_life.c'))) + '\n'
+        source.write_text(prefix + '#include ' + json.dumps(str(DRIVER)) + '\n')
+        obj = directory / 'lifetime.o'
+        self.compile(source, obj, mode, ['-DPGWT_ACCOUNTING_TEST'] if diagnostic else [])
+        objects = [*self.support[mode], obj]
+        binary = directory / 'route'
+        self.invoke([*self.cc, *self.flags, *map(str, objects), '-o', str(binary)])
+        inventory = dict(mode=mode, name=directory.name, diagnostic=diagnostic,
+                         objects={str(p.relative_to(self.out)): sha(p) for p in objects},
+                         lifetime_wrapper_sha256=sha(source), lifetime_source_sha256=sha(life or ((self.oracle if mode == 'S' else CORE) / 'pure_life.c')))
+        (directory / 'link-inventory.json').write_text(json.dumps(inventory, indent=2)+'\n')
+        print(f'R_BUILD cell={directory.name} compile=0 link=0 product_tus={6 if mode == "S" else 7} diagnostic={int(diagnostic)} compiler={self.version}', flush=True)
+        return binary
+
+    def receipt(self):
+        paths = {DRIVER, Path(__file__), HERE / 'external_life_adapters.py', HERE / 'rebuild_memory_runtime.c',
+                 HERE / 'rebuild_memory_runtime.h', HERE / 'rebuild_memory_hooks.h',
+                 ROOT / 'tests/pipeline_p3/cases.py', ROOT / 'tests/pipeline_p2/cases.py', ROOT / 'tests/pure_stream/cases.py'}
+        paths.update(CORE.glob('pure_*.h'))
+        paths.update(CORE / (x + '.c') for x in (*PRODUCT, 'pure_life', 'pure_life_build'))
+        generated = {str(p.relative_to(self.out)): sha(p) for p in self.out.rglob('*') if p.is_file() and p.suffix in ('.h', '.c')}
+        record = dict(oracle=S, compiler=self.cc, version=self.version, flags=self.flags,
+                      sources_headers_fixtures={str(p.relative_to(ROOT)): sha(p) for p in sorted(paths)}, generated=generated,
+                      forbidden_accounting_macro=False, oracle_and_candidate_separate_links=True)
+        (self.out / 'closure.json').write_text(json.dumps(record, indent=2)+'\n')
+
+    def execute(self, binary, input_path, label, action='run'):
+        directory = self.out / label
+        directory.mkdir()
+        scratch = directory / 'scratch'
+        scratch.mkdir()
+        command = [str(binary), action, str(input_path), str(directory / 'canonical.txt'), str(directory / 'metrics.txt'), str(scratch)]
+        start = time.monotonic()
+        with (directory / 'original-memory-events.txt').open('w') as stdout, (directory / 'stderr.txt').open('w') as stderr:
+            p = subprocess.run(command, cwd=ROOT, stdout=stdout, stderr=stderr, timeout=1800)
+        self.child_count += 1
+        error = (directory / 'stderr.txt').read_text()
+        (directory / 'execution.json').write_text(json.dumps(dict(command=command, exit=p.returncode, elapsed=time.monotonic()-start), indent=2)+'\n')
+        require('runtime error:' not in error and 'Sanitizer' not in error, 'SANITIZER_FINDING ' + error)
+        require(p.returncode == 0, f'CHILD_EXECUTION label={label} exit={p.returncode} ' + error)
+        require(not list(scratch.iterdir()), 'RESIDUAL_SCRATCH ' + label)
+        return directory
+
+
+def valid_window(w):
+    return (type(w) is list and len(w) == 2 and all(type(x) is int for x in w)
+            and 0 <= w[0] < w[1] <= 2**64-1)
+
+
+def request(fixture, number, flags=0):
+    data, close, errors = WIRE.encode(fixture)
+    windows = fixture.get('windows', [[0, 2**64-1]])
+    payload = bytearray(struct.pack('<BB5Q', ('OK', 'ERROR', 'UNKNOWN').index(close),
+                                   errors is not None, errors or 0, len(data), len(windows), number, flags))
+    for w in windows:
+        payload.extend(struct.pack('<BQQ', True, *w) if valid_window(w) else struct.pack('<BQQ', False, 0, 0))
+    payload.extend(data)
+    return payload
+
+
+def corpus(out, generated, seed):
+    fixtures = list(CASES.generated(seed, 4096))
+    # The open-call witness comes verbatim from the immutable W grammar's
+    # endpoint/word/family template corpus. No evaluator selects the witness.
+    wvalid, _ = CASES.grammar().generated(seed, 4608)
+    open_call = next(f for _, f in wvalid if any(r['kind'] == 53 for r in f['records']))
+    named = [
+        ('empty', [(True, CASES.fixture([], name='empty'), 2),
+                   (True, CASES.fixture([], name='no-lifetime'), 0)]),
+        ('refused', [(False, fixtures[3584][1], 0)]),
+        ('open-call', [(True, open_call, 0)]),
+        ('completed-call', [(True, CASES.scale_fixture('calls', 8), 0)]),
+        ('catalog/tie', [(True, CASES.dense(8), 0)]),
+        ('resume-rebuild', [(True, CASES.scale_fixture('calls', 8), 1)]),
+    ]
+    batches, declarations = [], {}
+    entries = [(i, ok, f, 0) for i, (ok, f) in enumerate(fixtures[:generated])]
+    groups = [('generated-%03d' % (start//32), entries[start:start+32]) for start in range(0, len(entries), 32)]
+    next_id = 4096
+    for name, cells in named:
+        group = []
+        for ok, f, flags in cells:
+            group.append((next_id, ok, f, flags));next_id += 1
+        groups.append((name.replace('/', '-'), group))
+    for name, group in groups:
+        path = out / ('input-' + name + '.bin')
+        ranges, data = [], bytearray()
+        for number, valid, fixture, flags in group:
+            payload = request(fixture, number, flags)
+            ranges.append([number, len(data), len(payload)])
+            declarations[number] = dict(valid=valid, name=name, flags=flags,
+                expected_operations={'open': 0, 'rebuild': 0, 'waits-project': 0, 'replay': 0, 'query': 0,
+                                     'range': '0 for valid nonempty windows; -4 otherwise', 'catalog': 0,
+                                     'continuation': 'READY with execution 0' if flags & 1 else 'not requested',
+                                     'rebuild-after-resume': 0 if flags & 1 else 'not requested'})
+            data.extend(payload)
+        path.write_bytes(data)
+        record = dict(name=name, path=str(path), sha256=sha(path), ranges=ranges, histories=len(group))
+        batches.append(record)
+        print(f'R_INPUT file={path} histories={len(group)} sha256={record["sha256"]}', flush=True)
+    (out / 'input-inventory.json').write_text(json.dumps(dict(seed=seed, generated=generated,
+        generator='tests/pipeline_p3/cases.py generated(seed,4096)', batches=batches,
+        declarations=declarations, named_cases=[name for name, _ in named]), indent=2)+'\n')
+    return batches, declarations
+
+
+def metrics(path, candidate):
+    operations, cases = {}, {}
+    current, active, feed = None, False, None
+    with path.open() as stream:
+        for line in stream:
+            words = line.split()
+            if not words:
+                continue
+            if words[0] == 'CASE':
+                case, reason, lives = map(int, words[1:])
+                require(case not in cases, 'CASE_DUPLICATE')
+                cases[case] = dict(reason=reason, lifetimes=lives)
+            elif words[0] == 'LIFETIME':
+                active = bool(int(words[2]))
+            elif words[0] == 'BEGIN':
+                op, case, life = map(int, words[1:4])
+                require(op not in operations, 'OPERATION_DUPLICATE')
+                current = operations[op] = dict(id=op, case=case, life=life, name=words[4], active=active,
+                    events=[], feed=[], feed_results=[], populations=None, work=None)
+            elif words[0] == 'EVENT':
+                event = json.loads(line[6:])
+                op = event['operation']
+                require(op in operations, 'EVENT_WITHOUT_OPERATION')
+                operations[op]['events'].append(event)
+            elif words[0] == 'FEED':
+                require(current is not None and feed is None, 'FEED_CONTEXT')
+                feed = [line]
+            elif feed is not None:
+                feed.append(line)
+                if words[0] == 'END_OBS':
+                    current['feed'].append(''.join(feed));feed = None
+            elif words[0] == 'FEED_RESULT':
+                current['feed_results'].append(list(map(int, words[1:])))
+            elif words[0] == 'END':
+                op, rc, publication = map(int, words[1:4])
+                current = operations[op]
+                current.update(execution=rc, publication=publication)
+                if candidate:
+                    require(len(words) == 9, 'REACH_DELTA_WIDTH')
+                    current['entries'] = list(map(int, words[4:]))
+                else:
+                    require(len(words) == 4, 'ORACLE_REPORTS_NO_REACH_COUNTS')
+            elif words[0] == 'WORK':
+                operations[int(words[1])]['work'] = list(map(int, words[2:]))
+            elif words[0] == 'POP':
+                current['populations'] = list(map(int, words[1:]))
+    require(feed is None, 'FEED_TRUNCATION')
+    require(all('execution' in op and op['work'] is not None for op in operations.values()), 'OPERATION_COMPLETION')
+    return dict(operations=list(operations.values()), cases=cases)
+
+
+def compare(expected, actual, batch, out):
+    case = None
+    with expected.open('rb') as left, actual.open('rb') as right:
+        for number, (a, b) in enumerate(itertools.zip_longest(left, right), 1):
+            if a and a.startswith(b'CASE '):
+                case = int(a.split()[1])
+            if a != b:
+                # Preserve the exact offending request, without deriving any
+                # fixture or expected answer from candidate output.
+                selected = next((r for r in batch['ranges'] if r[0] == case), None)
+                witness = out / 'first-difference-input.bin'
+                if selected:
+                    _, start, size = selected
+                    witness.write_bytes(Path(batch['path']).read_bytes()[start:start+size])
+                evidence = dict(case=case, line=number, expected=repr(a), actual=repr(b),
+                                oracle=str(expected), candidate=str(actual), input=str(witness))
+                (out / 'first-difference.json').write_text(json.dumps(evidence, indent=2)+'\n')
+                raise AssertionError('CANONICAL_DIFFERENCE ' + json.dumps(evidence))
+
+
+def check_accounting_feed(oracle_path, old, candidate, label):
+    """S's pinned waits_replay forwards this same public projection unchanged.
+
+    Compare the observations delivered by the candidate's actual accounting
+    callback, rather than assuming a separately projected candidate stream was
+    delivered. Actions and every observation field/source/note remain ordered.
+    """
+    projected = {}
+    current, collecting, observation, action = None, False, [], None
+    with oracle_path.open() as stream:
+        for line in stream:
+            if line.startswith('BEGIN '):
+                words = line.split()
+                current = int(words[1]) if words[2] == 'waits-project' else None
+                if current is not None:
+                    projected[current] = []
+            elif current is not None:
+                if line.startswith('ACTION '):
+                    require(not collecting, 'ORACLE_OBSERVATION_OVERLAP')
+                    action = int(line.split()[1]);collecting = True;observation = []
+                elif collecting:
+                    observation.append(line)
+                    if line == 'END_OBS\n':
+                        projected[current].append((action, ''.join(observation)))
+                        collecting = False
+                elif line.startswith('END '):
+                    current = None
+    require(not collecting, 'ORACLE_OBSERVATION_TRUNCATED')
+    calls = observations = 0
+    for op in candidate['operations']:
+        if op['name'] == 'open':
+            require(op['feed'] == [], 'OPEN_ACCOUNTING_FEED_EMPTY')
+        if not op['name'].startswith('rebuild'):
+            continue
+        public = next(x for x in old['operations'] if x['id'] > op['id'] and
+                      x['case'] == op['case'] and x['life'] == op['life'] and x['name'] == 'waits-project')
+        actual = []
+        for entry in op['feed']:
+            marker, action, body = entry.split(' ', 2)
+            require(marker == 'FEED', 'FEED_ACTION_TRANSPORT')
+            actual.append((int(action), body))
+        require(actual == projected[public['id']],
+                'ACCOUNTING_ORDERED_FEED_IDENTITY case=%d lifetime=%d operation=%s' % (op['case'], op['life'], op['name']))
+        require(len(op['feed_results']) == int(op['active']), 'ACCOUNTING_FEED_INVOCATIONS')
+        calls += len(op['feed_results']);observations += len(actual)
+    print(f'R_FEED batch={label} calls={calls} delivered_observations={observations} oracle_public_projection=equal', flush=True)
+
+
+def expected_phases(operation):
+    kind = 'rebuild' if operation['name'].startswith('rebuild') else operation['name']
+    if kind not in ('open', 'rebuild'):
+        return []
+    result = []
+    for item in STAGE_INVENTORY['stages']:
+        if kind not in item['operations'] or item['phases'] == 'unphased':
+            continue
+        if not operation['active'] and item['id'] in ('external-waits', 'external-accounting-through-replay'):
+            continue
+        for name, detail in item['phases']:
+            result += [(name, detail, 1), (name, detail, 0)]
+    return result
+
+
+def check_sorters(operation):
+    handles = {}
+    raw_events = 0
+    reconciled = []
+    for e in operation['events']:
+        if not e['kind'].startswith('sort_'):
+            continue
+        ident = e['id']
+        if e['kind'] == 'sort_context':
+            require(ident in handles and handles[ident][1] is None, 'SORT_CONTEXT_WITHOUT_HANDLE')
+            require(handles[ident][0]['tree'] == 2**32-1, 'SORT_CONTEXT_DUPLICATE')
+            handles[ident][0]['tree'] = e['tree']
+            continue
+        raw_events += 1
+        if e['kind'] == 'sort_begin':
+            require(ident not in handles, 'SORT_DUPLICATE_BEGIN')
+            require(e['phase'] and e['family'] and e['phase_id'] > 0 and e['width'] > 0, 'SORT_OWNER')
+            handles[ident] = [e.copy(), None]
+        else:
+            require(ident in handles and handles[ident][1] is None, 'SORT_EVENT_WITHOUT_ACTIVE_HANDLE')
+            begin = handles[ident][0]
+            require(all(e[k] == begin[k] for k in ('operation', 'phase', 'phase_id', 'detail', 'family', 'tree', 'width')), 'SORT_OWNER_CHANGED')
+            if e['kind'] in ('sort_complete', 'sort_retired'):
+                handles[ident][1] = e
+                row = dict(e, records=e['count'] if e['kind'] == 'sort_complete' else 'unavailable',
+                           spill_runs=e['runs'], runs=e['runs'] or int(e['count'] > 0))
+                if row['tree'] == 2**32-1:
+                    row['tree'] = 'unavailable'
+                row['builder_invocation'] = begin['phase_id']
+                require(row['passes'] == 0 or row['spill_runs'] > 1, 'SORT_PASSES')
+                if row['family'] == 'life.index':
+                    require(type(row['tree']) is int, 'INDEX_STREAM_CONTEXT')
+                reconciled.append(row)
+    require(all(end is not None for _, end in handles.values()), 'SORT_UNRECONCILED')
+    operation['reconciled_sorters'] = reconciled
+    return len(handles), raw_events
+
+
+def check_run(data, declarations, *, phases, work, receipt):
+    totals = dict(operations=0, rebuilds=0, phases=0, sorters=0, sort_events=0, waits=set(), observations=set(), accounting=set(),
+                  trees=[set() for _ in range(13)], resume=set())
+    previous = None
+    for case, info in data['cases'].items():
+        require((info['reason'] == 0) == declarations[case]['valid'], 'DECLARED_ADMISSION case=' + str(case))
+    for op in data['operations']:
+        totals['operations'] += 1
+        name = op['name']
+        if name == 'range':
+            require(op['execution'] in (0, -4), 'RANGE_EXECUTION')
+        else:
+            require(op['execution'] == 0, 'OPERATION_EXECUTION ' + name)
+        expected = [0, 1, 0, 2, 1] if name == 'open' else [1, 1, 1, 3, 1] if name.startswith('rebuild') else [0]*5
+        require(op['entries'] == expected, f'EXTERNAL_REACH case={op["case"]} op={name} expected={expected} actual={op["entries"]}')
+        if name == 'open' or name.startswith('rebuild') or name == 'continuation':
+            print('R_REACH case=%d lifetime=%d operation=%s execution=%d published=%d %s' %
+                  (op['case'], op['life'], name, op['execution'], op['publication'],
+                   ' '.join(f'{key}={value}' for key, value in zip(ENTRIES, op['entries']))), flush=True)
+            require(op['publication'] == 1, 'OPERATION_PUBLICATION')
+        for result in op['feed_results']:
+            require(result[0] == 0 and result[1] == data['cases'][op['case']]['reason'] and result[2] == 1, 'ACCOUNTING_FEED_RESULT_TOKEN')
+        trace = [(e['name'], e['detail'], e['begin']) for e in op['events'] if e['kind'] == 'phase']
+        # Always validate balancing and inventory; --phases requests the full
+        # trace receipts and explicit multiplicity report as well.
+        require(trace == expected_phases(op), f'STAGE_PHASE_PROJECTION case={op["case"]} op={name} trace={trace}')
+        totals['phases'] += len(trace)//2
+        nsort, nevents = check_sorters(op)
+        totals['sorters'] += nsort;totals['sort_events'] += nevents
+        if name.startswith('rebuild'):
+            totals['rebuilds'] += 1
+            if op['active']:
+                totals['waits'].add(op['case'])
+                require(sum(n == 'W_evaluate' and b for n, _, b in trace) == 1, 'WAITS_MULTIPLICITY')
+            if name == 'rebuild-after-resume':
+                totals['resume'].add(op['case'])
+            if phases:
+                print(f'R_PHASES case={op["case"]} lifetime={op["life"]} operation={name} balanced=1 rows={len(trace)//2} W_evaluate={int(op["active"])} inventory_equal=1', flush=True)
+            if work:
+                vector = dict(zip(('control', 'data', 'source', 'observation', 'io', 'seek', 'raw', 'output'), op['work']))
+                vector.update(wait_families=[e for e in op['events'] if e['kind'] == 'waits_family'],
+                              life_build_families=[e for e in op['events'] if e['kind'] == 'life_build_family'],
+                              external_sorters=nsort, external_sort_events=nevents,
+                              comparisons='unavailable', control_loops='unavailable', accounting_allocation_families='unavailable',
+                              scratch_overlap='unavailable')
+                print('R_WORK case=%d lifetime=%d operation=%s vector=%s' %
+                      (op['case'], op['life'], name, json.dumps(vector, separators=(',', ':'))), flush=True)
+        if op['populations'] is not None and previous and previous['name'].startswith('rebuild'):
+            _, observations, accounting, *trees = op['populations']
+            if observations:
+                totals['observations'].add(op['case'])
+            if accounting:
+                totals['accounting'].add(op['case'])
+            for i, nonempty in enumerate(trees):
+                if nonempty:
+                    totals['trees'][i].add(op['case'])
+        previous = op
+    original = {}
+    with (receipt.parent / 'original-memory-events.txt').open() as stream:
+        for line in stream:
+            if line.startswith('EXTERNAL_SORT '):
+                row = json.loads(line.split(' ', 1)[1])
+                require(row['id'] not in original, 'ORIGINAL_MEMORY_EVENT_DUPLICATE')
+                original[row['id']] = row
+    observed = [s for op in data['operations'] for s in op['reconciled_sorters']]
+    require(len(original) == len(observed), 'MEMORY_EVENT_FORWARDING_COUNT')
+    for s in observed:
+        row = original[s['id']]
+        require(all(row[k] == s[k] for k in ('records', 'width', 'runs', 'passes')), 'MEMORY_EVENT_FORWARDING_VALUES')
+    (receipt.parent / 'reconciled-sorters.json').write_text(json.dumps(observed, indent=2)+'\n')
+    receipt.write_text(json.dumps(data, indent=2)+'\n')
+    return totals
+
+
+def controls(build, batches, clean):
+    batch = next(x for x in batches if x['name'] == 'completed-call')
+    normal = next(x for x in clean['operations'] if x['name'] == 'rebuild')
+    require(normal['execution'] == 0 and normal['publication'] == 1, 'CONTROL_CLEAN_REBUILD')
+    source = (CORE / 'pure_life.c').read_text()
+    waits = '''    if (!rc) {
+        pgwt_b_env env = life_lb_env(&m->config);
+        rc = pgwt_waits_evaluate_external(&env, &m->input, &cursor, &sink, &result, &m->store_zero);
+    }'''
+    edits = {
+        'R_BYPASS_W': (waits, '    if (!rc) { rc = pgwt_waits_evaluate_retained(&m->input, &cursor, &m->config.memory, &sink, &result, &m->store_zero); }'),
+        'R_BYPASS_A': ('''    pgwt_b_env env = life_lb_env(&m->config);
+    LTRY(pgwt_accounting_prepare_external(&env, &m->input, &cursor, &feed, &sink, &result));''',
+                      '    LTRY(pgwt_accounting_prepare(&m->input, &cursor, &feed, &m->config.memory, &sink, &result));'),
+        'R_LOST_REPLAY': ('''static int waits_replay(void *ctx, const pgwt_waits_sink *sink, pgwt_waits_result *result)
+{
+    return pgwt_waits_machine_project(ctx, sink, result);
+}''', '''static int waits_replay(void *ctx, const pgwt_waits_sink *sink, pgwt_waits_result *result)
+{
+    (void)sink;return pgwt_waits_machine_project(ctx, NULL, result);
+}'''),
+        'R_PHASE_DOUBLE': (waits, '    PGWT_REBUILD_PHASE("W_evaluate", 0, 1);\n' + waits + '\n    PGWT_REBUILD_PHASE("W_evaluate", 0, 0);'),
+    }
+    clean_rows = sum(e['kind'] == 'phase' and e['name'] == 'W_evaluate' and e['begin'] for e in normal['events'])
+    for name, (old, new) in edits.items():
+        require(normal['entries'][0:2] == [1, 1] and clean_rows == 1, 'CONTROL_CLEAN_PRECONDITION')
+        if name == 'R_LOST_REPLAY':
+            require(len(normal['feed']) > 0, 'CLEAN_FEED_NONEMPTY')
+        print(f'R_PRE control={name} clean_execution=0 clean_waits={normal["entries"][0]} clean_accounting={normal["entries"][1]} clean_W_evaluate={clean_rows} clean_delivered_observations={len(normal["feed"])}', flush=True)
+        path = build.out / (name + '.c')
+        path.write_text(replace_once(source, old, new))
+        binary = build.route('candidate', name='control-' + name, life=path)
+        directory = build.execute(binary, batch['path'], 'run-' + name)
+        data = metrics(directory / 'metrics.txt', True)
+        mutant = next(x for x in data['operations'] if x['name'] == 'rebuild')
+        require(mutant['execution'] == 0 and mutant['publication'] == 1, 'CONTROL_SUCCESSFUL_REBUILD ' + name)
+        reached = sum(x['name'] == 'rebuild' and x['execution'] == 0 for x in data['operations'])
+        require(reached > 0, 'CONTROL_NOT_REACHED ' + name)
+        rows = sum(e['kind'] == 'phase' and e['name'] == 'W_evaluate' and e['begin'] for e in mutant['events'])
+        if name == 'R_BYPASS_W':
+            caught = mutant['entries'][0] == 0 and rows == 0
+            failed = 'external_waits_entry_and_phase_multiplicity'
+        elif name == 'R_BYPASS_A':
+            caught = mutant['entries'][1] == 0
+            failed = 'external_accounting_entry'
+        elif name == 'R_LOST_REPLAY':
+            caught = mutant['feed'] != normal['feed']
+            failed = 'ordered_observation_feed_to_accounting'
+        else:
+            caught = rows == 2
+            failed = 'W_evaluate_multiplicity'
+        require(caught, 'CONTROL_SURVIVED ' + name)
+        print(f'R_RED control={name} compiled=1 reached={reached} execution=0 assertion={failed} mutant_waits={mutant["entries"][0]} mutant_accounting={mutant["entries"][1]} mutant_W_evaluate={rows} mutant_feed={len(mutant["feed"])}', flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('build-only', 'identity', 'controls', 'phases', 'work', 'probes', 'sanitize'):
+        parser.add_argument('--' + name, action='store_true')
+    parser.add_argument('--cases', choices=('ra',))
+    parser.add_argument('--generated', type=int, default=4096)
+    parser.add_argument('--seed', type=int, default=202612026)
+    parser.add_argument('--jobs', type=int, choices=(1, 4), default=1)
+    parser.add_argument('--out', type=Path, required=True)
+    args = parser.parse_args()
+    if not 0 <= args.generated <= 4096:
+        parser.error('--generated must be between 0 and 4096 (the immutable generator size is 4096)')
+    behaviour = args.identity or args.cases or args.controls or args.phases or args.work or args.probes
+    if not behaviour and not args.build_only:
+        parser.error('request --build-only or a behavioural mode')
+    out = args.out.resolve()
+    if out == ROOT or ROOT in out.parents:
+        parser.error('--out must be outside the repository')
+    if out.exists() and any(out.iterdir()):
+        parser.error('--out must be empty')
+    out.mkdir(parents=True, exist_ok=True)
+    start = time.monotonic()
+    (out / 'stage-inventory.json').write_text(json.dumps(STAGE_INVENTORY, indent=2)+'\n')
+    build = Build(out, args.sanitize)
+    if not behaviour:
+        print('R_BUILD_ONLY compile=0 link=0 behavioural_modes=0', flush=True)
+        return 0
+    batches, declarations = corpus(out, args.generated, args.seed)
+
+    def run_batch(batch):
+        require(sha(batch['path']) == batch['sha256'], 'INPUT_HASH_BEFORE')
+        oracle = build.execute(build.binaries['S'], batch['path'], 'S-' + batch['name'])
+        require(sha(batch['path']) == batch['sha256'], 'INPUT_HASH_AFTER_ORACLE')
+        candidate = build.execute(build.binaries['candidate'], batch['path'], 'candidate-' + batch['name'])
+        require(sha(batch['path']) == batch['sha256'], 'INPUT_HASH_AFTER_CANDIDATE')
+        compare(oracle / 'canonical.txt', candidate / 'canonical.txt', batch, out)
+        old = metrics(oracle / 'metrics.txt', False)
+        new = metrics(candidate / 'metrics.txt', True)
+        require(old['cases'] == new['cases'], 'CASE_EXECUTION_ADMISSION')
+        require([(op['case'], op['life'], op['name'], op['execution'], op['publication']) for op in old['operations']] ==
+                [(op['case'], op['life'], op['name'], op['execution'], op['publication']) for op in new['operations']], 'OPERATIONS_IDENTITY')
+        require(set(new['cases']) == {r[0] for r in batch['ranges']}, 'BATCH_COMPLETION')
+        check_accounting_feed(oracle / 'canonical.txt', old, new, batch['name'])
+        return batch, candidate, new
+
+    totals = dict(operations=0, rebuilds=0, phases=0, sorters=0, sort_events=0, waits=set(), observations=set(), accounting=set(),
+                  trees=[set() for _ in range(13)], resume=set())
+    digest = hashlib.sha256()
+    completed, clean_completed = [], None
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        for batch, directory, data in pool.map(run_batch, batches):
+            result = check_run(data, declarations, phases=args.phases, work=args.work,
+                               receipt=directory / 'observed.json')
+            for key in ('operations', 'rebuilds', 'phases', 'sorters', 'sort_events'):
+                totals[key] += result[key]
+            for key in ('waits', 'observations', 'accounting', 'resume'):
+                totals[key].update(result[key])
+            for i, cases in enumerate(result['trees']):
+                totals['trees'][i].update(cases)
+            with (directory / 'canonical.txt').open('rb') as f:
+                for block in iter(lambda: f.read(1048576), b''):
+                    digest.update(block)
+            completed.append(batch['name'])
+            if batch['name'] == 'completed-call':
+                clean_completed = data
+    for key in ('waits', 'observations', 'accounting', 'resume'):
+        require(len(totals[key]) > 0, 'CORPUS_NONVACUOUS ' + key)
+    require(all(totals['trees']), 'CORPUS_ALL_COW_TREES_NONEMPTY')
+    if args.controls:
+        controls(build, batches, clean_completed)
+    if args.probes:
+        directory = build.execute(build.binaries['candidate'], '-', 'probe-sparse', action='sparse')
+        print((directory / 'metrics.txt').read_text().strip(), flush=True)
+        diagnostic = build.route('candidate', name='probe-accounting-test', diagnostic=True)
+        directory = build.execute(diagnostic, '-', 'run-probe-accounting-test', action='diagnostic')
+        print((directory / 'metrics.txt').read_text().strip(), flush=True)
+        print('R_PROBES sparse=0 dictionary=0 workspace_256=0 workspace_65536=0 diagnostic_lifetime_macro=PGWT_ACCOUNTING_TEST identity_objects_reused=6 used=0', flush=True)
+    build.receipt()
+    required_named = ['empty', 'refused', 'open-call', 'completed-call', 'catalog-tie', 'resume-rebuild']
+    require(all(name in completed for name in required_named), 'NAMED_COMPLETION')
+    print('R_CORPUS generated=%d named_selected=%s named_completed=%s histories=%d waits_admitted=%d observations=%d accounting_items=%d cow_nonempty=%s resume_then_rebuild=%d' %
+          (args.generated, ','.join(required_named), ','.join(required_named), len(declarations), len(totals['waits']),
+           len(totals['observations']), len(totals['accounting']), ','.join(str(len(v)) for v in totals['trees']), len(totals['resume'])), flush=True)
+    print('R_OPERATIONS compared=%d rebuilds=%d phases=%d sorters=%d sorter_events=%d controls=%d' %
+          (totals['operations'], totals['rebuilds'], totals['phases'], totals['sorters'], totals['sort_events'], 4 if args.controls else 0), flush=True)
+    unphased = [s['id'] for s in STAGE_INVENTORY['stages'] if s['phases'] == 'unphased']
+    print('R_STAGE inventory=stage-inventory.json version=%s unphased_not_observed=%s scratch_overlap=unavailable' %
+          (STAGE_INVENTORY['version'], ','.join(unphased)), flush=True)
+    print('R_CANONICAL sha256=' + digest.hexdigest(), flush=True)
+    print(f'R_SANITIZER enabled={int(args.sanitize)} sanitizer_findings=0 children={build.child_count}', flush=True)
+    (out / 'summary.json').write_text(json.dumps(dict(digest=digest.hexdigest(), elapsed=time.monotonic()-start,
+        completed_modes={k: getattr(args, k) for k in ('build_only', 'identity', 'cases', 'controls', 'phases', 'work', 'probes', 'sanitize')},
+        counts={k: (len(v) if isinstance(v, set) else [len(s) for s in v] if k == 'trees' else v) for k, v in totals.items()}), indent=2)+'\n')
+    print('R_ROUTE PASS macro=1 differences=0 requested_modes_complete=1', flush=True)
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError, AssertionError, subprocess.SubprocessError) as error:
+        print('R_ROUTE FAIL ' + str(error), file=sys.stderr, flush=True)
+        raise SystemExit(1)
