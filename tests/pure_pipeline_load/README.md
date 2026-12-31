@@ -50,7 +50,7 @@ larger than those two tapes plus their exact count headers (P6 session files
 are zero for this unfinished input). This detects retaining the spool in either
 assignment or canonicalization. A linked `statvfs` shim returning only 64 MiB free
 checks refusal before input consumption, normalizer allocation or dump creation;
-a Python probe hook checks refusal before launching an engine, and the engine
+a Python probe hook checks refusal before execution launch after planning, and the engine
 shim also checks a lower free-space result after Python admission. Exact-fit
 free space admits a complete fixture in both the runner and engine. An actual
 CLI run checks the separate DISK_INSUFFICIENT summary bucket and exit 2. A third
@@ -106,60 +106,109 @@ input bytes). A scratch-only probe also measured 775,622,656 allocated bytes
 sampled lower bounds on peak use. The former 1,024-lifetime cadence never
 sampled the P6 sessions in these completed cells, which have 12–14 lifetimes.
 
-## BUILD-STAGE MINIMUM admission
+## Scratch admission and explicit build modes
 
-Before building, the runner and engine require the same deterministic
-**BUILD-STAGE MINIMUM**:
+Build with `replay.py --build-engine PATH --macro 0|1`. The default explicitly
+selects macro 0. The builder owns `PGWT_P6_EXTERNAL_BUILD`, rejects competing
+compiler definitions, and links `pure_life_build.c` for macro 1. The unqualified
+`--self-test` runs both modes, including the existing answer and failure checks.
 
-```text
-records = ceil(raw_bytes / 64)
-normalizer_two_tapes_per_record = 2 * 112 = 224 bytes
-scratch_need = records * 224 + 67,108,864 bytes
-scratch_free = statvfs(scratch).f_bavail * statvfs(scratch).f_frsize
-```
+`scratch_policy.h` is the single arithmetic and mapping authority. The engine's
+no-input `--plan --raw-bytes N --allowance BYTES` prints every term and the
+configuration. Optional `--available-bytes BYTES` labels a planning scenario;
+execution always probes the real scratch filesystem. The runner consumes the
+plan and checks the flushed execution acknowledgement before feeding input.
+Identity validation of the archive still happens before planning.
 
-This reserves capacity in the admission calculation for two sort tapes and
-64 MiB of overhead. It is not a filesystem reservation or a whole-run bound.
-The raw size includes legacy checkpoints; the printed amplification instead
-uses ordinary bytes. P6 session files can exceed this minimum and stay measured
-during the run. `ENGINE_COST` separates `disk_peak_build` from total `disk_peak`
-and prints `scratch_scope=BUILD_STAGE_MINIMUM scratch_need=<bytes>`; the runner
-checks engine/runner minimum equality. A larger measured total is permitted.
-For example, `10-no-barrier` needs 137,692,832 bytes for admission but its
-previously sampled total was 775,570,642 bytes. This policy does not promise
-that its session files fit on a disk with only the minimum free.
+Without a declaration, admission remains **BUILD_STAGE_MINIMUM**:
+`224 * ceil(raw_bytes / 64) + 67,108,864` bytes. Raw slots include the full
+legacy checkpoint blocks. The whole-run estimate assumes L=N and is printed
+for information only; neither its value nor informational overflow can refuse
+an undeclared run. A larger measured peak is permitted in this scope.
 
-The engine accepts `--raw-bytes`; legacy direct callers that supply only
-`--ordinary-bytes` use that value. Arithmetic saturates at UINT64_MAX rather
-than wrapping. The runner probes the filesystem containing its new scratch
-directory; the engine repeats the probe before opening the dump or allocating
-the normalizer, without consuming stdin. Short space is explicit:
+To opt into **WHOLE_RUN_ESTIMATE**, supply the largest lifetime's record count:
+engine `--largest-lifetime-records L`, or runner
+`--largest-lifetime-records NAME=L[,NAME=L...]`. This is labelled `SUPPLIED`;
+no declaration is inferred from recording tables. The policy uses:
 
 ```text
-ENGINE_OUTCOME outcome=REFUSED verdict=DISK_INSUFFICIENT scratch_scope=BUILD_STAGE_MINIMUM scratch_need=<bytes> scratch_free=<bytes>
-CELL recording=... allowance=... mode=finished outcome=DISK_INSUFFICIENT verdict=DISK_INSUFFICIENT scratch_scope=BUILD_STAGE_MINIMUM scratch_need=<bytes> scratch_free=<bytes> wall_s=0.000
-REPLAY inputs=1 identity=PASS cells=1/1 outcomes=DISK_INSUFFICIENT:1 cross_allowance=not_compared elapsed_s=...
+N = ceil(raw_bytes / 64)
+build = 224N; retained = 104N
+W = 936L; indexes = 5376L; A = 4680L
+COW = 6720L; projection = 6720L; provenance = 160L
+stage = max(W, indexes, A, COW, projection) + provenance
+whole_run_estimate = 67,108,864 + max(build, retained + stage)
 ```
 
-The driver retains its explicit-outcome exit 0 protocol. The runner uses a
-separate `DISK_INSUFFICIENT` cell/summary bucket, never product `REFUSED`, and
-returns **exit 2 if any cell is DISK_INSUFFICIENT**, including an all-disk run.
-Identity failure or cross-allowance disagreement still takes precedence with
-exit 1. Product refusals such as SEQUENCE_GAP and UNFINISHED keep their own
-`REFUSED` bucket and successful runner exit when no other failure occurs.
+The cursor enforces L separately on each pass and refuses before delivering
+record L+1. `LIFETIME_DECLARATION_EXCEEDED` and `ESTIMATE_EXCEEDED` discard
+provisional dumps and return runner resource exit 2. Arithmetic overflow also
+refuses admission, except when it affects only the undeclared information.
+Real accountant and disk errors keep their own outcomes and first-error details.
 
-A disk refusal leaves stdin unread, so the runner accepts it without requiring
-the engine to have consumed the identity-checked stream. It validates both
-capacity numbers and requires no engine input/build counters or scratch residue.
-Input identity checking still precedes every cell. Other disk users can exhaust
-space after admission. ENOSPC, EDQUOT or EFBIG from a captured scratch operation
-then produces `outcome=ERROR execution=DISK`, with the failing operation and
-numeric/symbolic errno, and exit 2. Session libc wrappers capture that first
-error before cleanup; they do not infer a disk failure from a bare IO code or
-stale errno. The normalizer/sorter hooks and per-lifetime disk sampling remain.
-The full kept-hour replay is deferred by owner decision; the original six IO
-failures' exact call and errno remain unverified. Actual framing errors still
-name `input.framing`.
+This estimate **can be exceeded**: provenance memberships can grow quadratically.
+The retained normalization proxy does not bound every catalog, run, text or
+header file; residual files draw on the fixed 64 MiB reserve. Neither admission
+scope reserves space or promises completion. Keep input archives and optional answer dumps outside the scratch directory;
+their capacity is reported separately from scratch.
+
+The measured quantity is `disk_peak`, a sampled maximum of summed scratch-file
+logical sizes (`st_size`), not allocated blocks or an exact continuous peak.
+`ENGINE_STAGE` reports entries (begin hooks seen), operations, live_samples and
+stage peak during normalization, W, indexes, A preparation/sweep/tail, COW and
+projection/retirement. Operations count attempts at each wrapped scratch-file
+call, including failed calls and empty-file housekeeping, and each buffered
+logical `PGWT_LIFE_IO` event. Physical and buffered observations are both counted,
+so this is a seam-event count, not a count of distinct syscalls. Counting depends
+only on the stage being entered, independently of sampling, file lengths and
+stat results. Receipts split operations into create, open, seek, read, write
+(including truncate), flush, close, remove, buffer configuration and the eight
+buffered operation kinds. Phase callbacks and observation walks are not I/O events.
+
+A stage is exercised when its operations count is positive. Every exercised
+lifetime stage must have a live sample; conversely a live sample requires a
+positive operation count. Every lifetime stage must be entered when lifetimes
+exist. The dense 1,024-call witness requires all eight stages to be exercised in
+both modes; normalization keeps its unconditional live-sample requirement.
+The witness uses undeclared admission so its quadratic material can exceed the
+informational estimate while completing. Executed sampler-removal,
+operation-counter-removal and stage-entry-removal controls protect these rules.
+
+A live sample comes from an operation on that stage's scratch material while the
+stage is in progress: the file must still exist, with positive physical size or
+(at the buffered lifetime I/O seam) positive logical length. Buffered pages need
+not yet have reached disk; the walk still measures only `st_size`. Stage peak is
+the maximum whole-scratch sum observed by live samples, and prints `peak=none`
+when there are no live samples. Stage begin/end walks and post-cleanup walks
+contribute only to the whole-run peak, never to the live count or stage peak.
+The buffered I/O seam supplies samples even when a small stage makes no stdio call.
+
+Each zero-operation entry prints an `ENGINE_STAGE_BOUNDARY` receipt with its
+stage, entry ordinal, nesting depth, `boundary_begin`, `boundary_end` (both sums
+of scratch-file `st_size`) and `boundary_equal`, decided for that entry.
+Its begin and end totals must be equal. The stage summary reports
+`zero_operation_entries` and `boundary_mismatches`; these totals and receipts
+are boundary observations, never live samples or a stage peak.
+`ENGINE_LIFETIME` reports
+post-close residue against retained pre-loop bytes, observations and source
+memberships. Failed walks or overflowing sums invalidate measurement. Every
+ordinary declared qualification must complete with sampled peak at most the
+unchanged estimate; the dense exceed witness is reported separately.
+
+Macro 0 retains lifetime buffer **65,536**, fan-in **8** at every allowance.
+Only macro 1 maps the cap: refuse below **17,170,432** bytes; otherwise select
+the greatest power of two at most `min((allowance - 16,777,216) / 96, 16,777,216)`
+and use fan-in **16**. Thus 256 MiB selects **2 MiB/16** and 1 GiB selects
+**8 MiB/16**. This configures the external route; it does not promise that a run
+fits. The actual memory accountant remains authoritative and the normalizer
+configuration stays at 8 MiB/16.
+
+`scratch_admission.py` provides D0–D6 and scalar DH qualification, with fresh
+external output directories, frozen vectors, executed mutants and bounded
+scratch/log retention. Invoke it through `scripts/check-lock.sh`. Its ceilings
+are 12 GiB transient scratch, 64 MiB retained evidence, 1 MiB per log, and 3,600
+seconds per invocation. D0's unset mode is compatibility compilation only.
+
 
 ## Round 3 validation record (2026-12-13)
 
@@ -806,3 +855,10 @@ compiled it alone with `clang -std=c11 -O2 -Wall -Wextra -Werror -pedantic -c`,
 and inspected `nm -u` and `otool -tvV` (`shim-symbols.log`, exit 0).
 For all three variants the unresolved symbols were exactly `___error`,
 `__exit`, `_unlinkat`, `_writev`; the report call remained an indirect `blr x8`.
+
+The early-read control binds its observer at the engine's `fread` call sites
+before compilation, so libc symbol selection (including fortified variants)
+cannot bypass it. Readable input and an open unwritten pipe both require an
+observer receipt for the late-read mutant. The accountant observer is inserted
+with a checked mutant anchor; an executed early-allocation control proves the
+same early-refusal assertion detects product allocation.

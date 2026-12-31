@@ -54,11 +54,36 @@ MODES = ('finished', 'checkpoint')
 CONTAINER = 'legacy-k22sync-kind90'
 
 
-def scratch_need(raw_bytes):
-    # BUILD-STAGE MINIMUM, shared with engine.c: two 112-byte sort tapes
-    # per 64-byte raw record plus 64 MiB. P6 growth is measured at runtime;
-    # this is neither a whole-run bound nor a disk reservation.
-    return min((1 << 64) - 1, ((raw_bytes + 63) // 64) * 224 + (64 << 20))
+BUILD_MACRO = 0
+
+
+SANITIZER_MARKERS = ('AddressSanitizer', 'UndefinedBehaviorSanitizer', 'runtime error:')
+
+
+def reject_sanitizers(run):
+    for value in (run.stdout, run.stderr):
+        if isinstance(value, bytes):
+            value = value.decode(errors='replace')
+        if value and any(marker in value for marker in SANITIZER_MARKERS):
+            raise AssertionError('sanitizer diagnostic in subprocess output: ' + value)
+
+
+def engine_plan(engine, raw_bytes, allowance, largest=None, available=None):
+    command = engine + ['--plan', '--raw-bytes', str(raw_bytes), '--allowance', str(allowance)]
+    if largest is not None:
+        command += ['--largest-lifetime-records', str(largest)]
+    if available is not None:
+        command += ['--available-bytes', str(available)]
+    run = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    if run.returncode == 2:
+        raise ValueError('invalid scalar declaration for engine plan')
+    if run.returncode or run.stderr or 'ENGINE_PLAN' not in parse_lines(run.stdout):
+        raise Refusal('planning failed: ' + run.stdout + run.stderr)
+    return parse_lines(run.stdout)['ENGINE_PLAN']
+
+
+def launch_engine(command):
+    return subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
 
 def scratch_free(directory):
@@ -236,7 +261,7 @@ def parse_lines(text):
     lines = {}
     for line in text.splitlines():
         head, _, rest = line.partition(' ')
-        if head in ('ENGINE_INPUT', 'ENGINE_COST', 'ENGINE_B', 'RESOURCE_LIMIT', 'ENGINE_OUTCOME'):
+        if head in ('ENGINE_PLAN', 'ENGINE_ADMISSION', 'ENGINE_CONFIG', 'ENGINE_INPUT', 'ENGINE_COST', 'ENGINE_B', 'RESOURCE_LIMIT', 'ENGINE_OUTCOME', 'ENGINE_MEMBERSHIPS'):
             fields = {}
             for token in rest.split():
                 key, sep, value = token.partition('=')
@@ -246,7 +271,7 @@ def parse_lines(text):
     return lines
 
 
-def run_cell(engine, ident, allowance, output):
+def run_cell(engine, ident, allowance, output, largest=None):
     name = '%s-%d' % (ident['recording'], allowance)
     scratch = output / (name + '-scratch')
     log = output / (name + '-engine.log')
@@ -259,8 +284,16 @@ def run_cell(engine, ident, allowance, output):
         return dict(recording=ident['recording'], allowance=allowance, mode='finished', exit=code,
                     wall_s=0.0, fed_bytes=0, fed_complete=False, scratch_residual=0, log=str(log),
                     engine=parse_lines(text), outcome=status,
-                    problems=[] if not code else ['scratch free-space probe failed'])
-    need = scratch_need(ident['raw_bytes'])
+                    problems=[] if not code else ['scratch free-space probe failed'], plan=plan)
+    try:
+        plan = engine_plan(engine, ident['raw_bytes'], allowance, largest)
+    except BaseException:
+        scratch.rmdir()
+        raise
+    if plan['verdict'] != 'ADMISSIBLE':
+        return preflight('ENGINE_OUTCOME outcome=REFUSED verdict=%s scratch_scope=%s scratch_need=%s\n' %
+                         (plan['verdict'], plan['scratch_scope'], plan['scratch_need']), plan['verdict'])
+    need = int(plan['scratch_need'])
     try:
         free = scratch_free(scratch)
     except OSError as error:
@@ -268,27 +301,43 @@ def run_cell(engine, ident, allowance, output):
                          'errno=%d error=%s\n' % (error.errno, errno.errorcode.get(error.errno, 'OTHER')), 'ERROR', 2)
     if free < need:
         return preflight('ENGINE_OUTCOME outcome=REFUSED verdict=DISK_INSUFFICIENT '
-                         'scratch_scope=BUILD_STAGE_MINIMUM scratch_need=%d scratch_free=%d\n' % (need, free), 'DISK_INSUFFICIENT')
+                         'scratch_scope=%s scratch_need=%d scratch_free=%d\n' % (plan['scratch_scope'], need, free), 'DISK_INSUFFICIENT')
     command = engine + ['--allowance', str(allowance), '--scratch', str(scratch),
                         '--ordinary-bytes', str(ident['ordinary_records'] * 64),
                         '--raw-bytes', str(ident['raw_bytes']),
                         '--writer-close', ident['writer_close'], '--writer-errors', ident['writer_errors']]
+    if largest is not None:
+        command += ['--largest-lifetime-records', str(largest)]
     digest = hashlib.sha256()
     fed = 0
     early = False
     feed_error = None
     started = time.monotonic()
+    admission_problem = None
     with open(log, 'wb') as sink:
-        proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=sink, stderr=subprocess.STDOUT)
+        proc = launch_engine(command)
+        # A pipe and flushed acknowledgement make even an execution-side
+        # free-space race refuse before the archive is reread or fed.
+        first = proc.stdout.readline()
+        sink.write(first)
+        admitted = parse_lines(first.decode(errors='replace')).get('ENGINE_ADMISSION')
+        expected = {k: v for k, v in plan.items() if k not in ('available_bytes', 'capacity_source')}
+        if admitted is not None and admitted != expected:
+            admission_problem = 'D.PLAN_MATCH'
+            proc.terminate()
+        import threading
+        drain = threading.Thread(target=lambda: shutil.copyfileobj(proc.stdout, sink), daemon=True)
+        drain.start()
         try:
-            for data in chunks(ident['directory'] / 'capture.stream.gz'):
-                digest.update(data)
-                fed += len(data)
-                try:
-                    proc.stdin.write(data)
-                except BrokenPipeError:
-                    early = True
-                    break
+            if admitted is not None and admission_problem is None:
+                for data in chunks(ident['directory'] / 'capture.stream.gz'):
+                    digest.update(data)
+                    try:
+                        proc.stdin.write(data)
+                        fed += len(data)
+                    except BrokenPipeError:
+                        early = True
+                        break
         except (zlib.error, OSError, EOFError, Refusal) as error:
             feed_error = 'archive reread failed: ' + str(error)
         finally:
@@ -296,16 +345,23 @@ def run_cell(engine, ident, allowance, output):
                 proc.stdin.close()
             except BrokenPipeError:
                 early = True
+            drain.join()
+            proc.stdout.close()
             code = proc.wait()
     wall = time.monotonic() - started
     residual = sum(1 for _ in scratch.rglob('*'))
     shutil.rmtree(scratch)
-    lines = parse_lines(log.read_text(errors='replace'))
+    log_text = log.read_text(errors='replace')
+    lines = parse_lines(log_text)
     outcome = lines.get('ENGINE_OUTCOME', {})
     cell = dict(recording=ident['recording'], allowance=allowance, mode='finished', exit=code, wall_s=round(wall, 3),
                 fed_bytes=fed, fed_complete=not early, scratch_residual=residual, log=str(log), engine=lines)
     status = outcome.get('outcome')
     problems = [feed_error] if feed_error else []
+    if any(marker in log_text for marker in SANITIZER_MARKERS):
+        problems.append('sanitizer diagnostic in engine log')
+    if admission_problem:
+        problems.append(admission_problem)
     disk_refused = status == 'REFUSED' and outcome.get('verdict') == 'DISK_INSUFFICIENT'
     if disk_refused:
         try:
@@ -314,21 +370,27 @@ def run_cell(engine, ident, allowance, output):
             valid = False
         if not valid or 'ENGINE_INPUT' in lines or 'ENGINE_B' in lines:
             problems.append('invalid up-front disk refusal')
-    elif status in ('COMPLETED', 'REFUSED'):
+    elif status == 'REFUSED' and outcome.get('verdict') in ('ESTIMATE_OVERFLOW', 'SPACE_OVERFLOW', 'ALLOWANCE_TOO_SMALL'):
+        if 'ENGINE_INPUT' in lines or 'ENGINE_ADMISSION' in lines:
+            problems.append('invalid early resource refusal')
+    elif status in ('COMPLETED', 'REFUSED', 'ESTIMATE_EXCEEDED'):
         consumed = lines.get('ENGINE_INPUT', {})
         if early or digest.hexdigest() != ident['raw_sha256'] or fed != ident['raw_bytes']:
             problems.append('fed bytes differ from the identity-checked input')
         if consumed.get('raw_bytes') != str(ident['raw_bytes']) or consumed.get('records') != str(ident['records']) or \
                 consumed.get('checkpoints') != str(ident['checkpoints']):
             problems.append('engine consumed a different stream than identity framed')
-    if status not in ('COMPLETED', 'REFUSED', 'RESOURCE_LIMIT') or code != 0:
+    if status not in ('COMPLETED', 'REFUSED', 'RESOURCE_LIMIT', 'ESTIMATE_EXCEEDED') or code != 0:
         problems.append('engine exit %d outcome %s' % (code, status))
     if residual:
         problems.append('scratch residue %d entries' % residual)
     cost = lines.get('ENGINE_COST', {})
     if cost and cost.get('scratch_need') != str(need):
         problems.append('engine scratch estimate differs from runner')
-    cell['outcome'] = ('DISK_INSUFFICIENT' if disk_refused else status) if not problems else 'ERROR'
+    resource_refusals = ('LIFETIME_DECLARATION_EXCEEDED', 'ESTIMATE_OVERFLOW', 'SPACE_OVERFLOW', 'ALLOWANCE_TOO_SMALL')
+    bucket = outcome.get('verdict') if outcome.get('verdict') in resource_refusals else status
+    cell['outcome'] = ('DISK_INSUFFICIENT' if disk_refused else bucket) if not problems else 'ERROR'
+    cell['plan'] = plan
     cell['problems'] = problems
     return cell
 
@@ -349,6 +411,10 @@ def cell_line(cell):
                 'operation', 'errno', 'error', 'normalize_phase', 'disk_free_at_error', 'scratch_scope', 'scratch_need', 'scratch_free'):
         if key in out:
             parts.append('%s=%s' % (key, out[key]))
+    for key in ('policy', 'macro', 'declared_largest_lifetime', 'declaration_source', 'whole_run_estimate',
+                'whole_run_status', 'information_only', 'used_for_admission', 'lifetime_buffer', 'fan_in'):
+        if key in cell.get('plan', {}):
+            parts.append('%s=%s' % (key, cell['plan'][key]))
     if lim:
         parts.append('limit=%s used=%s requested=%s' % (lim.get('limit'), lim.get('used'), lim.get('requested')))
     for key in ('peak_charged', 'peak_rss', 'disk_peak', 'disk_amplification', 'disk_peak_build', 'scratch_scope', 'scratch_need',
@@ -715,8 +781,9 @@ def low_disk_case(work, engine):
     # Hand calculation: 7 ordinary records, plus two 64-byte checkpoint
     # units. 7*224+67108864=67110432; 9*224+67108864=67110880.
     assert ordinary == 448 and ident['raw_bytes'] == 576, ident
-    assert scratch_need(ordinary) == 67110432 and scratch_need(576) == 67110880
-    assert scratch_need((1 << 64) - 1) == (1 << 64) - 1
+    assert engine_plan([str(engine)], ordinary, 268435456)['scratch_need'] == '67110432'
+    assert engine_plan([str(engine)], 576, 268435456)['scratch_need'] == '67110880'
+    assert engine_plan([str(engine)], (1 << 64) - 1, 268435456)['verdict'] == 'ESTIMATE_OVERFLOW'
     scratch = work / 'low-scratch'
     scratch.mkdir()
     # Direct engine proof: stdin is valid, yet refusal happens before reading
@@ -726,24 +793,25 @@ def low_disk_case(work, engine):
     run = subprocess.run([str(engine), '--allowance', '268435456', '--scratch', str(scratch),
                           '--ordinary-bytes', str(ordinary), '--writer-close', 'OK', '--writer-errors', '0',
                           '--dump', str(dump)], input=raw, capture_output=True)
+    reject_sanitizers(run)
     lines = parse_lines(run.stdout.decode())
     outcome = lines.get('ENGINE_OUTCOME', {})
     assert run.returncode == 0 and outcome == dict(outcome='REFUSED', verdict='DISK_INSUFFICIENT',
         scratch_scope='BUILD_STAGE_MINIMUM', scratch_need='67110432', scratch_free='67108864'), run.stdout.decode()
     assert set(lines) == {'ENGINE_OUTCOME'} and not list(scratch.iterdir()) and not dump.exists(), lines
     print(run.stdout.decode().strip(), flush=True)
-    # Runner's independent admission must not launch any engine.
+    # After planning, the runner's admission must not launch execution.
     output = work / 'low-python-out'
     output.mkdir()
-    with patch(__name__ + '.scratch_free', return_value=0), patch('subprocess.Popen', side_effect=AssertionError('engine started')):
+    with patch(__name__ + '.scratch_free', return_value=0), patch(__name__ + '.launch_engine', side_effect=AssertionError('engine started')):
         cell = run_cell([str(engine)], ident, 268435456, output)
     assert cell['outcome'] == 'DISK_INSUFFICIENT' and cell['fed_bytes'] == 0 and not cell['problems'], cell
-    assert cell['engine']['ENGINE_OUTCOME']['scratch_need'] == str(scratch_need(ident['raw_bytes'])), cell
+    assert cell['engine']['ENGINE_OUTCOME']['scratch_need'] == engine_plan([str(engine)], ident['raw_bytes'], 268435456)['scratch_need'], cell
     print(cell_line(cell), flush=True)
     error_output = work / 'probe-error-out'
     error_output.mkdir()
     with patch(__name__ + '.scratch_free', side_effect=OSError(errno.EIO, 'probe')), \
-            patch('subprocess.Popen', side_effect=AssertionError('engine started')):
+            patch(__name__ + '.launch_engine', side_effect=AssertionError('engine started')):
         cell = run_cell([str(engine)], ident, 268435456, error_output)
     assert cell['outcome'] == 'ERROR' and cell['engine']['ENGINE_OUTCOME']['error'] == 'EIO', cell
     assert cell['scratch_residual'] == 0 and not list(error_output.glob('*-scratch')), cell
@@ -769,13 +837,14 @@ def disk_admission_case(work, engine, ident):
     from unittest.mock import patch
     # Exactly the BUILD-STAGE MINIMUM must admit a complete real fixture.
     # The former whole-run coefficient would refuse this same capacity.
-    need = scratch_need(ident['raw_bytes'])
+    need = int(engine_plan([str(engine)], ident['raw_bytes'], 268435456)['scratch_need'])
     command = [str(engine), '--allowance', '268435456', '--scratch', str(work),
                '--ordinary-bytes', str(ident['ordinary_records'] * 64), '--raw-bytes', str(ident['raw_bytes']),
                '--writer-close', 'OK', '--writer-errors', '0']
     env = dict(os.environ, PGWT_REPLAY_TEST_FREE_BYTES=str(need))
     raw = b''.join(chunks(ident['directory'] / 'capture.stream.gz'))
     run = subprocess.run(command, input=raw, capture_output=True, env=env)
+    reject_sanitizers(run)
     lines = parse_lines(run.stdout.decode())
     assert run.returncode == 0 and lines['ENGINE_OUTCOME']['outcome'] == 'COMPLETED', run.stdout.decode()
     assert lines['ENGINE_COST']['scratch_need'] == str(need), lines
@@ -805,7 +874,7 @@ def session_disk_peak_case(work, engine):
     print('REPLAY_SESSION_DISK PASS peak=%d build=%d lifetimes=2 cleanup=0' % (peak, build), flush=True)
 
 
-def self_test():
+def self_test_mode():
     import tempfile
     scenario = ROOT / 'contracts/pure-stream-v1/scenarios/01-two-lifetimes.json'
     with tempfile.TemporaryDirectory(prefix='pgwt-replay-') as name:
@@ -813,6 +882,7 @@ def self_test():
         engine = work / 'engine'
         build_engine(engine)
         session_disk_peak_case(work, engine)
+        policy_self_test(work, engine, BUILD_MACRO)
         low_work = work / 'low-disk'
         low_work.mkdir()
         low_disk_case(low_work, build_low_disk_engine(low_work))
@@ -853,14 +923,30 @@ def self_test():
         code, lines = replay(work / 'green', work / 'green-out')
         cells = [line for line in lines if line.startswith('CELL ')]
         outcomes = [line.split(' outcome=')[1].split()[0] for line in cells]
-        assert code == 0, 'green replay exit %d' % code
+        assert code == (2 if BUILD_MACRO == 1 else 0), 'green replay exit %d' % code
         assert any(line.startswith('INPUT recording=syn-valid identity=PASS') and
                    ' records=%d checkpoints=1 ' % records in line for line in lines), 'green identity/framing'
-        assert outcomes == ['RESOURCE_LIMIT', 'NOT_IMPLEMENTED', 'COMPLETED', 'NOT_IMPLEMENTED',
+        assert outcomes == [('ALLOWANCE_TOO_SMALL' if BUILD_MACRO == 1 else 'RESOURCE_LIMIT'), 'NOT_IMPLEMENTED', 'COMPLETED', 'NOT_IMPLEMENTED',
                             'COMPLETED', 'NOT_IMPLEMENTED'], outcomes
         assert ' lifetimes=2 evaluated=2 ' in cells[2] and ' b_count=2 ' in cells[2], cells[2]
         assert 'CROSS_ALLOWANCE recording=syn-valid completed=2 equal=true' in lines, 'cross-allowance'
         assert lines[-1].startswith('REPLAY inputs=1 identity=PASS cells=6/6 '), lines[-1]
+        if BUILD_MACRO == 1:
+            # The minimum mapped allowance completes this tiny fixture. Force
+            # a larger normalizer buffer in a separate execution to exercise
+            # the real accountant, without changing admission or its policy.
+            limit_engine = work / 'engine-accountant-limit'
+            build_engine(limit_engine, extra_flags=['-DENGINE_NORMALIZE_BUFFER_BYTES=33554432'])
+            limit_out = work / 'accountant-limit'
+            limit_out.mkdir()
+            limit = run_cell([str(limit_engine)], identity(work / 'green/syn-valid'), 17170432, limit_out)
+        else:
+            limit = json.loads((work / 'green-out/replay.json').read_text())['cells'][0]
+        refusal = limit['engine'].get('RESOURCE_LIMIT', {})
+        assert limit['outcome'] == 'RESOURCE_LIMIT' and int(refusal.get('requested', 0)) > 0, limit
+        assert limit['scratch_residual'] == 0 and limit['engine']['ENGINE_COST']['residual_charged'] == '0', limit
+        print('REPLAY_ACCOUNTANT_LIMIT PASS macro=%d outcome=RESOURCE_LIMIT requested=%s cleanup=0' %
+              (BUILD_MACRO, refusal['requested']), flush=True)
         code, lines = replay(work / 'red', work / 'red-out')
         assert code == 1 and lines[-1].startswith('REPLAY inputs=1 identity=FAIL cells=6/6 '), (code, lines[-1:])
         assert sum(' outcome=IDENTITY_REFUSED ' in line + ' ' for line in lines) == 3, 'red cells refused'
@@ -881,31 +967,100 @@ def self_test():
         assert control['differences'], 'wrong query-window mapping was not detected'
         print('REPLAY_ANSWER_CONTROL RED edit=query_window_right_stop+1 engine=COMPLETED differences=%d first=%s' % (
             len(control['differences']), control['differences'][0]), flush=True)
-    print('REPLAY_SELF_TEST PASS green=identity_PASS,LIMIT,COMPLETED,NOT_IMPLEMENTED red=identity_FAIL_refused '
+        for log in work.rglob('*-engine.log'):
+            text = log.read_text(errors='replace')
+            assert not any(marker in text for marker in SANITIZER_MARKERS), 'sanitizer diagnostic in ' + str(log)
+    print('REPLAY_SELF_TEST PASS green=identity_PASS,%s,COMPLETED,NOT_IMPLEMENTED red=identity_FAIL_refused '
           'answer=reference_equal answer_control=RED io=ENOSPC_first_error_preserved cleanup_report_control=RED '
-          'disk_peak=merge_tapes', flush=True)
+          'disk_peak=merge_tapes accountant=RESOURCE_LIMIT' %
+          ('ALLOWANCE_TOO_SMALL' if BUILD_MACRO else 'RESOURCE_LIMIT'), flush=True)
 
 
-def build_engine(path, source=None, extra_flags=()):
+def policy_self_test(work, engine, macro):
+    p = engine_plan([str(engine)], 64000000, 268435456, 17442)
+    assert p['scratch_need'] == '291109824' and p['stage'] == '120000960', p
+    u = engine_plan([str(engine)], 169042328280801281, 268435456)
+    assert u['scratch_need'] == '591648149049913568' and u['whole_run_status'] == 'ESTIMATE_OVERFLOW', u
+    assert engine_plan([str(engine)], 169042328280801281, 268435456, 2641286379387521)['verdict'] == 'ESTIMATE_OVERFLOW'
+    assert engine_plan([str(engine)], 0, 268435456)['lifetime_buffer'] == ('2097152' if macro else '65536')
+    assert engine_plan([str(engine)], 0, 1073741824)['lifetime_buffer'] == ('8388608' if macro else '65536')
+    evidence = work / 'declaration-evidence'
+    synthetic_evidence(evidence, ROOT / 'contracts/pure-stream-v1/scenarios/01-two-lifetimes.json')
+    ident = identity(evidence / 'syn-valid')
+    output = work / 'declaration-out'
+    output.mkdir()
+    cell = run_cell([str(engine)], ident, 268435456, output, largest=0)
+    assert cell['outcome'] == 'LIFETIME_DECLARATION_EXCEEDED', cell
+    assert cell['scratch_residual'] == 0, cell
+
+
+def self_test():
+    global BUILD_MACRO
+    previous = BUILD_MACRO
+    try:
+        for macro in (0, 1):
+            BUILD_MACRO = macro
+            self_test_mode()
+            print('REPLAY_SELF_TEST PASS macro=%d admission=PASS estimate=PASS %scontrols=PASS' %
+                  (macro, 'mapping=PASS ' if macro else ''), flush=True)
+    finally:
+        BUILD_MACRO = previous
+    print('REPLAY_SELF_TEST PASS modes=0,1', flush=True)
+
+
+def build_engine(path, source=None, extra_flags=(), macro=None):
     compiler = shlex.split(os.environ.get('CC') or 'clang')
     here = ROOT / 'tests/pure_pipeline_load'
     core = ROOT / 'src/core'
+    selection = BUILD_MACRO if macro is None else macro
+    if selection not in (0, 1, 'unset'):
+        raise ValueError('D.EXPLICIT_MODE: expected macro 0 or 1')
+    flags = shlex.split(os.environ.get('CFLAGS', '')) + list(extra_flags)
+    definitions = compiler + flags + shlex.split(os.environ.get('CPPFLAGS', ''))
+    if any('PGWT_P6_EXTERNAL_BUILD' in f for f in definitions):
+        raise ValueError('D.EXPLICIT_MODE: builder owns PGWT_P6_EXTERNAL_BUILD')
+    if selection != 'unset':
+        flags += ['-DPGWT_P6_EXTERNAL_BUILD=%d' % selection]
     with tempfile.TemporaryDirectory(prefix='pgwt-replay-build-') as name:
-        # Scope libc observation to the session implementation. The generated
-        # translation unit and all build scratch stay outside the checkout.
-        life = Path(name) / 'life.c'
-        life.write_text('#include "engine_life_io.h"\n#include ' + json.dumps(str(core / 'pure_life.c')) + '\n')
-        command = compiler + ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-pedantic'] + \
-            shlex.split(os.environ.get('CFLAGS', '')) + list(extra_flags) + \
-            ['-I' + str(here), '-I' + str(core), '-include', str(here / 'engine_hooks.h'),
-             str(source or here / 'engine.c')] + \
-            [str(core / (name + '.c')) for name in ('pure_stream', 'pure_sort', 'pure_normalize', 'pure_waits',
-                                                     'pure_accounting')] + [str(life), '-o', str(path)]
+        directory = Path(name)
+        # Observe libc calls in unchanged W, A and lifetime implementations.
+        life = directory / 'pure_life.c'
+        life.write_text('#include "engine_life_io.h"\n#include ' + json.dumps(str(core / 'pure_life.c')) + '\n' +
+            'void engine_memberships(const pgwt_life *life, uint64_t *observations, uint64_t *memberships)\n'
+            '{ const life_manifest *m = &life->waits->observations.manifest;\n'
+            '  *observations = m->counts[PGWT_A_OBSERVATION]; *memberships = m->sources; }\n'
+            'void engine_life_layouts(void) { printf("ENGINE_LAYOUT life_raw=%zu life_node=%zu life_disk_item=%zu life_index=%zu cow_node=%zu\\n",'
+            ' sizeof(life_raw), sizeof(life_node), sizeof(life_disk_item), sizeof(life_index), sizeof(cow_node)); }\n')
+        sources = [str(source or here / 'engine.c')]
+        for unit in ('pure_stream', 'pure_sort', 'pure_normalize', 'pure_waits', 'pure_accounting'):
+            if unit in ('pure_waits', 'pure_accounting', 'pure_normalize'):
+                wrapper = directory / (unit + '.c')
+                prefix = '#include "engine_life_io.h"\n' if unit != 'pure_normalize' else '#include <stdio.h>\n'
+                suffix = ('void engine_normalize_layouts(void) { printf("ENGINE_LAYOUT entry=%zu catalog=%zu\\n", sizeof(entry), sizeof(catalog)); }\n'
+                          if unit == 'pure_normalize' else '')
+                wrapper.write_text(prefix + '#include ' + json.dumps(str(core / (unit + '.c'))) + '\n' + suffix)
+                sources.append(str(wrapper))
+            else:
+                sources.append(str(core / (unit + '.c')))
+        sources += [str(life)]
+        if selection == 1:
+            sources += [str(core / 'pure_life_build.c')]
+        command = compiler + ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-pedantic'] + flags + \
+            ['-I' + str(here), '-I' + str(core), '-include', str(here / 'engine_hooks.h')] + sources + ['-o', str(path)]
         subprocess.run(command, check=True)
-    print('ENGINE_BUILT path=%s compiler=%s' % (path, ' '.join(compiler)), flush=True)
+        # Record the full compiler invocation, generated sources and consumed
+        # headers, including the forced include and recursively used imports.
+        closure = {str(f.relative_to(ROOT)): hashlib.sha256(f.read_bytes()).hexdigest()
+                   for parent in (core, here) for f in parent.glob('*') if f.suffix in ('.c', '.h', '.py')}
+        generated = {f.name: f.read_text() for f in directory.glob('*.c')}
+        receipt = dict(command=command, macro=selection, closure=closure, generated=generated,
+                       environment={k: os.environ.get(k, '') for k in ('CC', 'CFLAGS', 'CPPFLAGS')})
+        path.with_name(path.name + '.build.json').write_text(json.dumps(receipt, sort_keys=True, indent=1))
+    print('ENGINE_BUILT path=%s compiler=%s macro=%s' % (path, ' '.join(compiler), selection), flush=True)
 
 
 def main():
+    global BUILD_MACRO
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--evidence-dir', type=Path)
     parser.add_argument('--engine-command')
@@ -917,8 +1072,11 @@ def main():
     parser.add_argument('--prefix-bytes', type=int)
     parser.add_argument('--recordings', help='comma-separated recording directory names')
     parser.add_argument('--self-test', action='store_true')
+    parser.add_argument('--macro', type=int, choices=(0, 1), default=0)
+    parser.add_argument('--largest-lifetime-records', help='SUPPLIED NAME=L[,NAME=L...]')
     args = parser.parse_args()
     started = time.monotonic()
+    BUILD_MACRO = args.macro
     if args.build_engine:
         build_engine(args.build_engine)
         return 0
@@ -955,6 +1113,16 @@ def main():
         parser.error('--allowances must be distinct positive byte counts')
     if not modes or any(m not in MODES for m in modes) or len(set(modes)) != len(modes):
         parser.error('--modes must be distinct values of ' + ','.join(MODES))
+    declarations = {}
+    if args.largest_lifetime_records:
+        try:
+            for entry in args.largest_lifetime_records.split(','):
+                name, value = entry.split('=')
+                if not name or name in declarations or not value.isascii() or not value.isdigit() or int(value) > (1 << 64) - 1:
+                    raise ValueError(entry)
+                declarations[name] = int(value)
+        except ValueError:
+            parser.error('invalid or ambiguous --largest-lifetime-records mapping')
     engine = shlex.split(args.engine_command)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     print('REPLAY_START evidence=%s engine=%s allowances=%s modes=%s python=%s' % (
@@ -968,6 +1136,8 @@ def main():
     if not found:
         print('REPLAY inputs=0 identity=FAIL reason=no_recordings', flush=True)
         return 1
+    if set(declarations) - {d.name for d in found}:
+        parser.error('declaration names must match selected recordings')
     print('SELECTED recordings=%s source=%s' % (','.join(d.name for d in found), selection), flush=True)
     idents = []
     for directory in found:
@@ -1000,7 +1170,10 @@ def main():
                     cell = dict(recording=ident['recording'], allowance=allowance, mode=mode,
                                 outcome='FRAMING_REFUSED', reason=ident['framing'].replace(' ', '_'))
                 else:
-                    cell = run_cell(engine, ident, allowance, args.output_dir)
+                    try:
+                        cell = run_cell(engine, ident, allowance, args.output_dir, declarations.get(ident['recording']))
+                    except ValueError as error:
+                        parser.error(str(error))
                 cells.append(cell)
                 print(cell_line(cell), flush=True)
     consistent = True
@@ -1028,7 +1201,10 @@ def main():
         time.monotonic() - started), flush=True)
     if not passed or not consistent:
         return 1
-    if 'ERROR' in summary or 'DISK_INSUFFICIENT' in summary or len(cells) != expected:
+    if any(c['problems'] and 'D.PLAN_MATCH' in c['problems'] for c in cells if 'problems' in c):
+        return 1
+    if any(k in summary for k in ('ERROR', 'DISK_INSUFFICIENT', 'ESTIMATE_OVERFLOW', 'SPACE_OVERFLOW',
+                                'ALLOWANCE_TOO_SMALL', 'LIFETIME_DECLARATION_EXCEEDED', 'ESTIMATE_EXCEEDED')) or len(cells) != expected:
         return 2
     return 0
 
