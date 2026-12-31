@@ -86,18 +86,49 @@ def sha(path):
     return h.hexdigest()
 
 
-def output_bounds(out, retention, jobs, footer):
-    kept_bytes = sum(p.stat().st_size for p in out.rglob('*') if p.is_file())
+def output_bounds(out, retention, jobs, footer, prune_inputs=False):
     limit_bytes = 268435456
     high_water = retention.high_water if retention else 0
     pruned = retention.pruned_cells if retention else 0
-    allocated_kib = int(subprocess.check_output(['du', '-sk', str(out)], text=True).split()[0])
-    print(f'R_OUTPUT kept_bytes={kept_bytes} limit_bytes={limit_bytes} du_kib={allocated_kib} pruned_cells={pruned} max_unpruned_batches={high_water}', flush=True)
-    require(kept_bytes <= limit_bytes, 'OUTPUT_LIMIT')
-    require(allocated_kib <= 262144, 'ALLOCATED_OUTPUT_LIMIT')
-    require(high_water <= jobs + 1, 'UNPRUNED_BATCH_LIMIT')
-    require(getattr(sys.stdout, 'written', 0) + len(footer.encode()) + 1 <= 1048576, 'STDOUT_LIMIT')
-    require(getattr(sys.stderr, 'written', 0) <= 1048576, 'STDERR_LIMIT')
+
+    def sizes():
+        return (sum(p.stat().st_size for p in out.rglob('*') if p.is_file()),
+                int(subprocess.check_output(['du', '-sk', str(out)], text=True).split()[0]))
+
+    def line(kept_bytes, allocated_kib):
+        return f'R_OUTPUT kept_bytes={kept_bytes} limit_bytes={limit_bytes} du_kib={allocated_kib} pruned_cells={pruned} max_unpruned_batches={high_water}'
+
+    def check(kept_bytes, allocated_kib, output_line):
+        require(kept_bytes <= limit_bytes, 'OUTPUT_LIMIT')
+        require(allocated_kib <= 262144, 'ALLOCATED_OUTPUT_LIMIT')
+        require(high_water <= jobs + 1, 'UNPRUNED_BATCH_LIMIT')
+        require(getattr(sys.stdout, 'written', 0) + len(output_line.encode()) + 1 + len(footer.encode()) + 1 <= 1048576, 'STDOUT_LIMIT')
+        require(getattr(sys.stderr, 'written', 0) <= 1048576, 'STDERR_LIMIT')
+
+    if prune_inputs:
+        # All modes, controls, closure hashes and aggregate assertions have
+        # finished. Until this point even inputs of passing batches remain
+        # available to later modes and to diagnose any invocation failure.
+        paths = sorted(out.glob('*.bin'))
+        removed = [dict(name=p.name, bytes=p.stat().st_size, sha256=sha(p),
+                        allocated_bytes=p.stat().st_blocks * 512) for p in paths]
+        with (out / 'input-receipt.json').open('w') as stream:
+            stream.write(json.dumps(dict(removed=removed), indent=2)+'\n')
+            stream.flush()
+            os.fsync(stream.fileno())
+        kept_bytes, allocated_kib = sizes()
+        # Preflight every ceiling before deleting any payload. File block
+        # counts are in 512-byte units on both supported hosts. Rounding each
+        # removal down leaves a conservative bound on the final du -sk.
+        check(kept_bytes - sum(r['bytes'] for r in removed),
+              allocated_kib - sum(r['allocated_bytes'] // 1024 for r in removed),
+              line(kept_bytes, allocated_kib))
+        for path in paths:
+            path.unlink()
+    kept_bytes, allocated_kib = sizes()
+    output_line = line(kept_bytes, allocated_kib)
+    check(kept_bytes, allocated_kib, output_line)
+    print(output_line, flush=True)
 
 
 class Retention:
@@ -1325,7 +1356,7 @@ def main():
     retention.prune(*retained_completed)
     rows.report(args.work)
     footer = 'R_ROUTE PASS macro=1 differences=0 requested_modes_complete=1'
-    output_bounds(out, retention, args.jobs, footer)
+    output_bounds(out, retention, args.jobs, footer, prune_inputs=True)
     print(footer, flush=True)
     return 0
 
