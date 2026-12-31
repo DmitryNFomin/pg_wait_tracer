@@ -12,3 +12,15 @@ void engine_route(const char *reason);
 static inline void pgwt_normalize_test_visit(void) { }
 static inline void pgwt_normalize_test_compare(void) { }
 static inline void pgwt_normalize_test_sorted(void) { }
+
+/* Replay-only phase observation, including the nested external W route. */
+void engine_phase(const char *name, unsigned detail, int begin);
+#define PGWT_REBUILD_PHASE(name, detail, begin) engine_phase(name, detail, begin)
+
+/* Observe buffered lifetime operations too: they can complete an entire
+ * stage without reaching stdio. A positive logical length witnesses material
+ * even while its last page is buffered. Every LIFE_IO seam has its file f. */
+extern unsigned engine_sample_pending;
+void engine_stage_operation(unsigned kind);
+int engine_stage_file(const char *path);
+#define PGWT_LIFE_IO(kind) (engine_stage_operation(9u + (unsigned)(kind)), engine_sample_pending && f->length ? engine_stage_file(f->path) : 0)

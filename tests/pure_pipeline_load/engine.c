@@ -31,7 +31,9 @@
 #define _DEFAULT_SOURCE
 #include "pure_accounting.h"
 #include "pure_normalize.h"
+#include "scratch_policy.h"
 #include <errno.h>
+#include <limits.h>
 #include <ftw.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -91,10 +93,35 @@ static void account_release(void *ctx, void *p, size_t n)
 
 /* ---- scratch disk usage ---- */
 static uint64_t walk_total;
+static bool measurement_valid = true;
+static int measurement_errno;
+static unsigned stage_depth[8];
+static bool live_material;
+unsigned engine_sample_pending;
+static uint64_t stage_samples[8], stage_peak[8], stage_entries[8], stage_operations[8];
+static uint64_t stage_kinds[8][17], stage_zero_entries[8], stage_boundary_mismatches[8];
+/* Nesting is bounded by the phase hooks, independently of record counts. */
+static uint64_t stage_begin_bytes[8][8], stage_begin_operations[8][8], stage_begin_entry[8][8];
+static const char *operation_names[17] = {
+    "create", "open", "seek", "read", "write", "flush", "close", "remove", "buffer",
+    "buffered_create", "buffered_open", "buffered_seek", "buffered_read", "buffered_write",
+    "buffered_flush", "buffered_close", "buffered_remove"
+};
+void engine_stage_operation(unsigned kind)
+{
+    for (unsigned i = 0; i < 8; ++i) if (stage_depth[i]) {
+        ++stage_operations[i];
+        if (kind < 17) ++stage_kinds[i][kind];
+    }
+}
+static const char *stage_names[8] = {"normalization", "W", "indexes", "A_prepare", "A_sweep", "A_tail", "COW", "projection"};
+static uint64_t retained_bytes;
 static int walk_add(const char *path, const struct stat *st, int flag, struct FTW *ftw)
 {
     (void)path;(void)ftw;
-    if (flag == FTW_F) walk_total += (uint64_t)st->st_size;
+    if (flag == FTW_F) {
+        if (st->st_size < 0 || !scratch_add(walk_total, (uint64_t)st->st_size, &walk_total)) { errno = EOVERFLOW;return -1; }
+    } else if (flag == FTW_DNR || flag == FTW_NS) { if (!errno) errno = EIO;return -1; }
     return 0;
 }
 static uint64_t disk_peak;
@@ -105,13 +132,27 @@ static void sample_disk(const char *dir)
 {
     int saved = errno;
     walk_total = 0;
-    if (nftw(dir, walk_add, 16, FTW_PHYS) == 0 && walk_total > disk_peak) disk_peak = walk_total;
+    if (nftw(dir, walk_add, 16, FTW_PHYS) != 0) {
+        if (measurement_valid) measurement_errno = errno ? errno : EIO;
+        measurement_valid = false;
+    }
+    else {
+        if (walk_total > disk_peak) disk_peak = walk_total;
+        for (unsigned i = 0; i < 8; ++i) if (live_material && stage_depth[i]) {
+            ++stage_samples[i];
+            engine_sample_pending &= ~(1u << i);
+            if (walk_total > stage_peak[i]) stage_peak[i] = walk_total;
+        }
+    }
     bool first = !disk_sampled;
     disk_sampled = true;
     disk_free_end_known = false;
     struct statvfs space;
     if (!statvfs(dir, &space)) {
-        uint64_t free_bytes = (uint64_t)space.f_bavail * space.f_frsize;
+        uint64_t free_bytes = 0;
+        if (!scratch_mul((uint64_t)space.f_bavail, (uint64_t)space.f_frsize, &free_bytes)) {
+            errno = saved;return;
+        }
         if (first) { disk_free_start = free_bytes;disk_free_start_known = true; }
         if (!have_disk_free || free_bytes < disk_free_min) disk_free_min = free_bytes;
         disk_free_end = free_bytes;
@@ -127,16 +168,47 @@ static const char *free_text(uint64_t bytes, bool known, char text[32])
     return text;
 }
 
-/* BUILD-STAGE MINIMUM: two 112-byte sort tapes per 64-byte raw record,
- * plus 64 MiB. P6 session growth is measured separately during the run;
- * this is neither a whole-run bound nor a disk reservation.
- * Saturate on overflow so an enormous declaration cannot wrap to admission. */
-static uint64_t scratch_need(uint64_t raw)
+/* Boundary observations are separate from live samples, including for nested entries. */
+static void stage_boundary(unsigned id, int begin)
 {
-    uint64_t records = raw / 64 + (raw % 64 != 0);
-    uint64_t margin = UINT64_C(64) << 20;
-    return records > (UINT64_MAX - margin) / 224 ? UINT64_MAX : records * 224 + margin;
+    if (disk_dir) sample_disk(disk_dir);
+    if (begin) {
+        ++stage_entries[id];
+        if (stage_depth[id] >= 8) { measurement_valid = false;measurement_errno = EOVERFLOW;return; }
+        stage_begin_entry[id][stage_depth[id]] = stage_entries[id];
+        stage_begin_bytes[id][stage_depth[id]] = walk_total;
+        stage_begin_operations[id][stage_depth[id]] = stage_operations[id];
+        ++stage_depth[id];
+        engine_sample_pending |= 1u << id;
+    } else if (stage_depth[id]) {
+        unsigned depth = --stage_depth[id];
+        if (stage_operations[id] == stage_begin_operations[id][depth]) {
+            bool equal = stage_begin_bytes[id][depth] == walk_total;
+            ++stage_zero_entries[id];
+            if (!equal) ++stage_boundary_mismatches[id];
+            printf("ENGINE_STAGE_BOUNDARY stage=%s entry=%llu depth=%u operations=0 boundary_begin=%llu boundary_end=%llu boundary_equal=%u\n",
+                   stage_names[id], (unsigned long long)stage_begin_entry[id][depth], depth,
+                   (unsigned long long)stage_begin_bytes[id][depth], (unsigned long long)walk_total, equal ? 1u : 0u);
+        }
+        if (!stage_depth[id]) engine_sample_pending &= ~(1u << id);
+    }
 }
+
+/* Existing phase seams attribute successful live samples without core edits. */
+void engine_phase(const char *name, unsigned detail, int begin)
+{
+    (void)detail;
+    unsigned id = 8;
+    if (!strcmp(name, "W_evaluate")) id = 1;
+    else if (!strcmp(name, "tape_build_indexes") || !strcmp(name, "raw_ordinal_index")) id = 2;
+    else if (!strcmp(name, "A_prepare")) id = 3;
+    else if (!strcmp(name, "A_sweep")) id = 4;
+    else if (!strcmp(name, "A_tail")) id = 5;
+    else if (!strcmp(name, "cow_build")) id = 6;
+    if (id == 8) return;
+    stage_boundary(id, begin);
+}
+void engine_memberships(const pgwt_life *, uint64_t *, uint64_t *);
 
 #include "engine_io.h"
 
@@ -240,6 +312,8 @@ static int source_origin(void *ctx, uint64_t index, uint64_t *ordinal, uint64_t 
 typedef struct {
     pgwt_waits_cursor inner;
     uint64_t delivered, pass, max_pass, rewinds;
+    bool declared, exceeded;
+    uint64_t largest;
 } counting_cursor;
 static int counting_rewind(void *ctx)
 {
@@ -253,7 +327,10 @@ static int counting_next(void *ctx, pgwt_stream_record *r, uint64_t *ordinal, bo
 {
     counting_cursor *c = ctx;
     int rc = c->inner.next(c->inner.ctx, r, ordinal, eof);
-    if (!rc && !*eof) { ++c->delivered;++c->pass; }
+    if (!rc && !*eof) {
+        if (c->declared && c->pass >= c->largest) { c->exceeded = true;return -5; }
+        ++c->delivered;++c->pass;
+    }
     return rc;
 }
 
@@ -298,7 +375,8 @@ static const char *exec_name(int rc)
 }
 static bool parse_u64(const char *text, uint64_t *out)
 {
-    if (!text || !*text || *text == '-') return false;
+    if (!text || !*text) return false;
+    for (const char *p = text; *p; ++p) if (*p < '0' || *p > '9') return false;
     char *end = NULL;
     errno = 0;
     unsigned long long v = strtoull(text, &end, 10);
@@ -309,21 +387,48 @@ static bool parse_u64(const char *text, uint64_t *out)
 
 int main(int argc, char **argv)
 {
-    uint64_t allowance = 0, declared = 0, raw = 0, write_errors = 0;
+    if (argc == 2 && !strcmp(argv[1], "--layouts")) {
+        extern void engine_life_layouts(void);
+        extern void engine_normalize_layouts(void);
+        engine_life_layouts();engine_normalize_layouts();return 0;
+    }
+    uint64_t allowance = 0, declared = 0, raw = 0, write_errors = 0, largest = 0, available = UINT64_MAX;
     const char *scratch = NULL, *close_text = NULL, *errors_text = NULL, *dump_path = NULL;
-    bool have_allowance = false, have_declared = false, have_raw = false;
-    for (int i = 1; i + 1 < argc; i += 2) {
-        if (!strcmp(argv[i], "--allowance")) have_allowance = parse_u64(argv[i + 1], &allowance);
-        else if (!strcmp(argv[i], "--ordinary-bytes")) have_declared = parse_u64(argv[i + 1], &declared);
-        else if (!strcmp(argv[i], "--raw-bytes")) {
-            if (!parse_u64(argv[i + 1], &raw)) return 2;
-            have_raw = true;
+    bool have_allowance = false, have_declared = false, have_raw = false, have_largest = false;
+    bool plan_only = false, have_available = false;
+    for (int i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--plan")) { if (plan_only) return 2;plan_only = true;continue; }
+        if (i + 1 >= argc) return 2;
+        const char *key = argv[i++], *value = argv[i];
+        if (!strcmp(key, "--allowance")) { if (!parse_u64(value, &allowance)) return 2;have_allowance = true; }
+        else if (!strcmp(key, "--ordinary-bytes")) { if (!parse_u64(value, &declared)) return 2;have_declared = true; }
+        else if (!strcmp(key, "--raw-bytes")) { if (!parse_u64(value, &raw)) return 2;have_raw = true; }
+        else if (!strcmp(key, "--largest-lifetime-records")) {
+            if (have_largest || !parse_u64(value, &largest)) return 2;
+            have_largest = true;
         }
-        else if (!strcmp(argv[i], "--scratch")) scratch = argv[i + 1];
-        else if (!strcmp(argv[i], "--writer-close")) close_text = argv[i + 1];
-        else if (!strcmp(argv[i], "--writer-errors")) errors_text = argv[i + 1];
-        else if (!strcmp(argv[i], "--dump")) dump_path = argv[i + 1];
-        else { fprintf(stderr, "engine: unknown argument %s\n", argv[i]);return 2; }
+        else if (!strcmp(key, "--available-bytes")) { if (!parse_u64(value, &available)) return 2;have_available = true; }
+        else if (!strcmp(key, "--scratch")) scratch = value;
+        else if (!strcmp(key, "--writer-close")) close_text = value;
+        else if (!strcmp(key, "--writer-errors")) errors_text = value;
+        else if (!strcmp(key, "--dump")) dump_path = value;
+        else { fprintf(stderr, "engine: unknown argument %s\n", key);return 2; }
+    }
+    if (!have_raw) raw = declared;
+    if (!have_allowance || (!have_raw && !have_declared) || raw < declared ||
+        (have_largest && largest > raw / 64 + (raw % 64 != 0)) ||
+        (scratch && strlen(scratch) > 4095) || (!plan_only && have_available)) return 2;
+    scratch_plan policy = scratch_policy(raw, have_largest, largest, allowance);
+    char receipt[2048];
+    scratch_receipt(&policy, receipt, sizeof(receipt));
+    if (plan_only) {
+        if (have_available && !strcmp(policy.verdict, "ADMISSIBLE") && available < policy.need) {
+            policy.verdict = "DISK_INSUFFICIENT";
+            scratch_receipt(&policy, receipt, sizeof(receipt));
+        }
+        printf("ENGINE_PLAN %s available_bytes=%llu capacity_source=%s\n", receipt,
+               (unsigned long long)available, have_available ? "SCENARIO" : "UNSPECIFIED");
+        return 0;
     }
     pgwt_stream_writer writer = {PGWT_STREAM_CLOSE_UNKNOWN, false, 0};
     if (close_text && !strcmp(close_text, "OK")) writer.close_status = PGWT_STREAM_CLOSE_OK;
@@ -332,14 +437,24 @@ int main(int argc, char **argv)
     if (errors_text && !strcmp(errors_text, "unknown")) writer.errors_known = false;
     else if (parse_u64(errors_text, &write_errors)) { writer.errors_known = true;writer.write_errors = write_errors; }
     else { fprintf(stderr, "engine: --writer-errors\n");return 2; }
-    if (!have_allowance || !have_declared || !scratch || argc % 2 == 0 || declared % 64) {
+    if (!have_allowance || !have_declared || !scratch || declared % 64) {
         fprintf(stderr, "usage: engine --allowance BYTES --scratch DIR --ordinary-bytes N "
                         "--writer-close OK|ERROR|UNKNOWN --writer-errors N|unknown [--dump FILE] < capture.stream\n");
         return 2;
     }
-    if (!have_raw) raw = declared; /* compatibility for direct driver callers */
-    if (raw < declared) return 2;
-    uint64_t need = scratch_need(raw);
+    uint64_t need = policy.need;
+    if (strcmp(policy.verdict, "ADMISSIBLE")) {
+        if (policy.need_valid)
+            printf("ENGINE_OUTCOME outcome=REFUSED verdict=%s scratch_scope=%s scratch_need=%llu\n",
+                   policy.verdict, scratch_scope(&policy), (unsigned long long)need);
+        else
+            printf("ENGINE_OUTCOME outcome=REFUSED verdict=%s scratch_scope=%s scratch_need=ESTIMATE_OVERFLOW\n",
+                   policy.verdict, scratch_scope(&policy));
+        return 0;
+    }
+    if (policy.buffer > SIZE_MAX || policy.fan_in > UINT_MAX) {
+        printf("ENGINE_OUTCOME outcome=REFUSED verdict=SPACE_OVERFLOW\n");return 0;
+    }
     struct statvfs space;
     if (statvfs(scratch, &space)) {
         int error = errno;
@@ -347,13 +462,17 @@ int main(int argc, char **argv)
                error, io_error_name(error));
         return 2;
     }
-    uint64_t free_bytes = space.f_frsize && (uint64_t)space.f_bavail > UINT64_MAX / space.f_frsize ?
-                          UINT64_MAX : (uint64_t)space.f_bavail * space.f_frsize;
+    uint64_t free_bytes = 0;
+    if (!scratch_mul((uint64_t)space.f_bavail, (uint64_t)space.f_frsize, &free_bytes)) {
+        printf("ENGINE_OUTCOME outcome=REFUSED verdict=SPACE_OVERFLOW\n");return 0;
+    }
     if (free_bytes < need) {
-        printf("ENGINE_OUTCOME outcome=REFUSED verdict=DISK_INSUFFICIENT scratch_scope=BUILD_STAGE_MINIMUM scratch_need=%llu scratch_free=%llu\n",
-               (unsigned long long)need, (unsigned long long)free_bytes);
+        printf("ENGINE_OUTCOME outcome=REFUSED verdict=DISK_INSUFFICIENT scratch_scope=%s scratch_need=%llu scratch_free=%llu\n",
+               scratch_scope(&policy), (unsigned long long)need, (unsigned long long)free_bytes);
         return 0;
     }
+    printf("ENGINE_ADMISSION %s\n", receipt);
+    fflush(stdout); /* The runner checks this before it writes a single input byte. */
     FILE *dump = NULL;
     if (dump_path && !(dump = fopen(dump_path, "wb"))) {
         int error = errno;
@@ -370,11 +489,14 @@ int main(int argc, char **argv)
     pgwt_normalize_source nsource = {&src, declared, source_read, source_origin};
     pgwt_normalize_config nconfig = {memory, scratch, ENGINE_NORMALIZE_BUFFER_BYTES, 16};
     pgwt_normalize_input ninput = {&src, writer, PGWT_NORMALIZE_WHOLE, 0};
-    pgwt_life_config lconfig = {memory, scratch, 65536, 8};
+    pgwt_life_config lconfig = {memory, scratch, (size_t)policy.buffer, (unsigned)policy.fan_in};
+    printf("ENGINE_CONFIG normalizer_buffer=%zu normalizer_fan_in=%u lifetime_buffer=%zu fan_in=%u\n",
+           nconfig.buffer_bytes, nconfig.fan_in, lconfig.buffer_bytes, lconfig.fan_in);
     pgwt_normalize *session = NULL;
     pgwt_normalize_result result;
     sample_disk(scratch);
     double t0 = now();
+    stage_boundary(0, 1);
     int rc = ENGINE_CALL(pgwt_normalize_build, &nconfig, &ninput, &nsource, &session, &result);
     sample_disk(scratch);
     /* Consume the rest of the input (whole kind-90 checkpoints, and any
@@ -393,6 +515,7 @@ int main(int argc, char **argv)
     } else if (!rc) {
         rc = framing_error(&src, "build stopped inside a record");
     }
+    stage_boundary(0, 0);
     pgwt_a_wake wake = {0};
     if (!rc && session) {
         pgwt_normalize_cursor *run = NULL;
@@ -409,6 +532,10 @@ int main(int argc, char **argv)
            (unsigned long long)src.checkpoints, (unsigned long long)src.checkpoint_bytes,
            (unsigned long long)src.ordinary);
     uint64_t lifetimes = 0, evaluated = 0, delivered = 0, reread = 0, rewinds = 0;
+    uint64_t observations_total = 0, memberships_total = 0, maximum_lifetime = 0, exceeded_lifetime = 0;
+    bool declaration_exceeded = false;
+    sample_disk(scratch);
+    retained_bytes = walk_total;
     digest out = {UINT64_C(14695981039346656037), 0, dump};
     if (!rc && session) {
         lifetimes = result.lifetime_count;
@@ -417,7 +544,7 @@ int main(int argc, char **argv)
             pgwt_waits_input in = {0};
             rc = ENGINE_CALL(pgwt_normalize_lifetime, session, i, &in);
             pgwt_normalize_cursor *lease = NULL;
-            counting_cursor counted = {{0}, 0, 0, 0, 0};
+            counting_cursor counted = {.declared = have_largest, .largest = largest};
             if (!rc) rc = ENGINE_CALL(pgwt_normalize_cursor_open, session, false, i, &lease, &counted.inner);
             pgwt_waits_cursor cursor = {&counted, counting_rewind, counting_next};
             uint64_t b = in.exit_stamp.present && in.exit_stamp.value < stop ? in.exit_stamp.value : stop;
@@ -425,12 +552,20 @@ int main(int argc, char **argv)
             pgwt_life *opened = NULL, *built = NULL;
             if (!rc) rc = ENGINE_CALL(pgwt_life_open, &lconfig, &in, &opened);
             if (!rc) rc = ENGINE_CALL(pgwt_life_rebuild, opened, &cursor, &cut, &built);
+            uint64_t observations = 0, memberships = 0;
             if (!rc) {
+                engine_memberships(built, &observations, &memberships);
+                if (!scratch_add(observations_total, observations, &observations_total) ||
+                    !scratch_add(memberships_total, memberships, &memberships_total)) measurement_valid = false;
+                sample_disk(scratch);
+                stage_boundary(7, 1);
                 pgwt_life_query q = {{true, 0, stop}, wake, "replay-finished", 0};
                 pgwt_a_json json = {&out, digest_write};
                 rc = ENGINE_CALL(pgwt_life_project, built, &q, NULL, &json);
                 if (!rc && dump && fputc('\n', dump) == EOF) { io_failure("dump.fputc", errno);rc = -3; }
             }
+            sample_disk(scratch);
+            if (counted.exceeded) { declaration_exceeded = true;exceeded_lifetime = i; }
             if (counted.pass > counted.max_pass) counted.max_pass = counted.pass;
             delivered += counted.delivered;
             reread += counted.delivered - counted.max_pass;
@@ -439,6 +574,15 @@ int main(int argc, char **argv)
             if (built) { int closed = ENGINE_CALL(pgwt_life_close, built);if (!rc) rc = closed; }
             if (opened) { int closed = ENGINE_CALL(pgwt_life_close, opened);if (!rc) rc = closed; }
             if (lease) { int closed = ENGINE_CALL(pgwt_normalize_cursor_close, lease);if (!rc) rc = closed; }
+            stage_boundary(7, 0);
+            sample_disk(scratch);
+            if (counted.max_pass > maximum_lifetime) maximum_lifetime = counted.max_pass;
+            printf("ENGINE_LIFETIME lifetime=%llu records=%llu observations=%llu source_memberships=%llu"
+                   " memberships_per_record=%.6f retained_before=%llu retained_after=%llu measurement_valid=%u\n",
+                   (unsigned long long)i, (unsigned long long)counted.max_pass,
+                   (unsigned long long)observations, (unsigned long long)memberships,
+                   counted.max_pass ? (double)memberships / (double)counted.max_pass : 0.0,
+                   (unsigned long long)retained_bytes, (unsigned long long)walk_total, measurement_valid ? 1u : 0u);
             if (!rc) ++evaluated;
         }
     }
@@ -451,15 +595,34 @@ int main(int argc, char **argv)
     double amplification = declared ? (double)disk_peak / (double)declared : 0.0;
     char start_text[32], min_text[32], end_text[32], error_text[32];
     printf("ENGINE_COST peak_charged=%llu residual_charged=%llu peak_rss=%llu disk_peak=%llu disk_amplification=%.4f"
-           " disk_peak_build=%llu scratch_scope=BUILD_STAGE_MINIMUM scratch_need=%llu"
+           " disk_peak_build=%llu scratch_scope=%s scratch_need=%llu"
            " disk_free_start=%s disk_free_min_sampled=%s disk_free_end=%s"
            " io_diagnostics=normalizer_sorter_session build_s=%.3f query_s=%.3f finish_s=%.3f\n",
            (unsigned long long)account.peak, (unsigned long long)account.used,
            (unsigned long long)peak_rss_bytes(), (unsigned long long)disk_peak, amplification,
-           (unsigned long long)disk_peak_build, (unsigned long long)need,
+           (unsigned long long)disk_peak_build, scratch_scope(&policy), (unsigned long long)need,
            free_text(disk_free_start, disk_free_start_known, start_text),
            free_text(disk_free_min, have_disk_free, min_text), free_text(disk_free_end, disk_free_end_known, end_text),
            t1 - t0, t2 - t1, t3 - t2);
+    for (unsigned i = 0; i < 8; ++i) {
+        char peak_text[32];
+        printf("ENGINE_STAGE stage=%s entries=%llu operations=%llu live_samples=%llu peak=%s zero_operation_entries=%llu boundary_mismatches=%llu measurement_valid=%u",
+               stage_names[i], (unsigned long long)stage_entries[i], (unsigned long long)stage_operations[i],
+               (unsigned long long)stage_samples[i], (stage_samples[i] ? free_text(stage_peak[i], true, peak_text) : "none"),
+               (unsigned long long)stage_zero_entries[i], (unsigned long long)stage_boundary_mismatches[i], measurement_valid ? 1u : 0u);
+        for (unsigned k = 0; k < 17; ++k)
+            printf(" %s=%llu", operation_names[k], (unsigned long long)stage_kinds[i][k]);
+        putchar('\n');
+    }
+    printf("ENGINE_MEMBERSHIPS observations=%llu source_memberships=%llu maximum_lifetime=%llu\n",
+           (unsigned long long)observations_total, (unsigned long long)memberships_total, (unsigned long long)maximum_lifetime);
+    /* Output is provisional until every lifetime and the estimate have passed. */
+    if (dump_path && (rc || declaration_exceeded || !measurement_valid || result.verdict != PGWT_STREAM_VALID ||
+                      (have_largest && disk_peak > need))) (void)remove(dump_path);
+    if (declaration_exceeded) {
+        printf("ENGINE_OUTCOME outcome=REFUSED verdict=LIFETIME_DECLARATION_EXCEEDED lifetime=%llu declared=%llu\n",
+               (unsigned long long)exceeded_lifetime, (unsigned long long)largest);return 0;
+    }
     printf("ENGINE_B count=%llu reasons=finished_rebuild:%llu", (unsigned long long)evaluated,
            (unsigned long long)evaluated);
     for (unsigned i = 0; i < ROUTES && route_name[i]; ++i)
@@ -490,6 +653,15 @@ int main(int argc, char **argv)
     if (account.used) {
         printf("ENGINE_OUTCOME outcome=ERROR execution=LEAK residual_charged=%llu\n", (unsigned long long)account.used);
         return 2;
+    }
+    if (!measurement_valid) {
+        if (dump_path) (void)remove(dump_path);
+        printf("ENGINE_OUTCOME outcome=ERROR execution=MEASUREMENT operation=scratch.nftw errno=%d error=%s\n",
+               measurement_errno, io_error_name(measurement_errno));return 2;
+    }
+    if (have_largest && disk_peak > need) {
+        printf("ENGINE_OUTCOME outcome=ESTIMATE_EXCEEDED scratch_need=%llu disk_peak_sampled=%llu excess=%llu\n",
+               (unsigned long long)need, (unsigned long long)disk_peak, (unsigned long long)(disk_peak - need));return 0;
     }
     printf("ENGINE_OUTCOME outcome=COMPLETED verdict=VALID lifetimes=%llu evaluated=%llu stop=%llu"
            " output_bytes=%llu output_fnv=%016llx\n",
