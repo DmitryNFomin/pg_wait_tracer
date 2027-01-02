@@ -1225,6 +1225,11 @@ int pgwt_waits_evaluate_retained(const pgwt_waits_input *in, pgwt_waits_cursor *
 #ifndef PGWT_P6_W_FAMILY
 #define PGWT_P6_W_FAMILY(name, count) ((void)0)
 #endif
+/* The boundary check uses a frozen pure_life_build.h without this macro.
+ * Every real build uses the header's definition instead of this fallback. */
+#ifndef PGWT_LB_FITS
+#define PGWT_LB_FITS(type) (2 * (sizeof(type) + 8) <= 512u)
+#endif
 /* Disk descriptors retain the batch reducer's identities. Only a fixed page
  * cache and scalar traversal state are resident. Sequence and interval indexes
  * are external sorts; source membership is a disk order-statistic tree, so a
@@ -1452,6 +1457,7 @@ static void x_build_index(x_work *x, unsigned which)
     pgwt_sort_config config={sizeof(x_key),c->buffer_bytes,c->fan_in,c->scratch_dir,
         {c->memory.ctx,c->memory.alloc,c->memory.release},x_compare,&x->sort_mode};
     if (x->rc) return;
+    _Static_assert(PGWT_LB_FITS(x_key), "external buffer must fit x_key");
     x_error(x,pgwt_sort_open(&config,&x->sorter));
     for (size_t i=0;!x->rc && i<x->count;++i) {
         x_entry e=x_record(x,i);const pgwt_stream_record *r=&e.e.r;

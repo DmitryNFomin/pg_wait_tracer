@@ -935,6 +935,49 @@ def b_catalog_access(work,binary,compiler):
     print('B_CATALOG_ACCESS PASS complete_W_A_and_sources=byte_identical continuation_after_B=equal',flush=True)
 
 
+def b_access_preprocessed(directory, compiler, source):
+    """Ask the selected builder for its exact translation-unit invocation."""
+    directory.mkdir()
+    path = directory / 'pure_life.c'
+    path.write_text(source)
+    class InvocationCaptured(BaseException):
+        pass
+    command = None
+    native_run = subprocess.run
+    def capture(argv, **kwargs):
+        nonlocal command
+        command = list(map(str, argv))
+        raise InvocationCaptured()
+    try:
+        subprocess.run = capture
+        try:
+            build(directory, compiler, life_source=path)
+        except InvocationCaptured:
+            pass
+    finally:
+        subprocess.run = native_run
+    P3.require(command is not None, 'B preprocessing missing build invocation')
+    leaf = str(directory / 'life_remove.c')
+    P3.require(command.count(leaf) == 1, 'B preprocessing lifetime translation unit')
+    output = command.index('-o')
+    flags = command[:output] + command[output+2:]
+    inputs = []
+    options_with_value = {'-include', '-imacros', '-I', '-D', '-U', '-isystem',
+                          '-iquote', '-idirafter', '-isysroot', '--sysroot',
+                          '-Xclang', '-Xpreprocessor', '-x', '-target', '-arch'}
+    previous = None
+    for arg in flags:
+        if (previous in options_with_value or arg.startswith('-') or
+                not arg.endswith(('.c', '.o', '.a')) or arg == leaf):
+            inputs.append(arg)
+        previous = arg
+    flags = inputs
+    result = native_run(flags + ['-E', '-P'], capture_output=True, timeout=300)
+    if result.returncode:
+        raise P3.Infrastructure('B preprocessing failed: ' + result.stderr.decode())
+    return result.stdout
+
+
 def b_access(work, binary, args, compiler):
     """Previous B versus sequential B, retaining independent numerical checks."""
     import filecmp
@@ -1022,6 +1065,10 @@ def b_access(work, binary, args, compiler):
     path=directory/'pure_life.c'
     path.write_text(source.replace(definition,
         '            if (raw_key) { pgwt_a_mutant_reached();raw_key=false; }\n'+definition))
+    external = '        t->key_ready = true;'
+    P3.require(source.count(external)==1,'B per-item external lookup control unique anchor')
+    path.write_text(path.read_text().replace(external,
+        '        pgwt_a_mutant_reached(); t->key_ready = false;'))
     mutant=build(directory,compiler,life_source=path)
     changed=a_append_samples(mutant,loss=True)
     print(MUTANTS.counter_decision('CONTROL-B-per-item-ordinal-lookups',changed,
@@ -1044,26 +1091,38 @@ def b_access(work, binary, args, compiler):
     path=directory/'pure_life.c'
     path.write_text(source.replace(definition,'''    pgwt_a_mutant_reached();
     for (size_t repeat=0;repeat<count/8+1;++repeat) cow_sort(nodes, count);'''))
-    mutant=build(directory,compiler,life_source=path)
-    started=time.monotonic();load=os.getloadavg()
-    run=subprocess.run([str(mutant),'--p6-loss-scale','100000'],cwd=directory,
-        capture_output=True,text=True,timeout=600)
-    if run.returncode:
-        raise P3.Infrastructure('B repeated work execution exit='+str(run.returncode)+' '+run.stderr)
-    changed=PROTOCOL.loads(run.stdout)
-    print(MUTANTS.counter_decision('CONTROL-B-repeated-key-sort',[changed],
-        CASES.batch_work_assertion,'B_WORK',executed=True,
-        reached=all(m['reached'] for m in changed['replacement_metrics']),
-        numerical_equal=changed['replay_hash']==samples[0]['replay_hash'] and all(changed[k]==samples[0][k]
-            for k in ('cumulative','trailing','batch_cumulative','batch_trailing')),
-        expected_witness=100000,actual_witness=changed['N'])+
-        f' elapsed_seconds={time.monotonic()-started:.3f} load_start={load} load_end={os.getloadavg()}',flush=True)
-    print(MUTANTS.counter_decision('CONTROL-B-cost-repeated-key-sort',[changed],
-        complete_cost_gate,'B_WORK',executed=True,
-        reached=all(m['reached'] for m in changed['replacement_metrics']),
-        numerical_equal=changed['replay_hash']==samples[0]['replay_hash'],
-        expected_witness=100000,actual_witness=changed['N']),flush=True)
-    print('B_ACCESS PASS bound=unchanged prior_B_bytes=identical logical_and_physical_calls=bounded',flush=True)
+    # Equality includes flags and instrumentation selected by the actual builder.
+    # The inventory carrier bounds sort multiplicity; sorter comparisons and
+    # merge passes remain unobserved by the lifetime work counters.
+    skipped = (b_access_preprocessed(work/'b-sort-clean-preprocess', compiler, source) ==
+               b_access_preprocessed(work/'b-sort-mutant-preprocess', compiler, path.read_text()))
+    if skipped:
+        for name in ('CONTROL-B-repeated-key-sort', 'CONTROL-B-cost-repeated-key-sort'):
+            print(name+' NOT-APPLICABLE reason=resident-arm carrier=complete_sort_inventory',flush=True)
+    else:
+        mutant=build(directory,compiler,life_source=path)
+        started=time.monotonic();load=os.getloadavg()
+        run=subprocess.run([str(mutant),'--p6-loss-scale','100000'],cwd=directory,
+            capture_output=True,text=True,timeout=600)
+        if run.returncode:
+            raise P3.Infrastructure('B repeated work execution exit='+str(run.returncode)+' '+run.stderr)
+        changed=PROTOCOL.loads(run.stdout)
+        print(MUTANTS.counter_decision('CONTROL-B-repeated-key-sort',[changed],
+            CASES.batch_work_assertion,'B_WORK',executed=True,
+            reached=all(m['reached'] for m in changed['replacement_metrics']),
+            numerical_equal=changed['replay_hash']==samples[0]['replay_hash'] and all(changed[k]==samples[0][k]
+                for k in ('cumulative','trailing','batch_cumulative','batch_trailing')),
+            expected_witness=100000,actual_witness=changed['N'])+
+            f' elapsed_seconds={time.monotonic()-started:.3f} load_start={load} load_end={os.getloadavg()}',flush=True)
+        print(MUTANTS.counter_decision('CONTROL-B-cost-repeated-key-sort',[changed],
+            complete_cost_gate,'B_WORK',executed=True,
+            reached=all(m['reached'] for m in changed['replacement_metrics']),
+            numerical_equal=changed['replay_hash']==samples[0]['replay_hash'],
+            expected_witness=100000,actual_witness=changed['N']),flush=True)
+    if skipped:
+        print('B_ACCESS PASS bound=unchanged prior_B_bytes=identical logical_and_physical_calls=bounded sorter_work=not_observed repeated_key_sort=not_applicable',flush=True)
+    else:
+        print('B_ACCESS PASS bound=unchanged prior_B_bytes=identical logical_and_physical_calls=bounded',flush=True)
 
 
 def remove_cleanup(work, binary):

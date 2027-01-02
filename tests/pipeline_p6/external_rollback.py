@@ -27,20 +27,6 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / 'tests/pipeline_p6'
 CORE = ROOT / 'src/core'
-PINS = {
-    'concurrency.c': '9751a93cfeedbc2db608fe7b5277688e25e7be6c72874bda0a23b108c3d92a8b',
-    'io_retry.c': '374f3eaf577d989042263741c86e26bc527cf948adba0b2e05a1d3c5d76d0b9c',
-    'adapter.c': '0c3e8b886fe624203a2eecc25203867bfec7a4b0f33e8d2ed780f94a78cf032b',
-}
-EDITS = {
-    'concurrency.c': [(160, '    pgwt_life_config config = {memory, ".", 0, 8};', '0, 8', '65536, 8')],
-    'io_retry.c': [(48, '        pgwt_life_config config = {memory, ".", 0, 8};', '0, 8', '65536, 8'),
-                   (172, '    p6_retry.config = (pgwt_life_config){memory, ".", 0, 8};', '0, 8', '65536, 8')],
-    'adapter.c': [(1689, '    pgwt_life_config config = {memory, ".", 256, 8};', '256, 8', '65536, 8'),
-                  (1961, '    pgwt_life_config config = {memory, ".", 256, 8};', '256, 8', '65536, 8'),
-                  (1983, '        pgwt_life_config config={memory,".",index ? 65536:256,8};', '65536:256', '65536:65536'),
-                  (2424, '    pgwt_life_config config={memory,".",256,8};int token=0;', '256,8', '65536,8')],
-}
 ENTRIES = dict(zip(('pgwt_waits_evaluate_external', 'pgwt_accounting_prepare_external',
                     'pgwt_life_build_ordinals', 'pgwt_life_build_indexes', 'pgwt_life_build_cow'),
                    ('t_entry_waits', 't_entry_accounting', 't_entry_ordinals', 't_entry_indexes', 't_entry_cow')))
@@ -213,6 +199,41 @@ class Run:
             log_high=self.log_high,logical_high=self.logical_high,scratch_accounting="allocated st_blocks * 512",seconds=time.monotonic()-self.start), indent=2)+'\n')
 
 
+def config_literals(sources):
+    # Exact statements, independent of the copies and the configuration
+    # repair. Reused native selections depend on all three zero operands.
+    statements = {
+        'concurrency.c': ('pgwt_life_config config = {memory, ".", 0, 8};',),
+        'io_retry.c': ('pgwt_life_config config = {memory, ".", 0, 8};',
+                       'p6_retry.config = (pgwt_life_config){memory, ".", 0, 8};'),
+    }
+    checked=0
+    for name, required in statements.items():
+        for statement in required:
+            require(sources[name].count(statement) == 1,
+                    'T.CONFIG zero literal statement count ' + name + ': ' + statement)
+            checked+=1
+    return checked
+
+
+def config_literal_control():
+    clean = {name: (HERE / name).read_text() for name in ('concurrency.c', 'io_retry.c')}
+    config_literals(clean)
+    for name, anchor, label in (
+        ('concurrency.c', 'pgwt_life_config config = {memory, ".", 0, 8};', 'concurrency'),
+        ('io_retry.c', 'pgwt_life_config config = {memory, ".", 0, 8};', 'io-open'),
+        ('io_retry.c', 'p6_retry.config = (pgwt_life_config){memory, ".", 0, 8};', 'io-retry')):
+        changed = dict(clean)
+        changed[name] = clean[name].replace(anchor, anchor.replace('0, 8', '512, 8'), 1)
+        try:
+            config_literals(changed)
+        except AssertionError as error:
+            require(str(error).startswith('T.CONFIG zero literal statement count'), 'T.CONFIG unrelated control')
+            print('T_CONTROL RED name=zero-literal-' + label + ' assertion=' + str(error), flush=True)
+        else:
+            raise AssertionError('T.CONFIG zero literal control survived ' + label)
+
+
 def copies(run):
     base = run.out / 'checked'
     for directory in ('pipeline_p6', 'pipeline_p3', 'pipeline_p2'):
@@ -224,32 +245,9 @@ def copies(run):
                 run.track([path])
     shutil.copyfile(ROOT / 'tests/pipeline_build_hooks.h', base / 'pipeline_build_hooks.h')
     run.track([ROOT / 'tests/pipeline_build_hooks.h'])
-    receipts = []
-    for name, changes in EDITS.items():
-        source = HERE / name
-        require(sha(source) == PINS[name], 'T.CONFIG pinned hash ' + name)
-        lines = source.read_bytes().splitlines(keepends=True)
-        expected = list(lines)
-        for number, original, old, new in changes:
-            require(lines[number-1] == (original+'\n').encode(), 'T.CONFIG anchor ' + name+':'+str(number))
-            require(original.count(old) == 1, 'T.CONFIG ambiguous token')
-            changed = original.replace(old, new)
-            expected[number-1] = (changed+'\n').encode()
-            receipts.append(dict(file=name, line=number, pinned_sha256=PINS[name],
-                                 original=original, substituted=changed, whole_file_equal=True))
-        # Apply independently through byte offsets, then compare whole files.
-        data = source.read_bytes()
-        for number, original, old, new in sorted(changes, reverse=True):
-            offset = sum(map(len, lines[:number-1]))
-            replacement = (original.replace(old,new)+'\n').encode()
-            data = data[:offset]+replacement+data[offset+len(lines[number-1]):]
-        dest = base / 'pipeline_p6' / name
-        dest.write_bytes(data)
-        require(dest.read_bytes() == b''.join(expected), 'T.CONFIG whole-file mismatch')
-    (run.out / 'substitutions.json').write_text(json.dumps(receipts, indent=2)+'\n')
-    for item in receipts:
-        print('T_SUBSTITUTION '+json.dumps(item), flush=True)
-    assertion('T.CONFIG', len(receipts))
+    checked=config_literals({name: (base / 'pipeline_p6' / name).read_text()
+                             for name in ('concurrency.c', 'io_retry.c')})
+    assertion('T.CONFIG_LITERALS',checked)
     return base / 'pipeline_p6/driver.c'
 
 
@@ -446,7 +444,7 @@ def allow_symbols(names, reason):
         SYMBOL_ALLOW[name] = reason
 
 allow_symbols('fcntl', 'pure_sort.c:204 uses the optional F_NOCACHE hint for large spills; ignored failure changes cache policy only, with no allocation or data transfer')
-allow_symbols('ferror', 'pure_waits.c:1324 reads the stream error indicator after wrapped fread; no allocation or I/O')
+allow_symbols('ferror', 'pure_waits.c:1329 reads the stream error indicator after wrapped fread; no allocation or I/O')
 allow_symbols('memcpy memmove memset memcmp memchr memrchr memccpy bzero explicit_bzero bcmp bcopy',
               'C runtime byte operations; no allocation or external I/O')
 allow_symbols('strlen strnlen strcmp strncmp strcasecmp strncasecmp strchr strrchr strstr strspn strcspn strpbrk strcpy strncpy strcat strncat stpcpy stpncpy',
@@ -533,31 +531,26 @@ def ordering_source(source):
     assignment ordering, including a COW close whose retained origin does not
     ordinarily perform fallible I/O. The original guarded assignments remain.
     """
-    lines=source.splitlines(keepends=True)
-    rules={
-        232: ('rc = file_flush(f);','rc = t_order_hook(237,0,file_flush(f));'),
-        234: ('int injected = PGWT_LIFE_IO(I_CLOSE);','int injected = t_order_hook(237,1,PGWT_LIFE_IO(I_CLOSE));'),
-        237: ('if (!rc) rc = injected ? injected : closed ? -3 : 0;',
-              'int t_primary=rc;int t_later=injected ? injected : closed ? -3 : 0; if (!rc) rc = injected ? injected : closed ? -3 : 0;t_order_seen(237,t_primary,t_later,rc);'),
-        259: ('int rc = file_release(f);','int rc = t_order_hook(269,0,file_release(f));'),
-        266: ('int injected = PGWT_LIFE_IO(I_REMOVE);','int injected = t_order_hook(269,1,PGWT_LIFE_IO(I_REMOVE));'),
-        269: ('if (!rc) rc = injected ? injected : removed ? -3 : 0;',
-              'int t_primary=rc;int t_later=injected ? injected : removed ? -3 : 0; if (!rc) rc = injected ? injected : removed ? -3 : 0;t_order_seen(269,t_primary,t_later,rc);'),
-        294: ('int released = file_release(call->files);','int released = t_order_hook(295,1,file_release(call->files));'),
-        295: ('if (!rc) rc = released;',
-              'int t_primary=rc; if (!rc) rc = released;t_order_seen(295,t_primary,released,rc);'),
-        2332: ('int rc = file_close(&life->numerical);','int rc = t_order_hook(2334,0,file_close(&life->numerical));'),
-        2333: ('int second = pgwt_waits_machine_close(life->waits);','int second = t_order_hook(2334,1,pgwt_waits_machine_close(life->waits));'),
-        2342: ('int rc = file_close(&life->numerical);','int rc = t_order_hook(2344,0,t_order_hook(2346,0,file_close(&life->numerical)));'),
-        2343: ('int second = tape_close(&life->accounting);','int second = t_order_hook(2344,1,tape_close(&life->accounting));'),
-        2345: ('second = pgwt_waits_machine_close(life->waits);','second = t_order_hook(2346,1,pgwt_waits_machine_close(life->waits));'),
-    }
-    for line in (2334,2344,2346):
-        rules[line]=('if (!rc) rc = second;',f'int t_primary_{line}=rc; if (!rc) rc = second;t_order_seen({line},t_primary_{line},second,rc);')
-    for number,(old,new) in rules.items():
-        require(lines[number-1].strip()==old,'T.FIRST_ERROR source anchor '+str(number))
-        lines[number-1]=lines[number-1].replace(old,new)
-    return 'extern int t_order_hook(unsigned,unsigned,int);\nextern void t_order_seen(unsigned,int,int,int);\n#line 1 '+json.dumps(str(CORE/'pure_life.c'))+'\n'+''.join(lines)
+    rules = [
+        ('rc = file_flush(f);', 'rc = t_order_hook(237,0,file_flush(f));'),
+        ('int injected = PGWT_LIFE_IO(I_CLOSE);', 'int injected = t_order_hook(237,1,PGWT_LIFE_IO(I_CLOSE));'),
+        ('if (!rc) rc = injected ? injected : closed ? -3 : 0;',
+         'int t_primary=rc;int t_later=injected ? injected : closed ? -3 : 0; if (!rc) rc = injected ? injected : closed ? -3 : 0;t_order_seen(237,t_primary,t_later,rc);'),
+        ('int rc = file_release(f);', 'int rc = t_order_hook(269,0,file_release(f));'),
+        ('int injected = PGWT_LIFE_IO(I_REMOVE);', 'int injected = t_order_hook(269,1,PGWT_LIFE_IO(I_REMOVE));'),
+        ('if (!rc) rc = injected ? injected : removed ? -3 : 0;',
+         'int t_primary=rc;int t_later=injected ? injected : removed ? -3 : 0; if (!rc) rc = injected ? injected : removed ? -3 : 0;t_order_seen(269,t_primary,t_later,rc);'),
+        ('int released = file_release(call->files);', 'int released = t_order_hook(295,1,file_release(call->files));'),
+        ('if (!rc) rc = released;', 'int t_primary=rc; if (!rc) rc = released;t_order_seen(295,t_primary,released,rc);'),
+        ('int rc = file_close(&life->numerical);\n        int second = pgwt_waits_machine_close(life->waits);\n        if (!rc) rc = second;',
+         'int rc = t_order_hook(2334,0,file_close(&life->numerical));\n        int second = t_order_hook(2334,1,pgwt_waits_machine_close(life->waits));\n        int t_primary_2334=rc; if (!rc) rc = second;t_order_seen(2334,t_primary_2334,second,rc);'),
+        ('int rc = file_close(&life->numerical);\n    int second = tape_close(&life->accounting);\n    if (!rc) rc = second;\n    second = pgwt_waits_machine_close(life->waits);\n    if (!rc) rc = second;',
+         'int rc = t_order_hook(2344,0,t_order_hook(2346,0,file_close(&life->numerical)));\n    int second = t_order_hook(2344,1,tape_close(&life->accounting));\n    int t_primary_2344=rc; if (!rc) rc = second;t_order_seen(2344,t_primary_2344,second,rc);\n    second = t_order_hook(2346,1,pgwt_waits_machine_close(life->waits));\n    int t_primary_2346=rc; if (!rc) rc = second;t_order_seen(2346,t_primary_2346,second,rc);'),
+    ]
+    for old, new in rules:
+        require(source.count(old) == 1, 'T.FIRST_ERROR source anchor ' + old)
+        source = source.replace(old, new, 1)
+    return 'extern int t_order_hook(unsigned,unsigned,int);\nextern void t_order_seen(unsigned,int,int,int);\n#line 1 '+json.dumps(str(CORE/'pure_life.c'))+'\n'+source
 
 
 def ordering_rows(run,binary):
@@ -805,6 +798,7 @@ class WitnessBuild:
         return binary,patch,markers
 
     def wrapper_control(self):
+        config_literal_control()
         # Remove a wrapper on a live public reader, retaining the static
         # inventory and unchanged per-object raw-symbol checker.
         directory=self.work/'wrapper-removal';directory.mkdir()
@@ -917,6 +911,19 @@ def composition_receipts(run,reference,label,candidate_directory):
     if run.args.witness=='replace': assertion('T.REPLACEMENT',len(transitions))
 
 
+def driver_config_checks(output):
+    records=[]
+    for line in output.splitlines():
+        if line.startswith('T_ASSERT id=T.CONFIG ') or line.startswith('T_CONFIG_CHECKS '):
+            record=fields(line)
+            require(int(record.get('reached',0))>0 and int(record.get('checked',0))>0,
+                    'T.CONFIG driver record has no positive checks')
+            require(record['reached']==record['checked'],'T.CONFIG driver count mismatch')
+            records.append(int(record['checked']))
+    require(len(records)==1,'T.CONFIG missing/ambiguous positive driver record')
+    return records[0]
+
+
 def witness_trial(run,binary,witness,count,fault=0,error=-5,buffer=65536,label='clean',second=0,record=False,mode='normal',operation='rebuild',faults=None,repeat=1,composition=False,perturb=0):
     work=run.out/('trial-'+label)
     work.mkdir()
@@ -953,6 +960,8 @@ def witness_trial(run,binary,witness,count,fault=0,error=-5,buffer=65536,label='
             print(line,flush=True)
     check_append_outputs([result.stdout])
     require(result.returncode==0,'T.WITNESS trial failed '+label+' '+result.stdout[-3000:])
+    if witness=='refused-config' and not (fault or second or faults):
+        driver_config_checks(result.stdout)
     require(not list(work.iterdir()),'T.RESOURCES trial residue '+str(work))
     observed=dict(witness=witness,operation=operation,count=count,buffer=buffer,fault=fault,error=error,
                   second=second,mode=mode,faults=faults,command=run.commands[-1],
@@ -1111,9 +1120,11 @@ CONTROL_OWNERS={
     'chain':('refresh',),
     'resumed':('tail-byte','tail-repeat'),
     'page':('page-inclusive','page-loop','page-reset'),
+    'refused-config':('config-zero','config-small'),
     'ordering':tuple('cleanup-assignment-'+str(site) for site in (237,269,295,2334,2344,2346)),
 }
 CONTROL_TARGETS={
+    'config-zero':'T.CONFIG','config-small':'T.CONFIG',
     'late-drain':'T.COMMIT','candidate-close':'T.CANDIDATE_NULL','persisted-byte':'T.TRUSTED_BYTES',
     'sink-error':'T.ERROR','remove':'T.RESOURCES','phase-end':'T.PHASES','scope-restore':'T.PHASES',
     'callback-wrapper':'T.INVENTORY','ordinary-route':'T.EXTERNAL_REACH',
@@ -1125,7 +1136,7 @@ CONTROL_TARGETS={
 
 def concurrency_controls(run):
     require(run.args.machines==256,'T.CONCURRENCY only 256 authorised')
-    print('T_REQUIRED witness=concurrency ids=T.CONFIG,T.EXTERNAL_REACH,T.RESOURCES,T.CONCURRENCY,T.CONTROLS,T.QUALIFICATION',flush=True)
+    print('T_REQUIRED witness=concurrency ids=T.CONFIG_LITERALS,T.EXTERNAL_REACH,T.RESOURCES,T.CONCURRENCY,T.CONTROLS,T.QUALIFICATION',flush=True)
     concurrency=load(HERE/'concurrency.py','t_control_concurrency');run.track([HERE/'concurrency.py'])
     records=[]
     for variant in ('released','skip-release'):
@@ -1177,8 +1188,9 @@ def semantic_controls(run):
     builder=WitnessBuild(run);binary=builder.build();records=[]
     reference=reference_build(run) if args.witness in ('resumed','chain','replace') else None
     operation='page-cow' if args.witness=='page' else 'resume' if reference else 'replay' if args.witness=='populated' else 'rebuild'
-    clean=witness_trial(run,binary,args.witness,3,label='control-clean',operation=operation,record=True,composition=reference is not None)
-    assertion('T.CONFIG',1)
+    clean=witness_trial(run,binary,args.witness,3,label='control-clean',operation=operation,record=True,composition=reference is not None,
+        buffer=0 if args.witness=='refused-config' else 65536)
+    assertion('T.CONFIG',driver_config_checks(clean.stdout) if args.witness=='refused-config' else 1)
     assertion('T.EXTERNAL_REACH',check_external_reach(run.out/'reach-control-clean.txt'))
     if reference: composition_receipts(run,reference/operation,'control-clean',clean.history_directory)
     sites,events,_=census(clean.stdout)
@@ -1196,7 +1208,15 @@ def semantic_controls(run):
         rebuild=witness_trial(run,binary,args.witness,3,label='control-rebuild',operation='rebuild',record=True)
     for name in names:
         target_operation=operation;fault=0;error=-5;driver=False;ordinary=False;intended=None;stem='pure_life'
-        if name in ('late-drain','candidate-close','persisted-byte'):
+        if name == 'config-zero':
+            old='if (!normalized->buffer_bytes) normalized->buffer_bytes = 65536;'
+            new='if (!normalized->buffer_bytes) { t_mutant_reached();normalized->buffer_bytes = 0; }'
+            intended='T.CONFIG'
+        elif name == 'config-small':
+            old='if (sorts && normalized->buffer_bytes < PGWT_LB_MIN_BUFFER) return -4;'
+            new='if (sorts && normalized->buffer_bytes < PGWT_LB_MIN_BUFFER) { t_mutant_reached(); }'
+            intended='T.CONFIG'
+        elif name in ('late-drain','candidate-close','persisted-byte'):
             rs,rebuild_events,_=census(rebuild.stdout);target_operation='rebuild'
             close=[at for at,index in rebuild_events if rs[index]['operation']=='hook.close']
             require(close,'T.CONTROLS late-close precondition');fault=close[-1]
@@ -1276,7 +1296,7 @@ def semantic_controls(run):
             require(baseline.returncode==0,'T.CONTROLS clean ordering '+baseline.stdout)
             require(not list(directory.iterdir()),'T.RESOURCES clean ordering residue')
         else:
-            baseline=witness_trial(run,binary,args.witness,3,fault,error,label='baseline-'+name,operation=target_operation,composition=reference is not None,repeat=3 if name in ('tail-byte','tail-repeat') else 1)
+            baseline=witness_trial(run,binary,args.witness,3,fault,error,label='baseline-'+name,operation=target_operation,buffer=256 if name=='config-small' else 0 if name=='config-zero' else 65536,composition=reference is not None,repeat=3 if name in ('tail-byte','tail-repeat') else 1)
             if reference: composition_receipts(run,reference/target_operation,'baseline-'+name,baseline.history_directory)
         baseline_record=run.commands[-1]
         mutant,patch,markers=builder.variant(name,old=old,new=new,driver=driver,ordinary=ordinary,stem=stem)
@@ -1287,7 +1307,7 @@ def semantic_controls(run):
         environment.pop('T_COMPOSITION',None);environment.pop('T_HISTORY_AUX',None)
         if reference: environment['T_COMPOSITION']='1'
         if name in ('tail-byte','tail-repeat'): environment['T_REPEAT_FAILURES']='3'
-        argv=[str(mutant),'ordering',str(ordering_site),'1'] if name.startswith('cleanup-assignment-') else [str(mutant),args.witness,'3',str(fault),str(error),'65536',target_operation]
+        argv=[str(mutant),'ordering',str(ordering_site),'1'] if name.startswith('cleanup-assignment-') else [str(mutant),args.witness,'3',str(fault),str(error),'256' if name=='config-small' else '0' if name=='config-zero' else '65536',target_operation]
         result=run.invoke(argv,cwd=directory,env=environment,text=True)
         reached='T_MUTATED_OPERATION reached=1' in result.stdout
         rejection='';rejection_receipt=''
@@ -1366,6 +1386,11 @@ def runtime_inventory(run,builder,outputs):
                 row=fields(line);key=(row['file'],int(row['line']))
                 order_reached[key]=max(order_reached.get(key,0),int(row['reached']))
     ordering=[]
+    original=(CORE/'pure_life.c').read_text()
+    observed=ordering_source(original).split('\n',3)[3]
+    require(len(original.splitlines())==len(observed.splitlines()),'T.FIRST_ERROR line-preserving instrumentation')
+    mandatory_lines={number for number,line in enumerate(observed.splitlines(),1) if 't_order_seen(' in line}
+    require(len(mandatory_lines)==6,'T.FIRST_ERROR mandatory statement inventory')
     for path in sorted(CORE.glob('*.c')):
         if path.stem not in builder.sources: continue
         for number,line in enumerate(path.read_text().splitlines(),1):
@@ -1373,7 +1398,7 @@ def runtime_inventory(run,builder,outputs):
             returned=re.search(r'return\s+rc\s*\?\s*rc\s*:',line)
             if guarded or returned:
                 ordering.append(dict(file=str(path),line=number,operation='guarded-rc-assignment' if guarded else 'first-rc-return',source=line.strip(),
-                                     reached=order_reached.get((str(path),number),0),mandatory_site=path.name=='pure_life.c' and number in (237,269,295,2334,2344,2346)))
+                                     reached=order_reached.get((str(path),number),0),mandatory_site=path.name=='pure_life.c' and number in mandatory_lines))
     (run.out/'ordering-residue.json').write_text(json.dumps(ordering,indent=2)+'\n')
     (run.out/'helper-reach.json').write_text(json.dumps(helpers,indent=2)+'\n')
     (run.out/'helper-reach-details.json').write_text(json.dumps(helper_witnesses,indent=2)+'\n')
@@ -1588,7 +1613,8 @@ def fault_rows(run):
     pilot['qualified']=True
     (run.out/'pilot.json').write_text(json.dumps(pilot,indent=2)+'\n')
     print('T_PILOT_MEASURE '+json.dumps(pilot),flush=True)
-    assertion('T.CONFIG',len(targets)*len(buffers))
+    assertion('T.CONFIG',sum(driver_config_checks(output) for _,_,_,output in clean)
+              if args.witness=='refused-config' else len(targets)*len(buffers))
     assertion('T.QUALIFICATION',len(run.commands))
     require(selected!='incomplete','INCOMPLETE: neither sites mode fits the measured witness budget')
     if args.pilot:

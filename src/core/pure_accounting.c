@@ -2923,6 +2923,7 @@ static int ae_sorted(ae_prepare *p,unsigned family)
 #ifdef PGWT_A_EXTERNAL_TEST
     pgwt_a_external_sort_family(ae_names[family]);
 #endif
+    _Static_assert(PGWT_LB_FITS(ae_value), "external buffer must fit ae_value");
     int rc=pgwt_sort_open(&config,&p->sorter);
     ae_value value;
     for (uint64_t i=0;!rc && i<t->count;++i) {

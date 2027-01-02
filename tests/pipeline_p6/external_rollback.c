@@ -1443,13 +1443,22 @@ static int t_refused_config(size_t buffer,uint64_t fault,int error)
     t_error=error;t_active=true;t_call="refused-config.open";
     const char *second=getenv("T_SECOND_FAULT");t_fail_second=second ? strtoull(second,NULL,10) : 0;
     t_faults_configure(fault);
+    uint64_t config_events=t_ordinal, config_checks=0;
     int rc=t_call_open(&config,&input,&candidate);
     printf("T_CONFIG_RESULT buffer=%zu call=pgwt_life_open observed_rc=%d candidate_absent=%u\n",buffer,rc,(unsigned)(candidate==NULL));
+    if (!fault && buffer == 0) { t_check(!rc && candidate,"T.CONFIG zero open success");++config_checks; }
+    if (!fault && buffer == 256) {
+        t_check(rc == -4 && !candidate && t_used == baseline && t_fds() == baseline_fds && t_ordinal == config_events,
+                "T.CONFIG small open refusal");
+        t_prefix_check(true);
+        ++config_checks;
+    }
     if (!rc) {
         probe=candidate;candidate=(pgwt_life *)(uintptr_t)1;
         size_t used=t_used,fds=t_fds();t_call="refused-config.rebuild";
         rc=t_call_rebuild(probe,&cursor,&cut,&candidate);
         printf("T_CONFIG_RESULT buffer=%zu call=pgwt_life_rebuild observed_rc=%d candidate_absent=%u charges_entry=%zu charges_after=%zu fds_entry=%zu fds_after=%zu\n",buffer,rc,(unsigned)(candidate==NULL),used,t_used,fds,t_fds());
+        if (!fault && buffer == 0) { t_check(!rc && candidate,"T.CONFIG zero rebuild success");++config_checks; }
         if (rc) t_check(!candidate && t_used==used && t_fds()==fds,"T.RESOURCES refused rebuild immediate rollback");
     } else t_check(!candidate && t_used==baseline && t_fds()==baseline_fds,"T.RESOURCES refused open immediate rollback");
     t_active=false;t_scope_check();
@@ -1467,6 +1476,8 @@ static int t_refused_config(size_t buffer,uint64_t fault,int error)
     t_scope_end();t_events_end();t_final_residuals();t_check(!t_used && t_fds()==entry_fds && t_empty(),"T.RESOURCES refused final cleanup");
     if (rc) { t_assert("T.CANDIDATE_NULL",1);t_assert("T.COMMIT",1); }t_assert("T.TRUSTED_BYTES",1);t_assert("T.RESOURCES",1);t_assert("T.APPEND",1);
     if (t_phase_begins) t_assert("T.PHASES",t_phase_begins);
+    if (config_checks) t_assert("T.CONFIG",config_checks);
+    else puts("T_CONFIG_CHECKS reached=0 checked=0 skipped=fault");
     printf("T_DRIVER PASS witness=refused-config buffer=%zu observed_rc=%d scratch=empty\n",buffer,rc);return 0;
 }
 

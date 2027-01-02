@@ -477,14 +477,40 @@ static int file_write(life_file *f, const void *p, size_t n)
     }
     return 0;
 }
+/* Lifetime-entry configuration: zero buffer selects 65536; positive values
+ * are preserved. Zero fan-in selects 8; otherwise it must be in [2,64].
+ * Invalid configurations return -4 before allocation or scratch creation.
+ * External sorter entries require at least PGWT_LB_MIN_BUFFER bytes, so no
+ * sorter refuses for buffer size: every record width has a fit assertion.
+ * This is an acceptance floor, not a tuning recommendation. The sorter keeps
+ * its defensive width/arithmetic checks; direct build-stage defaults stay.
+ * The test-only workspace probe opens no sorter and is exempt from the
+ * minimum, while still normalizing defaults and checking the fan-in. */
+static int life_config_normalize(const pgwt_life_config *input,
+                                 pgwt_life_config *normalized, bool sorts)
+{
+    if (!input || !input->memory.alloc || !input->memory.release ||
+        !input->scratch_dir || !*input->scratch_dir) return -4;
+    *normalized = *input;
+    if (!normalized->buffer_bytes) normalized->buffer_bytes = 65536;
+    if (!normalized->fan_in) normalized->fan_in = 8;
+    if (normalized->fan_in < 2 || normalized->fan_in > 64) return -4;
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+    if (sorts && normalized->buffer_bytes < PGWT_LB_MIN_BUFFER) return -4;
+#else
+    (void)sorts;
+#endif
+    return 0;
+}
 #ifdef PGWT_ACCOUNTING_TEST
 /* Observe live heap ownership, independently of the allocator's own peak.
  * This private probe exposes no numerical state or persistent layout. */
 int pgwt_life_workspace_check(const pgwt_life_config *config, void *ctx,
                               int (*observe)(void *, size_t))
 {
-    if (!config || !observe || !config->scratch_dir ||
-        !config->memory.alloc || !config->memory.release) return -4;
+    pgwt_life_config normalized;
+    if (!observe || life_config_normalize(config, &normalized, false)) return -4;
+    config = &normalized;
     life_file file;
     int rc = file_open(&file, config);
     if (!rc) rc = file_page(&file);
@@ -1516,11 +1542,6 @@ static int machine_manifest(pgwt_waits_machine *m)
     LTRY(file_write(&origin->generations, &manifest, sizeof(manifest)));
     return file_flush(&origin->generations);
 }
-static bool config_ok(const pgwt_life_config *c)
-{
-    return c && c->memory.alloc && c->memory.release && c->scratch_dir && *c->scratch_dir &&
-        (!c->fan_in || c->fan_in >= 2);
-}
 static bool input_ok(const pgwt_waits_input *in)
 {
     return in && in->upstream >= PGWT_STREAM_VALID && in->upstream < PGWT_STREAM_INTERNAL_ERROR &&
@@ -1565,7 +1586,9 @@ int pgwt_waits_machine_open(const pgwt_life_config *c, const pgwt_waits_input *i
 {
     if (!out) return -4;
     *out = NULL;
-    if (!config_ok(c) || !input_ok(in)) return -4;
+    pgwt_life_config normalized;
+    if (life_config_normalize(c, &normalized, true) || !input_ok(in)) return -4;
+    c = &normalized;
     pgwt_waits_machine *m = NULL;
     LTRY(lalloc(c->memory, sizeof(*m) + LIFE_FIXED, (void **)&m));
     memset(m, 0, sizeof(*m));
@@ -6263,7 +6286,9 @@ static int sparse_sources(void *ctx, uint64_t index, uint32_t *out, size_t capac
 int pgwt_life_sparse_check(const pgwt_life_config *config, uint64_t *checked_offset)
 {
     if (checked_offset) *checked_offset = 0;
-    if (!checked_offset || !config_ok(config)) return -4;
+    pgwt_life_config normalized;
+    if (!checked_offset || life_config_normalize(config, &normalized, true)) return -4;
+    config = &normalized;
     life_tape *t = NULL;
     LTRY(lalloc(config->memory, sizeof(*t) + LIFE_FIXED, (void **)&t));
     memset(t, 0, sizeof(*t));
