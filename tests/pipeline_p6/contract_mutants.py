@@ -26,7 +26,7 @@ def generated_c(source, p3):
     return '\n'.join(line.lstrip() for line in p3.statement_lines(source).splitlines())+'\n'
 
 
-def waits_build(directory, compiler, p3, definition=None):
+def waits_build(directory, compiler, p3, definition=None, *, extra_sources=(), extra_flags=()):
     for name in ('pure_accounting.c', 'pure_accounting.h', 'pure_life.c'):
         shutil.copyfile(ROOT/'src/core'/name, directory/name)
     shutil.copyfile(Path(__file__).with_name('contract_waits.c'), directory/'p6_contract_waits.c')
@@ -94,6 +94,7 @@ static int p6_wrong_zero_emit(void *ctx,pgwt_waits_action action,const pgwt_wait
     command += shlex.split(os.environ.get('CFLAGS', ''))
     command += ['-I'+str(directory)] + [str(directory/name) for name in
         ('driver.c', 'pure_stream.c', 'pure_waits.c', 'pure_accounting.c', 'pure_life.c')]
+    command += list(map(str, extra_sources)) + list(extra_flags)
     command += ['-o', str(directory/'driver')]
     run = subprocess.run(command, capture_output=True, text=True, timeout=300)
     if run.returncode:
@@ -191,7 +192,7 @@ def port(p3, mutant, text, old, new):
     return text.replace(old, new)
 
 
-def accounting_build(directory, compiler, p3, definition=None):
+def accounting_build(directory, compiler, p3, definition=None, *, extra_sources=(), extra_flags=()):
     mutant = definition['name'] if definition else 'clean'
     p6_adapter = port(p3, mutant, (Path(__file__).with_name('adapter.c')).read_text(),
         '#include "../pipeline_p3/driver.c"', '#include "p3_driver.c"')
@@ -331,6 +332,7 @@ void pgwt_life_test_row(unsigned);
     command += ['-include', str(directory/'life_counter.h'), '-I'+str(directory)]
     command += [str(directory/name) for name in
         ('driver.c', 'pure_stream.c', 'pure_waits.c', 'pure_accounting.c', 'pure_life.c')]
+    command += list(map(str, extra_sources)) + list(extra_flags)
     command += ['-o', str(directory/'driver')]
     run = subprocess.run(command, capture_output=True, text=True, timeout=300)
     if run.returncode:
@@ -445,23 +447,25 @@ def accounting_suite(work, compiler, p3, only=None):
                     # A fabricated raw completion also needs the zero-duration
                     # support its invented named catalog entry refers to. The
                     # native catalog guard stays intact; no W object changes.
-                    row_anchor = 'TRY(push(p->m,&p->rows,&row));'
-                    p3.equal(1, replacement.count(row_anchor), 'AM fabricated raw-count catalog anchor')
-                    replacement = replacement.replace(row_anchor, row_anchor+'''
+                    row_anchor = ('if (access.backend!=A_RESIDENT) { TRY(row_append(access,&row)); } '
+                                  'else { prepare *p=access.resident;TRY(push(p->m,&p->rows,&row)); }')
+                    if row_anchor in replacement:
+                        p3.equal(1, replacement.count(row_anchor), 'AM fabricated raw-count catalog anchor')
+                    replacement = port(p3, definition['name'], replacement, row_anchor, row_anchor+'''
     bool has_word=false;
-    for (size_t z=0;z<p->supports.n;++z) {
-        const support *prior=&((support *)p->supports.p)[z];
-        if (prior->from_w && prior->word.known && prior->word.value==extra.word.value) has_word=true;
+    for (uint64_t z=0;z<support_count(access);++z) {
+        support prior;TRY(support_read(access,z,&prior));
+        if (prior.from_w && prior.word.known && prior.word.value==extra.word.value) has_word=true;
     }
     if (!has_word) {
         support fabricated={0};fabricated.s=fabricated.e=extra.t;
         fabricated.observation=extra.observation;fabricated.word=extra.word;
         fabricated.cause=-1;fabricated.named=fabricated.from_w=true;
-        TRY(push(p->m,&p->supports,&fabricated));
-        pgwt_a_item view={0};view.tag=PGWT_A_SUPPORT;view.id=p->supports.n-1;
+        TRY(raw_output_append(access,&fabricated,NULL));
+        pgwt_a_item view={0};view.tag=PGWT_A_SUPPORT;view.id=support_count(access)-1;
         view.observation_id=opt(extra.observation);view.value.support.s=view.value.support.e=extra.t;
         view.value.support.word=extra.word;view.value.support.named=true;
-        TRY(emit(p,&view));
+        TRY(item_emit(access,&view));
     }
 ''')
                 source = source.replace(anchor, replacement, 1)
@@ -486,6 +490,21 @@ def accounting_suite(work, compiler, p3, only=None):
               ' assertion=PORT_TEXT_MISSING verdict=none', flush=True)
     else:
         raise p3.Infrastructure('AM retained port control survived: absent port text produced a build')
+    for name in RAW_COUNT_PORTS:
+        probe = dict(next(d for d in definitions.MUTANTS if d['name'] == name))
+        text = ('if (access.backend!=A_RESIDENT) { TRY(row_append(access,&row)); } '
+                'else { prepare *p=access.resident;TRY(push(p->m,&p->rows,&row)); }')
+        p3.equal(1, probe['after'].count(text), 'AM raw-count port control recipe anchor')
+        probe['after'] = probe['after'].replace(text, text.replace('!=A_RESIDENT', '!= A_RESIDENT'))
+        try:
+            mutate(directory/('port-control-'+name), probe, None)
+        except p3.Infrastructure as error:
+            p3.require('PORT_TEXT_MISSING mutant='+name in str(error) and repr(text) in str(error),
+                       'AM retained raw-count port control assertion: ' + str(error))
+            print('AM_RAW_COUNT_PORT_CONTROL RED name=port-text-absent mutant='+name+
+                  ' assertion='+str(error)+' verdict=none', flush=True)
+        else:
+            raise p3.Infrastructure('AM retained raw-count port control survived: absent text produced a build')
     try:
         p3.mutate = mutate
         selected = [d for d in definitions.MUTANTS if not only or d['name'] == only]

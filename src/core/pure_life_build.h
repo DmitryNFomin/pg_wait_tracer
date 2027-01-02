@@ -4,6 +4,8 @@
 #ifndef PGWT_P6_EXTERNAL_BUILD
 #define PGWT_P6_EXTERNAL_BUILD 0
 #endif
+#define PGWT_LB_MIN_BUFFER 512u
+#define PGWT_LB_FITS(type) (2 * (sizeof(type) + 8) <= PGWT_LB_MIN_BUFFER)
 typedef void (*pgwt_b_disk_report)(void *, const char *, int);
 typedef struct {
     const pgwt_life_config *config;

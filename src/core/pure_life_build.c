@@ -150,6 +150,7 @@ int pgwt_life_build_ordinals(const pgwt_b_env *env, pgwt_waits_cursor *cursor,
     uint64_t used = 0, previous = 0;
     bool eof = false, have = false;
     if (!rc) rc = cursor->rewind(cursor->ctx);
+    _Static_assert(PGWT_LB_FITS(pgwt_lb_raw), "external buffer must fit pgwt_lb_raw");
     if (!rc) rc = lb_open(env, sizeof(pgwt_lb_raw), lb_raw_order, &sort);
     while (!rc) {
         rc = cursor->next(cursor->ctx, &call.work->raw.record, &call.work->raw.ordinal, &eof);
@@ -307,6 +308,7 @@ static int lb_indexes_stream(const pgwt_b_env *env, const pgwt_lb_items *items,
     if (!items->read || !sink || !sink->index) return -4;
     int rc = (primary || stream == PGWT_LB_COW_COUNT) ?
         lb_offset(base, count, sizeof(pgwt_lb_index), &end) : 0;
+    _Static_assert(PGWT_LB_FITS(pgwt_lb_index), "external buffer must fit pgwt_lb_index");
     if (!rc) rc = lb_open(env, sizeof(pgwt_lb_index), lb_index_order, &input);
     for (uint64_t i = 0; i < count && !rc; ++i) {
         bool include;
@@ -322,6 +324,7 @@ static int lb_indexes_stream(const pgwt_b_env *env, const pgwt_lb_items *items,
     if (!rc) rc = lb_offset(base, used, sizeof(pgwt_lb_index), &end);
     if (!rc) rc = pgwt_sort_finish(input);
     if (!rc && primary) {
+        _Static_assert(PGWT_LB_FITS(lb_positioned), "external buffer must fit lb_positioned");
         rc = lb_open(env, sizeof(lb_positioned), lb_position_order, &reduced);
         PGWT_LB_FAMILY(env, "index_reduction", stream, used, 1);
         if (!rc) rc = lb_reduce(w, input, reduced, used, base, false);
@@ -377,6 +380,7 @@ static int lb_join(const pgwt_b_env *env, const pgwt_lb_items *items,
                     lb_work *w, pgwt_sort **input)
 {
     pgwt_sort *resolved = NULL;
+    _Static_assert(PGWT_LB_FITS(pgwt_lb_node), "external buffer must fit pgwt_lb_node");
     int rc = lb_open(env, sizeof(pgwt_lb_node), lb_node_order, &resolved);
     bool have = false, rewound = false, eof = false;
     uint64_t previous = 0, joined = 0;
@@ -424,6 +428,7 @@ static int lb_cow_tree(const pgwt_b_env *env, const pgwt_lb_items *items,
     int rc = lb_offset(base, count, sizeof(pgwt_lb_node), &end);
     if (rc) return rc;
     if (!items->read || !items->cow_key || !sink || !sink->node) return -4;
+    _Static_assert(PGWT_LB_FITS(pgwt_lb_node), "external buffer must fit pgwt_lb_node");
     rc = lb_open(env, sizeof(pgwt_lb_node), lb_node_order, &input);
     unsigned tag = pgwt_lb_tree_tag(tree);
     for (uint64_t i = 0; i < count && !rc; ++i) {
@@ -446,6 +451,7 @@ static int lb_cow_tree(const pgwt_b_env *env, const pgwt_lb_items *items,
     if (!rc) rc = pgwt_sort_finish(input);
     if (!rc && (tag == PGWT_A_SUPPORT || tag == PGWT_A_MASK))
         rc = lb_join(env, items, ordinals, tree, count, w, &input);
+    _Static_assert(PGWT_LB_FITS(lb_positioned), "external buffer must fit lb_positioned");
     if (!rc) rc = lb_open(env, sizeof(lb_positioned), lb_position_order, &output);
     PGWT_LB_FAMILY(env, "reduction", tree, count, 1);
     if (!rc) rc = lb_reduce(w, input, output, count, base, true);

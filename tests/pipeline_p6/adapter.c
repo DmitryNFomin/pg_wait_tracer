@@ -1,3 +1,8 @@
+#if defined(PGWT_P6_EXTERNAL_BUILD) && PGWT_P6_EXTERNAL_BUILD
+#define P6_TEST_BUFFER_BYTES 512u
+#else
+#define P6_TEST_BUFFER_BYTES 256u
+#endif
 /* Reuse the read-only P3 wire transport, charged test accountant, complete
  * representation inspector and batch driver. Its renamed entry also keeps
  * every baseline-only helper reachable under strict unused-function checks. */
@@ -1686,7 +1691,7 @@ static int p6_io_case(unsigned phase, unsigned kind, uint64_t at, int code, uint
     account.code = -5;
     for (unsigned i = 0; i < 6; ++i) account.fail[i] = UINT64_MAX;
     pgwt_waits_memory memory = {&account, accounted_alloc, accounted_release};
-    pgwt_life_config config = {memory, ".", 256, 8};
+    pgwt_life_config config = {memory, ".", P6_TEST_BUFFER_BYTES, 8};
     pgwt_stream_record records[5];
     memset(records, 0, sizeof(records));
     for (unsigned i = 0; i < 4; ++i) {
@@ -1958,7 +1963,7 @@ static int p6_io_resources(void)
     account.limit = 1073741824;
     account.alloc_at = SIZE_MAX;
     pgwt_waits_memory memory = {&account, accounted_alloc, accounted_release};
-    pgwt_life_config config = {memory, ".", 256, 8};
+    pgwt_life_config config = {memory, ".", P6_TEST_BUFFER_BYTES, 8};
     uint64_t offset = 0;
     int rc = pgwt_life_sparse_check(&config, &offset);
     if (rc || account.used || account.bad_release) return 2;
@@ -2421,7 +2426,7 @@ static int p6_comparison_branches(void)
     accountant account={0};account.limit=1073741824;account.alloc_at=SIZE_MAX;account.code=-5;
     for (unsigned i=0;i<6;++i) account.fail[i]=UINT64_MAX;
     pgwt_waits_memory memory={&account,accounted_alloc,accounted_release};
-    pgwt_life_config config={memory,".",256,8};int token=0;
+    pgwt_life_config config={memory,".",P6_TEST_BUFFER_BYTES,8};int token=0;
     pgwt_waits_input input={PGWT_STREAM_VALID,&token,true,7,0,20,{false,0}};
     pgwt_stream_record records[3]={{0}};
     for (unsigned i=0;i<3;++i) {
